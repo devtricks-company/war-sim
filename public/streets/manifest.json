@@ -1,0 +1,29 @@
+{
+  "credit": "\u00a9 OpenStreetMap contributors, OpenMapTiles, OpenFreeMap",
+  "packs": [
+    {
+      "file": "abu-dhabi.json",
+      "name": "Abu Dhabi and Al Dhafra Air Base",
+      "minZoom": 10,
+      "maxZoom": 14,
+      "bbox": [
+        54.3,
+        24.18,
+        54.66,
+        24.52
+      ]
+    },
+    {
+      "file": "doha.json",
+      "name": "Doha",
+      "minZoom": 10,
+      "maxZoom": 14,
+      "bbox": [
+        51.4,
+        25.2,
+        51.62,
+        25.42
+      ]
+    }
+  ]
+}

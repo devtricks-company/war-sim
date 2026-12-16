@@ -1,52 +1,267 @@
 import * as THREE from "three";
-import { EARTH_RADIUS_M } from "../shared";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { COUNTRIES, countryAt, type Country } from "../data";
+import { direct, inverse, rangeRing, type LatLon } from "../shared";
+import { loadImagery, type Imagery } from "./imagery";
+import { PHOTOS_CREDIT, PhotoLayer, type PhotoStatus } from "./photos";
+import { STREETS_CREDIT, StreetLayer, TileSource } from "./streets";
 
 /**
- * Draws the Earth. Step 1: a sphere with a latitude/longitude grid that rotates slowly.
- * Step 2 adds coastlines, borders, zoom and the distance tool.
+ * Draws the Earth: country fills as triangles, borders as lines, names as HTML labels, and
+ * planning overlays (distance line, range rings).
  *
- * Scene units: 1 unit = 1 Earth radius. Positions stay in metres (64-bit) in the simulation
- * and are converted here, relative to the camera, to avoid 32-bit jitter (see ROADMAP).
+ * Scene units: 1 unit = 1 Earth radius. The Earth does not move; the camera orbits it.
  */
-export const METRES_PER_UNIT = EARTH_RADIUS_M;
+
+export interface GlobeOptions {
+  /** ArcGIS Location Platform key for close-up satellite photos. Without one, photos stay off. */
+  readonly esriKey?: string | undefined;
+}
+
+export interface GlobeHandlers {
+  /** Close-up photos appeared or went away (credit line), or the key failed. */
+  onPhotos?(state: { credit: string | null; status: PhotoStatus }): void;
+  /** Street map tiles appeared on screen or went away (to show their credit line). */
+  onStreets?(credit: string | null): void;
+  /** Satellite imagery finished loading (credit line to show), or failed (error message). */
+  onImagery?(result: { credit: string } | { error: string }): void;
+  /** The pointer moved over a point of the Earth (or off it). */
+  onHover(point: LatLon | null, country: Country | null): void;
+  /** A click (not a drag) on the Earth. */
+  onClick(point: LatLon, country: Country | null): void;
+}
+
+export interface CountryPaint {
+  /** CSS colour for every country that is not the default. */
+  readonly fills: ReadonlyMap<string, string>;
+  readonly hoveredId: string | null;
+  readonly selectedId: string | null;
+  /** Countries whose names are always shown, with a CSS class for the label. */
+  readonly labelClasses: ReadonlyMap<string, string>;
+}
+
+export interface Overlays {
+  /** Distance tool: first point, and second point once chosen. */
+  readonly measure: { readonly a: LatLon; readonly b?: LatLon | undefined } | null;
+  readonly rings: readonly { readonly center: LatLon; readonly radiusM: number }[];
+}
+
+export type MapStyle = "map" | "satellite";
 
 export interface GlobeView {
+  paint(p: CountryPaint): void;
+  /** Plain map colours, or satellite imagery with coalition colours laid over it. */
+  setStyle(style: MapStyle): void;
+  setOverlays(o: Overlays): void;
+  /** Smoothly moves the camera above a point. Altitude in Earth radii. */
+  flyTo(target: LatLon, altitude: number): void;
+  setCursor(cursor: string): void;
   dispose(): void;
 }
 
-const GRID_STEP_DEG = 15;
-const ROTATION_RAD_PER_S = 0.05;
+const WHITE = new THREE.Color(0xffffff);
+const LAND_COLOR = new THREE.Color("#34444f");
+/** Longest triangle edge, in degrees, so big countries follow the curve of the Earth. */
+const MAX_EDGE_DEG = 1.5;
+const OCEAN = "#081521";
+const LAND = "#34444f";
+const MIN_ALT = 0.00003; // about 190 m above the ground, close enough to see houses on photos
+const MAX_ALT = 5;
+export const START_VIEW = { target: { lat: 27, lon: 46 }, altitude: 1.15 } as const;
 
-export function mountGlobe(container: HTMLElement): GlobeView {
+export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, options: GlobeOptions = {}): GlobeView {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   container.appendChild(renderer.domElement);
+  const labelLayer = document.createElement("div");
+  labelLayer.className = "globe-labels";
+  container.appendChild(labelLayer);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
-  camera.position.set(0, 0.35, 4.2);
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.001, 20);
+  camera.position.copy(latLonToVec(START_VIEW.target.lat, START_VIEW.target.lon, 1 + START_VIEW.altitude));
   camera.lookAt(0, 0, 0);
 
-  const earth = new THREE.Group();
-  earth.rotation.z = THREE.MathUtils.degToRad(-12);
-  scene.add(earth);
+  // Ocean, then country fills as real shapes (sharp at every zoom), then borders.
+  const oceanMat = new THREE.MeshBasicMaterial({ color: OCEAN });
+  scene.add(new THREE.Mesh(buildSphere(256, 128), oceanMat));
+  const fills = buildFills();
+  scene.add(fills.mesh);
+  const fillMat = fills.mesh.material as THREE.MeshBasicMaterial;
+  const bordersMat = new THREE.LineBasicMaterial({ color: 0x8fb4c8, transparent: true, opacity: 0.55 });
+  let style: MapStyle = "map";
+  let lastPaint: CountryPaint | null = null;
+  let imagery: Imagery | null = null;
+  let imageryLoading = false;
+  let disposed = false;
+  const patchGroup = new THREE.Group();
+  scene.add(patchGroup);
+  const streets = new StreetLayer(new TileSource("./streets/"), latLonToVec, renderer.capabilities.getMaxAnisotropy(), () => {});
+  scene.add(streets.group);
+  let streetsShowing = false;
+  const photos = new PhotoLayer(options.esriKey, latLonToVec, renderer.capabilities.getMaxAnisotropy(), () => (photosChanged = true));
+  scene.add(photos.group);
+  let photosChanged = true;
+  let photosShowing = false;
 
-  const ocean = new THREE.Mesh(
-    new THREE.SphereGeometry(1, 96, 64),
-    new THREE.MeshStandardMaterial({ color: 0x0d2233, roughness: 0.9, metalness: 0 }),
-  );
-  earth.add(ocean);
+  const applyStyle = () => {
+    const sat = style === "satellite" && imagery !== null;
+    oceanMat.map = sat ? imagery!.global : null;
+    oceanMat.color.set(sat ? 0xffffff : OCEAN);
+    oceanMat.needsUpdate = true;
+    patchGroup.visible = sat;
+    fillMat.transparent = sat;
+    fillMat.depthWrite = !sat;
+    fillMat.needsUpdate = true;
+    bordersMat.color.set(sat ? 0xffffff : 0x8fb4c8);
+    bordersMat.opacity = streetsShowing ? 0.12 : sat ? 0.6 : 0.55;
+    streets.setStyle(photosShowing ? "photos" : sat ? "satellite" : "map");
+    photos.setEnabled(style === "satellite");
+    if (lastPaint) drawCountries(lastPaint);
+  };
+  const outline = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffffff }));
+  scene.add(outline);
+  let outlinedId: string | null = null;
 
+  const borders = new THREE.LineSegments(ringSegments(COUNTRIES, 1.0004), bordersMat);
+  scene.add(borders);
   const grid = buildGrid();
-  earth.add(grid);
-
+  scene.add(grid);
   scene.add(buildAtmosphere());
+  const overlayGroup = new THREE.Group();
+  scene.add(overlayGroup);
 
-  scene.add(new THREE.AmbientLight(0x8fb3c9, 0.55));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-  sun.position.set(-3, 2, 4);
-  scene.add(sun);
+  // Layers sit a little above the ground so they draw in order. Near the ground those gaps
+  // (up to 4 km) would put the camera under them, so they shrink with the camera's height.
+  const raised: [THREE.Object3D, number][] = [
+    [patchGroup, 1.00005], [photos.group, 1.0001], [fills.mesh, 1.0002], [grid, 1.0003],
+    [streets.group, 1.00025], [borders, 1.0004], [outline, 1.0006], [overlayGroup, 1.0015],
+  ];
+  const FULL_GAPS_ABOVE = 0.003; // about 19 km
+  const placeLayers = (alt: number) => {
+    const k = Math.min(1, alt / FULL_GAPS_ABOVE);
+    for (const [obj, r] of raised) obj.scale.setScalar((1 + (r - 1) * k) / r);
+  };
 
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enablePan = false;
+  controls.enableZoom = false; // our own zoom below, by altitude, so it is smooth near the ground
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.12;
+  controls.minDistance = 1 + MIN_ALT;
+  controls.maxDistance = 1 + MAX_ALT;
+
+  let dirty = true;
+  controls.addEventListener("change", () => (dirty = true));
+
+  // ----- zoom -----
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    tween = null;
+    const alt = camera.position.length() - 1;
+    const next = THREE.MathUtils.clamp(alt * Math.pow(1.0015, e.deltaY), MIN_ALT, MAX_ALT);
+    camera.position.setLength(1 + next);
+    dirty = true;
+  };
+  renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
+
+  // ----- fly to -----
+  let tween: { from: THREE.Vector3; to: THREE.Vector3; t: number } | null = null;
+
+  // ----- picking -----
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const pick = (clientX: number, clientY: number): LatLon | null => {
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    const hit = raySphere(raycaster.ray, 1);
+    return hit ? vecToLatLon(hit) : null;
+  };
+  let down: { x: number; y: number } | null = null;
+  let lastHover = "";
+  const onPointerDown = (e: PointerEvent) => {
+    down = { x: e.clientX, y: e.clientY };
+    tween = null;
+  };
+  const onPointerUp = (e: PointerEvent) => {
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5) {
+      const p = pick(e.clientX, e.clientY);
+      if (p) handlers.onClick(p, findCountry(p));
+    }
+    down = null;
+  };
+  const onPointerMove = (e: PointerEvent) => {
+    if (e.buttons !== 0) return;
+    const p = pick(e.clientX, e.clientY);
+    const c = p ? findCountry(p) : null;
+    const key = p ? `${p.lat.toFixed(3)},${p.lon.toFixed(3)}` : "";
+    if (key === lastHover) return;
+    lastHover = key;
+    handlers.onHover(p, c);
+  };
+  const onPointerLeave = () => {
+    lastHover = "";
+    handlers.onHover(null, null);
+  };
+  renderer.domElement.addEventListener("pointerdown", onPointerDown);
+  renderer.domElement.addEventListener("pointerup", onPointerUp);
+  renderer.domElement.addEventListener("pointermove", onPointerMove);
+  renderer.domElement.addEventListener("pointerleave", onPointerLeave);
+
+  // ----- labels -----
+  let labelClasses: ReadonlyMap<string, string> = new Map();
+  let hoveredId: string | null = null;
+  const labelEls = new Map<string, HTMLSpanElement>();
+  const overlayLabels: { el: HTMLSpanElement; at: THREE.Vector3 }[] = [];
+  const projected = new THREE.Vector3();
+
+  const placeLabels = () => {
+    const w = container.clientWidth, h = container.clientHeight;
+    const cam = camera.position;
+    const alt = cam.length() - 1;
+    const minArea = 30 * alt * alt;
+    const placed: [number, number, number, number][] = [];
+    const candidates = COUNTRIES.filter(
+      (c) => labelClasses.has(c.id) || c.id === hoveredId || c.labelArea > minArea,
+    ).sort((a, b) => rank(b) - rank(a));
+
+    const shown = new Set<string>();
+    for (const c of candidates) {
+      const p = latLonToVec(c.labelAt[1], c.labelAt[0], 1);
+      if (p.dot(cam) < 1.02) continue; // behind the horizon
+      projected.copy(p).project(camera);
+      const x = ((projected.x + 1) / 2) * w, y = ((1 - projected.y) / 2) * h;
+      const important = labelClasses.has(c.id);
+      const bw = c.name.length * (important ? 7.2 : 6.4) + 8, bh = important ? 18 : 15;
+      const box: [number, number, number, number] = [x - bw / 2, y - bh / 2, x + bw / 2, y + bh / 2];
+      if (box[2] < 0 || box[0] > w || box[3] < 0 || box[1] > h) continue;
+      if (placed.some((q) => box[0] < q[2] && box[2] > q[0] && box[1] < q[3] && box[3] > q[1])) continue;
+      placed.push(box);
+      shown.add(c.id);
+      let el = labelEls.get(c.id);
+      if (!el) {
+        el = document.createElement("span");
+        el.textContent = c.name;
+        labelLayer.appendChild(el);
+        labelEls.set(c.id, el);
+      }
+      el.className = "country-label " + (labelClasses.get(c.id) ?? "") + (c.id === hoveredId ? " hovered" : "");
+      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+      el.style.display = "";
+    }
+    for (const [id, el] of labelEls) if (!shown.has(id)) el.style.display = "none";
+
+    for (const o of overlayLabels) {
+      if (o.at.dot(cam) < 1.0) { o.el.style.display = "none"; continue; }
+      projected.copy(o.at).project(camera);
+      o.el.style.display = "";
+      o.el.style.transform = `translate(${(((projected.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - projected.y) / 2) * h).toFixed(1)}px) translate(-50%, -130%)`;
+    }
+  };
+  const rank = (c: Country) => (labelClasses.has(c.id) ? 1e6 : 0) + (c.id === hoveredId ? 2e6 : 0) + c.labelArea;
+
+  // ----- resize and loop -----
   const resize = (): void => {
     const { clientWidth: w, clientHeight: h } = container;
     if (w === 0 || h === 0) return;
@@ -55,22 +270,150 @@ export function mountGlobe(container: HTMLElement): GlobeView {
     renderer.domElement.style.height = "100%";
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    dirty = true;
   };
   const observer = new ResizeObserver(resize);
   observer.observe(container);
   resize();
 
-  const clock = new THREE.Timer();
-  renderer.setAnimationLoop((time) => {
-    clock.update(time);
-    earth.rotation.y += ROTATION_RAD_PER_S * clock.getDelta();
+  renderer.setAnimationLoop(() => {
+    if (tween) {
+      tween.t = Math.min(1, tween.t + 1 / 45);
+      const k = tween.t * tween.t * (3 - 2 * tween.t);
+      const len = THREE.MathUtils.lerp(tween.from.length(), tween.to.length(), k);
+      camera.position.copy(tween.from).normalize().lerp(tween.to.clone().normalize(), k).setLength(len);
+      camera.lookAt(0, 0, 0);
+      dirty = true;
+      if (tween.t >= 1) tween = null;
+    }
+    const alt = camera.position.length() - 1;
+    // Turning speed follows height, so dragging feels the same from space and near the ground.
+    controls.rotateSpeed = THREE.MathUtils.clamp(alt * 0.9, 0.00005, 1);
+    controls.update();
+    camera.near = Math.max(alt * 0.1, 0.000002);
+    placeLayers(alt);
+    camera.far = alt + 3;
+    camera.updateProjectionMatrix();
+    streets.update(camera, container.clientHeight || 800, vecToLatLon(camera.position));
+    if (streets.showing !== streetsShowing) {
+      streetsShowing = streets.showing;
+      // The world map's coastlines are too coarse for a city view, so they fade.
+      bordersMat.opacity = streetsShowing ? 0.12 : fillMat.transparent ? 0.6 : 0.55;
+      if (lastPaint) drawCountries(lastPaint);
+      handlers.onStreets?.(streetsShowing ? STREETS_CREDIT : null);
+    }
+    photos.update(camera, container.clientHeight || 800, vecToLatLon(camera.position));
+    if (photosChanged || photos.showing !== photosShowing) {
+      photosChanged = false;
+      photosShowing = photos.showing;
+      handlers.onPhotos?.({ credit: photosShowing ? PHOTOS_CREDIT : null, status: photos.status });
+      applyStyle();
+    }
     renderer.render(scene, camera);
+    if (dirty) {
+      placeLabels();
+      dirty = false;
+    }
   });
 
+  function drawCountries(p: CountryPaint) {
+    const tmp = new THREE.Color();
+    const colors = fills.mesh.geometry.getAttribute("color") as THREE.BufferAttribute;
+    for (const c of COUNTRIES) {
+      const range = fills.ranges.get(c.id);
+      if (!range) continue;
+      const own = p.fills.get(c.id);
+      tmp.set(own ?? LAND);
+      // Zoomed into a city: coalition colours step back so the street map is readable.
+      if (streetsShowing && !fillMat.transparent) tmp.lerp(LAND_COLOR, 0.8);
+      if (c.id === p.selectedId) tmp.lerp(WHITE, 0.22);
+      else if (c.id === p.hoveredId) tmp.lerp(WHITE, 0.15);
+      // On satellite imagery only coalition countries are tinted, so the ground stays visible.
+      const sat = fillMat.transparent;
+      const alpha = !sat ? 1 : streetsShowing ? (own ? 0.1 : 0) : own ? 0.38 : c.id === p.selectedId ? 0.3 : c.id === p.hoveredId ? 0.18 : 0;
+      for (let i = range[0]; i < range[1]; i++) colors.setXYZW(i, tmp.r, tmp.g, tmp.b, alpha);
+    }
+    colors.needsUpdate = true;
+    if (p.selectedId !== outlinedId) {
+      outlinedId = p.selectedId;
+      outline.geometry.dispose();
+      const c = p.selectedId ? COUNTRIES.find((x) => x.id === p.selectedId) : undefined;
+      outline.geometry = c ? ringSegments([c], 1.0006) : new THREE.BufferGeometry();
+    }
+  }
+
   return {
+    setStyle(next) {
+      style = next;
+      if (next === "satellite" && !imagery && !imageryLoading) {
+        imageryLoading = true;
+        loadImagery("./imagery/", latLonToVec, renderer.capabilities.getMaxAnisotropy())
+          .then((im) => {
+            if (disposed) return im.dispose();
+            imagery = im;
+            for (const m of im.patches) patchGroup.add(m);
+            handlers.onImagery?.({ credit: im.credit });
+            applyStyle();
+          })
+          .catch((err: unknown) => handlers.onImagery?.({ error: String(err) }))
+          .finally(() => (imageryLoading = false));
+      }
+      applyStyle();
+    },
+    paint(p) {
+      lastPaint = p;
+      drawCountries(p);
+      labelClasses = p.labelClasses;
+      hoveredId = p.hoveredId;
+      dirty = true;
+    },
+    setOverlays(o) {
+      for (const child of [...overlayGroup.children]) {
+        overlayGroup.remove(child);
+        (child as THREE.Line).geometry.dispose();
+      }
+      for (const l of overlayLabels) l.el.remove();
+      overlayLabels.length = 0;
+
+      for (const r of o.rings) {
+        overlayGroup.add(line(rangeRing(r.center, r.radiusM), RING_MAT));
+        overlayGroup.add(marker(r.center, RING_MAT));
+        addOverlayLabel(`${formatKm(r.radiusM)}`, direct(r.center, 0, r.radiusM), "ring");
+      }
+      if (o.measure) {
+        overlayGroup.add(marker(o.measure.a, MEASURE_MAT));
+        if (o.measure.b) {
+          const inv = inverse(o.measure.a, o.measure.b);
+          const n = Math.max(8, Math.ceil(inv.distanceM / 20_000));
+          const pts: LatLon[] = [];
+          for (let i = 0; i <= n; i++) pts.push(direct(o.measure.a, inv.initialBearingDeg, (inv.distanceM * i) / n));
+          overlayGroup.add(line(pts, MEASURE_MAT));
+          overlayGroup.add(marker(o.measure.b, MEASURE_MAT));
+          const mid = direct(o.measure.a, inv.initialBearingDeg, inv.distanceM / 2);
+          addOverlayLabel(`${formatKm(inv.distanceM)} · ${formatNm(inv.distanceM)} · ${inv.initialBearingDeg.toFixed(0).padStart(3, "0")}°`, mid, "measure");
+        }
+      }
+      dirty = true;
+    },
+    flyTo(target, altitude) {
+      tween = { from: camera.position.clone(), to: latLonToVec(target.lat, target.lon, 1 + altitude), t: 0 };
+    },
+    setCursor(cursor) {
+      renderer.domElement.style.cursor = cursor;
+    },
     dispose(): void {
+      disposed = true;
+      imagery?.dispose();
+      streets.dispose();
+      photos.dispose();
       renderer.setAnimationLoop(null);
       observer.disconnect();
+      controls.dispose();
+      renderer.domElement.removeEventListener("wheel", onWheel);
+      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+      renderer.domElement.removeEventListener("pointerup", onPointerUp);
+      renderer.domElement.removeEventListener("pointermove", onPointerMove);
+      renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
       scene.traverse((obj) => {
         const mesh = obj as Partial<THREE.Mesh>;
         mesh.geometry?.dispose();
@@ -80,31 +423,166 @@ export function mountGlobe(container: HTMLElement): GlobeView {
       });
       renderer.dispose();
       renderer.domElement.remove();
+      labelLayer.remove();
     },
   };
+
+  function addOverlayLabel(text: string, at: LatLon, cls: string) {
+    const el = document.createElement("span");
+    el.className = "overlay-label " + cls;
+    el.textContent = text;
+    labelLayer.appendChild(el);
+    overlayLabels.push({ el, at: latLonToVec(at.lat, at.lon, 1) });
+  }
 }
 
-/** Latitude and longitude lines, slightly above the surface. Equator and prime meridian are brighter. */
+const RING_MAT = new THREE.LineBasicMaterial({ color: 0xffc857 });
+const MEASURE_MAT = new THREE.LineBasicMaterial({ color: 0x9ef0ff });
+
+function line(points: readonly LatLon[], mat: THREE.LineBasicMaterial): THREE.Line {
+  const v = points.map((p) => latLonToVec(p.lat, p.lon, 1.0015));
+  return new THREE.Line(new THREE.BufferGeometry().setFromPoints(v), mat);
+}
+
+/** A small cross at a point, sized in kilometres so it stays visible but not huge. */
+function marker(p: LatLon, mat: THREE.LineBasicMaterial): THREE.LineSegments {
+  const s = 15_000;
+  const pts = [direct(p, 0, s), direct(p, 180, s), direct(p, 90, s), direct(p, 270, s)];
+  const v = pts.map((q) => latLonToVec(q.lat, q.lon, 1.0015));
+  return new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(v), mat);
+}
+
+export function formatKm(m: number): string {
+  return m >= 100_000 ? `${Math.round(m / 1000).toLocaleString("en-US")} km` : `${(m / 1000).toFixed(1)} km`;
+}
+export function formatNm(m: number): string {
+  return `${Math.round(m / 1852).toLocaleString("en-US")} nm`;
+}
+
+function findCountry(p: LatLon): Country | null {
+  return countryAt(p.lat, p.lon) ?? null;
+}
+
+/** Every country as triangles on the sphere, with one colour per vertex so painting is cheap. */
+function buildFills(): { mesh: THREE.Mesh; ranges: Map<string, [number, number]> } {
+  const pos: number[] = [];
+  const ranges = new Map<string, [number, number]>();
+  for (const c of COUNTRIES) {
+    const start = pos.length / 3;
+    for (const poly of c.polygons) {
+      const [outer, ...holes] = poly.map((ring) => {
+        const pts = ring.map(([lon, lat]) => new THREE.Vector2(lon, lat));
+        if (pts.length > 1 && pts[0]!.equals(pts[pts.length - 1]!)) pts.pop();
+        return pts;
+      });
+      if (!outer || outer.length < 3) continue;
+      const all = [outer, ...holes].flat();
+      for (const tri of THREE.ShapeUtils.triangulateShape(outer, holes)) {
+        subdivide(all[tri[0]!]!, all[tri[1]!]!, all[tri[2]!]!, pos);
+      }
+    }
+    ranges.set(c.id, [start, pos.length / 3]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 4), 4));
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  return { mesh, ranges };
+}
+
+/**
+ * Splits a longitude/latitude triangle until its edges are short, then puts it on the sphere.
+ * Whether an edge is split depends only on that edge, so two triangles that share an edge always
+ * split it the same way. That leaves no cracks between them.
+ */
+function subdivide(a: THREE.Vector2, b: THREE.Vector2, c: THREE.Vector2, out: number[], depth = 0): void {
+  const long = (p: THREE.Vector2, q: THREE.Vector2) => depth < 12 && p.distanceTo(q) > MAX_EDGE_DEG;
+  const mid = (p: THREE.Vector2, q: THREE.Vector2) => p.clone().add(q).multiplyScalar(0.5);
+  const lab = long(a, b), lbc = long(b, c), lca = long(c, a);
+  const n = Number(lab) + Number(lbc) + Number(lca);
+  const d = depth + 1;
+  if (n === 0) {
+    for (const p of [a, b, c]) {
+      const v = latLonToVec(p.y, p.x, 1.0002);
+      out.push(v.x, v.y, v.z);
+    }
+  } else if (n === 3) {
+    const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);
+    subdivide(a, ab, ca, out, d); subdivide(ab, b, bc, out, d);
+    subdivide(ca, bc, c, out, d); subdivide(ab, bc, ca, out, d);
+  } else if (n === 1) {
+    // Rotate so the long edge is (p, q).
+    const [p, q, r] = lab ? [a, b, c] : lbc ? [b, c, a] : [c, a, b];
+    const m = mid(p, q);
+    subdivide(p, m, r, out, d); subdivide(m, q, r, out, d);
+  } else {
+    // Two long edges: rotate so they are (p, q) and (q, r); (r, p) stays whole.
+    const [p, q, r] = !lca ? [a, b, c] : !lab ? [b, c, a] : [c, a, b];
+    const pq = mid(p, q), qr = mid(q, r);
+    subdivide(pq, q, qr, out, d); subdivide(p, pq, qr, out, d); subdivide(p, qr, r, out, d);
+  }
+}
+
+function ringSegments(countries: readonly Country[], radius: number): THREE.BufferGeometry {
+  const v: number[] = [];
+  for (const c of countries) {
+    for (const poly of c.polygons) {
+      for (const ring of poly) {
+        for (let i = 1; i < ring.length; i++) {
+          const a = latLonToVec(ring[i - 1]![1], ring[i - 1]![0], radius);
+          const b = latLonToVec(ring[i]![1], ring[i]![0], radius);
+          v.push(a.x, a.y, a.z, b.x, b.y, b.z);
+        }
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
+  return g;
+}
+
+/** A sphere built from latitude/longitude rows, matching latLonToVec. */
+function buildSphere(lonSegments: number, latSegments: number): THREE.BufferGeometry {
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let j = 0; j <= latSegments; j++) {
+    const lat = 90 - (180 * j) / latSegments;
+    for (let i = 0; i <= lonSegments; i++) {
+      const lon = -180 + (360 * i) / lonSegments;
+      const v = latLonToVec(lat, lon, 1);
+      pos.push(v.x, v.y, v.z);
+      uv.push(i / lonSegments, (lat + 90) / 180);
+    }
+  }
+  const row = lonSegments + 1;
+  for (let j = 0; j < latSegments; j++) {
+    for (let i = 0; i < lonSegments; i++) {
+      const a = j * row + i, b = a + row;
+      idx.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
+}
+
 function buildGrid(): THREE.Group {
   const group = new THREE.Group();
-  const r = 1.001;
-  const faint = new THREE.LineBasicMaterial({ color: 0x3d6b85, transparent: true, opacity: 0.45 });
-  const strong = new THREE.LineBasicMaterial({ color: 0x7fc4e0, transparent: true, opacity: 0.8 });
-
-  for (let lat = -75; lat <= 75; lat += GRID_STEP_DEG) {
+  const mat = new THREE.LineBasicMaterial({ color: 0x3d6b85, transparent: true, opacity: 0.22 });
+  for (let lat = -75; lat <= 75; lat += 15) {
     const pts: THREE.Vector3[] = [];
-    for (let lon = -180; lon <= 180; lon += 2) pts.push(latLonToVec(lat, lon, r));
-    group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lat === 0 ? strong : faint));
+    for (let lon = -180; lon <= 180; lon += 1) pts.push(latLonToVec(lat, lon, 1.0003));
+    group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mat));
   }
-  for (let lon = -180; lon < 180; lon += GRID_STEP_DEG) {
+  for (let lon = -180; lon < 180; lon += 15) {
     const pts: THREE.Vector3[] = [];
-    for (let lat = -90; lat <= 90; lat += 2) pts.push(latLonToVec(lat, lon, r));
-    group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lon === 0 ? strong : faint));
+    for (let lat = -90; lat <= 90; lat += 1) pts.push(latLonToVec(lat, lon, 1.0003));
+    group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mat));
   }
   return group;
 }
 
-/** A soft glow around the edge of the Earth. */
 function buildAtmosphere(): THREE.Mesh {
   const material = new THREE.ShaderMaterial({
     transparent: true,
@@ -132,7 +610,17 @@ function buildAtmosphere(): THREE.Mesh {
   return new THREE.Mesh(new THREE.SphereGeometry(1.035, 64, 48), material);
 }
 
-/** Display-only conversion. Not deterministic across browsers, so never use it in the simulation. */
+function raySphere(ray: THREE.Ray, radius: number): THREE.Vector3 | null {
+  const o = ray.origin, d = ray.direction;
+  const b = o.dot(d);
+  const c = o.dot(o) - radius * radius;
+  const disc = b * b - c;
+  if (disc < 0) return null;
+  const t = -b - Math.sqrt(disc);
+  return t < 0 ? null : o.clone().addScaledVector(d, t);
+}
+
+/** Display-only conversion. Longitude 0 faces +Z, 90°E faces +X, north is +Y. */
 export function latLonToVec(latDeg: number, lonDeg: number, radius: number): THREE.Vector3 {
   const lat = THREE.MathUtils.degToRad(latDeg);
   const lon = THREE.MathUtils.degToRad(lonDeg);
@@ -141,4 +629,9 @@ export function latLonToVec(latDeg: number, lonDeg: number, radius: number): THR
     radius * Math.sin(lat),
     radius * Math.cos(lat) * Math.cos(lon),
   );
+}
+
+export function vecToLatLon(v: THREE.Vector3): LatLon {
+  const n = v.clone().normalize();
+  return { lat: THREE.MathUtils.radToDeg(Math.asin(n.y)), lon: THREE.MathUtils.radToDeg(Math.atan2(n.x, n.z)) };
 }

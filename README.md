@@ -1,7 +1,7 @@
 # War Sim (working title)
 
 A browser war simulation game: you see what your side believes, and the truth after the battle.
-The plan is in `ROADMAP.md` in the project files. This is step 1, the project foundation.
+The plan is in `ROADMAP.md` in the project files. Steps 1 and 2 are built: the project foundation, and the theatre map with coalition setup.
 
 ## Run it
 
@@ -20,6 +20,8 @@ npm run dev      # starts the game, open the address it prints (usually http://l
 | `npm run typecheck` | Checks the TypeScript types |
 | `npm run build` | Makes the production version in `dist/` |
 | `npm run check` | All three of the above, in order |
+| `npm run fetch-streets` | Downloads the street map packs for the built-in cities into `public/streets/` |
+| `npm run fetch-imagery` | Downloads NASA satellite imagery again into `public/imagery/` (already included, rarely needed) |
 
 ## Folders
 
@@ -38,5 +40,41 @@ three.js, React or any other package except Zod, or uses `window`, `document` or
 
 ## Pinned versions
 
-TypeScript 7.0.2, Vite 8.4.4, Vitest 5.1.2, React 19.3.1, three 0.187.0, Zustand 5.1.0, Zod 4.6.7.
+TypeScript 7.0.2, Vite 8.4.4, Vitest 5.1.2, React 19.3.1, three 0.187.0, Zustand 5.1.0, Zod 4.6.7,
+world-atlas 2.0.2 (Natural Earth country outlines, public domain), topojson-client 3.1.0.
 Exact versions, no `^`, so every install is the same. `package-lock.json` pins the rest.
+
+## Satellite imagery
+
+`public/imagery/` holds NASA Blue Marble: Next Generation imagery (public domain), downloaded from
+NASA EOSDIS GIBS by `scripts/fetch-imagery.ts`: the whole Earth at about 10 km per pixel and the
+Middle East at about 1 km per pixel. The game ships these files itself, so it never depends on
+another company's map server. Credit is shown on screen in satellite view.
+
+## Street map
+
+Zoom in below about 300 km and the globe shows an OpenStreetMap street map: roads, buildings,
+water, parks, airports and names. Doha and Abu Dhabi with Al Dhafra Air Base ship with the game in
+`public/streets/` (plain .json packs), so they work offline and in the preview link. Everywhere else, the game loads
+tiles from OpenFreeMap (free, no account) while it runs, so it needs internet there.
+Data © OpenStreetMap contributors (ODbL); credit is shown on screen.
+
+## Close-up satellite photos (Esri, optional)
+
+On the Satellite view, below about 300 km, the game can stream real photos sharp enough to see
+houses, from Esri World Imagery. You need your own free key; without one, the game simply uses
+the NASA imagery and street map above.
+
+1. Create a free account at https://location.arcgis.com/ and make an API key with access to
+   **Basemaps** (Location services). Optionally restrict the key to `http://localhost:5173`.
+2. Copy `.env.example` to `.env.local` in this folder and put the key after `VITE_ESRI_KEY=`.
+   `.env.local` stays on your computer: git ignores it. Never put the key in any other file.
+3. Restart `npm run dev`, choose Satellite, and zoom in.
+
+Cost: 2 million tiles a month are free, then $0.15 per 1,000 (https://location.arcgis.com/pricing/,
+checked 16 Dec 2026). One screen is about 49 tiles, and tiles load only when the view stops
+moving. Keep an eye on usage in your ArcGIS dashboard.
+
+Rules: the "Powered by Esri" credit stays on screen, and photos are not saved to disk. A build
+made with a key has the key inside it, so never publish a `dist/` folder built on your computer.
+The preview link is built without a key and cannot show these photos.

@@ -1,48 +1,104 @@
+import { useEffect } from "react";
+import { COUNTRY_BY_ID, isControlled } from "../data";
 import { ENGINE_VERSION } from "../sim";
+import { DetailsPanel, fmtLL } from "./DetailsPanel";
 import { GlobeCanvas } from "./GlobeCanvas";
-import { useUi } from "./store";
+import { SetupPanel } from "./SetupPanel";
+import { useUi, type Tool } from "./store";
+
+const TOOLS: { id: Tool; label: string; key: string }[] = [
+  { id: "select", label: "Select", key: "S" },
+  { id: "measure", label: "Distance", key: "D" },
+  { id: "ring", label: "Range ring", key: "R" },
+];
 
 export function App() {
-  const { leftOpen, rightOpen, toggleLeft, toggleRight } = useUi();
-  const cls = ["app", leftOpen ? "" : "no-left", rightOpen ? "" : "no-right"].join(" ");
+  const s = useUi();
+  const cls = ["app", s.leftOpen ? "" : "no-left", s.rightOpen ? "" : "no-right"].join(" ");
+  const all = [...s.setup.A.countries, ...s.setup.B.countries];
+  const yours = all.filter((id) => isControlled(s.setup, id)).length;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return;
+      const st = useUi.getState();
+      if (e.key === "Escape") { st.setTool("select"); st.clearMarks(); }
+      const t = TOOLS.find((t) => t.key.toLowerCase() === e.key.toLowerCase());
+      if (t) st.setTool(t.id);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   return (
     <div className={cls}>
       <header className="topbar">
-        <button className="icon" onClick={toggleLeft} aria-pressed={leftOpen} title="Forces panel">☰</button>
+        <button className="icon" onClick={s.toggleLeft} aria-pressed={s.leftOpen} title="Setup panel">☰</button>
         <span className="title">WAR SIM</span>
         <span className="tag">working title</span>
+        <div className="seg tools" role="radiogroup" aria-label="Map tool">
+          {TOOLS.map((t) => (
+            <button key={t.id} role="radio" aria-checked={s.tool === t.id} onClick={() => s.setTool(t.id)} title={`${t.label} (${t.key})`}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+        {s.tool === "ring" && (
+          <label className="radius">
+            Radius
+            <input
+              type="number" min={1} max={20000} step={50} value={s.ringRadiusKm}
+              onChange={(e) => s.setRingRadiusKm(Math.max(1, Math.min(20000, Number(e.target.value) || 1)))}
+            />
+            km
+          </label>
+        )}
+        <div className="seg" role="radiogroup" aria-label="Map style">
+          {(["map", "satellite"] as const).map((m) => (
+            <button key={m} role="radio" aria-checked={s.mapStyle === m} onClick={() => s.setMapStyle(m)}>
+              {m === "map" ? "Map" : "Satellite"}
+            </button>
+          ))}
+        </div>
+        <button onClick={s.clearMarks} disabled={!s.measure && s.rings.length === 0}>Clear marks</button>
         <span className="spacer" />
-        <span className="clock" title="Battle time">T+ 00:00:00</span>
-        <span className="status">No battle loaded</span>
-        <button className="icon" onClick={toggleRight} aria-pressed={rightOpen} title="Details panel">ⓘ</button>
+        <span className="clock" title="War time">T+ 00:00:00</span>
+        <button className="icon" onClick={s.toggleRight} aria-pressed={s.rightOpen} title="Details panel">ⓘ</button>
       </header>
 
-      {leftOpen && (
-        <aside className="panel left">
-          <h2>Your forces</h2>
-          <p className="empty">Units appear here in step 4.</p>
-          <h2>Contacts</h2>
-          <p className="empty">What your side believes it has detected. Step 5.</p>
-        </aside>
-      )}
+      {s.leftOpen && <aside className="panel left"><SetupPanel /></aside>}
 
       <main className="view">
         <GlobeCanvas />
+        <div className="map-help">Drag to turn · scroll to zoom · Esc cancels a tool</div>
+        <div className="map-credit">
+          {s.photos.credit && <div>{s.photos.credit}</div>}
+          {s.mapStyle === "satellite" && s.photos.status === "bad-key" && <div className="warn">Close-up photos are off: the Esri key was refused. Check VITE_ESRI_KEY in .env.local.</div>}
+          {s.mapStyle === "satellite" && s.photos.status === "unreachable" && <div className="warn">Close-up photos could not be reached (offline?).</div>}
+          {s.streetsCredit && <div>{s.streetsCredit}</div>}
+          {s.mapStyle === "satellite" && (
+            <div>
+              {s.imagery.state === "ready" ? s.imagery.credit
+                : s.imagery.state === "error" ? `Satellite imagery could not load: ${s.imagery.message}`
+                : "Loading satellite imagery…"}
+            </div>
+          )}
+        </div>
       </main>
 
-      {rightOpen && (
-        <aside className="panel right">
-          <h2>Details</h2>
-          <p className="empty">Select a unit or contact to see it here.</p>
-          <h2>Why?</h2>
-          <p className="empty">Every result will explain itself here. Step 9.</p>
-        </aside>
-      )}
+      {s.rightOpen && <aside className="panel right"><DetailsPanel /></aside>}
 
       <footer className="timeline">
-        <button disabled title="Play (step 3)">▶</button>
-        <div className="track"><div className="head" /></div>
+        <button disabled title="Play (step 5)">▶</button>
+        <span className="status">
+          {all.length === 0
+            ? "No war set up yet"
+            : `${s.setup.A.countries.length} against ${s.setup.B.countries.length} countries · you control ${yours}, the computer ${all.length - yours}`}
+        </span>
+        <span className="spacer" />
+        <span className="cursor">
+          {s.hover.point ? `${fmtLL(s.hover.point)} · ${s.hover.countryId ? COUNTRY_BY_ID.get(s.hover.countryId)?.name : "Sea"}` : ""}
+        </span>
         <span className="version">engine {ENGINE_VERSION}</span>
       </footer>
     </div>
