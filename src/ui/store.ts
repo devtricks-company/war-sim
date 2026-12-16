@@ -31,6 +31,8 @@ interface UiState {
   photos: { credit: string | null; status: "off" | "ok" | "bad-key" | "unreachable" };
   /** Increments to ask the globe to fly somewhere. */
   flyTo: { target: LatLon; altitude: number; n: number } | null;
+  /** Map id of the country whose capability sheet is open, or null. */
+  sheetId: string | null;
 
   toggleLeft(): void;
   toggleRight(): void;
@@ -49,6 +51,8 @@ interface UiState {
   removeRing(i: number): void;
   clearMarks(): void;
   flyToCountry(id: string): void;
+  flyToPoint(lat: number, lon: number, altitude: number): void;
+  openSheet(id: string | null): void;
   setMapStyle(s: MapStyle): void;
 }
 
@@ -64,6 +68,7 @@ export const useUi = create<UiState>()((set, get) => ({
   hover: { point: null, countryId: null },
   selectedId: null,
   flyTo: null,
+  sheetId: null,
   mapStyle: "map",
   imagery: { state: "idle" },
   streetsCredit: null,
@@ -99,6 +104,8 @@ export const useUi = create<UiState>()((set, get) => ({
   clearMarks: () => set({ measure: null, rings: [] }),
   setMapStyle: (mapStyle) =>
     set((s) => ({ mapStyle, imagery: mapStyle === "satellite" && s.imagery.state === "idle" ? { state: "loading" } : s.imagery })),
+  flyToPoint: (lat, lon, altitude) => set({ sheetId: null, flyTo: { target: { lat, lon }, altitude, n: Date.now() } }),
+  openSheet: (sheetId) => set({ sheetId }),
   flyToCountry: (id) => {
     const c = COUNTRY_BY_ID.get(id);
     if (!c) return;

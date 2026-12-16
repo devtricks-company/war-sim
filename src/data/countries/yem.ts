@@ -1,0 +1,69 @@
+import { r } from "../sourced";
+import type { CountryForces } from "./schema";
+import { NE, OA, PRE_WAR, W } from "./sources";
+
+/**
+ * Yemen: the Houthi movement (Ansar Allah), which holds Sanaa and the Red Sea coast. Read 16 Dec 2026.
+ * No public body publishes Houthi stock numbers; every count here is our estimate and marked so.
+ */
+const HOUTHI = W("Houthi_movement");
+const USIP = "https://iranprimer.usip.org/node/12951";
+const WILSON = "https://www.wilsoncenter.org/article/houthi-arsenal";
+const EST = "Game estimate: no published figure";
+
+export const YEM: CountryForces = {
+  id: "YEM",
+  mapId: "887",
+  name: "Yemen (Houthis)",
+  forces: "Houthi movement (Ansar Allah) armed forces; not the internationally recognised government",
+  asOf: PRE_WAR,
+  summary:
+    "An armed movement holding north-west Yemen, supplied by Iran. It fires ballistic and cruise " +
+    "missiles and drones at Israel, Saudi Arabia and shipping in the Red Sea, from mobile launchers " +
+    "hidden in mountains. It has no air force or real air defence.",
+  bases: [
+    { id: "sanaa", name: "Sanaa (leadership and airport)", lat: 15.476, lon: 44.22, kind: "command", source: OA("OYSN") },
+    { id: "hodeidah", name: "Hodeidah port and launch areas", lat: 14.752, lon: 42.976, kind: "naval", source: NE },
+    { id: "saada", name: "Saada mountains (Houthi heartland)", lat: 16.968, lon: 43.728, kind: "missile", source: NE, note: "Approximate." },
+    { id: "dhamar", name: "Dhamar launch area", lat: 14.557, lon: 44.387, kind: "missile", source: NE, note: "Approximate." },
+  ],
+  units: [
+    { id: "ballistic", name: "Missile forces: Burkan-3 launchers", equipment: "burkan-3", base: "saada", count: r(10, 30, USIP, { estimate: true, note: EST }) },
+    { id: "toufan", name: "Missile forces: Toufan launchers", equipment: "toufan", base: "dhamar", count: r(5, 20, USIP, { estimate: true, note: EST }) },
+    { id: "palestine", name: "Missile forces: Palestine-2 launchers", equipment: "palestine-2", base: "dhamar", count: r(3, 10, USIP, { estimate: true, note: EST }) },
+    { id: "quds", name: "Quds-4 cruise missile launchers", equipment: "quds-4", base: "saada", count: r(5, 15, USIP, { estimate: true, note: EST }) },
+    { id: "drones", name: "Drone units (Samad-3, Waid)", equipment: "samad-3", base: "sanaa", count: r(10, 30, USIP, { estimate: true, note: `${EST}; launch teams` }) },
+    { id: "anti-ship", name: "Coastal anti-ship missile teams", equipment: "noor", base: "hodeidah", count: r(5, 20, USIP, { estimate: true, note: "Houthi C-802 copies, modelled with Noor" }) },
+  ],
+  stocks: [
+    { equipment: "burkan-3", count: r(50, 200, WILSON, { estimate: true, note: EST }) },
+    { equipment: "toufan", count: r(20, 100, WILSON, { estimate: true, note: EST }) },
+    { equipment: "palestine-2", count: r(10, 60, WILSON, { estimate: true, note: EST }) },
+    { equipment: "quds-4", count: r(30, 150, WILSON, { estimate: true, note: EST }) },
+    { equipment: "samad-3", count: r(100, 500, WILSON, { estimate: true, note: EST }) },
+    { equipment: "shahed-136", count: r(100, 500, WILSON, { estimate: true, note: "Waid, the Houthi Shahed-136" }) },
+    { equipment: "noor", count: r(50, 200, WILSON, { estimate: true, note: EST }) },
+  ],
+  strengths: [
+    "Mobile launchers hidden in mountains: years of Saudi, US and Israeli strikes did not stop the firing.",
+    "Reaches Israel (about 2,000 km) and all of Saudi Arabia.",
+    "Can shut the Red Sea to shipping with drones and anti-ship missiles.",
+  ],
+  weaknesses: [
+    "Small stocks that depend on parts smuggled from Iran.",
+    "No air force and almost no air defence.",
+    "Missiles to Israel fly long and slow enough for Arrow and THAAD to catch most of them.",
+  ],
+  doctrine: [
+    "Fires at Israel and at shipping when Iran is attacked; keeps going whatever the losses.",
+    "Spreads launches over time rather than firing big salvos.",
+    "Hits Saudi oil sites if Saudi Arabia joins the war.",
+  ],
+  sinceThen: ["The Houthis fired missiles and drones at Israel and Gulf targets during the 2026 war."],
+  sources: [
+    { title: "Houthi movement (Wikipedia)", url: HOUTHI, date: "2026-12-16" },
+    { title: "USIP Iran Primer: Houthi explainer, military arsenal", url: USIP, date: "2026-12-16" },
+    { title: "Wilson Center: Houthi arsenal", url: WILSON, date: "2026-12-16" },
+  ],
+  approved: null,
+};

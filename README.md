@@ -31,7 +31,7 @@ npm run dev      # starts the game, open the address it prints (usually http://l
 | `src/sim` | The simulation engine. Runs in a Web Worker, in tests and later on a server | `shared`, `data`, `zod` |
 | `src/render` | The three.js globe and everything drawn on it | anything |
 | `src/ui` | React panels, Zustand interface state | anything |
-| `src/data` | Equipment files and their Zod schemas | `shared`, `zod` |
+| `src/data` | Equipment catalogue (`equipment/`), country forces (`countries/`), map data and their Zod schemas | `shared`, `zod` |
 | `src/shared` | Types and geo math used by both sides | nothing from the others |
 | `tests` | Vitest tests | anything |
 | `scripts` | Project tools, such as the architecture check | Node only |
@@ -44,6 +44,13 @@ three.js, React or any other package except Zod, or uses `window`, `document` or
 TypeScript 7.0.2, Vite 8.4.4, Vitest 5.1.2, React 19.3.1, three 0.187.0, Zustand 5.1.0, Zod 4.6.7,
 world-atlas 2.0.2 (Natural Earth country outlines, public domain), topojson-client 3.1.0.
 Exact versions, no `^`, so every install is the same. `package-lock.json` pins the rest.
+
+## Equipment and countries
+
+- `src/data/equipment/`: about 100 weapon types (aircraft, drones, missiles, rockets, air defence, ships, satellites, radars). Every real-world number stores its source, the date it was read, and a range when sources disagree (the game uses the middle).
+- `src/data/countries/<iso3>.ts`: one file per country: bases with positions, units, stocks, strengths, weaknesses, how the computer plays it, and what changed since. The example war's numbers describe 27 Feb 2026, the day before the 2026 Iran war.
+- In the game: **Capability sheets** in the top bar, or click a country and choose **Open capability sheet**. Hover a number to see its source; "est." marks our own estimate.
+- `approved` in each country file holds the date Jay approved its sheet, or `null` while waiting.
 
 ## Satellite imagery
 

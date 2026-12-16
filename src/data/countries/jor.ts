@@ -1,0 +1,43 @@
+import { n, r } from "../sourced";
+import type { CountryForces } from "./schema";
+import { NE, OA, PRE_WAR, W, WAF } from "./sources";
+
+/** Jordan, as it stood on 27 Feb 2026. Read 16 Dec 2026. */
+const RJAF = W("Royal_Jordanian_Air_Force");
+
+export const JOR: CountryForces = {
+  id: "JOR",
+  mapId: "400",
+  name: "Jordan",
+  forces: "Jordan Armed Forces (Royal Jordanian Air Force, Air Defence)",
+  asOf: PRE_WAR,
+  summary:
+    "A small F-16 force that sits on the path of Iranian missiles and drones flying to Israel, and " +
+    "helped shoot them down in April and October 2024. It hosts US aircraft at Muwaffaq Salti.",
+  bases: [
+    { id: "muwaffaq-salti", name: "Muwaffaq Salti Air Base", lat: 31.826, lon: 36.782, kind: "air", source: OA("OJMS") },
+    { id: "prince-hassan", name: "Prince Hassan Air Base", lat: 32.161, lon: 37.149, kind: "air", source: OA("OJHF") },
+    { id: "amman-ad", name: "Air defence sites, Amman", lat: 31.95, lon: 35.93, kind: "air-defence", source: NE, note: "Game position." },
+  ],
+  units: [
+    { id: "f16", name: "F-16AM/BM wing", equipment: "f-16", base: "muwaffaq-salti", count: n(62, RJAF, { note: `${WAF}: 44 AM and 18 BM` }) },
+    { id: "hawk", name: "I-Hawk batteries", equipment: "hawk", base: "amman-ad", count: n(14, W("MIM-23_Hawk")) },
+    { id: "patriot", name: "Patriot batteries", equipment: "patriot-pac2", base: "amman-ad", count: r(3, 4, W("MIM-104_Patriot")) },
+  ],
+  stocks: [
+    { equipment: "hawk", count: r(300, 600, W("MIM-23_Hawk"), { estimate: true }) },
+    { equipment: "patriot-pac2", count: r(50, 150, W("MIM-104_Patriot"), { estimate: true }) },
+  ],
+  strengths: ["Right under the flight path from Iran and Iraq to Israel.", "Experienced at intercepting drones in 2024."],
+  weaknesses: ["Old F-16s and a small budget.", "Little defence against ballistic missiles."],
+  doctrine: [
+    "Shoots down whatever crosses its airspace; does not strike Iran.",
+    "Protects first: Amman and the air bases.",
+  ],
+  sinceThen: ["Jordan joined the coalition against Iran in the 2026 war."],
+  sources: [
+    { title: "Royal Jordanian Air Force (Wikipedia, inventory from FlightGlobal 2026)", url: RJAF, date: "2026-12-16" },
+    { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/JO/", date: "2026-12-16" },
+  ],
+  approved: null,
+};
