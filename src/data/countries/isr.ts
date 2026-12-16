@@ -1,0 +1,96 @@
+import { n, r } from "../sourced";
+import type { CountryForces } from "./schema";
+import { OA, NE, PRE_WAR, W, WAF } from "./sources";
+
+/** Israel, as it stood on 27 Feb 2026. Read 16 Dec 2026. */
+const IAF = W("Israeli_Air_Force");
+const WAR = W("2026_Iran_war");
+
+export const ISR: CountryForces = {
+  id: "ISR",
+  mapId: "376",
+  name: "Israel",
+  forces: "Israel Defense Forces (Israeli Air Force, Israeli Navy, Air Defence Command)",
+  asOf: PRE_WAR,
+  summary:
+    "The strongest air force in the region, with F-35Is and long-range strike experience over Iran, " +
+    "and the most complete missile defence in the world: Arrow 3 in space, Arrow 2 and David's Sling " +
+    "high up, Iron Dome low down. Its limit is interceptor stocks, which large salvos drain fast.",
+  bases: [
+    { id: "nevatim", name: "Nevatim Air Base", lat: 31.208, lon: 35.012, kind: "air", source: OA("LLNV") },
+    { id: "ramon", name: "Ramon Air Base", lat: 30.776, lon: 34.667, kind: "air", source: OA("LLRM") },
+    { id: "hatzerim", name: "Hatzerim Air Base", lat: 31.233, lon: 34.663, kind: "air", source: OA("LLHB") },
+    { id: "tel-nof", name: "Tel Nof Air Base", lat: 31.84, lon: 34.822, kind: "air", source: OA("LLEK") },
+    { id: "ramat-david", name: "Ramat David Air Base", lat: 32.665, lon: 35.18, kind: "air", source: OA("LLRD") },
+    { id: "hatzor", name: "Hatzor Air Base", lat: 31.763, lon: 34.727, kind: "air", source: OA("LLHS") },
+    { id: "palmachim", name: "Palmachim Air Base and space launch site", lat: 31.898, lon: 34.691, kind: "air", source: W("Palmachim_Airbase") },
+    { id: "haifa", name: "Haifa naval base", lat: 32.82, lon: 35.0, kind: "naval", source: NE, note: "Approximate: port position." },
+    { id: "kirya", name: "Kirya (General Staff, Tel Aviv)", lat: 32.074, lon: 34.787, kind: "command", source: NE, note: "Approximate." },
+    { id: "ad-centre", name: "Air defence sites, centre", lat: 31.95, lon: 34.85, kind: "air-defence", source: NE, note: "Game position: batteries cover Tel Aviv and Jerusalem." },
+    { id: "ad-north", name: "Air defence sites, north", lat: 32.8, lon: 35.2, kind: "air-defence", source: NE, note: "Game position: covers Haifa and the Lebanese border." },
+    { id: "ad-south", name: "Air defence sites, south", lat: 31.0, lon: 34.9, kind: "air-defence", source: NE, note: "Game position: covers the Negev bases and Dimona." },
+    { id: "dimona", name: "Shimon Peres Negev Nuclear Research Center (Dimona)", lat: 31.001, lon: 35.146, kind: "nuclear", source: W("Shimon_Peres_Negev_Nuclear_Research_Center") },
+  ],
+  units: [
+    { id: "f35i", name: "F-35I Adir squadrons", equipment: "f-35a", base: "nevatim", count: n(48, IAF, { note: WAF }) },
+    { id: "f15i", name: "F-15I Ra'am squadron", equipment: "f-15e", base: "hatzerim", count: n(25, IAF, { note: WAF }) },
+    { id: "f15c", name: "F-15A/B/C/D Baz squadrons", equipment: "f-15c", base: "tel-nof", count: n(87, IAF, { note: `${WAF}: 66 single-seat and 21 two-seat` }) },
+    { id: "f16-ramon", name: "F-16I Sufa squadrons", equipment: "f-16", base: "ramon", count: n(98, IAF, { note: "F-16I total; WAF lists 173 F-16C/I and 49 D" }) },
+    { id: "f16-ramat", name: "F-16C/D Barak squadrons", equipment: "f-16", base: "ramat-david", count: n(124, IAF, { note: "remaining F-16C/D of the WAF total of 222" }) },
+    { id: "tankers", name: "Boeing 707 Re'em tankers", equipment: "kc-135r", base: "nevatim", count: n(7, IAF, { note: `${WAF}. Modelled as KC-135R: same airframe family` }) },
+    { id: "aew", name: "G550 Eitam early warning", equipment: "g550-eitam", base: "nevatim", count: n(2, IAF, { note: WAF }) },
+    { id: "heron", name: "Heron TP (Eitan) drones", equipment: "heron-tp", base: "palmachim", count: r(10, 20, W("IAI_Eitan"), { estimate: true }) },
+    { id: "hermes", name: "Hermes 900 drones", equipment: "hermes-900", base: "palmachim", count: r(10, 20, W("Elbit_Hermes_900"), { estimate: true }) },
+    { id: "arrow3", name: "Arrow 3 batteries", equipment: "arrow-3", base: "ad-centre", count: r(2, 3, W("Arrow_3"), { estimate: true }) },
+    { id: "arrow2", name: "Arrow 2 batteries", equipment: "arrow-2", base: "ad-south", count: r(2, 3, W("Arrow_(missile)"), { estimate: true }) },
+    { id: "davids-sling", name: "David's Sling batteries", equipment: "davids-sling", base: "ad-centre", count: r(2, 4, W("David's_Sling"), { estimate: true }) },
+    { id: "iron-dome-c", name: "Iron Dome batteries, centre and south", equipment: "iron-dome", base: "ad-centre", count: n(5, W("Iron_Dome"), { estimate: true, note: "half of 10 batteries (Wikipedia)" }) },
+    { id: "iron-dome-n", name: "Iron Dome batteries, north", equipment: "iron-dome", base: "ad-north", count: n(5, W("Iron_Dome"), { estimate: true, note: "half of 10 batteries" }) },
+    { id: "green-pine", name: "Green Pine radars", equipment: "green-pine", base: "ad-centre", count: r(2, 4, W("Arrow_(missile)"), { estimate: true }) },
+    { id: "saar6", name: "Sa'ar 6 corvettes", equipment: "saar-6", base: "haifa", count: n(4, W("Sa'ar_6-class_corvette")) },
+    { id: "saar5", name: "Sa'ar 5 corvettes", equipment: "saar-5", base: "haifa", count: n(3, W("Sa'ar_5-class_corvette")) },
+    { id: "ofek-o", name: "Ofek optical satellites", equipment: "ofek-optical", base: "palmachim", count: r(2, 4, W("Ofeq"), { estimate: true }) },
+    { id: "ofek-r", name: "Ofek radar satellites", equipment: "ofek-radar", base: "palmachim", count: r(1, 2, W("Ofeq"), { estimate: true }) },
+    { id: "lora", name: "LORA missile launchers", equipment: "lora", base: "ad-south", count: r(2, 6, W("LORA_(missile)"), { estimate: true }) },
+  ],
+  stocks: [
+    { equipment: "arrow-3", count: r(50, 150, WAR, { estimate: true, note: "no public number; heavily used in 2024 and June 2025" }) },
+    { equipment: "arrow-2", count: r(50, 150, WAR, { estimate: true, note: "no public number" }) },
+    { equipment: "davids-sling", count: r(100, 250, W("David's_Sling"), { estimate: true }) },
+    { equipment: "iron-dome", count: r(1000, 2000, W("Iron_Dome"), { estimate: true, note: "20 launchers per battery hold 400 Tamir; reserves unknown" }) },
+    { equipment: "rampage", count: r(100, 400, W("Rampage_(missile)"), { estimate: true }) },
+    { equipment: "lora", count: r(20, 60, W("LORA_(missile)"), { estimate: true }) },
+    { equipment: "gbu-31", count: r(2000, 6000, W("GBU-31"), { estimate: true, note: "US deliveries since 2023 are in the thousands" }) },
+  ],
+  strengths: [
+    "F-35Is and F-15Is with real experience striking Iran (October 2024, June 2025).",
+    "Four layers of missile defence, the most complete in the world, joined to US radars and ships.",
+    "Own reconnaissance satellites and the best intelligence on Iran in the region.",
+    "Close coordination with US forces, including US THAAD batteries in Israel.",
+  ],
+  weaknesses: [
+    "Small country: a few air bases and cities hold most of what matters.",
+    "Interceptor stocks are limited and slow to rebuild; Arrow interceptors cost millions each.",
+    "Iran is 1,000-1,500 km away: strikes need tankers, and Israel has only seven old ones.",
+    "Fronts in Lebanon, Yemen, Iraq and Iran at the same time split the defence.",
+  ],
+  doctrine: [
+    "Protects first: cities, air bases (Nevatim, Tel Nof, Ramat David) and the Dimona centre.",
+    "Strikes first at what threatens it most: launchers, air defence, then leadership and nuclear sites.",
+    "Uses Arrow 3 against long-range missiles early, saving Arrow 2 and David's Sling for what gets through.",
+    "Lets Iron Dome ignore rockets heading for open ground.",
+  ],
+  sinceThen: [
+    "From 28 Feb 2026 Israel struck Iran together with the US; Iranian salvos hit Israel repeatedly.",
+    "Interceptor stocks fell sharply; numbers are not public.",
+    "A new war with Hezbollah in Lebanon ran alongside the Iran war.",
+  ],
+  sources: [
+    { title: "Israeli Air Force (Wikipedia, inventory from FlightGlobal 2026)", url: IAF, date: "2026-12-16" },
+    { title: "Iron Dome (Wikipedia)", url: W("Iron_Dome"), date: "2026-12-16" },
+    { title: "Arrow 3 (Wikipedia)", url: W("Arrow_3"), date: "2026-12-16" },
+    { title: "2026 Iran war (Wikipedia)", url: WAR, date: "2026-12-16" },
+    { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/IL/", date: "2026-12-16" },
+  ],
+  approved: null,
+};

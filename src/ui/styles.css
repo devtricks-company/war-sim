@@ -145,3 +145,59 @@ button.primary:hover { filter: brightness(1.1); }
   text-shadow: 0 0 3px #000, 0 0 2px #000; max-width: 60%; text-align: right;
 }
 .map-credit .warn { color: #ffc98a; }
+
+/* Capability sheets (step 3) */
+.forces-mini ul { list-style: none; padding: 0; margin: 8px 0; font-size: 13px; }
+.forces-mini li { padding: 2px 0; }
+.forces-mini b { color: #fff; font-variant-numeric: tabular-nums; }
+.sheets {
+  position: fixed; top: 44px; bottom: 48px; left: 0; right: 0; z-index: 5; display: grid; grid-template-columns: 210px 1fr;
+  background: var(--bg);
+}
+.sheet-tabs { border-right: 1px solid var(--line); overflow: auto; padding: 10px 0; }
+.sheet-tabs-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.15em; color: var(--muted); padding: 4px 14px 8px; }
+.sheet-tabs button {
+  display: flex; width: 100%; justify-content: space-between; align-items: center; border: 0; border-radius: 0;
+  height: 32px; padding: 0 14px; text-align: left;
+}
+.sheet-tabs button.on { background: #1b3a50; color: #fff; }
+.sheet-tabs .tick { color: #ffc857; font-weight: 700; }
+.sheet-tabs .tick.ok { color: #6fdc8c; }
+.sheet-scroll { overflow: auto; }
+.sheet { max-width: 1100px; padding: 20px 32px 40px; }
+.sheet-close { position: absolute; top: 10px; right: 14px; font-size: 22px; width: 32px; height: 32px; }
+.sheet-head { display: flex; gap: 16px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; padding-right: 30px; }
+.sheet-head h1 { margin: 0; font-size: 26px; }
+.sheet-meta { display: flex; gap: 6px; flex-wrap: wrap; }
+.pill { font-size: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 3px 10px; color: var(--muted); }
+.pill.side-a { border-color: var(--a); color: #fff; background: #2f7de133; }
+.pill.side-b { border-color: var(--b); color: #fff; background: #e0533d33; }
+.pill.wait { border-color: #ffc85799; color: #ffc857; }
+.pill.ok { border-color: #6fdc8c99; color: #6fdc8c; }
+.sheet-summary { font-size: 15px; line-height: 1.5; max-width: 820px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 16px 0 8px; }
+.tile { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; background: #0b1924; }
+.tile-num { font-size: 22px; font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; }
+.tile-label { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.sheet-cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 32px; }
+@media (max-width: 1100px) { .sheet-cols { grid-template-columns: 1fr; } }
+.sheet h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.15em; color: var(--muted); margin: 22px 0 8px; font-weight: 600; }
+.sheet h3 { font-size: 14px; margin: 16px 0 6px; color: var(--accent); font-weight: 600; }
+.sheet table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sheet td { padding: 5px 6px; border-top: 1px solid #13293a; vertical-align: top; }
+.sheet td.n { width: 120px; white-space: nowrap; text-align: right; }
+.sheet .sub { font-size: 12px; color: var(--muted); }
+.sheet caption { text-align: left; font-size: 12px; color: var(--muted); padding: 8px 0 2px; }
+.sheet table.stocks td { color: #c9d6de; }
+.sourced .num { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sourced a { text-decoration: none; }
+.sourced a:hover .num { text-decoration: underline; color: var(--accent); }
+.est { font-size: 10px; color: #ffc857; border: 1px solid #ffc85766; border-radius: 3px; padding: 0 3px; margin-left: 5px; vertical-align: 1px; }
+.sheet ul { padding-left: 18px; margin: 0; font-size: 13px; line-height: 1.5; }
+.sheet ul.since li { color: #ffc98a; }
+.sheet ul.bases, .sheet ul.sources { list-style: none; padding: 0; }
+.sheet ul.bases .link { height: auto; min-height: 26px; font-size: 13px; }
+.kind { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; border-radius: 3px; padding: 1px 5px; background: #1b3a50; color: #bcd; min-width: 74px; text-align: center; }
+.kind.k-missile { background: #5a2a22; } .kind.k-nuclear { background: #5a4a10; } .kind.k-oil { background: #3c3c3c; }
+.kind.k-air-defence { background: #1f4a33; } .kind.k-naval { background: #1e3460; }
+.sheet ul.sources a { color: var(--accent); }

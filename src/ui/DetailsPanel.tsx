@@ -1,10 +1,10 @@
-import { COUNTRY_BY_ID, isControlled, sideOf } from "../data";
+import { COUNTRY_BY_ID, FORCES_BY_MAP_ID, isControlled, sideOf, sheetTotals } from "../data";
 import { formatKm, formatNm } from "../render";
 import { inverse } from "../shared";
 import { useUi } from "./store";
 
 export function DetailsPanel() {
-  const { setup, selectedId, assignCountry, toggleCountryControl, flyToCountry, measure, rings, removeRing, tool } = useUi();
+  const { openSheet, setup, selectedId, assignCountry, toggleCountryControl, flyToCountry, measure, rings, removeRing, tool } = useUi();
   const country = selectedId ? COUNTRY_BY_ID.get(selectedId) : undefined;
   const side = selectedId ? sideOf(setup, selectedId) : undefined;
 
@@ -32,7 +32,7 @@ export function DetailsPanel() {
             )}
             <button onClick={() => flyToCountry(country.id)}>Fly here</button>
           </div>
-          <p className="hint">Forces and bases appear here in steps 3 and 4.</p>
+          <ForcesCard id={country.id} onOpen={() => openSheet(country.id)} />
         </div>
       )}
 
@@ -76,4 +76,26 @@ function MeasureCard({ a, b }: { a: { lat: number; lon: number }; b: { lat: numb
 
 export function fmtLL(p: { lat: number; lon: number }): string {
   return `${Math.abs(p.lat).toFixed(2)}°${p.lat >= 0 ? "N" : "S"} ${Math.abs(p.lon).toFixed(2)}°${p.lon >= 0 ? "E" : "W"}`;
+}
+
+function ForcesCard({ id, onOpen }: { id: string; onOpen: () => void }) {
+  const f = FORCES_BY_MAP_ID.get(id);
+  if (!f) return <p className="hint">No forces file for this country yet. Countries are added as data (see the add-country skill).</p>;
+  const t = sheetTotals(f);
+  const k = (v: number) => Math.round(v).toLocaleString("en-GB");
+  const span = (x: { lo: number; hi: number }) => (x.lo === x.hi ? k(x.lo) : `${k(x.lo)}–${k(x.hi)}`);
+  return (
+    <div className="forces-mini">
+      <div className="muted">{f.forces}</div>
+      <ul>
+        {t.combatAircraft.hi > 0 && <li><b>{span(t.combatAircraft)}</b> combat aircraft</li>}
+        {t.missiles.hi > 0 && <li><b>{span(t.missiles)}</b> missiles, rockets and guided bombs</li>}
+        {t.attackDrones.hi > 0 && <li><b>{span(t.attackDrones)}</b> attack drones</li>}
+        {t.interceptors.hi > 0 && <li><b>{span(t.interceptors)}</b> interceptors</li>}
+        <li><b>{t.bases}</b> bases and sites</li>
+      </ul>
+      <button className="primary" onClick={onOpen}>Open capability sheet</button>
+      <p className="hint">{f.approved ? `Approved ${f.approved}.` : "Waiting for your approval."} Numbers as of {f.asOf}, before the war.</p>
+    </div>
+  );
 }

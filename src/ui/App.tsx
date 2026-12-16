@@ -1,6 +1,7 @@
 import { useEffect } from "react";
-import { COUNTRY_BY_ID, isControlled } from "../data";
+import { COUNTRY_BY_ID, FORCES, FORCES_BY_MAP_ID, isControlled } from "../data";
 import { ENGINE_VERSION } from "../sim";
+import { CapabilitySheets } from "./CapabilitySheet";
 import { DetailsPanel, fmtLL } from "./DetailsPanel";
 import { GlobeCanvas } from "./GlobeCanvas";
 import { SetupPanel } from "./SetupPanel";
@@ -22,6 +23,7 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
       const st = useUi.getState();
+      if (st.sheetId) return; // the sheet handles its own keys
       if (e.key === "Escape") { st.setTool("select"); st.clearMarks(); }
       const t = TOOLS.find((t) => t.key.toLowerCase() === e.key.toLowerCase());
       if (t) st.setTool(t.id);
@@ -61,6 +63,9 @@ export function App() {
           ))}
         </div>
         <button onClick={s.clearMarks} disabled={!s.measure && s.rings.length === 0}>Clear marks</button>
+        <button onClick={() => s.openSheet(s.sheetId ? null : (s.selectedId && FORCES_BY_MAP_ID.has(s.selectedId) ? s.selectedId : FORCES[0]!.mapId))} aria-pressed={!!s.sheetId}>
+          Capability sheets
+        </button>
         <span className="spacer" />
         <span className="clock" title="War time">T+ 00:00:00</span>
         <button className="icon" onClick={s.toggleRight} aria-pressed={s.rightOpen} title="Details panel">ⓘ</button>
@@ -70,6 +75,7 @@ export function App() {
 
       <main className="view">
         <GlobeCanvas />
+        <CapabilitySheets />
         <div className="map-help">Drag to turn · scroll to zoom · Esc cancels a tool</div>
         <div className="map-credit">
           {s.photos.credit && <div>{s.photos.credit}</div>}

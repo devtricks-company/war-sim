@@ -1,0 +1,63 @@
+import { n, r } from "../sourced";
+import type { CountryForces } from "./schema";
+import { NE, OA, PRE_WAR, W, WAF } from "./sources";
+
+/** Qatar, as it stood on 27 Feb 2026. Read 16 Dec 2026. */
+const QEAF = W("Qatar_Emiri_Air_Force");
+const PATRIOT = W("MIM-104_Patriot");
+
+export const QAT: CountryForces = {
+  id: "QAT",
+  mapId: "634",
+  name: "Qatar",
+  forces: "Qatar Armed Forces (Qatar Emiri Air Force, Qatar Emiri Navy)",
+  asOf: PRE_WAR,
+  summary:
+    "A tiny state with a new, modern air force of Rafales, F-15QAs and Typhoons, and host of Al Udeid, " +
+    "the largest US air base in the Middle East. It shares the world's largest gas field with Iran " +
+    "and has kept talking to Tehran.",
+  bases: [
+    { id: "al-udeid", name: "Al Udeid Air Base", lat: 25.117, lon: 51.315, kind: "air", source: OA("OTBH") },
+    { id: "dukhan", name: "Tamim Air Base (Dukhan)", lat: 25.468, lon: 50.999, kind: "air", source: "https://ourairports.com/airports/QA-0001/" },
+    { id: "doha-ad", name: "Air defence sites, Doha", lat: 25.3, lon: 51.5, kind: "air-defence", source: NE, note: "Game position." },
+    { id: "ras-laffan", name: "Ras Laffan gas terminal", lat: 25.92, lon: 51.55, kind: "oil", source: W("Ras_Laffan_Industrial_City") },
+    { id: "doha-naval", name: "Doha naval base", lat: 25.3, lon: 51.55, kind: "naval", source: NE, note: "Approximate." },
+  ],
+  units: [
+    { id: "f15qa", name: "F-15QA wing", equipment: "f-15e", base: "al-udeid", count: n(48, QEAF, { note: WAF }) },
+    { id: "rafale", name: "Rafale wing", equipment: "rafale", base: "dukhan", count: n(36, QEAF, { note: WAF }) },
+    { id: "typhoon", name: "Typhoon squadron", equipment: "typhoon", base: "dukhan", count: n(24, QEAF, { note: WAF }) },
+    { id: "patriot", name: "Patriot batteries", equipment: "patriot-pac3", base: "doha-ad", count: n(10, PATRIOT, { note: "10 fire units ordered in 2014" }) },
+    { id: "nasams", name: "NASAMS batteries", equipment: "nasams", base: "ras-laffan", count: r(1, 3, W("NASAMS"), { estimate: true, note: "ordered 2022" }) },
+  ],
+  stocks: [
+    { equipment: "patriot-pac3", count: r(500, 768, PATRIOT, { estimate: true, note: "768 PAC-3 approved for sale in 2014; how many delivered is not public" }) },
+    { equipment: "patriot-pac2", count: n(34, PATRIOT, { note: "GEM-T approved in 2014" }) },
+    { equipment: "nasams", count: r(50, 150, W("NASAMS"), { estimate: true }) },
+    { equipment: "storm-shadow", count: r(30, 80, W("Storm_Shadow"), { estimate: true, note: "bought with the Rafales" }) },
+  ],
+  strengths: [
+    "108 modern fighters bought in the last ten years.",
+    "Al Udeid brings US command, tankers and bombers next door.",
+    "Patriot cover for a very small area.",
+  ],
+  weaknesses: [
+    "Tiny country: two air bases and one gas terminal hold most of what matters.",
+    "Young air force, short on experienced pilots.",
+    "190 km from Iran's coast: very short warning time. Iran fired missiles at Al Udeid in June 2025.",
+  ],
+  doctrine: [
+    "Protects first: Ras Laffan, Doha and Al Udeid.",
+    "Avoids striking Iran; defends and supports the US from its bases.",
+    "Keeps diplomatic contact with Iran open.",
+  ],
+  sinceThen: [
+    "Qatar joined the coalition against Iran in the 2026 war.",
+  ],
+  sources: [
+    { title: "Qatar Emiri Air Force (Wikipedia, inventory from FlightGlobal 2026)", url: QEAF, date: "2026-12-16" },
+    { title: "MIM-104 Patriot (Wikipedia): operator purchases", url: PATRIOT, date: "2026-12-16" },
+    { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/QA/", date: "2026-12-16" },
+  ],
+  approved: null,
+};
