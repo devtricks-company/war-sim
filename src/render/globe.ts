@@ -1,10 +1,10 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { COUNTRIES, countryAt, type Country } from "../data";
+import { CITIES, COUNTRIES, countryAt, type Country } from "../data";
 import { direct, inverse, rangeRing, type LatLon } from "../shared";
 import { loadImagery, type Imagery } from "./imagery";
 import { PHOTOS_CREDIT, PhotoLayer, type PhotoStatus } from "./photos";
-import { STREETS_CREDIT, StreetLayer, TileSource } from "./streets";
+import { STREETS_CREDIT, StreetLayer, TileSource, zoomForHeight } from "./streets";
 
 /**
  * Draws the Earth: country fills as triangles, borders as lines, names as HTML labels, and
@@ -64,6 +64,12 @@ const LAND_COLOR = new THREE.Color("#34444f");
 /** Longest triangle edge, in degrees, so big countries follow the curve of the Earth. */
 const MAX_EDGE_DEG = 1.5;
 const OCEAN = "#081521";
+const MAX_CITY_LABELS = 80;
+/** City positions on the globe, and the order to try them: capitals first, then by population. */
+const CITY_VECS = CITIES.map((c) => latLonToVec(c.lat, c.lon, 1));
+const CITY_ORDER = CITIES.map((_, i) => i).sort(
+  (a, b) => CITIES[b]!.capital - CITIES[a]!.capital || CITIES[b]!.population - CITIES[a]!.population,
+);
 const LAND = "#34444f";
 const MIN_ALT = 0.00003; // about 190 m above the ground, close enough to see houses on photos
 const MAX_ALT = 5;
@@ -213,6 +219,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   let labelClasses: ReadonlyMap<string, string> = new Map();
   let hoveredId: string | null = null;
   const labelEls = new Map<string, HTMLSpanElement>();
+  const cityEls = new Map<number, HTMLSpanElement>();
   const overlayLabels: { el: HTMLSpanElement; at: THREE.Vector3 }[] = [];
   const projected = new THREE.Vector3();
 
@@ -251,6 +258,41 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       el.style.display = "";
     }
     for (const [id, el] of labelEls) if (!shown.has(id)) el.style.display = "none";
+
+    // Cities: bigger and capital cities first, more appear as you zoom in. Hidden once the
+    // street map is on screen, because it has its own place names.
+    const shownCities = new Set<number>();
+    if (!streetsShowing) {
+      const here = vecToLatLon(cam);
+      const webZoom = zoomForHeight(alt * 6_371_000, here.lat, camera.fov, h || 800) + 1;
+      for (const i of CITY_ORDER) {
+        if (shownCities.size >= MAX_CITY_LABELS) break;
+        const c = CITIES[i]!;
+        if (c.minZoom > webZoom + 1 + (c.capital === 2 ? 1 : 0)) continue;
+        const p = CITY_VECS[i]!;
+        if (p.dot(cam) < 1.02) continue;
+        projected.copy(p).project(camera);
+        const x = ((projected.x + 1) / 2) * w, y = ((1 - projected.y) / 2) * h;
+        const big = c.capital === 2;
+        const bw = c.name.length * (big ? 6.6 : 6) + 14, bh = big ? 16 : 14;
+        const box: [number, number, number, number] = [x - 5, y - bh / 2, x + bw, y + bh / 2];
+        if (box[2] < 0 || box[0] > w || box[3] < 0 || box[1] > h) continue;
+        if (placed.some((q) => box[0] < q[2] && box[2] > q[0] && box[1] < q[3] && box[3] > q[1])) continue;
+        placed.push(box);
+        shownCities.add(i);
+        let el = cityEls.get(i);
+        if (!el) {
+          el = document.createElement("span");
+          el.textContent = c.name;
+          el.className = "city-label" + (big ? " capital" : "");
+          labelLayer.appendChild(el);
+          cityEls.set(i, el);
+        }
+        el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-4px, -50%)`;
+        el.style.display = "";
+      }
+    }
+    for (const [i, el] of cityEls) if (!shownCities.has(i)) el.style.display = "none";
 
     for (const o of overlayLabels) {
       if (o.at.dot(cam) < 1.0) { o.el.style.display = "none"; continue; }

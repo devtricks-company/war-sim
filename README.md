@@ -21,6 +21,7 @@ npm run dev      # starts the game, open the address it prints (usually http://l
 | `npm run build` | Makes the production version in `dist/` |
 | `npm run check` | All three of the above, in order |
 | `npm run fetch-streets` | Downloads the street map packs for the built-in cities into `public/streets/` |
+| `npm run fetch-cities` | Rebuilds the city list in `src/data/cities.json` from Natural Earth (already included, rarely needed) |
 | `npm run fetch-imagery` | Downloads NASA satellite imagery again into `public/imagery/` (already included, rarely needed) |
 
 ## Folders
