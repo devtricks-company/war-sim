@@ -13,6 +13,8 @@ export const BaseSchema = z.object({
   kind: z.enum(["air", "naval", "missile", "air-defence", "army", "command", "nuclear", "oil"]),
   /** ISO alpha-3 of the host when the base is in another country (US forces at Al Dhafra: "ARE"). */
   host: z.string().length(3).optional(),
+  /** A group at sea (a carrier strike group) rather than a fixed place. It moves with its ships. */
+  atSea: z.boolean().optional(),
   /** Where the position comes from. */
   source: z.string().min(1),
   note: z.string().optional(),
@@ -57,10 +59,15 @@ export const CountrySchema = z.object({
   /** What changed after `asOf`, so the player knows how the picture has moved. */
   sinceThen: z.array(z.string()),
   sources: z.array(z.object({ title: z.string(), url: z.string().url(), date: z.string() })).min(1),
+  /** Whether it has transport aircraft to fly ground units (batteries, launchers) to other countries. */
+  airlift: z.boolean().default(true),
   /** Date Jay approved the capability sheet, or null while waiting. */
   approved: z.string().nullable(),
 });
 
-export type CountryForces = z.infer<typeof CountrySchema>;
+/** A country file as written (airlift may be left out). */
+export type CountryForces = z.input<typeof CountrySchema>;
+/** A country file after checking, with defaults filled in. */
+export type CheckedForces = z.output<typeof CountrySchema>;
 export type Base = z.infer<typeof BaseSchema>;
 export type Unit = z.infer<typeof UnitSchema>;

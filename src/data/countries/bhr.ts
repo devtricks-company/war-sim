@@ -43,5 +43,5 @@ export const BHR: CountryForces = {
     { title: "Royal Bahraini Air Force (Wikipedia, inventory from FlightGlobal 2026)", url: RBAF, date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/BH/", date: "2026-12-16" },
   ],
-  approved: null,
+  approved: "2026-12-16",
 };

@@ -1,0 +1,103 @@
+import { isControlled, sideOf, type WarSetup } from "../data";
+import type { BaseMarker, MovementMarker } from "../render";
+import { progress, roomUsed, type DBase, type Deployment, type Side } from "../sim";
+
+/** Sides whose forces the player may see in full. The other side's bases show, but not what is in them. */
+export function visibleSides(setup: WarSetup): Set<Side> {
+  const c = setup.control;
+  if (c.mode === "A") return new Set(["A"]);
+  if (c.mode === "B") return new Set(["B"]);
+  if (c.mode === "both") return new Set(["A", "B"]);
+  const s = new Set<Side>();
+  for (const id of c.countries) { const side = sideOf(setup, id); if (side) s.add(side); }
+  return s;
+}
+
+const ICON: Record<DBase["kind"], string> = {
+  air: "✈", naval: "⚓", missile: "M", "air-defence": "D", army: "G", command: "★", nuclear: "☢", oil: "⛽",
+};
+
+export function baseSide(d: Deployment, setup: WarSetup, b: DBase): Side | undefined {
+  const owner = d.countries[b.country];
+  return owner ? sideOf(setup, owner.mapId) : undefined;
+}
+
+/** Base markers for countries in the war. */
+export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string | null): BaseMarker[] {
+  const seen = visibleSides(setup);
+  const out: BaseMarker[] = [];
+  for (const b of Object.values(d.bases)) {
+    const side = baseSide(d, setup, b);
+    if (!side) continue;
+    const used = roomUsed(d, b.id);
+    const known = seen.has(side);
+    const owner = d.countries[b.country]!;
+    const pos = b.move ? along(b.move.from, b.move.to, progress(b.move, d.timeS)) : b;
+    const badge = !known ? "" : b.atSea ? `${used.aircraft} ac` : used.aircraft ? `${used.aircraft}` : "";
+    out.push({
+      id: b.id,
+      name: `${b.name} (${owner.name})`,
+      lat: pos.lat,
+      lon: pos.lon,
+      icon: b.atSea ? "⛴" : ICON[b.kind],
+      cls: [
+        `side-${side.toLowerCase()}`,
+        isControlled(setup, owner.mapId) ? "yours" : "",
+        b.id === selectedId ? "selected" : "",
+        b.built && b.readyAtS > d.timeS ? "building" : "",
+        b.atSea ? "sea" : "",
+      ].join(" "),
+      badge,
+      priority: (b.id === selectedId ? 1e6 : 0) + (b.atSea ? 5000 : 0) + (b.kind === "air" ? 1000 : 0) + used.aircraft + used.ships * 10 + used.airDefence,
+    });
+  }
+  return out;
+}
+
+/** Lines for units and groups on the move, for the sides the player may see. */
+export function movementMarkers(d: Deployment, setup: WarSetup): MovementMarker[] {
+  const seen = visibleSides(setup);
+  const out: MovementMarker[] = [];
+  for (const u of Object.values(d.units)) {
+    if (!u.move) continue;
+    const side = sideOf(setup, u.mapId);
+    if (!side || !seen.has(side)) continue;
+    out.push({ id: u.id, from: u.move.fromPos, to: u.move.toPos, progress: progress(u.move, d.timeS), label: u.name, side });
+  }
+  for (const b of Object.values(d.bases)) {
+    if (!b.move) continue;
+    const side = baseSide(d, setup, b);
+    if (!side || !seen.has(side)) continue;
+    out.push({ id: b.id, from: b.move.from, to: b.move.to, progress: progress(b.move, d.timeS), label: "", side });
+  }
+  return out;
+}
+
+/** Point a share of the way along a great circle (display only, so plain Math is fine). */
+export function along(a: { lat: number; lon: number }, b: { lat: number; lon: number }, t: number): { lat: number; lon: number } {
+  const r = Math.PI / 180;
+  const v = (p: { lat: number; lon: number }) => [Math.cos(p.lat * r) * Math.cos(p.lon * r), Math.cos(p.lat * r) * Math.sin(p.lon * r), Math.sin(p.lat * r)];
+  const p = v(a), q = v(b);
+  const dot = Math.min(1, Math.max(-1, p[0]! * q[0]! + p[1]! * q[1]! + p[2]! * q[2]!));
+  const w = Math.acos(dot);
+  if (w < 1e-9) return { lat: a.lat, lon: a.lon };
+  const s1 = Math.sin((1 - t) * w) / Math.sin(w), s2 = Math.sin(t * w) / Math.sin(w);
+  const x = s1 * p[0]! + s2 * q[0]!, y = s1 * p[1]! + s2 * q[1]!, z = s1 * p[2]! + s2 * q[2]!;
+  return { lat: Math.atan2(z, Math.hypot(x, y)) / r, lon: Math.atan2(y, x) / r };
+}
+
+/** "2 h 30 min", "3 days 4 h". */
+export function formatDuration(s: number): string {
+  const m = Math.max(0, Math.round(s / 60));
+  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), min = m % 60;
+  if (d > 0) return `${d} day${d > 1 ? "s" : ""}${h ? ` ${h} h` : ""}`;
+  if (h > 0) return `${h} h${min ? ` ${min} min` : ""}`;
+  return `${min} min`;
+}
+
+/** Game clock: "Day 2, 14:30" counting from the start of the deployment phase. */
+export function formatClock(s: number): string {
+  const m = Math.floor(s / 60);
+  const d = Math.floor(m / 1440) + 1, h = Math.floor((m % 1440) / 60), min = m % 60;
+  return `Day ${d}, ${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+}

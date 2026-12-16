@@ -1,5 +1,7 @@
 import { useEffect } from "react";
+import { formatClock } from "./deployView";
 import { COUNTRY_BY_ID, FORCES, FORCES_BY_MAP_ID, isControlled } from "../data";
+import type { Deployment } from "../sim";
 import { ENGINE_VERSION } from "../sim";
 import { CapabilitySheets } from "./CapabilitySheet";
 import { DetailsPanel, fmtLL } from "./DetailsPanel";
@@ -63,11 +65,12 @@ export function App() {
           ))}
         </div>
         <button onClick={s.clearMarks} disabled={!s.measure && s.rings.length === 0}>Clear marks</button>
+        <BuildControl />
         <button onClick={() => s.openSheet(s.sheetId ? null : (s.selectedId && FORCES_BY_MAP_ID.has(s.selectedId) ? s.selectedId : FORCES[0]!.mapId))} aria-pressed={!!s.sheetId}>
           Capability sheets
         </button>
         <span className="spacer" />
-        <span className="clock" title="War time">T+ 00:00:00</span>
+        <span className="clock" title="Game time since the start of deployment">{formatClock(s.deployment.timeS)}</span>
         <button className="icon" onClick={s.toggleRight} aria-pressed={s.rightOpen} title="Details panel">ⓘ</button>
       </header>
 
@@ -75,6 +78,7 @@ export function App() {
 
       <main className="view">
         <GlobeCanvas />
+        <Notice />
         <CapabilitySheets />
         <div className="map-help">Drag to turn · scroll to zoom · Esc cancels a tool</div>
         <div className="map-credit">
@@ -96,6 +100,15 @@ export function App() {
 
       <footer className="timeline">
         <button disabled title="Play (step 5)">▶</button>
+        <span className="time-step" role="group" aria-label="Move time forward">
+          {([["+1 h", 3600], ["+6 h", 6 * 3600], ["+1 day", 86400]] as const).map(([label, sec]) => (
+            <button key={label} onClick={() => s.advanceTime(sec)} title="Move the clock forward. Units on the move arrive when their time comes.">{label}</button>
+          ))}
+          <button onClick={() => { const t = nextArrival(s.deployment); if (t !== null) s.advanceTime(t - s.deployment.timeS); }} disabled={nextArrival(s.deployment) === null}>
+            Next arrival
+          </button>
+          <button onClick={s.resetDeployment} title="Put every unit back where it was before the war">Reset deployment</button>
+        </span>
         <span className="status">
           {all.length === 0
             ? "No war set up yet"
@@ -107,6 +120,49 @@ export function App() {
         </span>
         <span className="version">engine {ENGINE_VERSION}</span>
       </footer>
+    </div>
+  );
+}
+
+function nextArrival(d: Deployment): number | null {
+  let t: number | null = null;
+  for (const u of Object.values(d.units)) if (u.move && (t === null || u.move.arriveS < t)) t = u.move.arriveS;
+  for (const b of Object.values(d.bases)) {
+    if (b.move && (t === null || b.move.arriveS < t)) t = b.move.arriveS;
+    if (b.built && b.readyAtS > d.timeS && (t === null || b.readyAtS < t)) t = b.readyAtS;
+  }
+  return t;
+}
+
+/** Build base: pick which of your countries builds, then click on land. */
+function BuildControl() {
+  const { setup, deployment, tool, builder, startBuild } = useUi();
+  const mine = Object.entries(deployment.countries).filter(([, c]) => isControlled(setup, c.mapId));
+  if (mine.length === 0) return null;
+  if (tool !== "build") {
+    return <button onClick={() => startBuild(mine[0]![0])} title="Build a forward air base (B)">Build base</button>;
+  }
+  return (
+    <span className="build-ctl">
+      <select value={builder ?? ""} onChange={(e) => startBuild(e.target.value)} aria-label="Country that builds">
+        {mine.map(([iso, c]) => <option key={iso} value={iso}>{c.name}</option>)}
+      </select>
+      <button aria-pressed onClick={() => startBuild(null)}>Cancel</button>
+    </span>
+  );
+}
+
+function Notice() {
+  const { notice, dismissNotice } = useUi();
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(dismissNotice, notice.kind === "refused" ? 9000 : 7000);
+    return () => clearTimeout(t);
+  }, [notice, dismissNotice]);
+  if (!notice) return null;
+  return (
+    <div className={`notice ${notice.kind}`} role="status" onClick={dismissNotice}>
+      {notice.kind === "refused" ? "Not allowed: " : ""}{notice.text}
     </div>
   );
 }

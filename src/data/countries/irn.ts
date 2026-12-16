@@ -128,5 +128,5 @@ export const IRN: CountryForces = {
     { title: "CSIS Missile Threat: Iran", url: "https://missilethreat.csis.org/country/iran/", date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/IR/", date: "2026-12-16" },
   ],
-  approved: null,
+  approved: "2026-12-16",
 };

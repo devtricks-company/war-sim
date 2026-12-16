@@ -73,5 +73,5 @@ export const SAU: CountryForces = {
     { title: "THAAD (Wikipedia): operators", url: W("Terminal_High_Altitude_Area_Defense"), date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/SA/", date: "2026-12-16" },
   ],
-  approved: null,
+  approved: "2026-12-16",
 };

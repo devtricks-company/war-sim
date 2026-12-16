@@ -29,6 +29,37 @@ export interface GlobeHandlers {
   onHover(point: LatLon | null, country: Country | null): void;
   /** A click (not a drag) on the Earth. */
   onClick(point: LatLon, country: Country | null): void;
+  /** A click on a base marker. */
+  onBaseClick?(id: string): void;
+  /** Something was dragged from the panels and dropped on a base marker (the drag's text data). */
+  onBaseDrop?(id: string, data: string): void;
+}
+
+/** A base drawn on the map. */
+export interface BaseMarker {
+  readonly id: string;
+  readonly name: string;
+  readonly lat: number;
+  readonly lon: number;
+  /** One or two letters shown in the marker: A for air base, N naval, M missiles, D air defence... */
+  readonly icon: string;
+  /** CSS class: side-a / side-b, plus "selected", "building", "sea". */
+  readonly cls: string;
+  /** Short text beside the marker, such as the number of aircraft. Empty for none. */
+  readonly badge: string;
+  /** Shown before smaller bases when they would overlap. */
+  readonly priority: number;
+}
+
+/** Something on its way: a line from where it left to where it goes, and a dot where it is now. */
+export interface MovementMarker {
+  readonly id: string;
+  readonly from: LatLon;
+  readonly to: LatLon;
+  /** Share of the trip done, 0 to 1. */
+  readonly progress: number;
+  readonly label: string;
+  readonly side: "A" | "B";
 }
 
 export interface CountryPaint {
@@ -56,6 +87,8 @@ export interface GlobeView {
   /** Smoothly moves the camera above a point. Altitude in Earth radii. */
   flyTo(target: LatLon, altitude: number): void;
   setCursor(cursor: string): void;
+  setBases(bases: readonly BaseMarker[]): void;
+  setMovements(moves: readonly MovementMarker[]): void;
   dispose(): void;
 }
 
@@ -136,6 +169,8 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   scene.add(buildAtmosphere());
   const overlayGroup = new THREE.Group();
   scene.add(overlayGroup);
+  const moveGroup = new THREE.Group();
+  overlayGroup.add(moveGroup);
 
   // Layers sit a little above the ground so they draw in order. Near the ground those gaps
   // (up to 4 km) would put the camera under them, so they shrink with the camera's height.
@@ -221,6 +256,9 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   const labelEls = new Map<string, HTMLSpanElement>();
   const cityEls = new Map<number, HTMLSpanElement>();
   const overlayLabels: { el: HTMLSpanElement; at: THREE.Vector3 }[] = [];
+  let baseMarkers: readonly BaseMarker[] = [];
+  const baseEls = new Map<string, HTMLDivElement>();
+  const moveLabels: { el: HTMLSpanElement; at: THREE.Vector3 }[] = [];
   const projected = new THREE.Vector3();
 
   const placeLabels = () => {
@@ -293,6 +331,59 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       }
     }
     for (const [i, el] of cityEls) if (!shownCities.has(i)) el.style.display = "none";
+
+    // Bases: drawn above city names; the most important first when they would overlap.
+    const shownBases = new Set<string>();
+    const basePlaced: [number, number, number, number][] = [];
+    for (const b of [...baseMarkers].sort((a, c) => c.priority - a.priority)) {
+      const p = latLonToVec(b.lat, b.lon, 1);
+      if (p.dot(cam) < 1.0) continue;
+      projected.copy(p).project(camera);
+      const x0 = ((projected.x + 1) / 2) * w, y0 = ((1 - projected.y) / 2) * h;
+      if (x0 < -20 || x0 > w + 20 || y0 < -20 || y0 > h + 20) continue;
+      // Bases at the same place (a US unit at a Saudi base) sit side by side instead of hiding each other.
+      let x = x0, y = y0, free = false;
+      for (const [dx, dy] of BASE_NUDGES) {
+        x = x0 + dx; y = y0 + dy;
+        const bx: [number, number, number, number] = [x - 9, y - 9, x + 9, y + 9];
+        if (!basePlaced.some((q) => bx[0] < q[2] && bx[2] > q[0] && bx[1] < q[3] && bx[3] > q[1])) { free = true; break; }
+      }
+      if (!free) continue;
+      basePlaced.push([x - 9, y - 9, x + 9, y + 9]);
+      shownBases.add(b.id);
+      let el = baseEls.get(b.id);
+      if (!el) {
+        el = document.createElement("div");
+        el.dataset["id"] = b.id;
+        el.innerHTML = `<span class="icon"></span><span class="badge"></span>`;
+        el.addEventListener("click", (e) => { e.stopPropagation(); handlers.onBaseClick?.(b.id); });
+        el.addEventListener("pointerdown", (e) => e.stopPropagation());
+        el.addEventListener("dragover", (e) => { e.preventDefault(); el!.classList.add("drop"); });
+        el.addEventListener("dragleave", () => el!.classList.remove("drop"));
+        el.addEventListener("drop", (e) => {
+          e.preventDefault();
+          el!.classList.remove("drop");
+          const data = e.dataTransfer?.getData("text/plain");
+          if (data) handlers.onBaseDrop?.(b.id, data);
+        });
+        labelLayer.appendChild(el);
+        baseEls.set(b.id, el);
+      }
+      el.className = "base-marker " + b.cls;
+      el.title = b.name;
+      el.firstElementChild!.textContent = b.icon;
+      el.lastElementChild!.textContent = b.badge;
+      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+      el.style.display = "";
+    }
+    for (const [id, el] of baseEls) if (!shownBases.has(id)) el.style.display = "none";
+
+    for (const o of moveLabels) {
+      if (o.at.dot(cam) < 1.0) { o.el.style.display = "none"; continue; }
+      projected.copy(o.at).project(camera);
+      o.el.style.display = "";
+      o.el.style.transform = `translate(${(((projected.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - projected.y) / 2) * h).toFixed(1)}px) translate(-50%, -50%)`;
+    }
 
     for (const o of overlayLabels) {
       if (o.at.dot(cam) < 1.0) { o.el.style.display = "none"; continue; }
@@ -411,6 +502,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
     },
     setOverlays(o) {
       for (const child of [...overlayGroup.children]) {
+        if (child === moveGroup) continue;
         overlayGroup.remove(child);
         (child as THREE.Line).geometry.dispose();
       }
@@ -442,6 +534,38 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
     },
     setCursor(cursor) {
       renderer.domElement.style.cursor = cursor;
+    },
+    setBases(bases) {
+      baseMarkers = bases;
+      const keep = new Set(bases.map((b) => b.id));
+      for (const [id, el] of baseEls) if (!keep.has(id)) { el.remove(); baseEls.delete(id); }
+      dirty = true;
+    },
+    setMovements(moves) {
+      for (const child of [...moveGroup.children]) {
+        moveGroup.remove(child);
+        (child as THREE.Line).geometry.dispose();
+      }
+      for (const l of moveLabels) l.el.remove();
+      moveLabels.length = 0;
+      for (const m of moves) {
+        const inv = inverse(m.from, m.to);
+        const n = Math.max(8, Math.ceil(inv.distanceM / 20_000));
+        const pts: LatLon[] = [];
+        for (let i = 0; i <= n; i++) pts.push(direct(m.from, inv.initialBearingDeg, (inv.distanceM * i) / n));
+        const ln = line(pts, m.side === "A" ? MOVE_A_MAT : MOVE_B_MAT);
+        ln.computeLineDistances();
+        moveGroup.add(ln);
+        if (!m.label) continue; // groups at sea: their own marker moves, so no extra label
+        const at = direct(m.from, inv.initialBearingDeg, inv.distanceM * m.progress);
+        const el = document.createElement("span");
+        el.className = `move-dot side-${m.side.toLowerCase()}`;
+        el.title = m.label;
+        el.textContent = m.label;
+        labelLayer.appendChild(el);
+        moveLabels.push({ el, at: latLonToVec(at.lat, at.lon, 1) });
+      }
+      dirty = true;
     },
     dispose(): void {
       disposed = true;
@@ -478,10 +602,13 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   }
 }
 
+const BASE_NUDGES: readonly (readonly [number, number])[] = [[0, 0], [21, 0], [-21, 0], [0, 21], [0, -21], [21, 21], [-21, -21]];
 const RING_MAT = new THREE.LineBasicMaterial({ color: 0xffc857 });
 const MEASURE_MAT = new THREE.LineBasicMaterial({ color: 0x9ef0ff });
+const MOVE_A_MAT = new THREE.LineDashedMaterial({ color: 0x8fc1ff, dashSize: 0.004, gapSize: 0.003 });
+const MOVE_B_MAT = new THREE.LineDashedMaterial({ color: 0xff9a88, dashSize: 0.004, gapSize: 0.003 });
 
-function line(points: readonly LatLon[], mat: THREE.LineBasicMaterial): THREE.Line {
+function line(points: readonly LatLon[], mat: THREE.LineBasicMaterial | THREE.LineDashedMaterial): THREE.Line {
   const v = points.map((p) => latLonToVec(p.lat, p.lon, 1.0015));
   return new THREE.Line(new THREE.BufferGeometry().setFromPoints(v), mat);
 }

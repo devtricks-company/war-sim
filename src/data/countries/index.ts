@@ -1,4 +1,4 @@
-import { CountrySchema, type CountryForces } from "./schema";
+import { CountrySchema, type CheckedForces } from "./schema";
 import { USA } from "./usa";
 import { ISR } from "./isr";
 import { ARE } from "./are";
@@ -15,11 +15,12 @@ import { LBN } from "./lbn";
 
 export * from "./schema";
 export * from "./summary";
+export * from "./iso";
 
 /** Every country file, checked against the schema when the game loads. */
-export const FORCES: readonly CountryForces[] = [USA, ISR, ARE, QAT, BHR, OMN, KWT, SAU, JOR, IRN, YEM, IRQ, LBN].map(
+export const FORCES: readonly CheckedForces[] = [USA, ISR, ARE, QAT, BHR, OMN, KWT, SAU, JOR, IRN, YEM, IRQ, LBN].map(
   (c) => CountrySchema.parse(c),
 );
 
 /** Country forces by map id (ISO numeric), the id the map and the war setup use. */
-export const FORCES_BY_MAP_ID: ReadonlyMap<string, CountryForces> = new Map(FORCES.map((c) => [c.mapId, c]));
+export const FORCES_BY_MAP_ID: ReadonlyMap<string, CheckedForces> = new Map(FORCES.map((c) => [c.mapId, c]));

@@ -35,8 +35,8 @@ export const USA: CountryForces = {
     { id: "israel-thaad", name: "THAAD site in Israel", lat: 31.2, lon: 35.0, kind: "air-defence", host: "ISR", source: NE, note: "Approximate; the real site is not public." },
     { id: "akrotiri", name: "RAF Akrotiri (UK base used by US aircraft)", lat: 34.59, lon: 32.988, kind: "air", host: "CYP", source: OA("LCRA") },
     { id: "diego-garcia", name: "Diego Garcia", lat: -7.313, lon: 72.411, kind: "air", host: "IOT", source: OA("FJDG"), note: "Bomber base 3,800 km from Iran." },
-    { id: "lincoln-csg", name: "USS Abraham Lincoln carrier group (Arabian Sea)", lat: 21.5, lon: 62.5, kind: "naval", source: WAR, note: "At sea; position approximate." },
-    { id: "ford-csg", name: "USS Gerald R. Ford carrier group (eastern Mediterranean)", lat: 33.6, lon: 33.6, kind: "naval", source: WAR, note: "At sea; position approximate." },
+    { id: "lincoln-csg", name: "USS Abraham Lincoln carrier group (Arabian Sea)", lat: 21.5, lon: 62.5, kind: "naval", atSea: true, source: WAR, note: "At sea; position approximate." },
+    { id: "ford-csg", name: "USS Gerald R. Ford carrier group (eastern Mediterranean)", lat: 33.6, lon: 33.6, kind: "naval", atSea: true, source: WAR, note: "At sea; position approximate." },
     { id: "home", name: "United States (forces based at home)", lat: 38.871, lon: -77.056, kind: "command", source: NE, note: "Pentagon; holds satellites and home-based bombers." },
   ],
   units: [
@@ -126,5 +126,5 @@ export const USA: CountryForces = {
     { title: "United States Fifth Fleet (Wikipedia)", url: W("United_States_Fifth_Fleet"), date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/", date: "2026-12-16" },
   ],
-  approved: null,
+  approved: "2026-12-16",
 };

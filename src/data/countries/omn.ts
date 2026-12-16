@@ -38,5 +38,5 @@ export const OMN: CountryForces = {
     { title: "Royal Air Force of Oman (Wikipedia, inventory from FlightGlobal 2026)", url: RAFO, date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/OM/", date: "2026-12-16" },
   ],
-  approved: null,
+  approved: "2026-12-16",
 };

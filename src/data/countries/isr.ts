@@ -92,5 +92,5 @@ export const ISR: CountryForces = {
     { title: "2026 Iran war (Wikipedia)", url: WAR, date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/IL/", date: "2026-12-16" },
   ],
-  approved: null,
+  approved: "2026-12-16",
 };
