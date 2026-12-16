@@ -1,0 +1,17 @@
+{
+  "credit": "Imagery: NASA Blue Marble: Next Generation, via NASA EOSDIS GIBS",
+  "global": {
+    "file": "earth.jpg"
+  },
+  "patches": [
+    {
+      "file": "middle-east.jpg",
+      "bbox": [
+        27,
+        9,
+        63,
+        45
+      ]
+    }
+  ]
+}
