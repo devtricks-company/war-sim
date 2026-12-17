@@ -4,15 +4,24 @@ import {
   type Control, type Side, type WarSetup,
 } from "../data";
 import {
-  createGame, orderBuildBase, weaponsFor, orderFlight, orderLaunch, orderSail, orderUnitMove, planFlight, planLaunch, requestPhoto, sensorOf, step,
-  type Deployment, type Outcome, type Plan, type SideOf, type Task, type World,
+  createGame, orderBuildBase, weaponsFor, orderFlight, orderLaunch, orderPackage, orderSail, orderUnitMove, planFlight, planLaunch, planPackage,
+  requestPhoto, sensorOf, step, suggestPackage, targetFromBase, targetFromContact, targetFromPoint,
+  type Deployment, type DUnit, type Element, type Outcome, type Package, type PackagePlan, type Plan, type SideOf, type StrikeRole,
+  type StrikeTarget, type Task, type World,
 } from "../sim";
 import { EQUIPMENT_BY_ID } from "../data";
 import type { LatLon } from "../shared";
 import type { MapStyle } from "../render";
 
 /** Interface state. Battle state will live in the simulation and arrive as belief (step 5). */
-export type Tool = "select" | "measure" | "ring" | "move" | "sail" | "build" | "target" | "photo";
+export type Tool = "select" | "measure" | "ring" | "move" | "sail" | "build" | "target" | "photo" | "strike";
+
+/** A strike package being put together (step 7). */
+export interface StrikeDraft {
+  pkg: Package;
+  plan: Outcome<PackagePlan> | null;
+  resume: boolean;
+}
 
 /** A satellite photo being asked for: which satellite fleet, and where. */
 export interface PhotoDraft {
@@ -82,6 +91,7 @@ interface UiState {
   intelView: Side;
   /** Clouds drawn on the map. */
   showClouds: boolean;
+  strike: StrikeDraft | null;
   selectedBaseId: string | null;
   /** Unit waiting for a destination while the Move tool is on. */
   movingUnitId: string | null;
@@ -138,6 +148,18 @@ interface UiState {
   cancelPhoto(): void;
   setIntelView(s: Side): void;
   toggleClouds(): void;
+  openStrike(): void;
+  addStrikeTarget(t: StrikeTarget): void;
+  /** Adds a known enemy base or a found contact by its id ("base:..." / "grp:..."). */
+  addStrikeTargetById(id: string): void;
+  removeStrikeTarget(i: number): void;
+  editElement(id: string, patch: Partial<Pick<Element, "unit" | "count" | "weapon">>): void;
+  removeElement(id: string): void;
+  addElement(target: number, role: StrikeRole, unit: DUnit, weapon: string | null, count: number): void;
+  resuggest(): void;
+  setTot(tot: number | null): void;
+  launchStrike(): void;
+  cancelStrike(): void;
   resetDeployment(): void;
   dismissNotice(): void;
   setMapStyle(s: MapStyle): void;
@@ -172,6 +194,7 @@ export const useUi = create<UiState>()((set, get) => ({
   photoDraft: null,
   intelView: "A",
   showClouds: true,
+  strike: null,
   selectedBaseId: null,
   movingUnitId: null,
   sailingBaseId: null,
@@ -195,6 +218,8 @@ export const useUi = create<UiState>()((set, get) => ({
       apply(set, orderSail(s.world, s.sailingBaseId, point, sidesOf(s.setup)), { tool: "select", sailingBaseId: null });
     } else if (s.tool === "photo" && s.photoDraft) {
       get().setPhotoPoint(point);
+    } else if (s.tool === "strike" && s.strike) {
+      get().addStrikeTarget(targetFromPoint(point));
     } else if (s.tool === "target" && s.draft) {
       set({ tool: "select" });
       get().editDraftTarget(point);
@@ -236,7 +261,15 @@ export const useUi = create<UiState>()((set, get) => ({
       const ct = s.world.intel[side].contacts[c];
       if (s.tool === "target" && s.draft && ct) { set({ tool: "select" }); get().editDraftTarget({ lat: ct.lat, lon: ct.lon }); return; }
       if (s.tool === "photo" && s.photoDraft && ct) { get().setPhotoPoint({ lat: ct.lat, lon: ct.lon }); return; }
+      if (s.tool === "strike" && s.strike && ct) { get().addStrikeTargetById(c); return; }
       set({ selectedContactId: c, reconOpen: true, rightOpen: true });
+      return;
+    }
+    if (id && s.tool === "strike" && s.strike) {
+      const b = s.deployment.bases[id];
+      const side = b ? sideOf(s.setup, s.deployment.countries[b.country]?.mapId ?? "") : undefined;
+      if (b && side && side !== intelSideOf(s)) get().addStrikeTargetById(`base:${id}`);
+      else set({ notice: { kind: "refused", text: "Pick an enemy base, a target you have found, or a point on the map.", n: Date.now() } });
       return;
     }
     if (id && s.tool === "photo" && s.photoDraft) {
@@ -309,7 +342,7 @@ export const useUi = create<UiState>()((set, get) => ({
     // Reconnaissance aircraft and drones default to a single aircraft watching a point.
     const scout = mode === "flight" && !!sensorOf(EQUIPMENT_BY_ID.get(u.equipment));
     set({
-      playing: false, tool: "target", photoDraft: null,
+      playing: false, tool: "target", photoDraft: null, strike: null,
       draft: { unit, mode, task: scout ? "recon" : "strike", weapon: weapons[0]?.id ?? null, count: scout ? 1 : Math.min(4, Math.max(1, u.count)), loiterH: scout ? 4 : 2, target: null, plan: null, resume },
       notice: { kind: "ok", text: "Planning: the clock is paused. Click the target on the map.", n: Date.now() },
     });
@@ -355,8 +388,67 @@ export const useUi = create<UiState>()((set, get) => ({
       return;
     }
     const resume = s.photoDraft ? s.photoDraft.resume : s.draft ? s.draft.resume : s.playing;
-    set({ playing: false, draft: null, tool: "photo", photoDraft: { unit, point: null, resume }, reconOpen: true, rightOpen: true,
+    set({ playing: false, draft: null, strike: null, tool: "photo", photoDraft: { unit, point: null, resume }, reconOpen: true, rightOpen: true,
       notice: { kind: "ok", text: "Click the point to photograph. The clock stays paused while you choose.", n: Date.now() } });
+  },
+  openStrike: () => {
+    const s = get();
+    const resume = s.strike ? s.strike.resume : s.draft ? s.draft.resume : s.photoDraft ? s.photoDraft.resume : s.playing;
+    set({ playing: false, draft: null, photoDraft: null, tool: "strike", rightOpen: true,
+      strike: s.strike ?? { pkg: { targets: [], elements: [], tot: null }, plan: null, resume },
+      notice: { kind: "ok", text: "Strike: click enemy bases, targets you found, or points on the map. The clock is paused.", n: Date.now() } });
+  },
+  addStrikeTarget: (t) => {
+    const s = get();
+    if (!s.strike) get().openStrike();
+    const st = get().strike!;
+    if (st.pkg.targets.some((x) => x.id === t.id)) return;
+    set({ strike: suggestFor({ ...st, pkg: { ...st.pkg, targets: [...st.pkg.targets, t] } }) });
+  },
+  addStrikeTargetById: (id) => {
+    const s = get();
+    const side = intelSideOf(s);
+    const c = s.world.intel[side].contacts[id];
+    const baseId = id.startsWith("base:") ? id.slice(5) : null;
+    const t = baseId ? targetFromBase(s.world, side, baseId) : c ? targetFromContact(c) : null;
+    if (t) get().addStrikeTarget(t);
+  },
+  removeStrikeTarget: (i) => {
+    const st = get().strike;
+    if (!st) return;
+    set({ strike: suggestFor({ ...st, pkg: { ...st.pkg, targets: st.pkg.targets.filter((_, j) => j !== i) } }) });
+  },
+  editElement: (id, patch) => {
+    const st = get().strike;
+    if (!st) return;
+    set({ strike: replanStrike({ ...st, pkg: { ...st.pkg, elements: st.pkg.elements.map((e) => (e.id === id ? { ...e, ...patch } : e)) } }) });
+  },
+  removeElement: (id) => {
+    const st = get().strike;
+    if (!st) return;
+    set({ strike: replanStrike({ ...st, pkg: { ...st.pkg, elements: st.pkg.elements.filter((e) => e.id !== id) } }) });
+  },
+  addElement: (target, role, unit, weapon, count) => {
+    const st = get().strike;
+    if (!st) return;
+    const n = Math.max(0, ...st.pkg.elements.map((e) => Number(e.id.slice(1)) || 0)) + 1;
+    const el: Element = { id: `E${n}`, target, role, unit: unit.id, count, weapon, site: null };
+    set({ strike: replanStrike({ ...st, pkg: { ...st.pkg, elements: [...st.pkg.elements, el] } }) });
+  },
+  resuggest: () => { const st = get().strike; if (st) set({ strike: suggestFor(st) }); },
+  setTot: (tot) => { const st = get().strike; if (st) set({ strike: replanStrike({ ...st, pkg: { ...st.pkg, tot } }) }); },
+  launchStrike: () => {
+    const s = get();
+    const st = s.strike;
+    if (!st) return;
+    const r = orderPackage(s.world, intelSideOf(s), st.pkg, sidesOf(s.setup));
+    if (!r.ok) { set({ notice: { kind: "refused", text: r.reason, n: Date.now() } }); return; }
+    set({ ...withWorld(r.value), strike: null, tool: "select", playing: st.resume, steppedAt: performance.now(), opsOpen: true,
+      notice: { kind: "ok", text: `Launched. ${r.why}`, n: Date.now() } });
+  },
+  cancelStrike: () => {
+    const st = get().strike;
+    set({ strike: null, tool: get().tool === "strike" ? "select" : get().tool, playing: st?.resume ?? get().playing, steppedAt: performance.now() });
   },
   setPhotoPoint: (point) => set((s) => (s.photoDraft ? { photoDraft: { ...s.photoDraft, point } } : {})),
   sendPhoto: () => {
@@ -392,6 +484,22 @@ export function intelSideOf(s: Pick<UiState, "setup" | "intelView">): Side {
   if (c.mode === "both") return s.intelView;
   for (const id of c.countries) { const side = sideOf(s.setup, id); if (side) return side; }
   return s.intelView;
+}
+
+/** Units the player may give orders to. */
+export const canUseOf = (setup: WarSetup) => (u: DUnit) => isControlled(setup, u.mapId);
+
+/** A fresh suggestion for the package's targets, and its plan. */
+function suggestFor(st: StrikeDraft): StrikeDraft {
+  const s = useUi.getState();
+  const pkg = suggestPackage(s.world, intelSideOf(s), sidesOf(s.setup), canUseOf(s.setup), st.pkg.targets);
+  return replanStrike({ ...st, pkg: { ...pkg, tot: st.pkg.tot } });
+}
+
+function replanStrike(st: StrikeDraft): StrikeDraft {
+  const s = useUi.getState();
+  if (st.pkg.targets.length === 0) return { ...st, plan: null };
+  return { ...st, plan: planPackage(s.world, intelSideOf(s), st.pkg, sidesOf(s.setup)) };
 }
 
 /** A notice when one of your reconnaissance flights was shot down during the step. */

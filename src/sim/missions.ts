@@ -17,6 +17,7 @@ import {
 } from "./deployment";
 import { ENGINE_VERSION } from "./engine";
 import { EMPTY_INTEL, RECON_RULES, intelTick, missionEndS, type SideIntel } from "./recon";
+import { strikeTick } from "./strike";
 
 export const MISSION_RULES = {
   /** Hours on the ground to arm, fuel and brief before take-off. */
@@ -85,6 +86,29 @@ export interface Mission {
   why: string;
   /** Shot down: when, where, and why (step 6: reconnaissance flights over enemy air defence). */
   lost: { s: number; pos: LatLon; why: string } | null;
+  /** Operation (strike package) this mission belongs to, and its job in it (step 7). */
+  op: string | null;
+  role: StrikeRole | null;
+  /** What it strikes: the target as the side believed it, where it aimed, and the weapons. */
+  aim: Aim | null;
+  /** What happened at the target, once it got there. */
+  result: string | null;
+  /** For a weapon released by an aircraft: the aircraft's mission (its stock was counted there). */
+  parent: string | null;
+}
+
+export type StrikeRole = "strike" | "escort" | "sead" | "standoff";
+
+export interface Aim {
+  /** Contact id of the target ("base:..." or "grp:..."), or "point". */
+  targetId: string;
+  name: string;
+  pos: LatLon;
+  weapon: string;
+  /** Weapons carried or fired. */
+  weapons: number;
+  /** Stand-off weapons released short of the target fly on as their own mission, which delivers them. */
+  released?: boolean;
 }
 
 export interface World {
@@ -98,6 +122,10 @@ export interface World {
   readonly nextId: number;
   /** What each side has found out about the other (step 6). */
   readonly intel: Readonly<Record<Side, SideIntel>>;
+  /** Launchers and batteries destroyed, by hidden group id (step 7). */
+  readonly losses: Readonly<Record<string, number>>;
+  /** Share of each base's aim points hit, 0 to 1, by base id (step 7). */
+  readonly damage: Readonly<Record<string, number>>;
 }
 
 export function createGame(seed: number, countries: readonly CheckedForces[]): World {
@@ -107,7 +135,7 @@ export function createGame(seed: number, countries: readonly CheckedForces[]): W
     stocks[c.id] = {};
     for (const s of c.stocks) stocks[c.id]![s.equipment] = Math.round(s.count.value);
   }
-  return { engineVersion: ENGINE_VERSION, seed, timeS: 0, deployment: initialDeployment(countries), missions: {}, stocks, nextId: 1, intel: { A: EMPTY_INTEL, B: EMPTY_INTEL } };
+  return { engineVersion: ENGINE_VERSION, seed, timeS: 0, deployment: initialDeployment(countries), missions: {}, stocks, nextId: 1, intel: { A: EMPTY_INTEL, B: EMPTY_INTEL }, losses: {}, damage: {} };
 }
 
 const NO_SIDES: SideOf = () => undefined;
@@ -125,6 +153,7 @@ export function step(w: World, seconds: number, sideOf: SideOf = NO_SIDES): Worl
   for (let t = Math.floor(w.timeS / tick) * tick + tick; t <= end; t += tick) {
     world = { ...world, timeS: t, deployment: advance(world.deployment, t - world.deployment.timeS) };
     world = intelTick(world, t, sideOf);
+    world = strikeTick(world, t, sideOf);
   }
   return { ...world, timeS: end, deployment: advance(world.deployment, end - world.deployment.timeS) };
 }
@@ -149,7 +178,7 @@ export function missionAt(m: Mission, t: number): MissionState {
   const n = m.waypoints.length;
   const last = n - 1;
   if (m.lost && t >= m.lost.s) return { status: "lost", position: m.lost.pos, next: last, fuel: null, etaS: 0 };
-  if (t < m.leaveS[0]!) return { status: m.kind === "missile" ? "flying" : "preparing", position: m.waypoints[0]!, next: 1, fuel: m.fuel ? 1 : null, etaS: m.leaveS[0]! - t };
+  if (t < m.leaveS[0]!) return { status: "preparing", position: m.waypoints[0]!, next: 1, fuel: m.fuel ? 1 : null, etaS: m.leaveS[0]! - t };
   if (t >= m.arriveS[last]!) {
     return { status: m.oneWay ? "arrived" : "landed", position: m.waypoints[last]!, next: last, fuel: m.fuel ? m.fuel[last * 2]! : null, etaS: 0 };
   }
@@ -192,6 +221,8 @@ export interface FlightOrder {
   target: LatLon;
   /** Hours over the target for patrol and recon. */
   loiterH?: number;
+  /** Time on target: arrive exactly then, not earlier (strike packages). */
+  tot?: number;
 }
 
 export interface Plan {
@@ -248,7 +279,7 @@ export function planFlight(w: World, o: FlightOrder, sideOf: SideOf): Outcome<Pl
 
   // Without a tanker?
   if (2 * D + loiterM <= usable) {
-    const take = w.timeS + prepS;
+    const take = Math.max(w.timeS + prepS, o.tot !== undefined ? o.tot - D / speed : -Infinity);
     const wp = [home, o.target, home];
     const arrive = [take, take + D / speed, take + D / speed + loiterS + D / speed];
     const leave = [take, take + D / speed + loiterS, arrive[2]!];
@@ -285,7 +316,7 @@ export function planFlight(w: World, o: FlightOrder, sideOf: SideOf): Outcome<Pl
   // Receiver timetable relative to its take-off at time T: reaches the point at T + a/speed.
   const tkPrep = MISSION_RULES.aircraftPrepH * H;
   const earliestTanker = w.timeS + tkPrep + tkD / tkSpeed + margin; // tanker on station by then
-  const T = Math.max(w.timeS + prepS, earliestTanker - a / speed);
+  const T = Math.max(w.timeS + prepS, earliestTanker - a / speed, o.tot !== undefined ? o.tot - D / speed : -Infinity);
   const tOut = T + a / speed;
   const tTarget = tOut + (D - a) / speed;
   const tBack = tTarget + loiterS + (D - a) / speed;
@@ -303,7 +334,7 @@ export function planFlight(w: World, o: FlightOrder, sideOf: SideOf): Outcome<Pl
     targetIndex: 2, minFuel: Math.min(fA, fB), fuel, refuelAt: [1, 3], tanker: tkId, oneWay: false,
     why: `${km(2 * D)} km there and back at ${Math.round(speed * 3.6)} km/h${loiterS ? ` plus ${hm(loiterS)} over the point` : ""}, refuelling ${km(a)} km out, both ways, from ${need} ${tkE.name} from ${tkBase.name}.`,
   });
-  if (T > w.timeS + prepS + 60) warnings.push(`Take-off waits ${hm(T - (w.timeS + prepS))} for the tanker to get there.`);
+  if (o.tot === undefined && T > w.timeS + prepS + 60) warnings.push(`Take-off waits ${hm(T - (w.timeS + prepS))} for the tanker to get there.`);
   const tLeave = tBack + margin;
   const tankerM = makeMission({ ...w, nextId: w.nextId + 1 }, {
     kind: "tanker", task: "refuel", side, u: tk.u, count: need, equipment: tk.u.equipment,
@@ -339,6 +370,8 @@ export interface LaunchOrder {
   weapon: string;
   count: number;
   target: LatLon;
+  /** Time on target: launch so the missiles arrive then. */
+  tot?: number;
 }
 
 /** Weapons a unit can fire from its country's stock. */
@@ -383,8 +416,8 @@ export function planLaunch(w: World, o: LaunchOrder, sideOf: SideOf): Outcome<Pl
   const range = weapon.rangeKm.value * 1000;
   if (D > range) return { ok: false, reason: `Out of range: ${weapon.name} reaches about ${km(range)} km; the point is ${km(D)} km away.` };
   const speed = (weapon.kind === "missile" ? weapon.speedKmh.value : weapon.cruiseSpeedKmh.value) / 3.6;
-  const t0 = w.timeS;
   const flight = D / speed;
+  const t0 = Math.max(w.timeS, o.tot !== undefined ? o.tot - flight : -Infinity);
   const launchers = Math.ceil(o.count / perLauncher);
   const m = makeMission(w, {
     kind: "missile", task: "launch", side, u, count: o.count, equipment: o.weapon,
@@ -393,7 +426,7 @@ export function planLaunch(w: World, o: LaunchOrder, sideOf: SideOf): Outcome<Pl
     why: `${o.count} ${weapon.name}, ${km(D)} km at about ${Math.round(speed * 3.6).toLocaleString("en-GB")} km/h: ${hm(flight)} in the air.`,
   });
   // The launchers (not the missiles) are what is busy while reloading.
-  m.freeS = t0 + MISSION_RULES.launcherReloadH * H;
+  m.freeS = Math.round(t0 + MISSION_RULES.launcherReloadH * H);
   m.busyUnits = launchers;
   return { ok: true, value: { missions: [m], warnings: [], why: m.why }, why: m.why };
 }
@@ -417,7 +450,7 @@ function makeMission(w: World, a: MakeArgs): Mission {
     orderedS: w.timeS,
     freeS: Math.round(a.arrive[last]! + (a.oneWay ? 0 : MISSION_RULES.turnaroundH * H)),
     minFuel: a.minFuel, fuel: a.fuel, busyUnits: a.count, refuelAt: a.refuelAt, tanker: a.tanker, oneWay: a.oneWay, why: a.why,
-    lost: null,
+    lost: null, op: null, role: null, aim: null, result: null, parent: null,
   };
 }
 
@@ -429,7 +462,8 @@ export function launch(w: World, plan: Plan): World {
   for (const m of plan.missions) {
     missions[m.id] = m;
     nextId = Math.max(nextId, Number(m.id.slice(1)) + 1);
-    if (m.kind === "missile") stocks[m.country] = { ...stocks[m.country], [m.equipment]: (stocks[m.country]?.[m.equipment] ?? 0) - m.count };
+    if (m.kind === "missile" && !m.parent) stocks[m.country] = { ...stocks[m.country], [m.equipment]: (stocks[m.country]?.[m.equipment] ?? 0) - m.count };
+    else if (m.aim && m.aim.weapon) stocks[m.country] = { ...stocks[m.country], [m.aim.weapon]: (stocks[m.country]?.[m.aim.weapon] ?? 0) - m.aim.weapons };
   }
   return { ...w, missions, stocks, nextId };
 }

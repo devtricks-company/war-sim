@@ -105,6 +105,8 @@ export interface Contact {
   goneS: number | null;
   /** For hidden groups: launchers or air defence (they move at different rates). */
   cls: GroupClass | null;
+  /** Last strike on it, as reported by the crews (step 7). */
+  struck: string | null;
 }
 
 export interface PhotoRequest {
@@ -193,13 +195,20 @@ function groupClassOf(u: DUnit): GroupClass | null {
   return null;
 }
 
-/** Group sizes for a unit: as even as possible. */
-export function groupSizes(u: DUnit): number[] {
+/**
+ * Group sizes for a unit: as even as possible, from its strength before any were destroyed (so the
+ * groups keep their places), minus what strikes destroyed in each group (step 7).
+ */
+export function groupSizes(u: DUnit, losses: Readonly<Record<string, number>> = {}): number[] {
   const cls = groupClassOf(u);
-  if (!cls || u.count < 1) return [];
-  const n = Math.min(RECON_RULES.maxGroupsPerUnit, Math.ceil(u.count / RECON_RULES.groupSize[cls]));
+  if (!cls) return [];
+  let lost = 0;
+  for (let g = 0; g < RECON_RULES.maxGroupsPerUnit; g++) lost += losses[`grp:${u.id}#${g}`] ?? 0;
+  const total = u.count + lost;
+  if (total < 1) return [];
+  const n = Math.min(RECON_RULES.maxGroupsPerUnit, Math.ceil(total / RECON_RULES.groupSize[cls]));
   const out: number[] = [];
-  for (let g = 0; g < n; g++) out.push(Math.floor(u.count / n) + (g < u.count % n ? 1 : 0));
+  for (let g = 0; g < n; g++) out.push(Math.max(0, Math.floor(total / n) + (g < total % n ? 1 : 0) - (losses[`grp:${u.id}#${g}`] ?? 0)));
   return out;
 }
 
@@ -267,8 +276,9 @@ export function enemyTargets(w: World, side: Side, sideOf: SideOf, t: number): T
     const b = d.bases[u.base];
     if (!b || b.atSea || b.move) continue;
     const e = EQUIPMENT_BY_ID.get(u.equipment);
-    const sizes = groupSizes(u);
+    const sizes = groupSizes(u, w.losses);
     sizes.forEach((count, g) => {
+      if (count < 1) return;
       const k = siteIndex(w.seed, u.id, g, cls, t);
       out.push({
         id: `grp:${u.id}#${g}`, kind: "group", country: u.country, baseId: b.id, unitId: u.id, equipment: u.equipment, count,
@@ -467,7 +477,7 @@ function see(book: Book, w: World, tg: Target, s: Sighting, t: number): "new" | 
     lat: sharper ? s.pos.lat : old!.lat, lon: sharper ? s.pos.lon : old!.lon, errorKm: sharper ? s.errorKm : old!.errorKm,
     firstS: old?.firstS ?? t, seenS: t, by: s.by, level,
     contents: tg.kind === "base" && s.level === "identified" ? baseContents(w, tg.baseId) : old?.contents ?? null,
-    goneS: null, cls: tg.cls,
+    goneS: null, cls: tg.cls, struck: old?.struck ?? null,
   };
   book.contacts[tg.id] = c;
   book.changed = true;
@@ -717,7 +727,7 @@ export interface Danger { risk: number; threats: string[] }
  */
 export function knownDanger(w: World, side: Side, m: Mission): Danger {
   const e = EQUIPMENT_BY_ID.get(m.equipment);
-  if (!e || (e.kind !== "aircraft" && e.kind !== "drone") || m.task !== "recon") return { risk: 0, threats: [] };
+  if (!e || (e.kind !== "aircraft" && e.kind !== "drone") || m.kind !== "flight") return { risk: 0, threats: [] };
   const sig = RECON_RULES.signatureFactor[e.signature];
   const sams: { c: Contact; rangeKm: number; p: number; name: string }[] = [];
   for (const c of Object.values(w.intel[side].contacts)) {

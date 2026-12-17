@@ -64,6 +64,7 @@ export function intelRings(s: State): IntelRing[] {
     const sensor = sensorOf(u ? EQUIPMENT_BY_ID.get(u.equipment) : undefined);
     if (sensor) out.push({ center: r.point, radiusM: sensor.rangeKm * 1000, kind: "frame" });
   }
+  for (const t of s.strike?.pkg.targets ?? []) out.push({ center: t.pos, radiusM: Math.max(4000, t.errorKm * 1000), kind: "target" });
   // What your reconnaissance flights see right now.
   for (const m of Object.values(s.world.missions)) {
     if (m.side !== side || m.task !== "recon") continue;

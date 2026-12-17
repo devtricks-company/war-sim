@@ -14,3 +14,4 @@ export const EQUIPMENT: readonly Equipment[] = [...AIRCRAFT, ...DRONES, ...MISSI
 );
 
 export const EQUIPMENT_BY_ID: ReadonlyMap<string, Equipment> = new Map(EQUIPMENT.map((e) => [e.id, e]));
+export * from "./loadouts";

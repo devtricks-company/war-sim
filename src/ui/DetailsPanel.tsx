@@ -4,6 +4,7 @@ import { inverse } from "../shared";
 import { BasePanel } from "./BasePanel";
 import { Planner } from "./Planner";
 import { PhotoPlanner, ReconPanel } from "./Recon";
+import { StrikePlanner } from "./StrikePlanner";
 import { useUi } from "./store";
 
 export function DetailsPanel() {
@@ -13,6 +14,7 @@ export function DetailsPanel() {
 
   return (
     <>
+      <StrikePlanner />
       <PhotoPlanner />
       <Planner />
       <ReconPanel />

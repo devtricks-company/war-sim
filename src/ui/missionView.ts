@@ -15,6 +15,10 @@ export function missionRoutes(s: State): RouteLine[] {
     if (!seen.has(m.side) || t >= missionEndS(m)) continue;
     out.push({ id: m.id, points: m.waypoints, side: m.side, kind: m.kind, selected: m.id === s.selectedMissionId });
   }
+  const sp = s.strike?.plan;
+  if (sp?.ok) {
+    for (const m of sp.value.missions) out.push({ id: `pkg-${m.id}`, points: m.waypoints, side: m.side, kind: m.kind === "missile" ? "missile" : "draft", selected: true });
+  }
   const plan = s.draft?.plan;
   if (plan?.ok) {
     for (const m of plan.value.missions) out.push({ id: `draft-${m.id}`, points: m.waypoints, side: m.side, kind: "draft", selected: true });

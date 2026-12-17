@@ -13,7 +13,7 @@ const ROOM: [keyof ReturnType<typeof roomUsed>, string][] = [
 ];
 
 export function BasePanel() {
-  const { deployment: d, world, setup, selectedBaseId, selectBase, startMove, startSail, movingUnitId, flyToPoint, startDraft, startPhoto, intelView, toggleRecon, reconOpen } = useUi();
+  const { deployment: d, world, setup, selectedBaseId, selectBase, startMove, startSail, movingUnitId, flyToPoint, startDraft, startPhoto, intelView, toggleRecon, reconOpen, addStrikeTargetById } = useUi();
   const b = selectedBaseId ? d.bases[selectedBaseId] : undefined;
   if (!b) return null;
   const owner = d.countries[b.country]!;
@@ -54,7 +54,9 @@ export function BasePanel() {
             ) : (
               <p className="hint">Enemy base. Its position is public, but what is stationed here is unknown until your reconnaissance looks: a satellite photo, a spy plane or a drone.</p>
             )}
+            {(world.damage[b.id] ?? 0) > 0 && <p className="struck-line">Struck: about {Math.round((world.damage[b.id] ?? 0) * 100)}% of its aim points hit (crew reports).</p>}
             <div className="row">
+              <button className="primary" onClick={() => addStrikeTargetById(`base:${b.id}`)}>Strike this base</button>
               {!reconOpen && <button onClick={toggleRecon}>Reconnaissance…</button>}
               <button onClick={() => flyToPoint(b.lat, b.lon, 0.08)}>Zoom in</button>
             </div>
