@@ -1,0 +1,202 @@
+import { EQUIPMENT_BY_ID, cloudChance, isControlled } from "../data";
+import {
+  busyCount, clockText, isCloudy, nextPasses, satellitesOf, sensorOf, stillThere,
+  type Contact, type DUnit, type SensorKind,
+} from "../sim";
+import { formatDuration } from "./deployView";
+import { ago, levelText, pointText } from "./intelView";
+import { intelSideOf, sidesOf, useUi } from "./store";
+
+/** One line on what each way of finding targets is good and bad at. */
+const TRADE: Record<SensorKind, string> = {
+  satellite: "Safe and reaches anywhere, but only when it passes over. Optical satellites see nothing at night or under cloud. One photo, then the picture gets old.",
+  imaging: "Watches a point for hours and sees launchers move. Slow to get there, and enemy air defence can shoot it down.",
+  sigint: "Hears air defence radars from far away, safely outside their reach. Cannot see launchers or what is in a base.",
+  air: "Sees enemy aircraft, drones and cruise missiles in the air around it. Sees nothing on the ground.",
+};
+
+const AIRCRAFT_TRADE = "Signals planes (RC-135) hear air defence radars from far away. Spy planes (U-2) photograph a wide area fast. Flying radars (AWACS) see what flies. All can be shot down if they fly within reach of enemy air defence.";
+
+/** The reconnaissance panel: your ways of finding targets, what you have found, and the log. */
+export function ReconPanel() {
+  const s = useUi();
+  if (!s.reconOpen) return null;
+  const side = intelSideOf(s);
+  const intel = s.world.intel[side];
+  const sides = sidesOf(s.setup);
+  const units = Object.values(s.world.deployment.units).filter((u) => sides(u.mapId) === side && isControlled(s.setup, u.mapId));
+  const sats = satellitesOf(s.world, side, sides).filter((u) => isControlled(s.setup, u.mapId));
+  const planes = units.filter((u) => { const e = EQUIPMENT_BY_ID.get(u.equipment); return e?.kind === "aircraft" && !!sensorOf(e); });
+  const drones = units.filter((u) => { const e = EQUIPMENT_BY_ID.get(u.equipment); return e?.kind === "drone" && !!sensorOf(e); });
+  const contacts = Object.values(intel.contacts).sort((a, b) => b.seenS - a.seenS);
+  const groups = contacts.filter((c) => c.kind === "group");
+  const bases = contacts.filter((c) => c.kind === "base");
+  const waiting = intel.requests.filter((r) => r.state === "waiting");
+  const selected = s.selectedContactId ? intel.contacts[s.selectedContactId] : undefined;
+  const coalition = s.setup[side].name;
+
+  return (
+    <div className="card recon">
+      <div className="row-between">
+        <div className="big">Reconnaissance</div>
+        <button className="x" onClick={s.toggleRecon} aria-label="Close reconnaissance">×</button>
+      </div>
+      <div className="muted">What {coalition} knows. Enemy launchers and air defence hide and move; find them before you strike.</div>
+      {s.setup.control.mode === "both" && (
+        <div className="seg small" role="radiogroup" aria-label="Whose intelligence">
+          {(["A", "B"] as const).map((x) => (
+            <button key={x} role="radio" aria-checked={side === x} onClick={() => s.setIntelView(x)}>{s.setup[x].name}</button>
+          ))}
+        </div>
+      )}
+
+      {selected && <ContactCard c={selected} />}
+
+      <h3 className="sub-h">Find targets</h3>
+      <AssetGroup title="Satellites" trade={TRADE.satellite} units={sats} action="Photo" onAct={(u) => s.startPhoto(u.id)}
+        line={(u) => { const p = nextPasses(s.world, u.id, { lat: 30, lon: 52 }, 1)[0]; const e = EQUIPMENT_BY_ID.get(u.equipment); return `${e?.kind === "satellite" && e.sensor === "radar" ? "radar" : "camera"} · next pass over the region ${p ? clockText(p.s) : "?"}`; }} />
+      <AssetGroup title="Aircraft" units={planes} action="Send" onAct={(u) => s.startDraft(u.id, "flight")}
+        trade={AIRCRAFT_TRADE}
+        line={(u) => `${u.count - busyCount(s.world, u.id)} of ${u.count} ready · ${sensorLine(u)}`} />
+      <AssetGroup title="Drones" trade={TRADE.imaging} units={drones} action="Send" onAct={(u) => s.startDraft(u.id, "flight")}
+        line={(u) => `${u.count - busyCount(s.world, u.id)} of ${u.count} ready · ${sensorLine(u)}`} />
+
+      {waiting.length > 0 && (
+        <>
+          <h3 className="sub-h">Photos waiting ({waiting.length})</h3>
+          <ul className="intel-list">
+            {waiting.map((r) => (
+              <li key={r.id} onClick={() => s.flyToPoint(r.point.lat, r.point.lon, 0.12)}>
+                <span className="nm">{EQUIPMENT_BY_ID.get(s.world.deployment.units[r.unit]?.equipment ?? "")?.name} · {pointText(r.point)}<span className="sub">{r.note}</span></span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <h3 className="sub-h">Found: {groups.length} hidden group{groups.length === 1 ? "" : "s"}, {bases.length} base{bases.length === 1 ? "" : "s"} looked into</h3>
+      {contacts.length === 0 ? <p className="hint">Nothing yet. Enemy bases built before the war are on the map, but what is inside them, and where the launchers and air defence hide, is unknown.</p> : (
+        <ul className="intel-list">
+          {contacts.slice(0, 60).map((c) => (
+            <li key={c.id} className={`${c.id === s.selectedContactId ? "sel" : ""} ${c.goneS !== null ? "gone" : ""}`}
+              onClick={() => { s.selectContact(c.id); s.flyToPoint(c.lat, c.lon, 0.08); }}>
+              <span className={`lvl lvl-${c.level}`}>{c.kind === "base" ? "B" : c.cls === "air-defence" ? "◎" : "▲"}</span>
+              <span className="nm">{c.name}
+                <span className="sub">{levelText(c)} · seen {ago(s.world, c.seenS)} by {c.by}{c.kind === "group" ? ` · ${c.goneS !== null ? "has moved" : `${Math.round(stillThere(c, s.world.timeS) * 100)}% still there`}` : ""}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <h3 className="sub-h">Log</h3>
+      {intel.log.length === 0 ? <p className="hint">Reports from your sensors appear here.</p> : (
+        <ul className="intel-log">
+          {[...intel.log].reverse().slice(0, 25).map((l, i) => <li key={`${l.s}-${i}`}><b>{clockText(l.s)}</b> {l.text}</li>)}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function sensorLine(u: DUnit): string {
+  const s = sensorOf(EQUIPMENT_BY_ID.get(u.equipment));
+  if (!s) return "";
+  const what = s.kind === "sigint" ? "hears radars" : s.kind === "air" ? "sees aircraft" : "sees the ground";
+  return `${what} ${Math.round(s.rangeKm)} km around it`;
+}
+
+function AssetGroup({ title, trade, units, action, onAct, line }: {
+  title: string; trade: string; units: DUnit[]; action: string; onAct: (u: DUnit) => void; line: (u: DUnit) => string;
+}) {
+  return (
+    <div className="asset-group">
+      <div className="asset-title">{title}</div>
+      <p className="hint">{trade}</p>
+      {units.length === 0 ? <p className="hint">None on your side.</p> : (
+        <ul className="units">
+          {units.map((u) => (
+            <li key={u.id} title={EQUIPMENT_BY_ID.get(u.equipment)?.summary}>
+              <span className="cnt">{u.count}</span>
+              <span className="nm">{u.name}<span className="sub">{line(u)}</span></span>
+              <span className="acts"><button className="mini go" onClick={() => onAct(u)} disabled={u.count < 1}>{action}</button></span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Details of one thing found. */
+function ContactCard({ c }: { c: Contact }) {
+  const { world, selectContact } = useUi();
+  const still = stillThere(c, world.timeS);
+  return (
+    <div className="contact-card">
+      <div className="row-between">
+        <b>{c.name}</b>
+        <button className="x" onClick={() => selectContact(null)} aria-label="Close">×</button>
+      </div>
+      <div className="muted">{world.deployment.countries[c.country]?.name} · {levelText(c)} · {pointText(c)}{c.errorKm >= 1 ? ` (within ${Math.round(c.errorKm)} km)` : ""}</div>
+      <p>First seen {clockText(c.firstS)}. Last seen {clockText(c.seenS)} ({ago(world, c.seenS)}) by {c.by}.</p>
+      {c.kind === "group" && (
+        <p className={c.goneS !== null || still < 0.5 ? "plan-warn" : ""}>
+          {c.goneS !== null
+            ? `Gone: a look at ${clockText(c.goneS)} found the place empty. Find it again before you strike.`
+            : `Chance it is still there: ${Math.round(still * 100)}%. ${c.cls === "air-defence" ? "Air defence batteries" : "Launcher groups"} move about every ${c.cls === "air-defence" ? 12 : 8} hours.`}
+        </p>
+      )}
+      {c.level === "suspected" && <p className="hint">Suspected only: a coarse photo, or a missile launch seen from far away. Look again with a drone or a sharper satellite.</p>}
+      {c.level === "located" && <p className="hint">Located from its radar signals only: the position is rough and nobody has seen it.</p>}
+      {c.contents && (
+        c.contents.length === 0 ? <p className="hint">Nothing in the open at the last look.</p> : (
+          <ul className="units">
+            {c.contents.map((x) => <li key={x.name}><span className="cnt">{x.count}</span><span className="nm">{x.name}<span className="sub">{EQUIPMENT_BY_ID.get(x.equipment)?.name}</span></span></li>)}
+          </ul>
+        )
+      )}
+    </div>
+  );
+}
+
+/** Asking a satellite for a photo: pick a point, see the next passes, cloud and daylight. */
+export function PhotoPlanner() {
+  const { photoDraft, world, sendPhoto, cancelPhoto, setTool } = useUi();
+  if (!photoDraft) return null;
+  const u = world.deployment.units[photoDraft.unit];
+  const e = u ? EQUIPMENT_BY_ID.get(u.equipment) : undefined;
+  if (!u || e?.kind !== "satellite") return null;
+  const p = photoDraft.point;
+  const passes = p ? nextPasses(world, u.id, p, 6) : [];
+  const first = passes.find((x) => x.usable);
+  const sensor = sensorOf(e)!;
+  const cloudNow = p ? isCloudy(world.seed, p.lat, p.lon, world.timeS) : false;
+  return (
+    <div className="card planner">
+      <div className="row-between">
+        <div className="big">Satellite photo</div>
+        <button className="x" onClick={cancelPhoto} aria-label="Cancel">×</button>
+      </div>
+      <div className="muted">{u.name} · {e.name} · {e.sensor === "radar" ? "radar: sees through cloud and at night" : `camera: ${e.resolutionM.value < 1 ? `${Math.round(e.resolutionM.value * 100)} cm` : `${e.resolutionM.value} m`} detail, daylight and clear sky only`}</div>
+      <p className="hint">One photo covers {sensor.rangeKm} km around the point. Passes about every {e.revisitH.value} h.</p>
+      <div className="row"><button onClick={() => setTool("photo")}>{p ? "Change point" : "Click the point on the map"}</button></div>
+      {p && (
+        <div className="plan-ok">
+          <div><b>Point</b> {pointText(p)}</div>
+          <div><b>Next passes</b></div>
+          <ul className="passes">
+            {passes.map((x) => <li key={x.s} className={x.usable ? "" : "no"}>{clockText(x.s)} · in {formatDuration(x.s - world.timeS)}{x.daylight ? "" : " · night"}{x.usable ? "" : ": cannot see"}</li>)}
+          </ul>
+          {e.blockedByCloud && (
+            <div>
+              <b>Weather</b> {cloudNow ? "cloudy there now" : "clear there now"} · cloud about {Math.round(cloudChance(p.lat) * 100)}% of the time at this latitude. Cloud on the pass spoils the photo; it then tries again.
+            </div>
+          )}
+          {first ? <button className="primary launch" onClick={sendPhoto}>Request photo ({clockText(first.s)})</button> : <p className="plan-refused">No pass that can see it soon.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+

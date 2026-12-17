@@ -3,6 +3,7 @@ import { formatKm, formatNm } from "../render";
 import { inverse } from "../shared";
 import { BasePanel } from "./BasePanel";
 import { Planner } from "./Planner";
+import { PhotoPlanner, ReconPanel } from "./Recon";
 import { useUi } from "./store";
 
 export function DetailsPanel() {
@@ -12,7 +13,9 @@ export function DetailsPanel() {
 
   return (
     <>
+      <PhotoPlanner />
       <Planner />
+      <ReconPanel />
       <BasePanel />
       <h2>Country</h2>
       {!country ? (

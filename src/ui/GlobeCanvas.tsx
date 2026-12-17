@@ -4,8 +4,10 @@ import { mountGlobe } from "../render";
 import { countryFills, labelClasses } from "./colors";
 import { baseMarkers, movementMarkers } from "./deployView";
 import { launchDemoMissions } from "./demo";
+import { contactMarkers, intelRings, theatreBox } from "./intelView";
 import { missionDots, missionRoutes } from "./missionView";
-import { useUi } from "./store";
+import { intelSideOf, useUi } from "./store";
+import { cloudCells, RECON_RULES } from "../sim";
 
 export function GlobeCanvas() {
   const ref = useRef<HTMLDivElement>(null);
@@ -30,6 +32,8 @@ export function GlobeCanvas() {
 
     // Test hook: launches about 50 missions at once to check the map stays smooth. Not used by the game itself.
     (window as unknown as { __warsimDemo?: unknown }).__warsimDemo = () => launchDemoMissions();
+    // Test hook: lets automated browser checks give orders through the same store the panels use. Not used by the game itself.
+    (window as unknown as { __warsimUi?: unknown }).__warsimUi = useUi;
     // Test hook: lets automated browser checks move the camera. Not used by the game itself.
     (window as unknown as { __warsimFlyTo?: unknown }).__warsimFlyTo = (lat: number, lon: number, altitude: number) =>
       view.flyTo({ lat, lon }, altitude);
@@ -48,8 +52,21 @@ export function GlobeCanvas() {
       if (s.flyTo && s.flyTo !== last?.flyTo) view.flyTo(s.flyTo.target, s.flyTo.altitude);
       if (!last || s.mapStyle !== last.mapStyle) view.setStyle(s.mapStyle);
       if (!last || s.tool !== last.tool) view.setCursor(s.tool === "select" ? "default" : "crosshair");
-      if (!last || s.deployment !== last.deployment || s.setup !== last.setup || s.selectedBaseId !== last.selectedBaseId) {
-        view.setBases(baseMarkers(s.deployment, s.setup, s.selectedBaseId));
+      const side = intelSideOf(s);
+      const intel = s.world.intel[side];
+      const lastIntel = last ? last.world.intel[intelSideOf(last)] : null;
+      const minute = Math.floor(s.world.timeS / 600) !== (last ? Math.floor(last.world.timeS / 600) : -1);
+      if (!last || s.deployment !== last.deployment || s.setup !== last.setup || s.selectedBaseId !== last.selectedBaseId
+        || intel !== lastIntel || s.selectedContactId !== last.selectedContactId || minute || s.intelView !== last.intelView) {
+        view.setBases([...baseMarkers(s.deployment, s.setup, s.selectedBaseId, intel.contacts), ...contactMarkers(s)]);
+      }
+      if (!last || intel !== lastIntel || s.draft !== last.draft || s.photoDraft !== last.photoDraft || minute || s.world.missions !== last.world.missions || s.intelView !== last.intelView) {
+        view.setIntelRings(intelRings(s));
+      }
+      const block = Math.floor(s.world.timeS / (RECON_RULES.weatherBlockH * 3600));
+      if (!last || s.showClouds !== last.showClouds || s.setup !== last.setup || block !== Math.floor(last.world.timeS / (RECON_RULES.weatherBlockH * 3600))) {
+        const box = theatreBox(s);
+        view.setClouds(s.showClouds && box ? cloudCells(s.world.seed, s.world.timeS, box) : [], 1);
       }
       if (!last || s.deployment !== last.deployment || s.setup !== last.setup) view.setMovements(movementMarkers(s.deployment, s.setup));
       if (!last || s.world.missions !== last.world.missions || s.draft !== last.draft || s.selectedMissionId !== last.selectedMissionId || s.setup !== last.setup

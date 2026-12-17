@@ -1,7 +1,8 @@
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, isControlled } from "../data";
 import { busyCount, roomUsed, unitsAt, weaponsFor, type DUnit } from "../sim";
 import { baseSide, formatClock, formatDuration, visibleSides } from "./deployView";
-import { useUi } from "./store";
+import { ago } from "./intelView";
+import { intelSideOf, useUi } from "./store";
 
 const KIND: Record<string, string> = {
   air: "Air base", naval: "Naval base", missile: "Missile base", "air-defence": "Air defence site", army: "Army base",
@@ -12,7 +13,7 @@ const ROOM: [keyof ReturnType<typeof roomUsed>, string][] = [
 ];
 
 export function BasePanel() {
-  const { deployment: d, world, setup, selectedBaseId, selectBase, startMove, startSail, movingUnitId, flyToPoint, startDraft } = useUi();
+  const { deployment: d, world, setup, selectedBaseId, selectBase, startMove, startSail, movingUnitId, flyToPoint, startDraft, startPhoto, intelView, toggleRecon, reconOpen } = useUi();
   const b = selectedBaseId ? d.bases[selectedBaseId] : undefined;
   if (!b) return null;
   const owner = d.countries[b.country]!;
@@ -36,9 +37,30 @@ export function BasePanel() {
       {building && <p className="status-line warn">Being built: ready in {formatDuration(b.readyAtS - d.timeS)} ({formatClock(b.readyAtS)}).</p>}
       {b.move && <p className="status-line" title={b.move.why}>Sailing: arrives in {formatDuration(b.move.arriveS - d.timeS)} ({formatClock(b.move.arriveS)}).</p>}
 
-      {!known ? (
-        <p className="hint">This is an enemy base. What is stationed here stays unknown until your reconnaissance finds it (step 6).</p>
-      ) : (
+      {!known ? (() => {
+        const c = world.intel[intelSideOf({ setup, intelView })].contacts[`base:${b.id}`];
+        return (
+          <>
+            {c?.contents ? (
+              <>
+                <h3 className="sub-h">Seen {ago(world, c.seenS)} by {c.by}</h3>
+                {c.contents.length === 0 ? <p className="hint">Nothing in the open.{b.kind === "missile" ? " Its launchers have left to hide in the country around it." : ""}</p> : (
+                  <ul className="units">
+                    {c.contents.map((x) => <li key={x.name}><span className="cnt">{x.count}</span><span className="nm">{x.name}<span className="sub">{EQUIPMENT_BY_ID.get(x.equipment)?.name}</span></span></li>)}
+                  </ul>
+                )}
+                <p className="hint">This is what was there then. Units may have come or gone since.</p>
+              </>
+            ) : (
+              <p className="hint">Enemy base. Its position is public, but what is stationed here is unknown until your reconnaissance looks: a satellite photo, a spy plane or a drone.</p>
+            )}
+            <div className="row">
+              {!reconOpen && <button onClick={toggleRecon}>Reconnaissance…</button>}
+              <button onClick={() => flyToPoint(b.lat, b.lon, 0.08)}>Zoom in</button>
+            </div>
+          </>
+        );
+      })() : (
         <>
           <table className="room">
             <tbody>
@@ -57,7 +79,8 @@ export function BasePanel() {
               {here.map((u) => (
                 <UnitRow key={u.id} u={u} yours={yours} moving={movingUnitId === u.id} onMove={() => startMove(u.id)}
                   busy={busyCount(world, u.id)}
-                  onMission={u.cls === "aircraft" ? () => startDraft(u.id, "flight") : undefined}
+                  onMission={u.cls === "aircraft" ? () => startDraft(u.id, "flight") : u.cls === "space" ? () => startPhoto(u.id) : undefined}
+                  missionLabel={u.cls === "space" ? "Photo" : "Mission"}
                   onFire={(u.cls === "launcher" || u.cls === "ship") && weaponsFor(world, u.id).length > 0 ? () => startDraft(u.id, "launch") : undefined} />
               ))}
             </ul>
@@ -89,8 +112,8 @@ export function BasePanel() {
   );
 }
 
-function UnitRow({ u, yours, moving, onMove, busy, onMission, onFire }: {
-  u: DUnit; yours: boolean; moving: boolean; onMove: () => void; busy: number; onMission?: (() => void) | undefined; onFire?: (() => void) | undefined;
+function UnitRow({ u, yours, moving, onMove, busy, onMission, onFire, missionLabel }: {
+  u: DUnit; yours: boolean; moving: boolean; onMove: () => void; busy: number; onMission?: (() => void) | undefined; onFire?: (() => void) | undefined; missionLabel: string;
 }) {
   const e = EQUIPMENT_BY_ID.get(u.equipment);
   const canMove = yours && u.cls !== "space" && !(e?.kind === "ship" && e.role === "carrier");
@@ -104,7 +127,7 @@ function UnitRow({ u, yours, moving, onMove, busy, onMission, onFire }: {
       <span className="cnt">{u.count}</span>
       <span className="nm">{u.name}<span className="sub">{e?.name}{busy ? ` · ${busy} busy` : ""}</span></span>
       <span className="acts">
-        {yours && onMission && <button className="mini go" onClick={onMission}>Mission</button>}
+        {yours && onMission && <button className="mini go" onClick={onMission} disabled={u.count < 1}>{missionLabel}</button>}
         {yours && onFire && <button className="mini go" onClick={onFire}>Fire</button>}
         {canMove && <button className="mini" onClick={onMove}>{moving ? "Pick a base" : "Move"}</button>}
       </span>
