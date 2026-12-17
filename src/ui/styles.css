@@ -306,3 +306,36 @@ button.mini.go { border-color: #ffe08a88; color: #ffe08a; }
 .map-help { bottom: 34px; }
 .map-credit { bottom: 34px; }
 .timeline .speeds button { flex: none; overflow: visible; }
+
+/* Reconnaissance (step 6) */
+.base-marker.contact .icon { border-radius: 50%; width: 16px; height: 16px; font-size: 9px; border-width: 1.5px; }
+.base-marker.contact.lvl-suspected .icon { border-style: dashed; background: #5a3a30; }
+.base-marker.contact.lvl-located .icon { border-style: dotted; }
+.base-marker.contact.old .icon { opacity: 0.6; }
+.base-marker.contact.gone .icon { opacity: 0.35; filter: grayscale(1); }
+.notice.alert { border-color: #ff5a4aaa; color: #ffc4bb; }
+.recon { margin-bottom: 8px; border-color: #9ef0ff55; }
+.recon .big { font-size: 16px; }
+.asset-group { margin: 6px 0 10px; }
+.asset-title { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #9ef0ff; }
+.asset-group .hint { margin: 2px 0 4px; }
+.intel-list { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; }
+.intel-list li { display: flex; gap: 6px; align-items: flex-start; padding: 4px 2px; border-top: 1px solid #13293a; cursor: pointer; font-size: 12px; }
+.intel-list li:hover { background: #10283a; }
+.intel-list li.sel { background: #2a3a1c; }
+.intel-list li.gone { opacity: 0.5; }
+.intel-list .nm { display: flex; flex-direction: column; }
+.intel-list .sub { color: var(--muted); font-size: 11px; }
+.lvl { flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 9px; background: #86312a; color: #fff; border: 1px solid #fff; }
+.lvl.lvl-suspected { border-style: dashed; background: #5a3a30; }
+.lvl.lvl-located { border-style: dotted; }
+.intel-log { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; font-size: 11px; color: #b8cad6; }
+.intel-log li { padding: 3px 0; border-top: 1px solid #13293a; }
+.intel-log b { color: var(--muted); font-weight: 600; }
+.contact-card { border: 1px solid #ff9a8866; border-radius: 4px; padding: 8px; margin: 8px 0; font-size: 12px; }
+.contact-card p { margin: 6px 0 0; }
+.recon-line { color: #9ef0ff; }
+.passes { list-style: none; margin: 0 0 4px; padding: 0; }
+.passes li.no { color: var(--muted); text-decoration: line-through; }
+.clouds-toggle { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.ops tr.lost td { color: #ff9a88; }

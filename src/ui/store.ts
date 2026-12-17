@@ -4,14 +4,22 @@ import {
   type Control, type Side, type WarSetup,
 } from "../data";
 import {
-  createGame, orderBuildBase, weaponsFor, orderFlight, orderLaunch, orderSail, orderUnitMove, planFlight, planLaunch, step,
+  createGame, orderBuildBase, weaponsFor, orderFlight, orderLaunch, orderSail, orderUnitMove, planFlight, planLaunch, requestPhoto, sensorOf, step,
   type Deployment, type Outcome, type Plan, type SideOf, type Task, type World,
 } from "../sim";
+import { EQUIPMENT_BY_ID } from "../data";
 import type { LatLon } from "../shared";
 import type { MapStyle } from "../render";
 
 /** Interface state. Battle state will live in the simulation and arrive as belief (step 5). */
-export type Tool = "select" | "measure" | "ring" | "move" | "sail" | "build" | "target";
+export type Tool = "select" | "measure" | "ring" | "move" | "sail" | "build" | "target" | "photo";
+
+/** A satellite photo being asked for: which satellite fleet, and where. */
+export interface PhotoDraft {
+  unit: string;
+  point: LatLon | null;
+  resume: boolean;
+}
 
 /** A mission being planned in the panel: what flies or fires, and where, before it is launched. */
 export interface Draft {
@@ -65,6 +73,15 @@ interface UiState {
   draft: Draft | null;
   selectedMissionId: string | null;
   opsOpen: boolean;
+  /** Reconnaissance panel (step 6). */
+  reconOpen: boolean;
+  /** Contact picked in the reconnaissance panel or on the map. */
+  selectedContactId: string | null;
+  photoDraft: PhotoDraft | null;
+  /** With both coalitions under your control: whose intelligence to show. */
+  intelView: Side;
+  /** Clouds drawn on the map. */
+  showClouds: boolean;
   selectedBaseId: string | null;
   /** Unit waiting for a destination while the Move tool is on. */
   movingUnitId: string | null;
@@ -73,7 +90,7 @@ interface UiState {
   /** Country (ISO3) that the Build base tool builds for. */
   builder: string | null;
   /** Result of the last order: why it was refused, or how long it takes. */
-  notice: { kind: "ok" | "refused"; text: string; n: number } | null;
+  notice: { kind: "ok" | "refused" | "alert"; text: string; n: number } | null;
   /** Map id of the country whose capability sheet is open, or null. */
   sheetId: string | null;
 
@@ -113,6 +130,14 @@ interface UiState {
   cancelDraft(): void;
   selectMission(id: string | null): void;
   toggleOps(): void;
+  toggleRecon(): void;
+  selectContact(id: string | null): void;
+  startPhoto(unit: string): void;
+  setPhotoPoint(p: LatLon): void;
+  sendPhoto(): void;
+  cancelPhoto(): void;
+  setIntelView(s: Side): void;
+  toggleClouds(): void;
   resetDeployment(): void;
   dismissNotice(): void;
   setMapStyle(s: MapStyle): void;
@@ -142,6 +167,11 @@ export const useUi = create<UiState>()((set, get) => ({
   draft: null,
   selectedMissionId: null,
   opsOpen: true,
+  reconOpen: false,
+  selectedContactId: null,
+  photoDraft: null,
+  intelView: "A",
+  showClouds: true,
   selectedBaseId: null,
   movingUnitId: null,
   sailingBaseId: null,
@@ -163,6 +193,8 @@ export const useUi = create<UiState>()((set, get) => ({
       set({ rings: [...s.rings, { center: point, radiusM: s.ringRadiusKm * 1000 }] });
     } else if (s.tool === "sail" && s.sailingBaseId) {
       apply(set, orderSail(s.world, s.sailingBaseId, point, sidesOf(s.setup)), { tool: "select", sailingBaseId: null });
+    } else if (s.tool === "photo" && s.photoDraft) {
+      get().setPhotoPoint(point);
     } else if (s.tool === "target" && s.draft) {
       set({ tool: "select" });
       get().editDraftTarget(point);
@@ -198,6 +230,20 @@ export const useUi = create<UiState>()((set, get) => ({
   openSheet: (sheetId) => set({ sheetId }),
   selectBase: (id) => {
     const s = get();
+    if (id?.startsWith("contact:")) {
+      const c = id.slice(8);
+      const side = intelSideOf(s);
+      const ct = s.world.intel[side].contacts[c];
+      if (s.tool === "target" && s.draft && ct) { set({ tool: "select" }); get().editDraftTarget({ lat: ct.lat, lon: ct.lon }); return; }
+      if (s.tool === "photo" && s.photoDraft && ct) { get().setPhotoPoint({ lat: ct.lat, lon: ct.lon }); return; }
+      set({ selectedContactId: c, reconOpen: true, rightOpen: true });
+      return;
+    }
+    if (id && s.tool === "photo" && s.photoDraft) {
+      const b = s.deployment.bases[id];
+      if (b) get().setPhotoPoint({ lat: b.lat, lon: b.lon });
+      return;
+    }
     if (id && s.tool === "target" && s.draft) {
       const b = s.deployment.bases[id];
       if (b) { set({ tool: "select" }); get().editDraftTarget({ lat: b.lat, lon: b.lon }); }
@@ -235,7 +281,7 @@ export const useUi = create<UiState>()((set, get) => ({
     set(country
       ? { tool: "build", builder: country, notice: { kind: "ok", text: "Click on land in your own or an allied country to build a forward air base there. Esc cancels.", n: Date.now() } }
       : { tool: "select", builder: null }),
-  advanceTime: (seconds) => set((s) => withWorld(step(s.world, seconds))),
+  advanceTime: (seconds) => set((s) => { const next = step(s.world, seconds, sidesOf(s.setup)); return { ...withWorld(next), ...lossNotice(s, next) }; }),
   resetDeployment: () => set({ ...withWorld(createGame(1, FORCES)), selectedBaseId: null, notice: null, draft: null, selectedMissionId: null, playing: false }),
   setPlaying: (playing) => set({ playing, steppedAt: performance.now() }),
   setSpeed: (speed) => set({ speed, steppedAt: performance.now() }),
@@ -246,7 +292,8 @@ export const useUi = create<UiState>()((set, get) => ({
     const whole = Math.floor(carry);
     if (whole < 1) return;
     carry -= whole;
-    set({ ...withWorld(step(s.world, whole)), steppedAt: performance.now() });
+    const next = step(s.world, whole, sidesOf(s.setup));
+    set({ ...withWorld(next), steppedAt: performance.now(), ...lossNotice(s, next) });
   },
   startDraft: (unit, mode) => {
     const s = get();
@@ -259,9 +306,11 @@ export const useUi = create<UiState>()((set, get) => ({
     // Planning pauses the clock; it starts again when the mission is launched or cancelled.
     const resume = s.draft ? s.draft.resume : s.playing;
     const weapons = mode === "launch" ? weaponsFor(s.world, unit) : [];
+    // Reconnaissance aircraft and drones default to a single aircraft watching a point.
+    const scout = mode === "flight" && !!sensorOf(EQUIPMENT_BY_ID.get(u.equipment));
     set({
-      playing: false, tool: "target",
-      draft: { unit, mode, task: "strike", weapon: weapons[0]?.id ?? null, count: Math.min(mode === "launch" ? 4 : 4, Math.max(1, u.count)), loiterH: 2, target: null, plan: null, resume },
+      playing: false, tool: "target", photoDraft: null,
+      draft: { unit, mode, task: scout ? "recon" : "strike", weapon: weapons[0]?.id ?? null, count: scout ? 1 : Math.min(4, Math.max(1, u.count)), loiterH: scout ? 4 : 2, target: null, plan: null, resume },
       notice: { kind: "ok", text: "Planning: the clock is paused. Click the target on the map.", n: Date.now() },
     });
   },
@@ -293,6 +342,35 @@ export const useUi = create<UiState>()((set, get) => ({
   },
   selectMission: (selectedMissionId) => set({ selectedMissionId }),
   toggleOps: () => set((s) => ({ opsOpen: !s.opsOpen })),
+  toggleRecon: () => set((s) => ({ reconOpen: !s.reconOpen, rightOpen: true })),
+  selectContact: (selectedContactId) => set({ selectedContactId }),
+  setIntelView: (intelView) => set({ intelView, selectedContactId: null }),
+  toggleClouds: () => set((s) => ({ showClouds: !s.showClouds })),
+  startPhoto: (unit) => {
+    const s = get();
+    const u = s.deployment.units[unit];
+    if (!u) return;
+    if (!isControlled(s.setup, u.mapId)) {
+      set({ notice: { kind: "refused", text: `You do not control ${COUNTRY_BY_ID.get(u.mapId)?.name ?? u.country}; the computer does.`, n: Date.now() } });
+      return;
+    }
+    const resume = s.photoDraft ? s.photoDraft.resume : s.draft ? s.draft.resume : s.playing;
+    set({ playing: false, draft: null, tool: "photo", photoDraft: { unit, point: null, resume }, reconOpen: true, rightOpen: true,
+      notice: { kind: "ok", text: "Click the point to photograph. The clock stays paused while you choose.", n: Date.now() } });
+  },
+  setPhotoPoint: (point) => set((s) => (s.photoDraft ? { photoDraft: { ...s.photoDraft, point } } : {})),
+  sendPhoto: () => {
+    const s = get();
+    const d = s.photoDraft;
+    if (!d?.point) return;
+    const r = requestPhoto(s.world, d.unit, d.point, sidesOf(s.setup));
+    if (!r.ok) { set({ notice: { kind: "refused", text: r.reason, n: Date.now() } }); return; }
+    set({ ...withWorld(r.value), photoDraft: null, tool: "select", playing: d.resume, steppedAt: performance.now(), notice: { kind: "ok", text: `Photo requested. ${r.why}`, n: Date.now() } });
+  },
+  cancelPhoto: () => {
+    const d = get().photoDraft;
+    set({ photoDraft: null, tool: "select", playing: d?.resume ?? get().playing, steppedAt: performance.now() });
+  },
   dismissNotice: () => set({ notice: null }),
   flyToCountry: (id) => {
     const c = COUNTRY_BY_ID.get(id);
@@ -306,6 +384,26 @@ export const useUi = create<UiState>()((set, get) => ({
 /** Which coalition a country is in, for the simulation. */
 export const sidesOf = (setup: WarSetup): SideOf => (id) => sideOf(setup, id);
 
+
+/** The side whose intelligence the screen shows: the one you control (or the one you picked, if you control both). */
+export function intelSideOf(s: Pick<UiState, "setup" | "intelView">): Side {
+  const c = s.setup.control;
+  if (c.mode === "A" || c.mode === "B") return c.mode;
+  if (c.mode === "both") return s.intelView;
+  for (const id of c.countries) { const side = sideOf(s.setup, id); if (side) return side; }
+  return s.intelView;
+}
+
+/** A notice when one of your reconnaissance flights was shot down during the step. */
+function lossNotice(s: UiState, next: World): Partial<UiState> {
+  const side = intelSideOf(s);
+  for (const m of Object.values(next.missions)) {
+    if (m.side === side && m.lost && !s.world.missions[m.id]?.lost) {
+      return { notice: { kind: "alert", text: `${m.name} was shot down. ${m.lost.why}`, n: Date.now() } };
+    }
+  }
+  return {};
+}
 
 function withWorld(world: World): Pick<UiState, "world" | "deployment"> {
   return { world, deployment: world.deployment };

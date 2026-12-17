@@ -1,0 +1,104 @@
+import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, sideOf } from "../data";
+import type { BaseMarker, IntelRing, MissionDot } from "../render";
+import { airPicture, missionAt, sensorOf, stillThere, type Contact, type LatLon, type World } from "../sim";
+import { formatDuration } from "./deployView";
+import { intelSideOf, sidesOf, type useUi } from "./store";
+
+type State = ReturnType<typeof useUi.getState>;
+
+/** "2 h 10 min ago" or "just now". */
+export function ago(world: World, s: number): string {
+  const d = world.timeS - s;
+  return d < 60 ? "just now" : `${formatDuration(d)} ago`;
+}
+
+const LEVEL_TEXT: Record<Contact["level"], string> = { suspected: "Suspected", located: "Located", identified: "Identified" };
+export const levelText = (c: Contact) => LEVEL_TEXT[c.level];
+
+/** Hidden enemy groups your side has found, as markers. Bases are drawn by the base markers. */
+export function contactMarkers(s: State): BaseMarker[] {
+  const side = intelSideOf(s);
+  const out: BaseMarker[] = [];
+  for (const c of Object.values(s.world.intel[side].contacts)) {
+    if (c.kind !== "group") continue;
+    const still = stillThere(c, s.world.timeS);
+    const ad = c.cls === "air-defence";
+    out.push({
+      id: `contact:${c.id}`,
+      name: `${c.name} · ${levelText(c)} · seen ${ago(s.world, c.seenS)} by ${c.by}${c.goneS !== null ? " · has moved" : ` · ${Math.round(still * 100)}% still there`}`,
+      lat: c.lat, lon: c.lon,
+      icon: c.level === "suspected" ? "?" : ad ? "◎" : "▲",
+      cls: ["contact", `side-${side === "A" ? "b" : "a"}`, `lvl-${c.level}`, c.goneS !== null ? "gone" : still < 0.5 ? "old" : "", c.id === s.selectedContactId ? "selected" : ""].join(" "),
+      badge: c.count ? String(c.count) : "",
+      priority: (c.id === s.selectedContactId ? 1e6 : 0) + 500 + Math.round(still * 100),
+    });
+  }
+  return out;
+}
+
+/** Circles on the map: known enemy air defence reach, how far off a fix may be, and what the plan being drawn will see. */
+export function intelRings(s: State): IntelRing[] {
+  const side = intelSideOf(s);
+  const out: IntelRing[] = [];
+  for (const c of Object.values(s.world.intel[side].contacts)) {
+    if (c.kind !== "group" || c.goneS !== null) continue;
+    if (c.errorKm >= 2) out.push({ center: c, radiusM: c.errorKm * 1000, kind: "error" });
+    const e = c.equipment ? EQUIPMENT_BY_ID.get(c.equipment) : undefined;
+    const env = e?.kind === "air-defence" ? e.envelopes.find((v) => v.threat === "aircraft") : undefined;
+    if (env && stillThere(c, s.world.timeS) > 0) out.push({ center: c, radiusM: env.rangeKm.value * 1000, kind: "danger" });
+  }
+  const d = s.draft;
+  if (d?.target && d.mode === "flight") {
+    const u = s.world.deployment.units[d.unit];
+    const sensor = sensorOf(u ? EQUIPMENT_BY_ID.get(u.equipment) : undefined);
+    if (sensor) out.push({ center: d.target, radiusM: sensor.rangeKm * 1000, kind: "sensor" });
+  }
+  if (s.photoDraft?.point) {
+    const u = s.world.deployment.units[s.photoDraft.unit];
+    const sensor = sensorOf(u ? EQUIPMENT_BY_ID.get(u.equipment) : undefined);
+    if (sensor) out.push({ center: s.photoDraft.point, radiusM: sensor.rangeKm * 1000, kind: "sensor" });
+  }
+  for (const r of s.world.intel[side].requests) {
+    if (r.state !== "waiting") continue;
+    const u = s.world.deployment.units[r.unit];
+    const sensor = sensorOf(u ? EQUIPMENT_BY_ID.get(u.equipment) : undefined);
+    if (sensor) out.push({ center: r.point, radiusM: sensor.rangeKm * 1000, kind: "frame" });
+  }
+  // What your reconnaissance flights see right now.
+  for (const m of Object.values(s.world.missions)) {
+    if (m.side !== side || m.task !== "recon") continue;
+    const st = missionAt(m, s.world.timeS);
+    if (st.status === "preparing" || st.status === "landed" || st.status === "lost") continue;
+    const sensor = sensorOf(EQUIPMENT_BY_ID.get(m.equipment));
+    if (sensor && st.status === "holding") out.push({ center: st.position, radiusM: sensor.rangeKm * 1000, kind: "sensor" });
+  }
+  return out;
+}
+
+/** Enemy aircraft and missiles your flying radars and ground radars see now, as red dots. */
+export function enemyTrackDots(s: State, t: number): MissionDot[] {
+  const side = intelSideOf(s);
+  if (s.setup.control.mode === "both") return []; // both sides are drawn in full already
+  return airPicture(s.world, side, sidesOf(s.setup), t).map((a) => ({
+    lat: a.pos.lat, lon: a.pos.lon, side: side === "A" ? "B" : "A", kind: a.kind === "missile" ? "missile" : "flight", selected: false,
+  }));
+}
+
+/** The box to draw clouds in: around the countries at war, leaving out continent-sized ones (the United States). */
+export function theatreBox(s: State): { s: number; n: number; w: number; e: number } | null {
+  let box: { s: number; n: number; w: number; e: number } | null = null;
+  for (const id of [...s.setup.A.countries, ...s.setup.B.countries]) {
+    if (!sideOf(s.setup, id)) continue;
+    const c = COUNTRY_BY_ID.get(id);
+    if (!c) continue;
+    const [w, so, e, n] = c.bbox;
+    if ((e - w) * (n - so) > 1500) continue;
+    box = box ? { s: Math.min(box.s, so), n: Math.max(box.n, n), w: Math.min(box.w, w), e: Math.max(box.e, e) } : { s: so, n, w, e };
+  }
+  if (!box) return null;
+  return { s: Math.max(-80, box.s - 4), n: Math.min(80, box.n + 4), w: box.w - 4, e: box.e + 4 };
+}
+
+export function pointText(p: LatLon): string {
+  return `${Math.abs(p.lat).toFixed(2)}°${p.lat >= 0 ? "N" : "S"} ${Math.abs(p.lon).toFixed(2)}°${p.lon >= 0 ? "E" : "W"}`;
+}

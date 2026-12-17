@@ -69,6 +69,23 @@ Exact versions, no `^`, so every install is the same. `package-lock.json` pins t
 - Rules (preparation time, turnaround, fuel reserve, fighters per tanker) are in `MISSION_RULES` in `src/sim/missions.ts`. Missions are timetables, so the clock can jump hours at once and stay exact.
 - Test hook: `window.__warsimDemo()` in the browser console launches about 50 missions at once.
 
+## Reconnaissance
+
+Each side sees only what its sensors have found (`src/sim/recon.ts`). Enemy bases built before the
+war are on the map, but not what is in them. Missile launchers and air defence batteries leave their
+base, hide within 40 to 60 km of it and move every 8 to 12 hours, so what you saw gets old.
+
+- **Satellites** (Photo button): a photo on the next pass that can see the point. Optical satellites
+  are blind at night and under cloud (the clouds on the map are the game's weather). Radar satellites
+  see through both. A photo covers 10 to 30 km.
+- **Aircraft**: RC-135 hears air defence radars 400 km away and fixes them to about 5 km. U-2 sees
+  160 km wide. AWACS and E-2D show enemy aircraft, drones and cruise missiles around them.
+- **Drones**: watch a point for hours and see launchers move, but fly slowly and can be shot down.
+- Enemy air defence shoots at reconnaissance flights in its reach; every loss says why, with the numbers.
+- The Reconnaissance button opens the list of what you found, how sure you are, how old it is, and the log.
+
+Chances and times are in `RECON_RULES`; cloud by latitude is in `src/data/weather.ts`.
+
 ## Satellite imagery
 
 `public/imagery/` holds NASA Blue Marble: Next Generation imagery (public domain), downloaded from

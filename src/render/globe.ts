@@ -99,6 +99,13 @@ export interface Overlays {
   readonly rings: readonly { readonly center: LatLon; readonly radiusM: number }[];
 }
 
+/** A circle drawn for reconnaissance: enemy air defence reach, how far off a fix may be, what a sensor sees, a queued photo. */
+export interface IntelRing {
+  readonly center: LatLon;
+  readonly radiusM: number;
+  readonly kind: "danger" | "error" | "sensor" | "frame";
+}
+
 export type MapStyle = "map" | "satellite";
 
 export interface GlobeView {
@@ -114,6 +121,9 @@ export interface GlobeView {
   setRoutes(routes: readonly RouteLine[]): void;
   /** Cheap: call every frame. */
   setMissionDots(dots: readonly MissionDot[]): void;
+  setIntelRings(rings: readonly IntelRing[]): void;
+  /** Cloudy squares of the given size in degrees, centred on each point. Empty hides the clouds. */
+  setClouds(cells: readonly LatLon[], sizeDeg: number): void;
   dispose(): void;
 }
 
@@ -198,6 +208,11 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   overlayGroup.add(moveGroup);
   const routeGroup = new THREE.Group();
   overlayGroup.add(routeGroup);
+  const intelGroup = new THREE.Group();
+  overlayGroup.add(intelGroup);
+  const cloudGroup = new THREE.Group();
+  scene.add(cloudGroup);
+  const cloudMat = new THREE.MeshBasicMaterial({ map: cloudTexture(), transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide });
   const MAX_DOTS = 2000;
   const dotPos = new Float32Array(MAX_DOTS * 3);
   const dotCol = new Float32Array(MAX_DOTS * 3);
@@ -220,7 +235,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   // (up to 4 km) would put the camera under them, so they shrink with the camera's height.
   const raised: [THREE.Object3D, number][] = [
     [patchGroup, 1.00005], [photos.group, 1.0001], [fills.mesh, 1.0002], [grid, 1.0003],
-    [streets.group, 1.00025], [borders, 1.0004], [outline, 1.0006], [overlayGroup, 1.0015],
+    [streets.group, 1.00025], [borders, 1.0004], [outline, 1.0006], [cloudGroup, 1.001], [overlayGroup, 1.0015],
   ];
   const FULL_GAPS_ABOVE = 0.003; // about 19 km
   const placeLayers = (alt: number) => {
@@ -557,7 +572,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
     },
     setOverlays(o) {
       for (const child of [...overlayGroup.children]) {
-        if (child === moveGroup || child === routeGroup) continue;
+        if (child === moveGroup || child === routeGroup || child === intelGroup) continue;
         overlayGroup.remove(child);
         (child as THREE.Line).geometry.dispose();
       }
@@ -641,6 +656,54 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         dotLabel.style.display = "none";
       }
     },
+    setIntelRings(rings) {
+      for (const child of [...intelGroup.children]) {
+        intelGroup.remove(child);
+        (child as THREE.Line).geometry.dispose();
+      }
+      for (const r of rings) {
+        const mat = r.kind === "danger" ? DANGER_MAT : r.kind === "error" ? ERROR_MAT : r.kind === "frame" ? FRAME_MAT : SENSOR_MAT;
+        const ln = line(rangeRing(r.center, r.radiusM, r.radiusM > 50_000 ? 180 : 72), mat);
+        if (mat instanceof THREE.LineDashedMaterial) ln.computeLineDistances();
+        intelGroup.add(ln);
+      }
+      dirty = true;
+    },
+    setClouds(cells, sizeDeg) {
+      for (const child of [...cloudGroup.children]) {
+        cloudGroup.remove(child);
+        (child as THREE.Mesh).geometry.dispose();
+      }
+      if (cells.length) {
+        const h = sizeDeg * 1.1;
+        const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+        for (const c of cells) {
+          const base = pos.length / 3;
+          // A 3 x 3 grid per square, so the patch follows the curve of the Earth.
+          for (let i = 0; i <= 2; i++) {
+            for (let j = 0; j <= 2; j++) {
+              const v = latLonToVec(c.lat - h + i * h, c.lon - h + j * h, 1.001);
+              pos.push(v.x, v.y, v.z);
+              uv.push(j / 2, i / 2);
+            }
+          }
+          for (let i = 0; i < 2; i++) {
+            for (let j = 0; j < 2; j++) {
+              const a = base + i * 3 + j;
+              idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3);
+            }
+          }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+        g.setIndex(idx);
+        const mesh = new THREE.Mesh(g, cloudMat);
+        mesh.renderOrder = 2;
+        cloudGroup.add(mesh);
+      }
+      dirty = true;
+    },
     setMovements(moves) {
       for (const child of [...moveGroup.children]) {
         moveGroup.remove(child);
@@ -721,6 +784,27 @@ function dotTexture(): THREE.Texture {
   g.beginPath(); g.arc(16, 16, 15, 0, Math.PI * 2); g.fill();
   g.fillStyle = "#fff";
   g.beginPath(); g.arc(16, 16, 11, 0, Math.PI * 2); g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+const DANGER_MAT = new THREE.LineBasicMaterial({ color: 0xff5a4a, transparent: true, opacity: 0.75 });
+const ERROR_MAT = new THREE.LineDashedMaterial({ color: 0xffb0a0, dashSize: 0.0015, gapSize: 0.0015 });
+const SENSOR_MAT = new THREE.LineDashedMaterial({ color: 0x9ef0ff, dashSize: 0.002, gapSize: 0.0015 });
+const FRAME_MAT = new THREE.LineDashedMaterial({ color: 0xd9b8ff, dashSize: 0.002, gapSize: 0.0015 });
+
+/** A soft white blob for cloud patches. */
+function cloudTexture(): THREE.Texture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d")!;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, "rgba(255,255,255,0.75)");
+  grad.addColorStop(0.5, "rgba(240,244,250,0.45)");
+  grad.addColorStop(1, "rgba(240,244,250,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;

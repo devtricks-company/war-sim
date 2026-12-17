@@ -1,11 +1,11 @@
 import { EQUIPMENT_BY_ID } from "../data";
-import { busyCount, weaponsFor } from "../sim";
+import { busyCount, knownDanger, sensorOf, weaponsFor } from "../sim";
 import { formatDuration } from "./deployView";
-import { useUi } from "./store";
+import { intelSideOf, useUi } from "./store";
 
 /** The mission being planned: what flies or fires, how many, where. Launch starts it. */
 export function Planner() {
-  const { draft, world, editDraft, launchDraft, cancelDraft, setTool } = useUi();
+  const { draft, world, editDraft, launchDraft, cancelDraft, setTool, setup, intelView } = useUi();
   if (!draft) return null;
   const u = world.deployment.units[draft.unit];
   if (!u) return null;
@@ -17,6 +17,10 @@ export function Planner() {
   const plan = draft.plan;
   const main = plan?.ok ? plan.value.missions[0] : undefined;
   const tanker = plan?.ok ? plan.value.missions[1] : undefined;
+  const sensor = sensorOf(e);
+  // Spy planes, signals planes and flying radars only do reconnaissance; armed drones can also strike.
+  const tasks = sensor && e?.kind === "aircraft" ? (["recon"] as const) : (["strike", "patrol", "recon"] as const);
+  const danger = main && draft.task === "recon" ? knownDanger(world, intelSideOf({ setup, intelView }), main) : null;
 
   return (
     <div className="card planner">
@@ -28,7 +32,7 @@ export function Planner() {
 
       {draft.mode === "flight" ? (
         <div className="seg small" role="radiogroup" aria-label="Task">
-          {(["strike", "patrol", "recon"] as const).map((t) => (
+          {tasks.map((t) => (
             <button key={t} role="radio" aria-checked={draft.task === t} onClick={() => editDraft({ task: t })}>
               {t === "strike" ? "Strike" : t === "patrol" ? "Patrol" : "Reconnaissance"}
             </button>
@@ -68,6 +72,16 @@ export function Planner() {
           {!main.oneWay && <div><b>Back home</b> in {formatDuration(main.arriveS.at(-1)! - world.timeS)}</div>}
           {main.minFuel !== null && <div><b>Lowest fuel</b> {Math.round(main.minFuel * 100)}%</div>}
           {tanker && <div className="tanker-line">Needs a tanker: {tanker.count} × {EQUIPMENT_BY_ID.get(tanker.equipment)?.name} from {world.deployment.bases[world.deployment.units[tanker.unit]!.base]?.name}</div>}
+          {draft.task === "recon" && sensor && (
+            <div className="recon-line">
+              {sensor.kind === "imaging" ? `Sees launchers, air defence and what is in bases within ${Math.round(sensor.rangeKm)} km.`
+                : sensor.kind === "sigint" ? `Hears air defence radars within ${Math.round(sensor.rangeKm)} km and fixes them to about 5 km.`
+                : `Sees enemy aircraft, drones and cruise missiles within ${Math.round(sensor.rangeKm)} km.`}
+            </div>
+          )}
+          {danger && (danger.risk > 0.005
+            ? <p className="plan-warn">Known air defence on the route ({danger.threats.join(", ")}): chance of losing it about {Math.round(danger.risk * 100)}%.</p>
+            : <p className="hint">No known air defence on the route. Air defence you have not found yet can still shoot it down.</p>)}
           <p className="hint">{plan.why}</p>
           {plan.value.warnings.map((w) => <p key={w} className="plan-warn">{w}</p>)}
           <button className="primary launch" onClick={launchDraft}>Launch</button>

@@ -1,6 +1,7 @@
 import type { MissionDot, RouteLine } from "../render";
-import { missionAt } from "../sim";
+import { missionAt, missionEndS } from "../sim";
 import { visibleSides } from "./deployView";
+import { enemyTrackDots } from "./intelView";
 import type { useUi } from "./store";
 
 type State = ReturnType<typeof useUi.getState>;
@@ -11,7 +12,7 @@ export function missionRoutes(s: State): RouteLine[] {
   const t = s.world.timeS;
   const out: RouteLine[] = [];
   for (const m of Object.values(s.world.missions)) {
-    if (!seen.has(m.side) || t >= m.arriveS.at(-1)!) continue;
+    if (!seen.has(m.side) || t >= missionEndS(m)) continue;
     out.push({ id: m.id, points: m.waypoints, side: m.side, kind: m.kind, selected: m.id === s.selectedMissionId });
   }
   const plan = s.draft?.plan;
@@ -33,7 +34,7 @@ export function missionDots(s: State, nowMs: number): MissionDot[] {
   const out: MissionDot[] = [];
   for (const m of Object.values(s.world.missions)) {
     if (!seen.has(m.side)) continue;
-    if (t >= m.arriveS.at(-1)! || t < m.leaveS[0]!) continue;
+    if (t >= missionEndS(m) || t < m.leaveS[0]!) continue;
     const st = missionAt(m, t);
     const selected = m.id === s.selectedMissionId;
     out.push({
@@ -41,5 +42,6 @@ export function missionDots(s: State, nowMs: number): MissionDot[] {
       ...(selected ? { label: m.name } : {}),
     });
   }
+  out.push(...enemyTrackDots(s, t));
   return out;
 }

@@ -1,6 +1,6 @@
-import { isControlled, sideOf, type WarSetup } from "../data";
+import { EQUIPMENT_BY_ID, isControlled, sideOf, type WarSetup } from "../data";
 import type { BaseMarker, MovementMarker } from "../render";
-import { progress, roomUsed, type DBase, type Deployment, type Side } from "../sim";
+import { progress, roomUsed, type Contact, type DBase, type Deployment, type Side } from "../sim";
 
 /** Sides whose forces the player may see in full. The other side's bases show, but not what is in them. */
 export function visibleSides(setup: WarSetup): Set<Side> {
@@ -22,8 +22,12 @@ export function baseSide(d: Deployment, setup: WarSetup, b: DBase): Side | undef
   return owner ? sideOf(setup, owner.mapId) : undefined;
 }
 
-/** Base markers for countries in the war. */
-export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string | null): BaseMarker[] {
+/**
+ * Base markers for countries in the war. Enemy bases show only when your side knows of them: real
+ * bases are public, but a base built during the war or a group at sea must be found first, and then
+ * shows where it was seen. What is inside shows once a sensor has looked.
+ */
+export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string | null, intel?: Readonly<Record<string, Contact>>): BaseMarker[] {
   const seen = visibleSides(setup);
   const out: BaseMarker[] = [];
   for (const b of Object.values(d.bases)) {
@@ -31,9 +35,12 @@ export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string |
     if (!side) continue;
     const used = roomUsed(d, b.id);
     const known = seen.has(side);
+    const contact = known ? undefined : intel?.[`base:${b.id}`];
+    if (!known && (b.built || b.atSea) && !contact) continue;
     const owner = d.countries[b.country]!;
-    const pos = b.move ? along(b.move.from, b.move.to, progress(b.move, d.timeS)) : b;
-    const badge = !known ? "" : b.atSea ? `${used.aircraft} ac` : used.aircraft ? `${used.aircraft}` : "";
+    const pos = contact && (b.built || b.atSea) ? contact : b.move ? along(b.move.from, b.move.to, progress(b.move, d.timeS)) : b;
+    const seenAircraft = contact?.contents?.reduce((n, c) => n + (isAircraft(c.equipment) ? c.count : 0), 0) ?? 0;
+    const badge = !known ? (contact?.contents ? (seenAircraft ? `${seenAircraft}?` : "seen") : "") : b.atSea ? `${used.aircraft} ac` : used.aircraft ? `${used.aircraft}` : "";
     out.push({
       id: b.id,
       name: `${b.name} (${owner.name})`,
@@ -52,6 +59,11 @@ export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string |
     });
   }
   return out;
+}
+
+function isAircraft(id: string): boolean {
+  const k = EQUIPMENT_BY_ID.get(id)?.kind;
+  return k === "aircraft" || k === "drone";
 }
 
 /** Lines for units and groups on the move, for the sides the player may see. */

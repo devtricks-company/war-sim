@@ -16,6 +16,7 @@ import {
   type Deployment, type DUnit, type LatLon, type Outcome, type Side, type SideOf,
 } from "./deployment";
 import { ENGINE_VERSION } from "./engine";
+import { EMPTY_INTEL, RECON_RULES, intelTick, missionEndS, type SideIntel } from "./recon";
 
 export const MISSION_RULES = {
   /** Hours on the ground to arm, fuel and brief before take-off. */
@@ -82,6 +83,8 @@ export interface Mission {
   oneWay: boolean;
   /** How the plan was worked out, in words. */
   why: string;
+  /** Shot down: when, where, and why (step 6: reconnaissance flights over enemy air defence). */
+  lost: { s: number; pos: LatLon; why: string } | null;
 }
 
 export interface World {
@@ -93,6 +96,8 @@ export interface World {
   /** Missiles, drones and interceptors left, by country (ISO3) and equipment id. */
   readonly stocks: Readonly<Record<string, Readonly<Record<string, number>>>>;
   readonly nextId: number;
+  /** What each side has found out about the other (step 6). */
+  readonly intel: Readonly<Record<Side, SideIntel>>;
 }
 
 export function createGame(seed: number, countries: readonly CheckedForces[]): World {
@@ -102,19 +107,31 @@ export function createGame(seed: number, countries: readonly CheckedForces[]): W
     stocks[c.id] = {};
     for (const s of c.stocks) stocks[c.id]![s.equipment] = Math.round(s.count.value);
   }
-  return { engineVersion: ENGINE_VERSION, seed, timeS: 0, deployment: initialDeployment(countries), missions: {}, stocks, nextId: 1 };
+  return { engineVersion: ENGINE_VERSION, seed, timeS: 0, deployment: initialDeployment(countries), missions: {}, stocks, nextId: 1, intel: { A: EMPTY_INTEL, B: EMPTY_INTEL } };
 }
 
-/** Moves the clock forward. Units arrive, missions fly on, aircraft land and become free again. */
-export function step(w: World, seconds: number): World {
+const NO_SIDES: SideOf = () => undefined;
+
+/**
+ * Moves the clock forward. Units arrive, missions fly on, aircraft land and become free again.
+ * With the coalitions (sideOf), sensors look and air defence fires at every reconnaissance tick
+ * on the way, so stepping an hour at once gives exactly the same result as 3,600 one-second steps.
+ */
+export function step(w: World, seconds: number, sideOf: SideOf = NO_SIDES): World {
   if (!(seconds >= 0)) throw new RangeError("seconds must be zero or more");
-  const timeS = w.timeS + seconds;
-  return { ...w, timeS, deployment: advance(w.deployment, seconds) };
+  const end = w.timeS + seconds;
+  const tick = RECON_RULES.tickS;
+  let world = w;
+  for (let t = Math.floor(w.timeS / tick) * tick + tick; t <= end; t += tick) {
+    world = { ...world, timeS: t, deployment: advance(world.deployment, t - world.deployment.timeS) };
+    world = intelTick(world, t, sideOf);
+  }
+  return { ...world, timeS: end, deployment: advance(world.deployment, end - world.deployment.timeS) };
 }
 
 // ------------------------------------------------------------------ where things are
 
-export type MissionStatus = "preparing" | "outbound" | "holding" | "returning" | "landed" | "flying" | "arrived";
+export type MissionStatus = "preparing" | "outbound" | "holding" | "returning" | "landed" | "flying" | "arrived" | "lost";
 
 export interface MissionState {
   status: MissionStatus;
@@ -131,6 +148,7 @@ export interface MissionState {
 export function missionAt(m: Mission, t: number): MissionState {
   const n = m.waypoints.length;
   const last = n - 1;
+  if (m.lost && t >= m.lost.s) return { status: "lost", position: m.lost.pos, next: last, fuel: null, etaS: 0 };
   if (t < m.leaveS[0]!) return { status: m.kind === "missile" ? "flying" : "preparing", position: m.waypoints[0]!, next: 1, fuel: m.fuel ? 1 : null, etaS: m.leaveS[0]! - t };
   if (t >= m.arriveS[last]!) {
     return { status: m.oneWay ? "arrived" : "landed", position: m.waypoints[last]!, next: last, fuel: m.fuel ? m.fuel[last * 2]! : null, etaS: 0 };
@@ -162,7 +180,7 @@ export function busyCount(w: World, unitId: string, t = w.timeS): number {
 }
 
 export function activeMissions(w: World): Mission[] {
-  return Object.values(w.missions).filter((m) => w.timeS < m.arriveS[m.arriveS.length - 1]!);
+  return Object.values(w.missions).filter((m) => w.timeS < missionEndS(m));
 }
 
 // ------------------------------------------------------------------ planning
@@ -399,6 +417,7 @@ function makeMission(w: World, a: MakeArgs): Mission {
     orderedS: w.timeS,
     freeS: Math.round(a.arrive[last]! + (a.oneWay ? 0 : MISSION_RULES.turnaroundH * H)),
     minFuel: a.minFuel, fuel: a.fuel, busyUnits: a.count, refuelAt: a.refuelAt, tanker: a.tanker, oneWay: a.oneWay, why: a.why,
+    lost: null,
   };
 }
 
@@ -439,7 +458,7 @@ export function orderUnitMove(w: World, unitId: string, toBaseId: string, sideOf
 export function orderSail(w: World, baseId: string, to: LatLon, sideOf: SideOf): Outcome<World> {
   for (const m of Object.values(w.missions)) {
     const u = w.deployment.units[m.unit];
-    if (u?.base === baseId && w.timeS < m.arriveS[m.arriveS.length - 1]! && !m.oneWay) {
+    if (u?.base === baseId && w.timeS < missionEndS(m) && !m.oneWay) {
       return { ok: false, reason: `Aircraft from ${w.deployment.bases[baseId]?.name} are in the air. The group sails once they are back.` };
     }
   }

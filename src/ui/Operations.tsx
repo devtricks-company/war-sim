@@ -1,11 +1,11 @@
 import { EQUIPMENT_BY_ID } from "../data";
-import { missionAt, type Mission } from "../sim";
+import { missionAt, missionEndS, type Mission } from "../sim";
 import { formatDuration, visibleSides } from "./deployView";
 import { useUi } from "./store";
 
 const STATUS: Record<string, string> = {
   preparing: "Preparing", outbound: "Outbound", holding: "Over the point", returning: "Returning",
-  landed: "Landed", flying: "In flight", arrived: "Arrived",
+  landed: "Landed", flying: "In flight", arrived: "Arrived", lost: "Shot down",
 };
 
 /** The operations list: every mission of your side in the air or about to be, with where it is going and its fuel. */
@@ -14,8 +14,8 @@ export function Operations() {
   const seen = visibleSides(setup);
   const t = world.timeS;
   const all = Object.values(world.missions).filter((m) => seen.has(m.side));
-  const active = all.filter((m) => t < m.arriveS.at(-1)!).sort((a, b) => a.arriveS[a.targetIndex]! - b.arriveS[b.targetIndex]! || a.id.localeCompare(b.id));
-  const recent = all.filter((m) => t >= m.arriveS.at(-1)! && t - m.arriveS.at(-1)! < 6 * 3600);
+  const active = all.filter((m) => t < missionEndS(m)).sort((a, b) => a.arriveS[a.targetIndex]! - b.arriveS[b.targetIndex]! || a.id.localeCompare(b.id));
+  const recent = all.filter((m) => t >= missionEndS(m) && t - missionEndS(m) < 6 * 3600);
   if (all.length === 0) return null;
   return (
     <div className={`ops ${opsOpen ? "open" : ""}`}>
@@ -39,14 +39,14 @@ export function Operations() {
 
 function Row({ m, t, selected, onClick }: { m: Mission; t: number; selected: boolean; onClick: () => void }) {
   const s = missionAt(m, t);
-  const done = s.status === "landed" || s.status === "arrived";
+  const done = s.status === "landed" || s.status === "arrived" || s.status === "lost";
   const toTarget = m.arriveS[m.targetIndex]! - t;
   return (
-    <tr className={`${selected ? "sel" : ""} ${done ? "done" : ""} k-${m.kind}`} onClick={onClick} title={m.why}>
+    <tr className={`${selected ? "sel" : ""} ${done ? "done" : ""} ${s.status === "lost" ? "lost" : ""} k-${m.kind}`} onClick={onClick} title={m.lost?.why ?? m.why}>
       <td><span className={`dot side-${m.side.toLowerCase()}`} /> {m.name}<span className="sub">{EQUIPMENT_BY_ID.get(m.equipment)?.summary.split(".")[0]}</span></td>
       <td>{s.status === "holding" && m.kind === "tanker" ? "On station" : STATUS[s.status]}</td>
       <td>{done ? "—" : s.status === "holding" ? `Leaves ${m.labels[s.next]?.toLowerCase()} in ${formatDuration(s.etaS)}` : `${m.labels[s.next]} in ${formatDuration(s.etaS)}`}</td>
-      <td>{toTarget > 0 ? `in ${formatDuration(toTarget)}` : s.status === "holding" && s.next === m.targetIndex ? "there now" : m.oneWay ? "reached" : "done"}</td>
+      <td>{s.status === "lost" ? "—" : toTarget > 0 ? `in ${formatDuration(toTarget)}` : s.status === "holding" && s.next === m.targetIndex ? "there now" : m.oneWay ? "reached" : "done"}</td>
       <td>{s.fuel === null ? "" : <span className="fuel"><span style={{ width: `${Math.max(0, Math.min(1, s.fuel)) * 100}%` }} className={s.fuel < 0.25 ? "low" : ""} /></span>}</td>
     </tr>
   );

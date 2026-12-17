@@ -8,7 +8,7 @@ import { DetailsPanel, fmtLL } from "./DetailsPanel";
 import { GlobeCanvas } from "./GlobeCanvas";
 import { SetupPanel } from "./SetupPanel";
 import { Operations } from "./Operations";
-import { SPEEDS, useUi, type Tool } from "./store";
+import { SPEEDS, intelSideOf, useUi, type Tool } from "./store";
 
 const TOOLS: { id: Tool; label: string; key: string }[] = [
   { id: "select", label: "Select", key: "S" },
@@ -32,8 +32,8 @@ export function App() {
       if (e.target instanceof HTMLInputElement) return;
       const st = useUi.getState();
       if (st.sheetId) return; // the sheet handles its own keys
-      if (e.key === "Escape") { if (st.draft) st.cancelDraft(); st.setTool("select"); st.clearMarks(); }
-      if (e.key === " " && !st.draft) { e.preventDefault(); st.setPlaying(!st.playing); return; }
+      if (e.key === "Escape") { if (st.draft) st.cancelDraft(); if (st.photoDraft) st.cancelPhoto(); st.setTool("select"); st.clearMarks(); }
+      if (e.key === " " && !st.draft && !st.photoDraft) { e.preventDefault(); st.setPlaying(!st.playing); return; }
       const t = TOOLS.find((t) => t.key.toLowerCase() === e.key.toLowerCase());
       if (t) st.setTool(t.id);
     };
@@ -84,6 +84,7 @@ export function App() {
         </div>
         <button onClick={s.clearMarks} disabled={!s.measure && s.rings.length === 0}>Clear marks</button>
         <BuildControl />
+        <ReconButton />
         <button onClick={() => s.openSheet(s.sheetId ? null : (s.selectedId && FORCES_BY_MAP_ID.has(s.selectedId) ? s.selectedId : FORCES[0]!.mapId))} aria-pressed={!!s.sheetId}>
           Capability sheets
         </button>
@@ -118,7 +119,7 @@ export function App() {
       {s.rightOpen && <aside className="panel right"><DetailsPanel /></aside>}
 
       <footer className="timeline">
-        <button className="play" onClick={() => s.setPlaying(!s.playing)} title={s.playing ? "Pause (space)" : "Play (space)"} aria-pressed={s.playing} disabled={!!s.draft}>
+        <button className="play" onClick={() => s.setPlaying(!s.playing)} title={s.playing ? "Pause (space)" : "Play (space)"} aria-pressed={s.playing} disabled={!!s.draft || !!s.photoDraft}>
           {s.playing ? "❚❚" : "▶"}
         </button>
         <div className="seg speeds" role="radiogroup" aria-label="Speed">
@@ -135,6 +136,9 @@ export function App() {
           </button>
           <button onClick={s.resetDeployment} title="Put every unit back where it was before the war">Reset deployment</button>
         </span>
+        <label className="clouds-toggle" title="Clouds on the map. Optical satellites cannot see through them.">
+          <input type="checkbox" checked={s.showClouds} onChange={s.toggleClouds} /> Clouds
+        </label>
         <span className="status">
           {all.length === 0
             ? "No war set up yet"
@@ -178,17 +182,30 @@ function BuildControl() {
   );
 }
 
+/** Opens the reconnaissance panel, with how many enemy groups your side has found. */
+function ReconButton() {
+  const s = useUi();
+  if (s.setup.A.countries.length === 0 || s.setup.B.countries.length === 0) return null;
+  const intel = s.world.intel[intelSideOf(s)];
+  const found = Object.values(intel.contacts).filter((c) => c.kind === "group" && c.goneS === null).length;
+  return (
+    <button onClick={s.toggleRecon} aria-pressed={s.reconOpen} title="Find enemy targets: satellites, spy planes, drones">
+      Reconnaissance{found ? ` · ${found} found` : ""}
+    </button>
+  );
+}
+
 function Notice() {
   const { notice, dismissNotice } = useUi();
   useEffect(() => {
     if (!notice) return;
-    const t = setTimeout(dismissNotice, notice.kind === "refused" ? 9000 : 7000);
+    const t = setTimeout(dismissNotice, notice.kind === "ok" ? 7000 : 10000);
     return () => clearTimeout(t);
   }, [notice, dismissNotice]);
   if (!notice) return null;
   return (
     <div className={`notice ${notice.kind}`} role="status" onClick={dismissNotice}>
-      {notice.kind === "refused" ? "Not allowed: " : ""}{notice.text}
+      {notice.kind === "refused" ? "Not allowed: " : notice.kind === "alert" ? "Lost: " : ""}{notice.text}
     </div>
   );
 }
