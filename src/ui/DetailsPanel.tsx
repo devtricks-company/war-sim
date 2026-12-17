@@ -2,6 +2,7 @@ import { COUNTRY_BY_ID, FORCES_BY_MAP_ID, isControlled, sideOf, sheetTotals } fr
 import { formatKm, formatNm } from "../render";
 import { inverse } from "../shared";
 import { BasePanel } from "./BasePanel";
+import { Planner } from "./Planner";
 import { useUi } from "./store";
 
 export function DetailsPanel() {
@@ -11,6 +12,7 @@ export function DetailsPanel() {
 
   return (
     <>
+      <Planner />
       <BasePanel />
       <h2>Country</h2>
       {!country ? (

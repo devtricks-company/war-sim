@@ -260,3 +260,49 @@ button.mini { height: 22px; font-size: 11px; padding: 0 8px; }
 .time-step button { height: 26px; font-size: 12px; }
 .build-ctl { display: flex; gap: 4px; }
 .build-ctl select { background: #0a1620; color: var(--text); border: 1px solid var(--accent); border-radius: 4px; height: 28px; font: inherit; font-size: 13px; }
+
+/* Clock and missions (step 5) */
+.timeline .play { min-width: 34px; font-size: 13px; }
+.timeline .play[aria-pressed="true"] { background: #1b3a50; color: #fff; }
+.speeds button { font-size: 11px; padding: 0 7px; height: 26px; }
+.planner { margin-bottom: 8px; border-color: #ffe08a66; }
+.planner .big { font-size: 16px; }
+.field { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin: 8px 0 0; }
+.field input, .field select {
+  background: #0a1620; color: var(--text); border: 1px solid var(--line); border-radius: 4px; height: 26px; font: inherit; font-size: 12px; padding: 0 6px;
+}
+.field input { width: 80px; }
+.field select { max-width: 190px; }
+.plan-refused { font-size: 12px; color: #ffe2a8; border-left: 3px solid #ffc857; padding: 4px 8px; margin: 8px 0 0; }
+.plan-ok { font-size: 12px; margin-top: 8px; display: flex; flex-direction: column; gap: 3px; }
+.plan-ok b { color: var(--muted); font-weight: 600; }
+.plan-warn { font-size: 12px; color: #ffc857; margin: 2px 0 0; }
+.tanker-line { color: #9be7c4; }
+button.launch { margin-top: 8px; height: 32px; }
+.units .acts { display: flex; gap: 4px; }
+button.mini.go { border-color: #ffe08a88; color: #ffe08a; }
+.ops {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; background: rgba(9, 22, 33, 0.94); border-top: 1px solid var(--line);
+}
+.ops-head { width: 100%; border: 0; border-radius: 0; text-align: left; font-size: 12px; color: var(--muted); height: 26px; letter-spacing: 0.05em; }
+.ops-body { max-height: 190px; overflow: auto; }
+.ops table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.ops th { text-align: left; color: var(--muted); font-weight: 600; padding: 3px 10px; position: sticky; top: 0; background: #0a1822; }
+.ops td { padding: 3px 10px; border-top: 1px solid #13293a; white-space: nowrap; }
+.ops td .sub { display: none; }
+.ops tr { cursor: pointer; }
+.ops tr:hover { background: #10283a; }
+.ops tr.sel { background: #2a3a1c; }
+.ops tr.done { opacity: 0.5; }
+.ops .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+.ops .dot.side-a { background: #8fc1ff; } .ops .dot.side-b { background: #ff9a88; }
+.fuel { display: inline-block; width: 60px; height: 6px; background: #13293a; border-radius: 3px; overflow: hidden; vertical-align: middle; }
+.fuel span { display: block; height: 100%; background: #6fdc8c; }
+.fuel span.low { background: #ffc857; }
+.mission-label {
+  position: absolute; left: 0; top: 0; font-size: 11px; color: #ffe08a; white-space: nowrap; padding: 1px 6px; border-radius: 3px;
+  background: rgba(7, 16, 25, 0.85); border: 1px solid #ffe08a66; pointer-events: none;
+}
+.map-help { bottom: 34px; }
+.map-credit { bottom: 34px; }
+.timeline .speeds button { flex: none; overflow: visible; }

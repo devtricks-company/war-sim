@@ -4,14 +4,32 @@ import {
   type Control, type Side, type WarSetup,
 } from "../data";
 import {
-  advance, initialDeployment, orderBuildBase, orderGroupMove, orderMove,
-  type Deployment, type Outcome, type SideOf,
+  createGame, orderBuildBase, weaponsFor, orderFlight, orderLaunch, orderSail, orderUnitMove, planFlight, planLaunch, step,
+  type Deployment, type Outcome, type Plan, type SideOf, type Task, type World,
 } from "../sim";
 import type { LatLon } from "../shared";
 import type { MapStyle } from "../render";
 
 /** Interface state. Battle state will live in the simulation and arrive as belief (step 5). */
-export type Tool = "select" | "measure" | "ring" | "move" | "sail" | "build";
+export type Tool = "select" | "measure" | "ring" | "move" | "sail" | "build" | "target";
+
+/** A mission being planned in the panel: what flies or fires, and where, before it is launched. */
+export interface Draft {
+  unit: string;
+  mode: "flight" | "launch";
+  task: Task;
+  weapon: string | null;
+  count: number;
+  loiterH: number;
+  target: { lat: number; lon: number } | null;
+  /** The plan for the current choices, or why it is not possible. */
+  plan: Outcome<Plan> | null;
+  /** Whether the clock was running before planning paused it. */
+  resume: boolean;
+}
+
+/** Clock speeds: game seconds per real second. */
+export const SPEEDS = [1, 10, 60, 600, 3600] as const;
 /** What a click on a country does in the select tool. */
 export type Brush = "inspect" | Side | "neutral";
 
@@ -35,8 +53,18 @@ interface UiState {
   photos: { credit: string | null; status: "off" | "ok" | "bad-key" | "unreachable" };
   /** Increments to ask the globe to fly somewhere. */
   flyTo: { target: LatLon; altitude: number; n: number } | null;
-  /** Where every unit is (the truth). Panels show only what the player's side may know. */
+  /** The simulation: deployment, missions, stocks, clock. The truth; panels show what the player's side may know. */
+  world: World;
+  /** Same as world.deployment, kept for the panels that only need bases and units. */
   deployment: Deployment;
+  playing: boolean;
+  /** Game seconds per real second. */
+  speed: number;
+  /** performance.now() when the world was last stepped, so the map can move smoothly between steps. */
+  steppedAt: number;
+  draft: Draft | null;
+  selectedMissionId: string | null;
+  opsOpen: boolean;
   selectedBaseId: string | null;
   /** Unit waiting for a destination while the Move tool is on. */
   movingUnitId: string | null;
@@ -74,10 +102,24 @@ interface UiState {
   startSail(baseId: string): void;
   startBuild(country: string | null): void;
   advanceTime(seconds: number): void;
+  setPlaying(p: boolean): void;
+  setSpeed(x: number): void;
+  /** Called by the clock loop with real seconds passed. */
+  tick(realS: number): void;
+  startDraft(unit: string, mode: "flight" | "launch"): void;
+  editDraft(p: Partial<Pick<Draft, "task" | "weapon" | "count" | "loiterH">>): void;
+  editDraftTarget(t: { lat: number; lon: number }): void;
+  launchDraft(): void;
+  cancelDraft(): void;
+  selectMission(id: string | null): void;
+  toggleOps(): void;
   resetDeployment(): void;
   dismissNotice(): void;
   setMapStyle(s: MapStyle): void;
 }
+
+const START = createGame(1, FORCES);
+let carry = 0;
 
 export const useUi = create<UiState>()((set, get) => ({
   leftOpen: true,
@@ -92,7 +134,14 @@ export const useUi = create<UiState>()((set, get) => ({
   selectedId: null,
   flyTo: null,
   sheetId: null,
-  deployment: initialDeployment(FORCES),
+  world: START,
+  deployment: START.deployment,
+  playing: false,
+  speed: 60,
+  steppedAt: 0,
+  draft: null,
+  selectedMissionId: null,
+  opsOpen: true,
   selectedBaseId: null,
   movingUnitId: null,
   sailingBaseId: null,
@@ -113,12 +162,15 @@ export const useUi = create<UiState>()((set, get) => ({
     } else if (s.tool === "ring") {
       set({ rings: [...s.rings, { center: point, radiusM: s.ringRadiusKm * 1000 }] });
     } else if (s.tool === "sail" && s.sailingBaseId) {
-      apply(set, orderGroupMove(s.deployment, s.sailingBaseId, point, sidesOf(s.setup)), { tool: "select", sailingBaseId: null });
+      apply(set, orderSail(s.world, s.sailingBaseId, point, sidesOf(s.setup)), { tool: "select", sailingBaseId: null });
+    } else if (s.tool === "target" && s.draft) {
+      set({ tool: "select" });
+      get().editDraftTarget(point);
     } else if (s.tool === "build" && s.builder) {
       const before = new Set(Object.keys(s.deployment.bases));
-      const r = orderBuildBase(s.deployment, s.builder, point, sidesOf(s.setup));
+      const r = orderBuildBase({ ...s.deployment, timeS: s.world.timeS }, s.builder, point, sidesOf(s.setup));
       const newId = r.ok ? Object.keys(r.value.bases).find((id) => !before.has(id)) ?? null : null;
-      apply(set, r, r.ok ? { tool: "select", selectedBaseId: newId } : {});
+      apply(set, r.ok ? { ok: true, why: r.why, value: { ...s.world, deployment: r.value } } : r, r.ok ? { tool: "select", selectedBaseId: newId } : {});
     } else if (s.tool === "move") {
       set({ notice: { kind: "refused", text: "Click a base marker to send the unit there, or press Esc to cancel.", n: Date.now() } });
     } else {
@@ -146,6 +198,11 @@ export const useUi = create<UiState>()((set, get) => ({
   openSheet: (sheetId) => set({ sheetId }),
   selectBase: (id) => {
     const s = get();
+    if (id && s.tool === "target" && s.draft) {
+      const b = s.deployment.bases[id];
+      if (b) { set({ tool: "select" }); get().editDraftTarget({ lat: b.lat, lon: b.lon }); }
+      return;
+    }
     if (id && s.tool === "move" && s.movingUnitId) return get().moveUnitTo(s.movingUnitId, id);
     set({ selectedBaseId: id });
   },
@@ -167,7 +224,7 @@ export const useUi = create<UiState>()((set, get) => ({
       set({ notice: { kind: "refused", text: `You do not control ${COUNTRY_BY_ID.get(u.mapId)?.name ?? u.country}; the computer does.`, n: Date.now() } });
       return;
     }
-    apply(set, orderMove(s.deployment, unitId, baseId, sidesOf(s.setup)), { tool: "select", movingUnitId: null }, `${u.name} to ${s.deployment.bases[baseId]?.name}: `);
+    apply(set, orderUnitMove(s.world, unitId, baseId, sidesOf(s.setup)), { tool: "select", movingUnitId: null }, `${u.name} to ${s.deployment.bases[baseId]?.name}: `);
   },
   startSail: (baseId) => {
     const b = get().deployment.bases[baseId];
@@ -178,8 +235,64 @@ export const useUi = create<UiState>()((set, get) => ({
     set(country
       ? { tool: "build", builder: country, notice: { kind: "ok", text: "Click on land in your own or an allied country to build a forward air base there. Esc cancels.", n: Date.now() } }
       : { tool: "select", builder: null }),
-  advanceTime: (seconds) => set((s) => ({ deployment: advance(s.deployment, seconds) })),
-  resetDeployment: () => set({ deployment: initialDeployment(FORCES), selectedBaseId: null, notice: null }),
+  advanceTime: (seconds) => set((s) => withWorld(step(s.world, seconds))),
+  resetDeployment: () => set({ ...withWorld(createGame(1, FORCES)), selectedBaseId: null, notice: null, draft: null, selectedMissionId: null, playing: false }),
+  setPlaying: (playing) => set({ playing, steppedAt: performance.now() }),
+  setSpeed: (speed) => set({ speed, steppedAt: performance.now() }),
+  tick: (realS) => {
+    const s = get();
+    if (!s.playing) return;
+    carry += realS * s.speed;
+    const whole = Math.floor(carry);
+    if (whole < 1) return;
+    carry -= whole;
+    set({ ...withWorld(step(s.world, whole)), steppedAt: performance.now() });
+  },
+  startDraft: (unit, mode) => {
+    const s = get();
+    const u = s.deployment.units[unit];
+    if (!u) return;
+    if (!isControlled(s.setup, u.mapId)) {
+      set({ notice: { kind: "refused", text: `You do not control ${COUNTRY_BY_ID.get(u.mapId)?.name ?? u.country}; the computer does.`, n: Date.now() } });
+      return;
+    }
+    // Planning pauses the clock; it starts again when the mission is launched or cancelled.
+    const resume = s.draft ? s.draft.resume : s.playing;
+    const weapons = mode === "launch" ? weaponsFor(s.world, unit) : [];
+    set({
+      playing: false, tool: "target",
+      draft: { unit, mode, task: "strike", weapon: weapons[0]?.id ?? null, count: Math.min(mode === "launch" ? 4 : 4, Math.max(1, u.count)), loiterH: 2, target: null, plan: null, resume },
+      notice: { kind: "ok", text: "Planning: the clock is paused. Click the target on the map.", n: Date.now() },
+    });
+  },
+  editDraft: (p) => {
+    const d = get().draft;
+    if (!d) return;
+    set({ draft: replan({ ...d, ...p }) });
+  },
+  editDraftTarget: (target) => {
+    const d = get().draft;
+    if (!d) return;
+    set({ draft: replan({ ...d, target }) });
+  },
+  launchDraft: () => {
+    const s = get();
+    const d = s.draft;
+    if (!d || !d.target) return;
+    const r = d.mode === "flight"
+      ? orderFlight(s.world, { unit: d.unit, count: d.count, task: d.task, target: d.target, loiterH: d.loiterH }, sidesOf(s.setup))
+      : orderLaunch(s.world, { unit: d.unit, weapon: d.weapon ?? "", count: d.count, target: d.target }, sidesOf(s.setup));
+    if (!r.ok) { set({ notice: { kind: "refused", text: r.reason, n: Date.now() } }); return; }
+    const newest = Object.keys(r.value.missions).find((id) => !s.world.missions[id]) ?? null;
+    set({ ...withWorld(r.value), draft: null, tool: "select", playing: d.resume, steppedAt: performance.now(), selectedMissionId: newest, opsOpen: true,
+      notice: { kind: "ok", text: `Launched. ${r.why}`, n: Date.now() } });
+  },
+  cancelDraft: () => {
+    const d = get().draft;
+    set({ draft: null, tool: "select", playing: d?.resume ?? get().playing, steppedAt: performance.now() });
+  },
+  selectMission: (selectedMissionId) => set({ selectedMissionId }),
+  toggleOps: () => set((s) => ({ opsOpen: !s.opsOpen })),
   dismissNotice: () => set({ notice: null }),
   flyToCountry: (id) => {
     const c = COUNTRY_BY_ID.get(id);
@@ -193,14 +306,29 @@ export const useUi = create<UiState>()((set, get) => ({
 /** Which coalition a country is in, for the simulation. */
 export const sidesOf = (setup: WarSetup): SideOf => (id) => sideOf(setup, id);
 
-/** Applies an order's result: the new deployment and a notice saying how long it takes, or why it was refused. */
+
+function withWorld(world: World): Pick<UiState, "world" | "deployment"> {
+  return { world, deployment: world.deployment };
+}
+
+/** Works out the plan for a draft's current choices, without launching it. */
+function replan(d: Draft): Draft {
+  if (!d.target) return { ...d, plan: null };
+  const s = useUi.getState();
+  const plan = d.mode === "flight"
+    ? planFlight(s.world, { unit: d.unit, count: d.count, task: d.task, target: d.target, loiterH: d.loiterH }, sidesOf(s.setup))
+    : planLaunch(s.world, { unit: d.unit, weapon: d.weapon ?? "", count: d.count, target: d.target }, sidesOf(s.setup));
+  return { ...d, plan };
+}
+
+/** Applies an order's result: the new world and a notice saying how long it takes, or why it was refused. */
 function apply(
   set: (p: Partial<UiState>) => void,
-  r: Outcome<Deployment>,
+  r: Outcome<World>,
   onOk: Partial<UiState>,
   prefix = "",
 ) {
-  if (r.ok) set({ ...onOk, deployment: r.value, notice: { kind: "ok", text: prefix + r.why, n: Date.now() } });
+  if (r.ok) set({ ...onOk, ...withWorld(r.value), notice: { kind: "ok", text: prefix + r.why, n: Date.now() } });
   // A refused move or sail order ends the tool, so the next click on the map does something ordinary.
   else set({ notice: { kind: "refused", text: r.reason, n: Date.now() }, ...(onOk.tool === "select" && !("selectedBaseId" in onOk) ? { tool: "select", movingUnitId: null, sailingBaseId: null } : {}) });
 }

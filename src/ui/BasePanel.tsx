@@ -1,5 +1,5 @@
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, isControlled } from "../data";
-import { roomUsed, unitsAt, type DUnit } from "../sim";
+import { busyCount, roomUsed, unitsAt, weaponsFor, type DUnit } from "../sim";
 import { baseSide, formatClock, formatDuration, visibleSides } from "./deployView";
 import { useUi } from "./store";
 
@@ -12,7 +12,7 @@ const ROOM: [keyof ReturnType<typeof roomUsed>, string][] = [
 ];
 
 export function BasePanel() {
-  const { deployment: d, setup, selectedBaseId, selectBase, startMove, startSail, movingUnitId, flyToPoint } = useUi();
+  const { deployment: d, world, setup, selectedBaseId, selectBase, startMove, startSail, movingUnitId, flyToPoint, startDraft } = useUi();
   const b = selectedBaseId ? d.bases[selectedBaseId] : undefined;
   if (!b) return null;
   const owner = d.countries[b.country]!;
@@ -54,7 +54,12 @@ export function BasePanel() {
           <h3 className="sub-h">Stationed here</h3>
           {here.length === 0 ? <p className="hint">Nothing.</p> : (
             <ul className="units">
-              {here.map((u) => <UnitRow key={u.id} u={u} yours={yours} moving={movingUnitId === u.id} onMove={() => startMove(u.id)} />)}
+              {here.map((u) => (
+                <UnitRow key={u.id} u={u} yours={yours} moving={movingUnitId === u.id} onMove={() => startMove(u.id)}
+                  busy={busyCount(world, u.id)}
+                  onMission={u.cls === "aircraft" ? () => startDraft(u.id, "flight") : undefined}
+                  onFire={(u.cls === "launcher" || u.cls === "ship") && weaponsFor(world, u.id).length > 0 ? () => startDraft(u.id, "launch") : undefined} />
+              ))}
             </ul>
           )}
           {inbound.length > 0 && (
@@ -84,7 +89,9 @@ export function BasePanel() {
   );
 }
 
-function UnitRow({ u, yours, moving, onMove }: { u: DUnit; yours: boolean; moving: boolean; onMove: () => void }) {
+function UnitRow({ u, yours, moving, onMove, busy, onMission, onFire }: {
+  u: DUnit; yours: boolean; moving: boolean; onMove: () => void; busy: number; onMission?: (() => void) | undefined; onFire?: (() => void) | undefined;
+}) {
   const e = EQUIPMENT_BY_ID.get(u.equipment);
   const canMove = yours && u.cls !== "space" && !(e?.kind === "ship" && e.role === "carrier");
   return (
@@ -95,8 +102,12 @@ function UnitRow({ u, yours, moving, onMove }: { u: DUnit; yours: boolean; movin
       title={e?.summary}
     >
       <span className="cnt">{u.count}</span>
-      <span className="nm">{u.name}<span className="sub">{e?.name}</span></span>
-      {canMove && <button className="mini" onClick={onMove}>{moving ? "Pick a base" : "Move"}</button>}
+      <span className="nm">{u.name}<span className="sub">{e?.name}{busy ? ` · ${busy} busy` : ""}</span></span>
+      <span className="acts">
+        {yours && onMission && <button className="mini go" onClick={onMission}>Mission</button>}
+        {yours && onFire && <button className="mini go" onClick={onFire}>Fire</button>}
+        {canMove && <button className="mini" onClick={onMove}>{moving ? "Pick a base" : "Move"}</button>}
+      </span>
     </li>
   );
 }
