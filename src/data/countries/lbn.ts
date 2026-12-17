@@ -16,6 +16,7 @@ export const LBN: CountryForces = {
   name: "Lebanon (Hezbollah)",
   forces: "Hezbollah military wing; not the Lebanese Armed Forces",
   asOf: PRE_WAR,
+  airlift: false,
   summary:
     "Once the best-armed non-state force in the world, with tens of thousands of rockets aimed at " +
     "Israel. The 2024 war killed most of its leaders and destroyed much of its arsenal, but it still " +
@@ -54,5 +55,5 @@ export const LBN: CountryForces = {
   sources: [
     { title: "Hezbollah armed strength (Wikipedia)", url: HAS, date: "2026-12-16" },
   ],
-  approved: null,
+  approved: "2026-12-16",
 };

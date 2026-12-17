@@ -50,5 +50,5 @@ export const KWT: CountryForces = {
     { title: "MIM-104 Patriot (Wikipedia): operators", url: PATRIOT, date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/KW/", date: "2026-12-16" },
   ],
-  approved: null,
+  approved: "2026-12-16",
 };

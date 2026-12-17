@@ -16,6 +16,7 @@ export const IRQ: CountryForces = {
   name: "Iraq (Iran-aligned militias)",
   forces: "Islamic Resistance in Iraq (Kataib Hezbollah and allied PMF groups); not the Iraqi government",
   asOf: PRE_WAR,
+  airlift: false,
   summary:
     "Iran-backed militias armed with drones, rockets and some short-range missiles. Their reach is " +
     "short, but US bases in Iraq, Syria, Jordan and Kuwait are right next door, and they hit them " +
@@ -52,5 +53,5 @@ export const IRQ: CountryForces = {
     { title: "Islamic Resistance in Iraq (Wikipedia)", url: IRI, date: "2026-12-16" },
     { title: "Popular Mobilization Forces (Wikipedia)", url: PMF, date: "2026-12-16" },
   ],
-  approved: null,
+  approved: "2026-12-16",
 };

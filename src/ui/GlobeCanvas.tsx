@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { COUNTRY_BY_ID } from "../data";
 import { mountGlobe } from "../render";
 import { countryFills, labelClasses } from "./colors";
+import { baseMarkers, movementMarkers } from "./deployView";
 import { useUi } from "./store";
 
 export function GlobeCanvas() {
@@ -11,6 +12,10 @@ export function GlobeCanvas() {
     const view = mountGlobe(ref.current, {
       onHover: (p, c) => useUi.getState().hoverEarth(p, c?.id ?? null),
       onClick: (p, c) => useUi.getState().clickEarth(p, c?.id ?? null),
+      onBaseClick: (id) => useUi.getState().selectBase(id),
+      onBaseDrop: (id, data) => {
+        if (data.startsWith("unit:")) useUi.getState().moveUnitTo(data.slice(5), id);
+      },
       onStreets: (credit) => useUi.setState({ streetsCredit: credit }),
       onPhotos: (photos) => useUi.setState({ photos }),
       onImagery: (r) =>
@@ -38,6 +43,10 @@ export function GlobeCanvas() {
       if (s.flyTo && s.flyTo !== last?.flyTo) view.flyTo(s.flyTo.target, s.flyTo.altitude);
       if (!last || s.mapStyle !== last.mapStyle) view.setStyle(s.mapStyle);
       if (!last || s.tool !== last.tool) view.setCursor(s.tool === "select" ? "default" : "crosshair");
+      if (!last || s.deployment !== last.deployment || s.setup !== last.setup || s.selectedBaseId !== last.selectedBaseId) {
+        view.setBases(baseMarkers(s.deployment, s.setup, s.selectedBaseId));
+      }
+      if (!last || s.deployment !== last.deployment || s.setup !== last.setup) view.setMovements(movementMarkers(s.deployment, s.setup));
       last = s;
     };
     sync(useUi.getState());

@@ -52,6 +52,15 @@ Exact versions, no `^`, so every install is the same. `package-lock.json` pins t
 - In the game: **Capability sheets** in the top bar, or click a country and choose **Open capability sheet**. Hover a number to see its source; "est." marks our own estimate.
 - `approved` in each country file holds the date Jay approved its sheet, or `null` while waiting.
 
+## Bases and deployment
+
+- Countries in the war show their bases on the map (✈ air base, ⚓ port, M missiles, D air defence, ⛴ group at sea). The number is how many aircraft are there. Enemy bases show, but not what is in them.
+- Click a base to see its units and how full it is. Drag a unit onto another base, or press **Move** and click the base. The game says how long the move takes, or why it is not allowed (no room, wrong kind of base, not your side, no transport aircraft, still being built).
+- Carrier groups: click the group, press **Sail group…**, click a point at sea. Its aircraft go with it.
+- **Build base** in the top bar: a forward air base on your own or an allied country's land, ready after 3 days.
+- The buttons at the bottom move the clock forward (+1 h, +6 h, +1 day, next arrival). The real clock comes in step 5.
+- The rules (room at bases, speeds, build time) are in `RULES` at the top of `src/sim/deployment.ts`. They are game rules, not real-world figures.
+
 ## Satellite imagery
 
 `public/imagery/` holds NASA Blue Marble: Next Generation imagery (public domain), downloaded from

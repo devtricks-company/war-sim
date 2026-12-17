@@ -1,6 +1,7 @@
 import { COUNTRY_BY_ID, FORCES_BY_MAP_ID, isControlled, sideOf, sheetTotals } from "../data";
 import { formatKm, formatNm } from "../render";
 import { inverse } from "../shared";
+import { BasePanel } from "./BasePanel";
 import { useUi } from "./store";
 
 export function DetailsPanel() {
@@ -10,6 +11,7 @@ export function DetailsPanel() {
 
   return (
     <>
+      <BasePanel />
       <h2>Country</h2>
       {!country ? (
         <p className="empty">Click a country on the map to see it here.</p>

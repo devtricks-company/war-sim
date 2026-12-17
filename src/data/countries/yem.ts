@@ -17,6 +17,7 @@ export const YEM: CountryForces = {
   name: "Yemen (Houthis)",
   forces: "Houthi movement (Ansar Allah) armed forces; not the internationally recognised government",
   asOf: PRE_WAR,
+  airlift: false,
   summary:
     "An armed movement holding north-west Yemen, supplied by Iran. It fires ballistic and cruise " +
     "missiles and drones at Israel, Saudi Arabia and shipping in the Red Sea, from mobile launchers " +
@@ -65,5 +66,5 @@ export const YEM: CountryForces = {
     { title: "USIP Iran Primer: Houthi explainer, military arsenal", url: USIP, date: "2026-12-16" },
     { title: "Wilson Center: Houthi arsenal", url: WILSON, date: "2026-12-16" },
   ],
-  approved: null,
+  approved: "2026-12-16",
 };

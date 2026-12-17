@@ -39,5 +39,5 @@ export const JOR: CountryForces = {
     { title: "Royal Jordanian Air Force (Wikipedia, inventory from FlightGlobal 2026)", url: RJAF, date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/JO/", date: "2026-12-16" },
   ],
-  approved: null,
+  approved: "2026-12-16",
 };

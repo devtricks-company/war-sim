@@ -1,5 +1,5 @@
 /**
- * The simulation engine. Step 3 fills this in.
+ * The simulation engine. Step 4 adds deployment (deployment.ts); combat comes in steps 5-8.
  *
  * Rules (checked by tests/boundaries.test.ts):
  * - Never import three.js, React, Zustand, or anything from src/render or src/ui.
@@ -7,7 +7,7 @@
  */
 
 /** Stored in every save and shared link, so old battles replay on the engine that made them. */
-export const ENGINE_VERSION = "0.1.0";
+export const ENGINE_VERSION = "0.2.0";
 
 export interface WorldState {
   readonly engineVersion: string;

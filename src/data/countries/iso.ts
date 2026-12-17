@@ -1,0 +1,10 @@
+/**
+ * ISO 3166 alpha-3 to the numeric ids the map uses, for countries in and around the theatre.
+ * Base hosts are written in alpha-3 in the country files; the map and the war setup use numeric.
+ */
+export const ISO3_TO_NUMERIC: Readonly<Record<string, string>> = {
+  AFG: "004", ARE: "784", BHR: "048", CYP: "196", DJI: "262", EGY: "818", ERI: "232", FRA: "250",
+  GBR: "826", IOT: "086", IRN: "364", IRQ: "368", ISR: "376", JOR: "400", KWT: "414", LBN: "422",
+  OMN: "512", PAK: "586", PSE: "275", QAT: "634", SAU: "682", SDN: "729", SYR: "760", TUR: "792",
+  USA: "840", YEM: "887",
+};
