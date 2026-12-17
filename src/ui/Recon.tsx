@@ -130,7 +130,7 @@ function AssetGroup({ title, trade, units, action, onAct, line }: {
 
 /** Details of one thing found. */
 function ContactCard({ c }: { c: Contact }) {
-  const { world, selectContact } = useUi();
+  const { world, selectContact, addStrikeTargetById } = useUi();
   const still = stillThere(c, world.timeS);
   return (
     <div className="contact-card">
@@ -147,6 +147,8 @@ function ContactCard({ c }: { c: Contact }) {
             : `Chance it is still there: ${Math.round(still * 100)}%. ${c.cls === "air-defence" ? "Air defence batteries" : "Launcher groups"} move about every ${c.cls === "air-defence" ? 12 : 8} hours.`}
         </p>
       )}
+      {c.struck && <p className="struck-line">Last strike: {c.struck}</p>}
+      <div className="row"><button className="primary" onClick={() => addStrikeTargetById(c.id)} disabled={c.goneS !== null}>Strike this</button></div>
       {c.level === "suspected" && <p className="hint">Suspected only: a coarse photo, or a missile launch seen from far away. Look again with a drone or a sharper satellite.</p>}
       {c.level === "located" && <p className="hint">Located from its radar signals only: the position is rough and nobody has seen it.</p>}
       {c.contents && (

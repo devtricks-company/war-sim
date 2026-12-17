@@ -32,8 +32,11 @@ export function App() {
       if (e.target instanceof HTMLInputElement) return;
       const st = useUi.getState();
       if (st.sheetId) return; // the sheet handles its own keys
-      if (e.key === "Escape") { if (st.draft) st.cancelDraft(); if (st.photoDraft) st.cancelPhoto(); st.setTool("select"); st.clearMarks(); }
-      if (e.key === " " && !st.draft && !st.photoDraft) { e.preventDefault(); st.setPlaying(!st.playing); return; }
+      if (e.key === "Escape") {
+        if (st.tool === "strike") { st.setTool("select"); return; } // first Esc stops picking, the package stays
+        if (st.draft) st.cancelDraft(); if (st.photoDraft) st.cancelPhoto(); st.setTool("select"); st.clearMarks();
+      }
+      if (e.key === " " && !st.draft && !st.photoDraft && !st.strike) { e.preventDefault(); st.setPlaying(!st.playing); return; }
       const t = TOOLS.find((t) => t.key.toLowerCase() === e.key.toLowerCase());
       if (t) st.setTool(t.id);
     };
@@ -85,6 +88,9 @@ export function App() {
         <button onClick={s.clearMarks} disabled={!s.measure && s.rings.length === 0}>Clear marks</button>
         <BuildControl />
         <ReconButton />
+        {s.setup.A.countries.length > 0 && s.setup.B.countries.length > 0 && (
+          <button onClick={s.strike ? s.cancelStrike : s.openStrike} aria-pressed={!!s.strike} title="Plan a strike package against one or more targets">Strike</button>
+        )}
         <button onClick={() => s.openSheet(s.sheetId ? null : (s.selectedId && FORCES_BY_MAP_ID.has(s.selectedId) ? s.selectedId : FORCES[0]!.mapId))} aria-pressed={!!s.sheetId}>
           Capability sheets
         </button>
@@ -119,7 +125,7 @@ export function App() {
       {s.rightOpen && <aside className="panel right"><DetailsPanel /></aside>}
 
       <footer className="timeline">
-        <button className="play" onClick={() => s.setPlaying(!s.playing)} title={s.playing ? "Pause (space)" : "Play (space)"} aria-pressed={s.playing} disabled={!!s.draft || !!s.photoDraft}>
+        <button className="play" onClick={() => s.setPlaying(!s.playing)} title={s.playing ? "Pause (space)" : "Play (space)"} aria-pressed={s.playing} disabled={!!s.draft || !!s.photoDraft || !!s.strike}>
           {s.playing ? "❚❚" : "▶"}
         </button>
         <div className="seg speeds" role="radiogroup" aria-label="Speed">

@@ -46,7 +46,7 @@ function Row({ m, t, selected, onClick }: { m: Mission; t: number; selected: boo
       <td><span className={`dot side-${m.side.toLowerCase()}`} /> {m.name}<span className="sub">{EQUIPMENT_BY_ID.get(m.equipment)?.summary.split(".")[0]}</span></td>
       <td>{s.status === "holding" && m.kind === "tanker" ? "On station" : STATUS[s.status]}</td>
       <td>{done ? "—" : s.status === "holding" ? `Leaves ${m.labels[s.next]?.toLowerCase()} in ${formatDuration(s.etaS)}` : `${m.labels[s.next]} in ${formatDuration(s.etaS)}`}</td>
-      <td>{s.status === "lost" ? "—" : toTarget > 0 ? `in ${formatDuration(toTarget)}` : s.status === "holding" && s.next === m.targetIndex ? "there now" : m.oneWay ? "reached" : "done"}</td>
+      <td>{m.result && toTarget <= 0 ? <span className="result" title={m.result}>{m.result.split(": ").slice(1).join(": ").split(".")[0]}</span> : s.status === "lost" ? "—" : toTarget > 0 ? `in ${formatDuration(toTarget)}` : s.status === "holding" && s.next === m.targetIndex ? "there now" : m.oneWay ? "reached" : "done"}</td>
       <td>{s.fuel === null ? "" : <span className="fuel"><span style={{ width: `${Math.max(0, Math.min(1, s.fuel)) * 100}%` }} className={s.fuel < 0.25 ? "low" : ""} /></span>}</td>
     </tr>
   );

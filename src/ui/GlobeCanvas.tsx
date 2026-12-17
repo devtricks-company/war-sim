@@ -60,7 +60,7 @@ export function GlobeCanvas() {
         || intel !== lastIntel || s.selectedContactId !== last.selectedContactId || minute || s.intelView !== last.intelView) {
         view.setBases([...baseMarkers(s.deployment, s.setup, s.selectedBaseId, intel.contacts), ...contactMarkers(s)]);
       }
-      if (!last || intel !== lastIntel || s.draft !== last.draft || s.photoDraft !== last.photoDraft || minute || s.world.missions !== last.world.missions || s.intelView !== last.intelView) {
+      if (!last || intel !== lastIntel || s.draft !== last.draft || s.photoDraft !== last.photoDraft || s.strike !== last.strike || minute || s.world.missions !== last.world.missions || s.intelView !== last.intelView) {
         view.setIntelRings(intelRings(s));
       }
       const block = Math.floor(s.world.timeS / (RECON_RULES.weatherBlockH * 3600));
@@ -69,7 +69,7 @@ export function GlobeCanvas() {
         view.setClouds(s.showClouds && box ? cloudCells(s.world.seed, s.world.timeS, box) : [], 1);
       }
       if (!last || s.deployment !== last.deployment || s.setup !== last.setup) view.setMovements(movementMarkers(s.deployment, s.setup));
-      if (!last || s.world.missions !== last.world.missions || s.draft !== last.draft || s.selectedMissionId !== last.selectedMissionId || s.setup !== last.setup
+      if (!last || s.world.missions !== last.world.missions || s.draft !== last.draft || s.strike !== last.strike || s.selectedMissionId !== last.selectedMissionId || s.setup !== last.setup
         || Math.floor(s.world.timeS / 60) !== Math.floor(last.world.timeS / 60)) {
         view.setRoutes(missionRoutes(s));
       }

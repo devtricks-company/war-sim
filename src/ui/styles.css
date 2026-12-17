@@ -339,3 +339,20 @@ button.mini.go { border-color: #ffe08a88; color: #ffe08a; }
 .passes li.no { color: var(--muted); text-decoration: line-through; }
 .clouds-toggle { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
 .ops tr.lost td { color: #ff9a88; }
+
+/* Strike planning (step 7) */
+.strike-planner { border-color: #ff8a7588; }
+.pkg-target { margin: 10px 0 4px; }
+.pkg-target .row select { background: #0a1620; color: var(--text); border: 1px solid var(--line); border-radius: 4px; height: 26px; font: inherit; font-size: 12px; max-width: 100%; }
+table.pkg { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 4px; }
+table.pkg td { padding: 3px 2px; border-top: 1px solid #13293a; vertical-align: middle; }
+table.pkg td.grow { width: 100%; }
+table.pkg td.grow select, table.pkg td select { background: #0a1620; color: var(--text); border: 1px solid var(--line); border-radius: 4px; height: 24px; font: inherit; font-size: 11px; max-width: 150px; }
+table.pkg .sub { display: block; color: var(--muted); font-size: 10px; }
+.role { display: inline-block; font-size: 10px; border-radius: 3px; padding: 1px 4px; white-space: nowrap; background: #5a2a22; color: #fff; }
+.role.r-escort { background: #1b3a50; } .role.r-sead { background: #4a3a10; } .role.r-standoff { background: #1e3460; }
+.stepper { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.stepper b { min-width: 14px; text-align: center; }
+.tot { font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.struck-line { color: #ffb0a0; font-size: 12px; }
+.ops td .result { color: #ffd2a8; }

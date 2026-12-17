@@ -86,6 +86,26 @@ base, hide within 40 to 60 km of it and move every 8 to 12 hours, so what you sa
 
 Chances and times are in `RECON_RULES`; cloud by latitude is in `src/data/weather.ts`.
 
+## Strike planning
+
+The Strike button (or "Strike this" on a contact or enemy base) opens the strike planner
+(`src/sim/strike.ts`, `src/ui/StrikePlanner.tsx`).
+
+1. Pick targets: click found launchers, air defence, enemy bases, or any point on the map.
+2. The game suggests a package: strike flights from the nearest bases with the right weapons, ship
+   missiles against fixed targets, suppression flights against known air defence covering the target,
+   escorts when enemy fighters can reach it, and tankers where fuel needs them.
+3. Change it in a few clicks: swap the unit, change the number of aircraft or the weapon, add a flight
+   (for example from a carrier) or an escort, or remove one.
+4. Every flight and missile is timed to one time on target. Earliest, +15 min, +1 h move it.
+5. Read the warnings (known air defence on the way, neutral airspace, old or rough target
+   information, low stock) and launch. You can run several operations at once.
+
+Weapons hit only if the target is really where you believed it was: launchers move every few hours,
+and a radar-signal fix (about 5 km) mostly misses. Results show in Operations, on the contact and in
+both sides' logs. Weapon loads are in `src/data/equipment/loadouts.ts`; rules in `STRIKE_RULES`.
+Air defence does not fire at strike aircraft yet (step 8).
+
 ## Satellite imagery
 
 `public/imagery/` holds NASA Blue Marble: Next Generation imagery (public domain), downloaded from

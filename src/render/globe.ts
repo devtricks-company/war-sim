@@ -103,7 +103,7 @@ export interface Overlays {
 export interface IntelRing {
   readonly center: LatLon;
   readonly radiusM: number;
-  readonly kind: "danger" | "error" | "sensor" | "frame";
+  readonly kind: "danger" | "error" | "sensor" | "frame" | "target";
 }
 
 export type MapStyle = "map" | "satellite";
@@ -662,7 +662,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         (child as THREE.Line).geometry.dispose();
       }
       for (const r of rings) {
-        const mat = r.kind === "danger" ? DANGER_MAT : r.kind === "error" ? ERROR_MAT : r.kind === "frame" ? FRAME_MAT : SENSOR_MAT;
+        const mat = r.kind === "danger" ? DANGER_MAT : r.kind === "error" ? ERROR_MAT : r.kind === "frame" ? FRAME_MAT : r.kind === "target" ? TARGET_MAT : SENSOR_MAT;
         const ln = line(rangeRing(r.center, r.radiusM, r.radiusM > 50_000 ? 180 : 72), mat);
         if (mat instanceof THREE.LineDashedMaterial) ln.computeLineDistances();
         intelGroup.add(ln);
@@ -792,6 +792,7 @@ function dotTexture(): THREE.Texture {
 const DANGER_MAT = new THREE.LineBasicMaterial({ color: 0xff5a4a, transparent: true, opacity: 0.75 });
 const ERROR_MAT = new THREE.LineDashedMaterial({ color: 0xffb0a0, dashSize: 0.0015, gapSize: 0.0015 });
 const SENSOR_MAT = new THREE.LineDashedMaterial({ color: 0x9ef0ff, dashSize: 0.002, gapSize: 0.0015 });
+const TARGET_MAT = new THREE.LineBasicMaterial({ color: 0xffe08a });
 const FRAME_MAT = new THREE.LineDashedMaterial({ color: 0xd9b8ff, dashSize: 0.002, gapSize: 0.0015 });
 
 /** A soft white blob for cloud patches. */
