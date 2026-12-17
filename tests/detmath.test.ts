@@ -20,3 +20,13 @@ describe("deterministic maths", () => {
     }
   });
 });
+
+import { intermediate } from "../src/sim/detmath";
+describe("great-circle interpolation", () => {
+  it("starts at a, ends at b, and the middle is half way", () => {
+    const a = { lat: 32.62, lon: 51.7 }, b = { lat: 31.21, lon: 35.01 };
+    const s = intermediate(a, b, 0), e = intermediate(a, b, 1), m = intermediate(a, b, 0.5);
+    expect(s.lat).toBeCloseTo(a.lat, 9); expect(e.lon).toBeCloseTo(b.lon, 9);
+    expect(Math.abs(distanceM(a, m) - distanceM(m, b))).toBeLessThan(1);
+  });
+});

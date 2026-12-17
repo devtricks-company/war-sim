@@ -58,8 +58,16 @@ Exact versions, no `^`, so every install is the same. `package-lock.json` pins t
 - Click a base to see its units and how full it is. Drag a unit onto another base, or press **Move** and click the base. The game says how long the move takes, or why it is not allowed (no room, wrong kind of base, not your side, no transport aircraft, still being built).
 - Carrier groups: click the group, press **Sail group…**, click a point at sea. Its aircraft go with it.
 - **Build base** in the top bar: a forward air base on your own or an allied country's land, ready after 3 days.
-- The buttons at the bottom move the clock forward (+1 h, +6 h, +1 day, next arrival). The real clock comes in step 5.
 - The rules (room at bases, speeds, build time) are in `RULES` at the top of `src/sim/deployment.ts`. They are game rules, not real-world figures.
+
+## Clock and missions
+
+- **▶ / ❚❚** (or the space bar) starts and stops the clock. Speeds: real time, 10×, 1 game minute per second, 10 minutes per second, 1 hour per second. **+1 h / +6 h / +1 day** jump ahead.
+- Click a base, then **Mission** on an aircraft or drone unit (strike, patrol or reconnaissance), or **Fire** on a missile unit or warship. Click the target on the map or on an enemy base. The clock pauses while you plan.
+- The plan shows take-off, time over the target, time home and the lowest fuel. Too far for the fuel: a tanker of your side is added and sent to a refuelling point, or the plan is refused with the reason (out of range, cannot refuel in the air, not enough aircraft ready, no missiles left).
+- The **Operations** list at the bottom shows every mission with its status, next waypoint, time to target and fuel. Click one to follow it.
+- Rules (preparation time, turnaround, fuel reserve, fighters per tanker) are in `MISSION_RULES` in `src/sim/missions.ts`. Missions are timetables, so the clock can jump hours at once and stay exact.
+- Test hook: `window.__warsimDemo()` in the browser console launches about 50 missions at once.
 
 ## Satellite imagery
 

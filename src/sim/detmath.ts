@@ -89,3 +89,17 @@ export function distanceM(a: { lat: number; lon: number }, b: { lat: number; lon
   const h = s1 * s1 + dcos(a.lat * DEG) * dcos(b.lat * DEG) * s2 * s2;
   return 2 * R * dasin(Math.min(1, Math.sqrt(h)));
 }
+
+/** The point a share `f` of the way from a to b along the great circle (deterministic). */
+export function intermediate(a: { lat: number; lon: number }, b: { lat: number; lon: number }, f: number): { lat: number; lon: number } {
+  const p1 = a.lat * DEG, l1 = a.lon * DEG, p2 = b.lat * DEG, l2 = b.lon * DEG;
+  const d = distanceM(a, b) / R;
+  if (d < 1e-12) return { lat: a.lat, lon: a.lon };
+  const sd = dsin(d);
+  const A = dsin((1 - f) * d) / sd, B = dsin(f * d) / sd;
+  const cp1 = dcos(p1), cp2 = dcos(p2);
+  const x = A * cp1 * dcos(l1) + B * cp2 * dcos(l2);
+  const y = A * cp1 * dsin(l1) + B * cp2 * dsin(l2);
+  const z = A * dsin(p1) + B * dsin(p2);
+  return { lat: datan2(z, Math.sqrt(x * x + y * y)) / DEG, lon: datan2(y, x) / DEG };
+}

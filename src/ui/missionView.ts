@@ -1,0 +1,45 @@
+import type { MissionDot, RouteLine } from "../render";
+import { missionAt } from "../sim";
+import { visibleSides } from "./deployView";
+import type { useUi } from "./store";
+
+type State = ReturnType<typeof useUi.getState>;
+
+/** Routes of the missions the player may see that are still flying, plus the plan being drawn up. */
+export function missionRoutes(s: State): RouteLine[] {
+  const seen = visibleSides(s.setup);
+  const t = s.world.timeS;
+  const out: RouteLine[] = [];
+  for (const m of Object.values(s.world.missions)) {
+    if (!seen.has(m.side) || t >= m.arriveS.at(-1)!) continue;
+    out.push({ id: m.id, points: m.waypoints, side: m.side, kind: m.kind, selected: m.id === s.selectedMissionId });
+  }
+  const plan = s.draft?.plan;
+  if (plan?.ok) {
+    for (const m of plan.value.missions) out.push({ id: `draft-${m.id}`, points: m.waypoints, side: m.side, kind: "draft", selected: true });
+  } else if (s.draft?.target) {
+    const u = s.world.deployment.units[s.draft.unit];
+    const b = u ? s.world.deployment.bases[u.base] : undefined;
+    if (b) out.push({ id: "draft", points: [b, s.draft.target], side: "A", kind: "draft", selected: true });
+  }
+  return out;
+}
+
+/** Where every visible mission is right now. Between simulation steps the time is carried forward so motion is smooth. */
+export function missionDots(s: State, nowMs: number): MissionDot[] {
+  const seen = visibleSides(s.setup);
+  const ahead = s.playing ? Math.min(1, (nowMs - s.steppedAt) / 1000) * s.speed : 0;
+  const t = s.world.timeS + ahead;
+  const out: MissionDot[] = [];
+  for (const m of Object.values(s.world.missions)) {
+    if (!seen.has(m.side)) continue;
+    if (t >= m.arriveS.at(-1)! || t < m.leaveS[0]!) continue;
+    const st = missionAt(m, t);
+    const selected = m.id === s.selectedMissionId;
+    out.push({
+      lat: st.position.lat, lon: st.position.lon, side: m.side, kind: m.kind, selected,
+      ...(selected ? { label: m.name } : {}),
+    });
+  }
+  return out;
+}

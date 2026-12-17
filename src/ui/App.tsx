@@ -7,13 +7,19 @@ import { CapabilitySheets } from "./CapabilitySheet";
 import { DetailsPanel, fmtLL } from "./DetailsPanel";
 import { GlobeCanvas } from "./GlobeCanvas";
 import { SetupPanel } from "./SetupPanel";
-import { useUi, type Tool } from "./store";
+import { Operations } from "./Operations";
+import { SPEEDS, useUi, type Tool } from "./store";
 
 const TOOLS: { id: Tool; label: string; key: string }[] = [
   { id: "select", label: "Select", key: "S" },
   { id: "measure", label: "Distance", key: "D" },
   { id: "ring", label: "Range ring", key: "R" },
 ];
+
+const SPEED_LABEL: Record<number, string> = { 1: "1×", 10: "10×", 60: "1 min/s", 600: "10 min/s", 3600: "1 h/s" };
+const SPEED_HELP: Record<number, string> = {
+  1: "Real time", 10: "Ten times real time", 60: "One game minute per second", 600: "Ten game minutes per second", 3600: "One game hour per second",
+};
 
 export function App() {
   const s = useUi();
@@ -26,12 +32,24 @@ export function App() {
       if (e.target instanceof HTMLInputElement) return;
       const st = useUi.getState();
       if (st.sheetId) return; // the sheet handles its own keys
-      if (e.key === "Escape") { st.setTool("select"); st.clearMarks(); }
+      if (e.key === "Escape") { if (st.draft) st.cancelDraft(); st.setTool("select"); st.clearMarks(); }
+      if (e.key === " " && !st.draft) { e.preventDefault(); st.setPlaying(!st.playing); return; }
       const t = TOOLS.find((t) => t.key.toLowerCase() === e.key.toLowerCase());
       if (t) st.setTool(t.id);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    // The clock: steps the simulation ten times a second while playing. The map moves smoothly in between.
+    let last = performance.now();
+    const id = setInterval(() => {
+      const now = performance.now();
+      useUi.getState().tick(Math.min(1, (now - last) / 1000));
+      last = now;
+    }, 100);
+    return () => clearInterval(id);
   }, []);
 
   return (
@@ -79,6 +97,7 @@ export function App() {
       <main className="view">
         <GlobeCanvas />
         <Notice />
+        <Operations />
         <CapabilitySheets />
         <div className="map-help">Drag to turn · scroll to zoom · Esc cancels a tool</div>
         <div className="map-credit">
@@ -99,7 +118,14 @@ export function App() {
       {s.rightOpen && <aside className="panel right"><DetailsPanel /></aside>}
 
       <footer className="timeline">
-        <button disabled title="Play (step 5)">▶</button>
+        <button className="play" onClick={() => s.setPlaying(!s.playing)} title={s.playing ? "Pause (space)" : "Play (space)"} aria-pressed={s.playing} disabled={!!s.draft}>
+          {s.playing ? "❚❚" : "▶"}
+        </button>
+        <div className="seg speeds" role="radiogroup" aria-label="Speed">
+          {SPEEDS.map((x) => (
+            <button key={x} role="radio" aria-checked={s.speed === x} onClick={() => s.setSpeed(x)} title={SPEED_HELP[x]}>{SPEED_LABEL[x]}</button>
+          ))}
+        </div>
         <span className="time-step" role="group" aria-label="Move time forward">
           {([["+1 h", 3600], ["+6 h", 6 * 3600], ["+1 day", 86400]] as const).map(([label, sec]) => (
             <button key={label} onClick={() => s.advanceTime(sec)} title="Move the clock forward. Units on the move arrive when their time comes.">{label}</button>

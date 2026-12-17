@@ -33,6 +33,28 @@ export interface GlobeHandlers {
   onBaseClick?(id: string): void;
   /** Something was dragged from the panels and dropped on a base marker (the drag's text data). */
   onBaseDrop?(id: string, data: string): void;
+  /** Called every frame before drawing, to move things that move (missions). */
+  onFrame?(): void;
+}
+
+/** A mission's route, drawn as a thin line. */
+export interface RouteLine {
+  readonly id: string;
+  readonly points: readonly LatLon[];
+  readonly side: "A" | "B";
+  readonly kind: "flight" | "tanker" | "missile" | "draft";
+  readonly selected: boolean;
+}
+
+/** Where a mission is now. */
+export interface MissionDot {
+  readonly lat: number;
+  readonly lon: number;
+  readonly side: "A" | "B";
+  readonly kind: "flight" | "tanker" | "missile";
+  readonly selected: boolean;
+  /** Shown next to the dot (only for the selected mission, to keep the map clean). */
+  readonly label?: string;
 }
 
 /** A base drawn on the map. */
@@ -89,6 +111,9 @@ export interface GlobeView {
   setCursor(cursor: string): void;
   setBases(bases: readonly BaseMarker[]): void;
   setMovements(moves: readonly MovementMarker[]): void;
+  setRoutes(routes: readonly RouteLine[]): void;
+  /** Cheap: call every frame. */
+  setMissionDots(dots: readonly MissionDot[]): void;
   dispose(): void;
 }
 
@@ -171,6 +196,25 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   scene.add(overlayGroup);
   const moveGroup = new THREE.Group();
   overlayGroup.add(moveGroup);
+  const routeGroup = new THREE.Group();
+  overlayGroup.add(routeGroup);
+  const MAX_DOTS = 2000;
+  const dotPos = new Float32Array(MAX_DOTS * 3);
+  const dotCol = new Float32Array(MAX_DOTS * 3);
+  const dotGeom = new THREE.BufferGeometry();
+  dotGeom.setAttribute("position", new THREE.BufferAttribute(dotPos, 3));
+  dotGeom.setAttribute("color", new THREE.BufferAttribute(dotCol, 3));
+  dotGeom.setDrawRange(0, 0);
+  const dots = new THREE.Points(dotGeom, new THREE.PointsMaterial({
+    size: 9, sizeAttenuation: false, vertexColors: true, map: dotTexture(), transparent: true, alphaTest: 0.3, depthWrite: false,
+  }));
+  dots.frustumCulled = false;
+  scene.add(dots);
+  const dotLabel = document.createElement("span");
+  dotLabel.className = "mission-label";
+  dotLabel.style.display = "none";
+  labelLayer.appendChild(dotLabel);
+  let dotLabelAt: THREE.Vector3 | null = null;
 
   // Layers sit a little above the ground so they draw in order. Near the ground those gaps
   // (up to 4 km) would put the camera under them, so they shrink with the camera's height.
@@ -442,6 +486,17 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       handlers.onPhotos?.({ credit: photosShowing ? PHOTOS_CREDIT : null, status: photos.status });
       applyStyle();
     }
+    handlers.onFrame?.();
+    if (dotLabelAt) {
+      const cam = camera.position;
+      if (dotLabelAt.dot(cam) < 1.0) dotLabel.style.display = "none";
+      else {
+        projected.copy(dotLabelAt).project(camera);
+        const w = container.clientWidth, h = container.clientHeight;
+        dotLabel.style.display = "";
+        dotLabel.style.transform = `translate(${(((projected.x + 1) / 2) * w + 8).toFixed(1)}px, ${(((1 - projected.y) / 2) * h).toFixed(1)}px) translate(0, -50%)`;
+      }
+    }
     renderer.render(scene, camera);
     if (dirty) {
       placeLabels();
@@ -502,7 +557,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
     },
     setOverlays(o) {
       for (const child of [...overlayGroup.children]) {
-        if (child === moveGroup) continue;
+        if (child === moveGroup || child === routeGroup) continue;
         overlayGroup.remove(child);
         (child as THREE.Line).geometry.dispose();
       }
@@ -540,6 +595,51 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       const keep = new Set(bases.map((b) => b.id));
       for (const [id, el] of baseEls) if (!keep.has(id)) { el.remove(); baseEls.delete(id); }
       dirty = true;
+    },
+    setRoutes(routes) {
+      for (const child of [...routeGroup.children]) {
+        routeGroup.remove(child);
+        (child as THREE.Line).geometry.dispose();
+      }
+      for (const r of routes) {
+        const pts: LatLon[] = [];
+        for (let i = 0; i + 1 < r.points.length; i++) {
+          const a = r.points[i]!, b = r.points[i + 1]!;
+          const inv = inverse(a, b);
+          const n = Math.max(4, Math.ceil(inv.distanceM / 25_000));
+          for (let k = 0; k < n; k++) pts.push(direct(a, inv.initialBearingDeg, (inv.distanceM * k) / n));
+        }
+        pts.push(r.points[r.points.length - 1]!);
+        const mat = r.kind === "draft" ? DRAFT_MAT : r.kind === "missile" ? (r.side === "A" ? MISSILE_A_MAT : MISSILE_B_MAT)
+          : r.kind === "tanker" ? TANKER_MAT : r.selected ? SELECTED_ROUTE_MAT : r.side === "A" ? ROUTE_A_MAT : ROUTE_B_MAT;
+        const ln = line(pts, mat);
+        if (mat instanceof THREE.LineDashedMaterial) ln.computeLineDistances();
+        routeGroup.add(ln);
+      }
+      dirty = true;
+    },
+    setMissionDots(list) {
+      const n = Math.min(MAX_DOTS, list.length);
+      let label: MissionDot | null = null;
+      for (let i = 0; i < n; i++) {
+        const d = list[i]!;
+        const v = latLonToVec(d.lat, d.lon, 1.0025);
+        dotPos[i * 3] = v.x; dotPos[i * 3 + 1] = v.y; dotPos[i * 3 + 2] = v.z;
+        const c = d.selected ? DOT_SELECTED : d.kind === "missile" ? (d.side === "A" ? DOT_MISSILE_A : DOT_MISSILE_B) : d.kind === "tanker" ? DOT_TANKER : d.side === "A" ? DOT_A : DOT_B;
+        dotCol[i * 3] = c.r; dotCol[i * 3 + 1] = c.g; dotCol[i * 3 + 2] = c.b;
+        if (d.label) label = d;
+      }
+      dotGeom.setDrawRange(0, n);
+      dotGeom.attributes["position"]!.needsUpdate = true;
+      dotGeom.attributes["color"]!.needsUpdate = true;
+      dotGeom.computeBoundingSphere();
+      if (label) {
+        dotLabel.textContent = label.label!;
+        dotLabelAt = latLonToVec(label.lat, label.lon, 1);
+      } else {
+        dotLabelAt = null;
+        dotLabel.style.display = "none";
+      }
     },
     setMovements(moves) {
       for (const child of [...moveGroup.children]) {
@@ -600,6 +700,30 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
     labelLayer.appendChild(el);
     overlayLabels.push({ el, at: latLonToVec(at.lat, at.lon, 1) });
   }
+}
+
+const ROUTE_A_MAT = new THREE.LineBasicMaterial({ color: 0x6fa8ff, transparent: true, opacity: 0.55 });
+const ROUTE_B_MAT = new THREE.LineBasicMaterial({ color: 0xff8a75, transparent: true, opacity: 0.55 });
+const SELECTED_ROUTE_MAT = new THREE.LineBasicMaterial({ color: 0xffe08a });
+const TANKER_MAT = new THREE.LineDashedMaterial({ color: 0x9be7c4, dashSize: 0.003, gapSize: 0.003, transparent: true, opacity: 0.7 });
+const MISSILE_A_MAT = new THREE.LineDashedMaterial({ color: 0x9fd0ff, dashSize: 0.002, gapSize: 0.002 });
+const MISSILE_B_MAT = new THREE.LineDashedMaterial({ color: 0xff6b4a, dashSize: 0.002, gapSize: 0.002 });
+const DRAFT_MAT = new THREE.LineDashedMaterial({ color: 0xffe08a, dashSize: 0.005, gapSize: 0.003 });
+const DOT_A = new THREE.Color(0x8fc1ff), DOT_B = new THREE.Color(0xff9a88), DOT_TANKER = new THREE.Color(0x9be7c4);
+const DOT_MISSILE_A = new THREE.Color(0xd8ecff), DOT_MISSILE_B = new THREE.Color(0xffc04a), DOT_SELECTED = new THREE.Color(0xffe08a);
+
+/** A soft round dot, so mission markers are circles rather than squares. */
+function dotTexture(): THREE.Texture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 32;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#000";
+  g.beginPath(); g.arc(16, 16, 15, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#fff";
+  g.beginPath(); g.arc(16, 16, 11, 0, Math.PI * 2); g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 const BASE_NUDGES: readonly (readonly [number, number])[] = [[0, 0], [21, 0], [-21, 0], [0, 21], [0, -21], [21, 21], [-21, -21]];
