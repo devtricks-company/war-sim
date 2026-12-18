@@ -22,6 +22,7 @@ import {
 } from "./missions";
 import { RECON_RULES, clockText, enemyTargets, knownDanger, stillThere, type Contact, type GroupClass } from "./recon";
 import { roll } from "./random";
+import { defend } from "./defence";
 
 export const STRIKE_RULES = {
   /** Weapons needed to cover a base, by kind: runways and shelters, piers, launch pads, buildings. */
@@ -496,19 +497,28 @@ function delivers(m: Mission): boolean {
 /** Strikes that reach their target during this tick: roll each weapon, destroy what is hit, tell both sides. */
 export function strikeTick(w: World, t: number, sideOf: SideOf): World {
   let world = w;
-  for (const m0 of Object.values(w.missions)) {
-    if (!delivers(m0)) continue;
+  const busy = new Map<string, number>();
+  const arriving = Object.values(w.missions)
+    .filter((m0) => delivers(m0) && m0.arriveS[m0.targetIndex]! <= t && m0.arriveS[m0.targetIndex]! > t - RECON_RULES.tickS)
+    .sort((a, b) => a.arriveS[a.targetIndex]! - b.arriveS[b.targetIndex]! || Number(a.id.slice(1)) - Number(b.id.slice(1)));
+  for (const m0 of arriving) {
     const at = m0.arriveS[m0.targetIndex]!;
-    if (at > t || at <= t - RECON_RULES.tickS) continue;
     if (m0.lost && m0.lost.s <= at) continue;
     const parent = m0.parent ? world.missions[m0.parent] : undefined;
     if (parent?.lost && parent.lost.s <= m0.leaveS[0]!) continue; // the aircraft never released them
-    world = resolve(world, m0, at, sideOf);
+    // Missiles and drones meet the defending side's air defence first (step 8).
+    if (m0.kind === "missile") {
+      const d = defend(world, m0, at, sideOf, busy);
+      world = { ...d.world, missions: { ...d.world.missions, [m0.id]: { ...m0, defence: d.lines } } };
+      world = resolve(world, world.missions[m0.id]!, at, sideOf, d.through, d.summary);
+    } else {
+      world = resolve(world, m0, at, sideOf, m0.aim!.weapons, "");
+    }
   }
   return world;
 }
 
-function resolve(w: World, m: Mission, at: number, sideOf: SideOf): World {
+function resolve(w: World, m: Mission, at: number, sideOf: SideOf, weapons: number, defended: string): World {
   const aim = m.aim!;
   const weapon = EQUIPMENT_BY_ID.get(aim.weapon);
   const antiRadar = weapon?.kind === "missile" && weapon.target === "radar";
@@ -527,7 +537,7 @@ function resolve(w: World, m: Mission, at: number, sideOf: SideOf): World {
     else { located = 0; where = `the group was ${Math.round(d)} km from where it was believed to be`; }
   }
   let hits = 0;
-  for (let i = 0; i < aim.weapons; i++) if (roll(w.seed, "hit", m.id, i) < p * located) hits++;
+  for (let i = 0; i < weapons; i++) if (roll(w.seed, "hit", m.id, i) < p * located) hits++;
   const chance = Math.round(p * located * 100);
   let effect = "";
   let losses = w.losses, damage = w.damage, units = w.deployment.units;
@@ -551,7 +561,10 @@ function resolve(w: World, m: Mission, at: number, sideOf: SideOf): World {
     }
   }
   const head = `${aim.weapons} × ${eqName(aim.weapon)} on ${aim.name} at ${clockText(at)}`;
-  const result = `${head}: ${hits} hit${hits === 1 ? "" : "s"}${effect ? `, ${effect}` : ""}.${where ? ` Missed because ${where}.` : ""} (${chance}% per weapon.)`;
+  const through = defended ? ` Air defence: ${defended}.` : "";
+  const result = weapons < 1
+    ? `${head}: none got through.${through}`
+    : `${head}: ${hits} hit${hits === 1 ? "" : "s"}${effect ? `, ${effect}` : ""}.${where && hits < weapons ? ` Missed because ${where}.` : ""}${through} (${chance}% per weapon that arrives.)`;
   const missions = { ...w.missions, [m.id]: { ...m, result } };
   if (m.parent && w.missions[m.parent]) missions[m.parent] = { ...missions[m.parent]!, result };
   const own = w.intel[m.side];

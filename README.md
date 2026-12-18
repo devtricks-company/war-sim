@@ -106,6 +106,23 @@ and a radar-signal fix (about 5 km) mostly misses. Results show in Operations, o
 both sides' logs. Weapon loads are in `src/data/equipment/loadouts.ts`; rules in `STRIKE_RULES`.
 Air defence does not fire at strike aircraft yet (step 8).
 
+## Air defence and the enemy's answer
+
+Air defence now fights back (`src/sim/defence.ts`). The chances are simple, rounded game values in
+`DEFENCE_RULES`, the same for every country. They are not tuned to match any real attack.
+
+- Missiles and drones that reach a target meet the defending side's air defence, layer by layer:
+  fighters first (against slow drones and cruise missiles, if there was time to scramble), then
+  long, medium and short range systems, then point defence. Each threat meets one system per layer.
+- Each battery or ship has limited ready rounds, reloads after a while, uses up its country's stock,
+  and can only engage so many threats at once, so big salvos get more through.
+- Strike aircraft can be shot down on the way; a jamming aircraft nearby halves the chance.
+- The computer answers strikes (`src/sim/opponent.ts`, `OPPONENT_RULES`): an hour or more after it is
+  struck, it fires a wave of missiles and drones at your military bases and ships, timed to arrive
+  together, then waits a few hours. It never targets cities.
+- The Results button lists incoming waves, every strike and enemy salvo that landed, and your losses.
+  "Why?" shows every shot with its numbers.
+
 ## Satellite imagery
 
 `public/imagery/` holds NASA Blue Marble: Next Generation imagery (public domain), downloaded from

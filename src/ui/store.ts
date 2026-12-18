@@ -84,6 +84,8 @@ interface UiState {
   opsOpen: boolean;
   /** Reconnaissance panel (step 6). */
   reconOpen: boolean;
+  /** Results panel: strikes, enemy waves and losses, each with "Why?" (step 8). */
+  resultsOpen: boolean;
   /** Contact picked in the reconnaissance panel or on the map. */
   selectedContactId: string | null;
   photoDraft: PhotoDraft | null;
@@ -141,6 +143,7 @@ interface UiState {
   selectMission(id: string | null): void;
   toggleOps(): void;
   toggleRecon(): void;
+  toggleResults(): void;
   selectContact(id: string | null): void;
   startPhoto(unit: string): void;
   setPhotoPoint(p: LatLon): void;
@@ -190,6 +193,7 @@ export const useUi = create<UiState>()((set, get) => ({
   selectedMissionId: null,
   opsOpen: true,
   reconOpen: false,
+  resultsOpen: false,
   selectedContactId: null,
   photoDraft: null,
   intelView: "A",
@@ -314,7 +318,7 @@ export const useUi = create<UiState>()((set, get) => ({
     set(country
       ? { tool: "build", builder: country, notice: { kind: "ok", text: "Click on land in your own or an allied country to build a forward air base there. Esc cancels.", n: Date.now() } }
       : { tool: "select", builder: null }),
-  advanceTime: (seconds) => set((s) => { const next = step(s.world, seconds, sidesOf(s.setup)); return { ...withWorld(next), ...lossNotice(s, next) }; }),
+  advanceTime: (seconds) => set((s) => { const next = step(withAi(s), seconds, sidesOf(s.setup)); return { ...withWorld(next), ...lossNotice(s, next) }; }),
   resetDeployment: () => set({ ...withWorld(createGame(1, FORCES)), selectedBaseId: null, notice: null, draft: null, selectedMissionId: null, playing: false }),
   setPlaying: (playing) => set({ playing, steppedAt: performance.now() }),
   setSpeed: (speed) => set({ speed, steppedAt: performance.now() }),
@@ -325,7 +329,7 @@ export const useUi = create<UiState>()((set, get) => ({
     const whole = Math.floor(carry);
     if (whole < 1) return;
     carry -= whole;
-    const next = step(s.world, whole, sidesOf(s.setup));
+    const next = step(withAi(s), whole, sidesOf(s.setup));
     set({ ...withWorld(next), steppedAt: performance.now(), ...lossNotice(s, next) });
   },
   startDraft: (unit, mode) => {
@@ -376,6 +380,7 @@ export const useUi = create<UiState>()((set, get) => ({
   selectMission: (selectedMissionId) => set({ selectedMissionId }),
   toggleOps: () => set((s) => ({ opsOpen: !s.opsOpen })),
   toggleRecon: () => set((s) => ({ reconOpen: !s.reconOpen, rightOpen: true })),
+  toggleResults: () => set((s) => ({ resultsOpen: !s.resultsOpen, rightOpen: true })),
   selectContact: (selectedContactId) => set({ selectedContactId }),
   setIntelView: (intelView) => set({ intelView, selectedContactId: null }),
   toggleClouds: () => set((s) => ({ showClouds: !s.showClouds })),
@@ -503,15 +508,46 @@ function replanStrike(st: StrikeDraft): StrikeDraft {
 }
 
 /** A notice when one of your reconnaissance flights was shot down during the step. */
+/** Sides the computer plays: those with no country under your control. */
+export function aiSidesOf(setup: WarSetup): Side[] {
+  if (setup.A.countries.length === 0 || setup.B.countries.length === 0) return [];
+  return (["A", "B"] as const).filter((x) => !setup[x].countries.some((id) => isControlled(setup, id)));
+}
+
+function withAi(s: UiState): World {
+  const ai = aiSidesOf(s.setup);
+  return ai.join() === s.world.ai.join() ? s.world : { ...s.world, ai };
+}
+
+/** What to tell the player after time moved on: losses first, then an incoming wave, then results. */
 function lossNotice(s: UiState, next: World): Partial<UiState> {
   const side = intelSideOf(s);
+  const say = (kind: "alert" | "ok", text: string) => ({ notice: { kind, text, n: Date.now() } });
   for (const m of Object.values(next.missions)) {
-    if (m.side === side && m.lost && !s.world.missions[m.id]?.lost) {
-      return { notice: { kind: "alert", text: `${m.name} was shot down. ${m.lost.why}`, n: Date.now() } };
-    }
+    if (m.side === side && m.lost && !s.world.missions[m.id]?.lost) return say("alert", `${m.name} was shot down. ${m.lost.why}`);
+    const before = s.world.missions[m.id]?.downed?.length ?? 0;
+    if (m.side === side && (m.downed?.length ?? 0) > before) return say("alert", `${m.name}: one aircraft lost. ${m.downed!.at(-1)!.why}`);
+  }
+  const oldLog = s.world.intel[side].log;
+  const fresh = next.intel[side].log.filter((l) => l.s > (oldLog.at(-1)?.s ?? -1) && /^Incoming /.test(l.text));
+  if (fresh.length) return say("alert", `${fresh.at(-1)!.text} Open Results to follow it.`);
+  const landed = Object.values(next.missions).filter((m) => m.result && !m.parent && !s.world.missions[m.id]?.result && (m.side === side || ownTarget(next, m, side, sidesOf(s.setup))));
+  if (landed.length) {
+    const ours = landed.filter((m) => m.side === side).length;
+    const theirs = landed.length - ours;
+    return say("ok", `${ours ? `${ours} of your strike${ours === 1 ? "" : "s"} landed` : ""}${ours && theirs ? "; " : ""}${theirs ? `${theirs} enemy salvo${theirs === 1 ? "" : "s"} arrived` : ""}. See Results for what happened and why.`);
   }
   return {};
 }
+
+/** Whether an enemy mission aims at one of this side's bases. */
+export function ownTarget(w: World, m: { side: Side; aim: { targetId: string } | null }, side: Side, sides: SideOf): boolean {
+  if (m.side === side || !m.aim?.targetId.startsWith("base:")) return false;
+  const b = w.deployment.bases[m.aim.targetId.slice(5)];
+  const c = b ? w.deployment.countries[b.country] : undefined;
+  return !!c && sides(c.mapId) === side;
+}
+
 
 function withWorld(world: World): Pick<UiState, "world" | "deployment"> {
   return { world, deployment: world.deployment };

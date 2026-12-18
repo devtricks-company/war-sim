@@ -8,7 +8,7 @@ import { DetailsPanel, fmtLL } from "./DetailsPanel";
 import { GlobeCanvas } from "./GlobeCanvas";
 import { SetupPanel } from "./SetupPanel";
 import { Operations } from "./Operations";
-import { SPEEDS, intelSideOf, useUi, type Tool } from "./store";
+import { SPEEDS, intelSideOf, ownTarget, sidesOf, useUi, type Tool } from "./store";
 
 const TOOLS: { id: Tool; label: string; key: string }[] = [
   { id: "select", label: "Select", key: "S" },
@@ -88,6 +88,7 @@ export function App() {
         <button onClick={s.clearMarks} disabled={!s.measure && s.rings.length === 0}>Clear marks</button>
         <BuildControl />
         <ReconButton />
+        <ResultsButton />
         {s.setup.A.countries.length > 0 && s.setup.B.countries.length > 0 && (
           <button onClick={s.strike ? s.cancelStrike : s.openStrike} aria-pressed={!!s.strike} title="Plan a strike package against one or more targets">Strike</button>
         )}
@@ -201,6 +202,20 @@ function ReconButton() {
   );
 }
 
+/** Opens the results panel: strikes, enemy waves and losses, with "Why?". */
+function ResultsButton() {
+  const s = useUi();
+  if (s.setup.A.countries.length === 0 || s.setup.B.countries.length === 0) return null;
+  const side = intelSideOf(s);
+  const t = s.world.timeS;
+  const incoming = Object.values(s.world.missions).filter((m) => !m.result && m.arriveS[m.targetIndex]! > t && ownTarget(s.world, m, side, sidesOf(s.setup))).length;
+  return (
+    <button onClick={s.toggleResults} aria-pressed={s.resultsOpen} className={incoming ? "warn" : ""} title="Strike results, enemy waves and losses, with Why?">
+      Results{incoming ? ` · ${incoming} incoming` : ""}
+    </button>
+  );
+}
+
 function Notice() {
   const { notice, dismissNotice } = useUi();
   useEffect(() => {
@@ -211,7 +226,7 @@ function Notice() {
   if (!notice) return null;
   return (
     <div className={`notice ${notice.kind}`} role="status" onClick={dismissNotice}>
-      {notice.kind === "refused" ? "Not allowed: " : notice.kind === "alert" ? "Lost: " : ""}{notice.text}
+      {notice.kind === "refused" ? "Not allowed: " : ""}{notice.text}
     </div>
   );
 }
