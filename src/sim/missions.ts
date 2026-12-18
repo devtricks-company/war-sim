@@ -18,6 +18,8 @@ import {
 import { ENGINE_VERSION } from "./engine";
 import { EMPTY_INTEL, RECON_RULES, intelTick, missionEndS, type SideIntel } from "./recon";
 import { strikeTick } from "./strike";
+import type { DefenceUse } from "./defence";
+import { opponentTick } from "./opponent";
 
 export const MISSION_RULES = {
   /** Hours on the ground to arm, fuel and brief before take-off. */
@@ -95,6 +97,10 @@ export interface Mission {
   result: string | null;
   /** For a weapon released by an aircraft: the aircraft's mission (its stock was counted there). */
   parent: string | null;
+  /** How the defending air defence fired at it, step by step ("Why?"), once it arrived (step 8). */
+  defence: string[] | null;
+  /** Aircraft of the flight shot down on the way, one entry each (step 8). */
+  downed?: { s: number; why: string }[];
 }
 
 export type StrikeRole = "strike" | "escort" | "sead" | "standoff";
@@ -126,6 +132,11 @@ export interface World {
   readonly losses: Readonly<Record<string, number>>;
   /** Share of each base's aim points hit, 0 to 1, by base id (step 7). */
   readonly damage: Readonly<Record<string, number>>;
+  /** Air defence rounds used since each system's last reload (step 8). */
+  readonly defence: Readonly<Record<string, DefenceUse>>;
+  /** Sides the computer plays, and its waves so far (step 8). */
+  readonly ai: readonly Side[];
+  readonly waves: Readonly<Record<Side, { n: number; lastS: number | null }>>;
 }
 
 export function createGame(seed: number, countries: readonly CheckedForces[]): World {
@@ -135,7 +146,7 @@ export function createGame(seed: number, countries: readonly CheckedForces[]): W
     stocks[c.id] = {};
     for (const s of c.stocks) stocks[c.id]![s.equipment] = Math.round(s.count.value);
   }
-  return { engineVersion: ENGINE_VERSION, seed, timeS: 0, deployment: initialDeployment(countries), missions: {}, stocks, nextId: 1, intel: { A: EMPTY_INTEL, B: EMPTY_INTEL }, losses: {}, damage: {} };
+  return { engineVersion: ENGINE_VERSION, seed, timeS: 0, deployment: initialDeployment(countries), missions: {}, stocks, nextId: 1, intel: { A: EMPTY_INTEL, B: EMPTY_INTEL }, losses: {}, damage: {}, defence: {}, ai: [], waves: { A: { n: 0, lastS: null }, B: { n: 0, lastS: null } } };
 }
 
 const NO_SIDES: SideOf = () => undefined;
@@ -154,6 +165,7 @@ export function step(w: World, seconds: number, sideOf: SideOf = NO_SIDES): Worl
     world = { ...world, timeS: t, deployment: advance(world.deployment, t - world.deployment.timeS) };
     world = intelTick(world, t, sideOf);
     world = strikeTick(world, t, sideOf);
+    world = opponentTick(world, t, sideOf);
   }
   return { ...world, timeS: end, deployment: advance(world.deployment, end - world.deployment.timeS) };
 }
@@ -450,7 +462,7 @@ function makeMission(w: World, a: MakeArgs): Mission {
     orderedS: w.timeS,
     freeS: Math.round(a.arrive[last]! + (a.oneWay ? 0 : MISSION_RULES.turnaroundH * H)),
     minFuel: a.minFuel, fuel: a.fuel, busyUnits: a.count, refuelAt: a.refuelAt, tanker: a.tanker, oneWay: a.oneWay, why: a.why,
-    lost: null, op: null, role: null, aim: null, result: null, parent: null,
+    lost: null, op: null, role: null, aim: null, result: null, parent: null, defence: null,
   };
 }
 

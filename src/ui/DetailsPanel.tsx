@@ -4,6 +4,7 @@ import { inverse } from "../shared";
 import { BasePanel } from "./BasePanel";
 import { Planner } from "./Planner";
 import { PhotoPlanner, ReconPanel } from "./Recon";
+import { ResultsPanel } from "./Results";
 import { StrikePlanner } from "./StrikePlanner";
 import { useUi } from "./store";
 
@@ -17,6 +18,7 @@ export function DetailsPanel() {
       <StrikePlanner />
       <PhotoPlanner />
       <Planner />
+      <ResultsPanel />
       <ReconPanel />
       <BasePanel />
       <h2>Country</h2>

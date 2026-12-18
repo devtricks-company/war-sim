@@ -23,6 +23,7 @@ import { DEG, dcos, dsin, distanceM, intermediate } from "./detmath";
 import { progress, type DBase, type DUnit, type LatLon, type Side, type SideOf } from "./deployment";
 import { missionAt, type Mission, type World } from "./missions";
 import { roll } from "./random";
+import { jamFactor } from "./defence";
 
 export const RECON_RULES = {
   /** Sensors look, and air defence fires, at multiples of this many game seconds. */
@@ -598,19 +599,20 @@ function shots(w: World, side: Side, t: number, targets: Target[]): Shot[] {
   if (t % (RECON_RULES.engageEveryMin * 60) !== 0) return [];
   const out: Shot[] = [];
   for (const m of Object.values(w.missions)) {
-    if (m.side !== side || m.task !== "recon" || !airborne(m, t)) continue;
+    if (m.side !== side || m.kind !== "flight" || !airborne(m, t)) continue;
     const e = EQUIPMENT_BY_ID.get(m.equipment);
     if (!e || (e.kind !== "aircraft" && e.kind !== "drone")) continue;
     const pos = missionAt(m, t).position;
     const sig = RECON_RULES.signatureFactor[e.signature];
     for (const tg of targets) {
       if (!tg.sam || distanceM(pos, tg.pos) > tg.sam.rangeKm * KM) continue;
-      const p = tg.sam.pk * sig * RECON_RULES.engageShare;
+      const jam = jamFactor(w, m, pos, t, missionAt);
+      const p = tg.sam.pk * sig * RECON_RULES.engageShare * jam;
       const r = roll(w.seed, "shot", m.id, tg.id, t);
       if (r >= p) continue;
       out.push({
         missionId: m.id, target: tg,
-        why: `Shot down by ${tg.sam.name} near ${baseName(w, tg)} at ${clockText(t)}. Chance ${pct(tg.sam.pk)} per missile × ${pct(sig)} for a ${e.signature} radar signature × ${pct(RECON_RULES.engageShare)} that a shot is taken = ${pct(p)}. Roll ${Math.round(r * 100)}: hit.`,
+        why: `Shot down by ${tg.sam.name} near ${baseName(w, tg)} at ${clockText(t)}. Chance ${pct(tg.sam.pk)} per missile × ${pct(sig)} for a ${e.signature} radar signature × ${pct(RECON_RULES.engageShare)} that a shot is taken${jam < 1 ? ` × ${pct(jam)} for your jamming aircraft nearby` : ""} = ${pct(p)}. Roll ${Math.round(r * 100)}: hit.`,
       });
       break;
     }
@@ -627,7 +629,7 @@ export function intelTick(w: World, t: number, sideOf: SideOf): World {
     const platforms = Object.values(world.missions).filter((m) => m.side === side && airborne(m, t) && sensorOf(EQUIPMENT_BY_ID.get(m.equipment)));
     const sats = satellitesOf(world, side, sideOf).some((u) => satellitePasses(world, u.id, t - RECON_RULES.tickS, 1)[0] === t)
       && world.intel[side].requests.some((r) => r.state === "waiting");
-    const reconUp = t % (RECON_RULES.engageEveryMin * 60) === 0 && Object.values(world.missions).some((m) => m.side === side && m.task === "recon" && airborne(m, t));
+    const reconUp = t % (RECON_RULES.engageEveryMin * 60) === 0 && Object.values(world.missions).some((m) => m.side === side && m.kind === "flight" && airborne(m, t));
     if (!platforms.length && !sats && !reconUp) continue;
     let cache: Target[] | null = null;
     const targets = () => (cache ??= enemyTargets(world, side, sideOf, t));
@@ -641,10 +643,21 @@ export function intelTick(w: World, t: number, sideOf: SideOf): World {
       for (const s of shots(world, side, t, targets())) {
         const m = missions[s.missionId]!;
         const pos = missionAt(m, t).position;
-        missions = { ...missions, [m.id]: { ...m, lost: { s: t, pos, why: s.why }, freeS: t } };
         const u = units[m.unit];
-        if (u) units = { ...units, [u.id]: { ...u, count: Math.max(0, u.count - m.count) } };
-        book.note(t, `${m.name} lost. ${s.why}`);
+        if (m.count > 1) {
+          // One aircraft of the flight is lost; the rest fly on with fewer weapons.
+          const e = EQUIPMENT_BY_ID.get(m.equipment);
+          const per = m.aim ? Math.round(m.aim.weapons / m.count) : 0;
+          const aim = m.aim ? { ...m.aim, weapons: m.aim.weapons - per } : null;
+          missions = { ...missions, [m.id]: { ...m, count: m.count - 1, busyUnits: Math.max(0, m.busyUnits - 1), aim, downed: [...(m.downed ?? []), { s: t, why: s.why }] } };
+          // A released stand-off salvo already left; only bombs still on board are lost.
+          if (u) units = { ...units, [u.id]: { ...u, count: Math.max(0, u.count - 1) } };
+          book.note(t, `${m.name}: one ${e?.name ?? "aircraft"} lost. ${s.why}`);
+        } else {
+          missions = { ...missions, [m.id]: { ...m, lost: { s: t, pos, why: s.why }, freeS: t } };
+          if (u) units = { ...units, [u.id]: { ...u, count: Math.max(0, u.count - m.count) } };
+          book.note(t, `${m.name} lost. ${s.why}`);
+        }
         // Firing gives the battery away, roughly.
         if (!book.contacts[s.target.id] || book.contacts[s.target.id]!.goneS !== null) {
           see(book, world, s.target, { level: "suspected", pos: blur(world.seed, s.target.pos, RECON_RULES.firedErrorKm, "fired", m.id), errorKm: RECON_RULES.firedErrorKm, by: "Missile launch seen" }, t);
