@@ -6,3 +6,6 @@ export * from "./random";
 export * from "./strike";
 export * from "./defence";
 export * from "./opponent";
+export * from "./orders";
+export * from "./campaign";
+export * from "./cargo";

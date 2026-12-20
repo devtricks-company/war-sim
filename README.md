@@ -123,6 +123,21 @@ Air defence now fights back (`src/sim/defence.ts`). The chances are simple, roun
 - The Results button lists incoming waves, every strike and enemy salvo that landed, and your losses.
   "Why?" shows every shot with its numbers.
 
+## The playable war
+
+Open the game and press **Play the war** (`src/data/campaigns.ts`, `src/sim/campaign.ts`, `src/ui/War.tsx`).
+
+- A briefing, the goals and a short "how to play". The goals stay at the top left of the map with a
+  hint for what to do next.
+- Win by meeting every goal (destroy launchers, hit missile bases). Lose by breaking a limit (too many
+  of your bases badly hit, too many aircraft lost) or when three game days pass. The score shows how
+  close it was.
+- After the war: the truth replay (both sides in full, with where every hidden enemy group really
+  was, next to what you believed), and **Share this war as a link**. The link holds the war's orders
+  (`src/sim/orders.ts`); the engine plays them again and gets exactly the same war. Opening it shows
+  the result, with "Play this war yourself".
+- "Free play" on the start screen is the sandbox from the earlier steps.
+
 ## Satellite imagery
 
 `public/imagery/` holds NASA Blue Marble: Next Generation imagery (public domain), downloaded from
@@ -157,3 +172,84 @@ moving. Keep an eye on usage in your ArcGIS dashboard.
 Rules: the "Powered by Esri" credit stays on screen, and photos are not saved to disk. A build
 made with a key has the key inside it, so never publish a `dist/` folder built on your computer.
 The preview link is built without a key and cannot show these photos.
+
+## US forces around the world
+
+The United States file now also has its main forces outside the region: bomber, fighter and
+tanker bases at home, in Europe and in the Pacific, the Norfolk, San Diego, Pearl Harbor, Rota
+and Yokosuka fleets, and the George Washington and George H.W. Bush carrier groups. Select the
+United States, open **All bases**, click a base to fly there, then press **Move** next to a unit
+and click a base in the war area. Aircraft ferry at up to 850 km/h (about 15 h from Virginia
+to Qatar); carrier groups take weeks. Most home-base numbers are marked as game estimates.
+All 11 carriers are in: the ones in port or in repair on 27 Feb 2026 show "can sail in …" and
+cannot sail before then (Roosevelt about a week, Nimitz two weeks, Truman a month, George Washington
+two months, Vinson, Stennis, Reagan and Eisenhower months to a year).
+Amphibious forces too: the Tripoli group (Okinawa, 31st MEU) and Iwo Jima group (Caribbean, 22nd MEU),
+the amphibious ships at San Diego and Norfolk, and Marine F-35B squadrons at Yuma, Cherry Point
+and Iwakuni. F-35Bs can fly from amphibious ships and carriers.
+
+## Equipment silhouettes
+
+Bases, units on the move, flights and missiles are drawn as top-down silhouettes of their
+equipment (F-35, F-15, B-2, tanker, E-3, MQ-9, Shahed, carrier, destroyer, launcher truck and so
+on), pointing along their course. The shapes are drawn for this game in `src/render/icons.ts`;
+`BY_ID` there says which shape each catalogue entry uses. `screenshots/icons-all.png` shows them all.
+
+## Bringing forces to a base
+
+Open one of your bases and press **Bring forces here…**: it lists every unit you control that may
+be kept there, soonest first, with how many are free and fit in the room left and when they would
+arrive. Lower the number to send only part of a squadron (for example 6 of 30 F-22s) and press
+**Bring**. Unit rows also have a number next to **Move** for the same thing. Part of a unit leaves
+as a "detachment"; the rest stays.
+
+Aircraft reach about 3 times their combat radius on one tank (`RULES.ferryRangeFactor`). A longer
+ferry flight of aircraft that refuel in the air takes tankers along: one tanker for every 4 aircraft
+(`RULES.ferryReceiversPerTanker`). The side's tanker unit that can join soonest flies to the start,
+goes with them to the new base, and flies home (`ferryTankers` in `src/sim/missions.ts`). The
+move waits for the tankers to arrive, and those tankers are busy until they are back. If no tanker
+unit has enough free aircraft, the move is refused. Aircraft that cannot refuel in the air, and
+cargo aircraft, land on the way instead (2 h per stop). The tankers that fly with fighters stay at
+the new base (as a detachment of their unit) and move again only when you order it.
+
+A base's room is a soft limit. A move that would put a base over it opens a box that says how much
+room the base has and how full it would be; **Send anyway** goes ahead and the base is over its
+limit, **Cancel** (or Esc) stops. Air bases also take missile launchers now, and you may use an
+ally's base in a neutral country (only bases in enemy countries are refused).
+
+## Equipment specifications
+
+Click a silhouette and a drawer opens on the left: a photo of the real equipment, what that unit or
+mission is doing now (status, next point, target, weapons or cargo, fuel), its specification (each
+number with its source and date on hover), strike loads, air defence envelopes, and which countries
+in this war have it. Silhouettes are on unit rows in a base, in "Bring forces here", on units moving
+on the map, on flights and missiles on the map, and on each row of Operations. Esc or × closes it.
+It works the same while the clock runs: icons open on press, so a moving flight or a re-sorting list
+can't slip away before the release, and Operations moves aside so its icons stay visible next to it.
+Whatever the drawer shows is drawn in yellow wherever its icon appears: the flight or moving unit on
+the map, its row in Operations, and its icon in a base's lists. Closing the drawer clears it.
+
+The photos are freely licensed pictures from Wikimedia Commons (public domain, CC BY, CC BY-SA,
+OGL): the lead picture of each type's English Wikipedia article (`scripts/photo-articles.json`).
+Each shows its author and licence under it. `npm run fetch-photos` rebuilds `public/photos` and
+`src/data/photos.ts`; Wikimedia limits requests from cloud servers, so run it on your own computer.
+101 of the 109 types have a photo; the rest show their silhouette.
+
+## Weapons at each base and cargo flights
+
+Bombs and air-launched missiles (the weapons in the strike loads: GBU-31, GBU-57, JASSM-ER,
+AGM-88, Rampage, LORA, Storm Shadow) are kept at bases. An aircraft can only load what its own
+base holds, so moving fighters to a new base does not bring their bombs. At the start, each
+country's stock is shared over its air bases by the number of aircraft there that can carry each
+weapon (`initialDepots` in `src/sim/cargo.ts`). Ground- and ship-launched missiles and air defence
+interceptors stay in the country's stock as before.
+
+Open an air base on land to see **Weapons stored here** and what is on the way. **Bring weapons
+here…** picks a weapon and a base that holds it (nearest first); **Send weapons from here…** sends
+this base's weapons elsewhere. The planner suggests the C-17 or C-5 unit that delivers soonest and
+how many aircraft the weight needs (payload from the catalogue, `payloadKg`; weapon weights,
+`weightKg`). The flight leaves its home base, loads (3 h), flies to the destination, unloads (2 h)
+and flies home, with a 2 h fuel stop per long leg (`CARGO_RULES`). The weapons leave the store when
+the flight is ordered and arrive when it lands; a flight shot down on the way loses its share.
+US C-17s and C-5s start at Charleston, McChord, Dover and Travis, so a first delivery to the Gulf
+takes about a day.

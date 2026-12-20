@@ -10,12 +10,25 @@ import { NE, OA, PRE_WAR, W } from "./sources";
 const WAR = W("2026_Iran_war");
 const SPLIT = "Game estimate: reported regional total split between bases";
 const CVW = "Typical carrier air wing";
+/** Forces outside the region, added 18 Dec 2026 at Jay's request. */
+const NOW = "2026-12-18";
+const HOME = "Game estimate: typical aircraft at this home base; squadrons rotate and some are away";
+const FLEET = "https://news.usni.org/2026/02/23/usni-news-fleet-and-marine-tracker-feb-23-2026";
+const STRIPES = "https://www.stripes.com/branches/navy/2026-02-27/nimitz-gap-retirement-oldest-aircraft-carrier-20894757.html";
+const FLEET_17 = "https://news.usni.org/2026/02/17/usni-news-fleet-and-marine-tracker-feb-17-2026";
+const VINSON = "https://www.dvidshub.net/news/printable/568980";
+const IKE = "https://www.dvidshub.net/news/printable/558840";
+const SHORT = "https://www.19fortyfive.com/2026/03/2-aircraft-carriers-down-1-breaking-apart-the-u-s-navy-is-running-out-of-supercarriers-during-the-iran-war/";
+const FLEET_9 = "https://news.usni.org/2026/02/09/usni-news-fleet-and-marine-tracker-feb-9-2026";
+const AMPHIB = "Game estimate: amphibious ships in home port, ready to sail after loading Marines";
+const READY = "Game estimate of how long before it could sail, from its state on 27 Feb 2026";
+const est = (lo: number, hi: number, src: string, note = HOME) => r(lo, hi, src, { estimate: true, note, date: NOW });
 
 export const USA: CountryForces = {
   id: "USA",
   mapId: "840",
   name: "United States",
-  forces: "US Central Command (CENTCOM) and forces sent to the region",
+  forces: "US Central Command (CENTCOM), forces sent to the region, and the main forces at home, in Europe and in the Pacific that can be sent",
   asOf: PRE_WAR,
   summary:
     "The power that decides the war: two carrier groups, over a hundred land-based fighters including " +
@@ -38,6 +51,61 @@ export const USA: CountryForces = {
     { id: "lincoln-csg", name: "USS Abraham Lincoln carrier group (Arabian Sea)", lat: 21.5, lon: 62.5, kind: "naval", atSea: true, source: WAR, note: "At sea; position approximate." },
     { id: "ford-csg", name: "USS Gerald R. Ford carrier group (eastern Mediterranean)", lat: 33.6, lon: 33.6, kind: "naval", atSea: true, source: WAR, note: "At sea; position approximate." },
     { id: "home", name: "United States (forces based at home)", lat: 38.871, lon: -77.056, kind: "command", source: NE, note: "Pentagon; holds satellites and home-based bombers." },
+    // Outside the region: main home bases in the United States.
+    { id: "whiteman", name: "Whiteman Air Force Base (B-2 bombers)", lat: 38.73, lon: -93.548, kind: "air", source: OA("KSZL") },
+    { id: "barksdale", name: "Barksdale Air Force Base (B-52 bombers)", lat: 32.502, lon: -93.663, kind: "air", source: OA("KBAD") },
+    { id: "dyess", name: "Dyess Air Force Base (B-1 bombers)", lat: 32.421, lon: -99.855, kind: "air", source: OA("KDYS") },
+    { id: "ellsworth", name: "Ellsworth Air Force Base (B-1 bombers)", lat: 44.145, lon: -103.104, kind: "air", source: OA("KRCA") },
+    { id: "langley", name: "Joint Base Langley-Eustis (F-22)", lat: 37.083, lon: -76.36, kind: "air", source: OA("KLFI") },
+    { id: "hill", name: "Hill Air Force Base (F-35A)", lat: 41.124, lon: -111.973, kind: "air", source: OA("KHIF") },
+    { id: "seymour-johnson", name: "Seymour Johnson Air Force Base (F-15E)", lat: 35.339, lon: -77.961, kind: "air", source: OA("KGSB") },
+    { id: "shaw", name: "Shaw Air Force Base (F-16)", lat: 33.973, lon: -80.473, kind: "air", source: OA("KSSC") },
+    { id: "mcconnell", name: "McConnell Air Force Base (tankers)", lat: 37.623, lon: -97.268, kind: "air", source: OA("KIAB") },
+    { id: "tinker", name: "Tinker Air Force Base (E-3 Sentry)", lat: 35.415, lon: -97.387, kind: "air", source: OA("KTIK") },
+    { id: "elmendorf", name: "Joint Base Elmendorf-Richardson, Alaska (F-22)", lat: 61.251, lon: -149.806, kind: "air", source: OA("PAED") },
+    { id: "eielson", name: "Eielson Air Force Base, Alaska (F-35A)", lat: 64.666, lon: -147.101, kind: "air", source: OA("PAEI") },
+    { id: "fort-bliss", name: "Fort Bliss (Army air defence)", lat: 31.813, lon: -106.422, kind: "army", source: W("Fort_Bliss") },
+    { id: "norfolk", name: "Naval Station Norfolk", lat: 36.946, lon: -76.313, kind: "naval", source: W("Naval_Station_Norfolk") },
+    { id: "san-diego", name: "Naval Base San Diego", lat: 32.684, lon: -117.129, kind: "naval", source: W("Naval_Base_San_Diego") },
+    { id: "pearl-harbor", name: "Joint Base Pearl Harbor-Hickam, Hawaii", lat: 21.355, lon: -157.95, kind: "naval", source: W("Joint_Base_Pearl_Harbor\u2013Hickam") },
+    { id: "andersen", name: "Andersen Air Force Base, Guam", lat: 13.584, lon: 144.93, kind: "air", source: OA("PGUA") },
+    { id: "bush-csg", name: "USS George H.W. Bush carrier group (western Atlantic)", lat: 36.5, lon: -73.0, kind: "naval", atSea: true, source: FLEET, note: "Final exercises before deploying; position approximate." },
+    // Amphibious forces (Navy ships with Marines on board).
+    { id: "tripoli-arg", name: "USS Tripoli amphibious group (Okinawa)", lat: 26.25, lon: 128.05, kind: "naval", atSea: true, readyInDays: 2, source: FLEET, note: `In port at Okinawa on 23 Feb 2026 with the 31st Marine Expeditionary Unit. ${READY}: about 2 days.` },
+    { id: "iwojima-arg", name: "USS Iwo Jima amphibious group (Caribbean)", lat: 16.0, lon: -67.5, kind: "naval", atSea: true, source: FLEET, note: "At sea with the 22nd Marine Expeditionary Unit on 23 Feb 2026; position approximate." },
+    { id: "sd-amphibs", name: "Amphibious ships at San Diego", lat: 32.5, lon: -117.55, kind: "naval", atSea: true, readyInDays: 14, source: FLEET_9, note: `America, Boxer, Essex and Makin Island in or near San Diego in Feb 2026. ${READY}: about 2 weeks.` },
+    { id: "norfolk-amphibs", name: "Amphibious ships at Norfolk", lat: 36.9, lon: -75.6, kind: "naval", atSea: true, readyInDays: 21, source: W("Wasp-class_amphibious_assault_ship"), note: `Wasp, Kearsarge and Bataan. ${READY}: about 3 weeks.` },
+    { id: "yuma", name: "Marine Corps Air Station Yuma (F-35B)", lat: 32.657, lon: -114.606, kind: "air", source: OA("KNYL") },
+    { id: "cherry-point", name: "Marine Corps Air Station Cherry Point (F-35B)", lat: 34.901, lon: -76.881, kind: "air", source: OA("KNKT") },
+    { id: "iwakuni", name: "Marine Corps Air Station Iwakuni (F-35B)", lat: 34.144, lon: 132.236, kind: "air", host: "JPN", source: OA("RJOI") },
+    // Airlift: cargo planes.
+    { id: "charleston", name: "Joint Base Charleston (C-17)", lat: 32.899, lon: -80.04, kind: "air", source: OA("KCHS") },
+    { id: "mcchord", name: "Joint Base Lewis-McChord (C-17)", lat: 47.138, lon: -122.476, kind: "air", source: OA("KTCM") },
+    { id: "dover", name: "Dover Air Force Base (C-5 and C-17)", lat: 39.13, lon: -75.466, kind: "air", source: OA("KDOV") },
+    { id: "travis", name: "Travis Air Force Base (C-5 and C-17)", lat: 38.263, lon: -121.927, kind: "air", source: OA("KSUU") },
+    // Europe
+    { id: "lakenheath", name: "RAF Lakenheath (F-15E and F-35A)", lat: 52.409, lon: 0.561, kind: "air", host: "GBR", source: OA("EGUL") },
+    { id: "mildenhall", name: "RAF Mildenhall (tankers)", lat: 52.362, lon: 0.486, kind: "air", host: "GBR", source: OA("EGUN") },
+    { id: "spangdahlem", name: "Spangdahlem Air Base (F-16)", lat: 49.973, lon: 6.692, kind: "air", host: "DEU", source: OA("ETAD") },
+    { id: "aviano", name: "Aviano Air Base (F-16)", lat: 46.032, lon: 12.597, kind: "air", host: "ITA", source: OA("LIPA") },
+    { id: "rota", name: "Naval Station Rota (missile defence destroyers)", lat: 36.645, lon: -6.349, kind: "naval", host: "ESP", source: W("Naval_Station_Rota") },
+    // Pacific
+    { id: "yokosuka", name: "Yokosuka Naval Base (Seventh Fleet)", lat: 35.292, lon: 139.665, kind: "naval", host: "JPN", source: W("United_States_Fleet_Activities_Yokosuka") },
+    { id: "washington-csg", name: "USS George Washington carrier group (Yokosuka, Japan)", lat: 35.15, lon: 139.75, kind: "naval", atSea: true, readyInDays: 60, source: STRIPES, note: `In its yearly maintenance at Yokosuka and not able to deploy (Stars and Stripes, 27 Feb 2026). ${READY}: about 2 months.` },
+    // The other carriers, in home ports or in repair on 27 Feb 2026. Each shows when it could sail.
+    { id: "roosevelt-csg", name: "USS Theodore Roosevelt (San Diego)", lat: 32.62, lon: -117.3, kind: "naval", atSea: true, readyInDays: 7, source: FLEET_17, note: `Back in San Diego on 16 Feb 2026. ${READY}: about a week.` },
+    { id: "vinson-csg", name: "USS Carl Vinson (San Diego, in repair)", lat: 32.55, lon: -117.4, kind: "naval", atSea: true, readyInDays: 105, source: VINSON, note: "In planned repairs from Nov 2025 to 12 Jun 2026." },
+    { id: "nimitz-csg", name: "USS Nimitz (Kitsap, retiring)", lat: 47.6, lon: -122.55, kind: "naval", atSea: true, readyInDays: 14, source: STRIPES, note: `Back from its last deployment in Dec 2025; due at Norfolk by 16 Apr 2026 to retire. ${READY}: about 2 weeks.` },
+    { id: "reagan-csg", name: "USS Ronald Reagan (Puget Sound, in overhaul)", lat: 47.5, lon: -122.45, kind: "naval", atSea: true, readyInDays: 330, source: STRIPES, note: "17-month overhaul from Aug 2025." },
+    { id: "truman-csg", name: "USS Harry S. Truman (Norfolk)", lat: 36.95, lon: -75.95, kind: "naval", atSea: true, readyInDays: 30, source: SHORT, note: `Waiting for its mid-life overhaul, due to start in Jun 2026. ${READY}: about a month.` },
+    { id: "eisenhower-csg", name: "USS Dwight D. Eisenhower (Norfolk, in repair)", lat: 36.85, lon: -75.85, kind: "naval", atSea: true, readyInDays: 390, source: IKE, note: "In repairs at Norfolk Naval Shipyard; first day at sea expected next spring (DVIDS, 25 Feb 2026)." },
+    { id: "stennis-csg", name: "USS John C. Stennis (Newport News, in overhaul)", lat: 36.75, lon: -75.8, kind: "naval", atSea: true, readyInDays: 220, source: SHORT, note: "Mid-life overhaul, back in the fleet about Oct 2026." },
+    { id: "kadena", name: "Kadena Air Base, Okinawa", lat: 26.356, lon: 127.768, kind: "air", host: "JPN", source: OA("RODN") },
+    { id: "misawa", name: "Misawa Air Base (F-16)", lat: 40.703, lon: 141.368, kind: "air", host: "JPN", source: OA("RJSM") },
+    { id: "osan", name: "Osan Air Base (F-16)", lat: 37.091, lon: 127.03, kind: "air", host: "KOR", source: OA("RKSO") },
+    { id: "kunsan", name: "Kunsan Air Base (F-16)", lat: 35.904, lon: 126.616, kind: "air", host: "KOR", source: OA("RKJK") },
+    { id: "humphreys", name: "Camp Humphreys (Army air defence)", lat: 36.963, lon: 127.031, kind: "army", host: "KOR", source: W("Camp_Humphreys") },
+    { id: "seongju", name: "THAAD site, Seongju", lat: 35.95, lon: 128.12, kind: "air-defence", host: "KOR", source: W("Terminal_High_Altitude_Area_Defense"), note: "Approximate position." },
   ],
   units: [
     // Land-based fighters: reports say over 100-120 in total.
@@ -81,6 +149,89 @@ export const USA: CountryForces = {
     { id: "patriot-jor", name: "Patriot battery, Jordan", equipment: "patriot-pac3", base: "muwaffaq-salti", count: r(1, 2, W("MIM-104_Patriot"), { estimate: true }) },
     // Space
     { id: "kh11", name: "KH-11 reconnaissance satellites", equipment: "kh-11", base: "home", count: r(4, 5, W("KH-11_KENNEN"), { estimate: true }) },
+    // Outside the region (home, Europe, Pacific). Can be sent to the war; it takes hours for aircraft and days or weeks for ships.
+    { id: "b2-home", name: "B-2A Spirit wing", equipment: "b-2a", base: "whiteman", count: est(8, 12, W("Northrop_B-2_Spirit"), "19 in service; some in maintenance or already counted at Diego Garcia") },
+    { id: "b52-home", name: "B-52H wings", equipment: "b-52h", base: "barksdale", count: est(20, 30, W("Boeing_B-52_Stratofortress"), "76 in service across two active wings and reserves") },
+    { id: "b1-dyess", name: "B-1B wing (Dyess)", equipment: "b-1b", base: "dyess", count: est(12, 18, W("Rockwell_B-1_Lancer"), "45 in service, split between Dyess and Ellsworth") },
+    { id: "b1-ellsworth", name: "B-1B wing (Ellsworth)", equipment: "b-1b", base: "ellsworth", count: est(12, 18, W("Rockwell_B-1_Lancer"), "45 in service, split between Dyess and Ellsworth") },
+    { id: "f22-langley", name: "F-22A wing (Langley)", equipment: "f-22a", base: "langley", count: est(24, 36, W("Lockheed_Martin_F-22_Raptor")) },
+    { id: "f22-elmendorf", name: "F-22A wing (Alaska)", equipment: "f-22a", base: "elmendorf", count: est(24, 36, W("Lockheed_Martin_F-22_Raptor")) },
+    { id: "f35-hill", name: "F-35A wing (Hill)", equipment: "f-35a", base: "hill", count: est(48, 72, W("Hill_Air_Force_Base")) },
+    { id: "f35-eielson", name: "F-35A wing (Alaska)", equipment: "f-35a", base: "eielson", count: est(40, 54, W("Eielson_Air_Force_Base")) },
+    { id: "f15e-sj", name: "F-15E wing (Seymour Johnson)", equipment: "f-15e", base: "seymour-johnson", count: est(48, 72, W("Seymour_Johnson_Air_Force_Base")) },
+    { id: "f16-shaw", name: "F-16 wing (Shaw)", equipment: "f-16", base: "shaw", count: est(36, 54, W("Shaw_Air_Force_Base")) },
+    { id: "kc46-mcconnell", name: "KC-46A tankers (McConnell)", equipment: "kc-46a", base: "mcconnell", count: est(24, 36, W("McConnell_Air_Force_Base")) },
+    { id: "kc135-mcconnell", name: "KC-135R tankers (McConnell)", equipment: "kc-135r", base: "mcconnell", count: est(12, 24, W("McConnell_Air_Force_Base")) },
+    { id: "e3-tinker", name: "E-3 Sentry wing (Tinker)", equipment: "e-3", base: "tinker", count: est(6, 10, W("Boeing_E-3_Sentry"), "16 left in service; 6 already counted in the region") },
+    { id: "patriot-bliss", name: "Patriot battalions (Fort Bliss)", equipment: "patriot-pac3", base: "fort-bliss", count: est(4, 8, W("Fort_Bliss")) },
+    { id: "thaad-bliss", name: "THAAD battery (Fort Bliss)", equipment: "thaad", base: "fort-bliss", count: est(1, 2, W("Terminal_High_Altitude_Area_Defense"), "US Army has 8 batteries in total") },
+    { id: "ddg-norfolk", name: "Atlantic Fleet destroyers", equipment: "arleigh-burke", base: "norfolk", count: est(6, 10, W("Naval_Station_Norfolk"), "Game estimate: destroyers ready to sail, not counting ones in repair") },
+    { id: "ddg-sandiego", name: "Pacific Fleet destroyers (San Diego)", equipment: "arleigh-burke", base: "san-diego", count: est(6, 10, W("Naval_Base_San_Diego"), "Game estimate: destroyers ready to sail, not counting ones in repair") },
+    { id: "ddg-pearl", name: "Pacific Fleet destroyers (Pearl Harbor)", equipment: "arleigh-burke", base: "pearl-harbor", count: est(4, 8, W("Joint_Base_Pearl_Harbor\u2013Hickam"), "Game estimate: destroyers ready to sail") },
+    { id: "b52-guam", name: "B-52H bomber rotation (Guam)", equipment: "b-52h", base: "andersen", count: est(4, 6, W("Andersen_Air_Force_Base"), "Bombers rotate through Guam") },
+    { id: "cvn77", name: "USS George H.W. Bush", equipment: "nimitz", base: "bush-csg", count: n(1, FLEET, { date: NOW }) },
+    { id: "cvw-bush-f18", name: "Bush air wing: F/A-18E/F", equipment: "fa-18ef", base: "bush-csg", count: n(44, W("Nimitz-class_aircraft_carrier"), { estimate: true, note: CVW, date: NOW }) },
+    { id: "cvw-bush-ea18", name: "Bush air wing: EA-18G", equipment: "ea-18g", base: "bush-csg", count: n(5, W("Nimitz-class_aircraft_carrier"), { estimate: true, note: CVW, date: NOW }) },
+    { id: "cvw-bush-e2", name: "Bush air wing: E-2D", equipment: "e-2d", base: "bush-csg", count: n(4, W("Nimitz-class_aircraft_carrier"), { estimate: true, note: CVW, date: NOW }) },
+    { id: "ddg-bush", name: "Bush group destroyers", equipment: "arleigh-burke", base: "bush-csg", count: est(2, 3, FLEET, "Game estimate: usual carrier group escort") },
+    // Amphibious forces
+    { id: "lha7", name: "USS Tripoli", equipment: "america-lha", base: "tripoli-arg", count: n(1, FLEET, { date: NOW }) },
+    { id: "lpd-tripoli", name: "Tripoli group transport docks (San Diego, New Orleans)", equipment: "san-antonio-lpd", base: "tripoli-arg", count: n(2, FLEET, { date: NOW }) },
+    { id: "f35b-tripoli", name: "31st MEU: F-35B", equipment: "f-35b", base: "tripoli-arg", count: est(6, 12, W("America-class_amphibious_assault_ship"), "Game estimate: one Marine F-35B detachment, more when used as a 'Lightning carrier'") },
+    { id: "lhd7", name: "USS Iwo Jima", equipment: "wasp-lhd", base: "iwojima-arg", count: n(1, FLEET, { date: NOW }) },
+    { id: "lpd-iwojima", name: "Iwo Jima group transport docks (Fort Lauderdale, San Antonio)", equipment: "san-antonio-lpd", base: "iwojima-arg", count: n(2, FLEET, { date: NOW }) },
+    { id: "jets-iwojima", name: "22nd MEU: jets", equipment: "f-35b", base: "iwojima-arg", count: est(6, 6, W("Wasp-class_amphibious_assault_ship"), "The 22nd MEU may fly AV-8B Harriers; shown as F-35B, the nearest type in the game") },
+    { id: "lha-sd", name: "USS America", equipment: "america-lha", base: "sd-amphibs", count: n(1, W("USS_America_(LHA-6)"), { date: NOW, note: AMPHIB }) },
+    { id: "lhd-sd", name: "Boxer, Essex and Makin Island", equipment: "wasp-lhd", base: "sd-amphibs", count: n(3, FLEET_9, { date: NOW, note: AMPHIB }) },
+    { id: "lpd-sd", name: "Pacific transport docks", equipment: "san-antonio-lpd", base: "sd-amphibs", count: est(2, 4, W("San_Antonio-class_amphibious_transport_dock"), AMPHIB) },
+    { id: "lhd-norfolk", name: "Wasp, Kearsarge and Bataan", equipment: "wasp-lhd", base: "norfolk-amphibs", count: n(3, W("Wasp-class_amphibious_assault_ship"), { date: NOW, note: AMPHIB }) },
+    { id: "lpd-norfolk", name: "Atlantic transport docks", equipment: "san-antonio-lpd", base: "norfolk-amphibs", count: est(2, 4, W("San_Antonio-class_amphibious_transport_dock"), AMPHIB) },
+    { id: "f35b-yuma", name: "Marine F-35B squadrons (Yuma)", equipment: "f-35b", base: "yuma", count: est(30, 40, W("Marine_Corps_Air_Station_Yuma")) },
+    { id: "f35b-cherry", name: "Marine F-35B squadrons (Cherry Point)", equipment: "f-35b", base: "cherry-point", count: est(16, 24, W("Marine_Corps_Air_Station_Cherry_Point")) },
+    { id: "f35b-iwakuni", name: "Marine F-35B squadrons (Iwakuni)", equipment: "f-35b", base: "iwakuni", count: est(16, 24, W("Marine_Corps_Air_Station_Iwakuni")) },
+    // Airlift. 219 C-17s in service (Jan 2026, 157 active duty) and 52 C-5Ms; the split between bases is a game estimate.
+    { id: "c17-charleston", name: "C-17 airlift wing (Charleston)", equipment: "c-17a", base: "charleston", count: est(36, 44, W("Boeing_C-17_Globemaster_III"), "Game estimate: share of the 157 active-duty C-17s") },
+    { id: "c17-mcchord", name: "C-17 airlift wing (McChord)", equipment: "c-17a", base: "mcchord", count: est(36, 44, W("Boeing_C-17_Globemaster_III"), "Game estimate: share of the 157 active-duty C-17s") },
+    { id: "c17-dover", name: "C-17 squadron (Dover)", equipment: "c-17a", base: "dover", count: est(12, 14, W("Boeing_C-17_Globemaster_III"), "Game estimate") },
+    { id: "c17-travis", name: "C-17 squadron (Travis)", equipment: "c-17a", base: "travis", count: est(12, 14, W("Boeing_C-17_Globemaster_III"), "Game estimate") },
+    { id: "c5-dover", name: "C-5M squadron (Dover)", equipment: "c-5m", base: "dover", count: est(16, 18, W("Lockheed_C-5_Galaxy"), "Game estimate: share of the 52 C-5Ms, some in the reserve wings") },
+    { id: "c5-travis", name: "C-5M squadron (Travis)", equipment: "c-5m", base: "travis", count: est(16, 18, W("Lockheed_C-5_Galaxy"), "Game estimate: share of the 52 C-5Ms") },
+    // Europe
+    { id: "f15e-lakenheath", name: "F-15E squadrons (Lakenheath)", equipment: "f-15e", base: "lakenheath", count: est(20, 30, W("RAF_Lakenheath")) },
+    { id: "f35-lakenheath", name: "F-35A squadrons (Lakenheath)", equipment: "f-35a", base: "lakenheath", count: est(24, 30, W("RAF_Lakenheath")) },
+    { id: "kc135-mildenhall", name: "KC-135R tankers (Mildenhall)", equipment: "kc-135r", base: "mildenhall", count: est(12, 15, W("RAF_Mildenhall")) },
+    { id: "f16-spang", name: "F-16 squadron (Spangdahlem)", equipment: "f-16", base: "spangdahlem", count: est(18, 24, W("Spangdahlem_Air_Base")) },
+    { id: "f16-aviano", name: "F-16 squadrons (Aviano)", equipment: "f-16", base: "aviano", count: est(36, 42, W("Aviano_Air_Base")) },
+    { id: "ddg-rota", name: "Missile defence destroyers (Rota)", equipment: "arleigh-burke", base: "rota", count: est(4, 6, W("Naval_Station_Rota"), "Being raised from 4 to 6 destroyers") },
+    // Pacific
+    { id: "ddg-yokosuka", name: "Seventh Fleet destroyers (Yokosuka)", equipment: "arleigh-burke", base: "yokosuka", count: est(6, 9, W("United_States_Fleet_Activities_Yokosuka"), "Game estimate: forward-deployed destroyers ready to sail") },
+    { id: "cvn73", name: "USS George Washington", equipment: "nimitz", base: "washington-csg", count: n(1, FLEET, { date: NOW }) },
+    { id: "cvw-gw-f35", name: "Washington air wing: F-35C", equipment: "f-35c", base: "washington-csg", count: n(10, W("Nimitz-class_aircraft_carrier"), { estimate: true, note: CVW, date: NOW }) },
+    { id: "cvw-gw-f18", name: "Washington air wing: F/A-18E/F", equipment: "fa-18ef", base: "washington-csg", count: n(36, W("Nimitz-class_aircraft_carrier"), { estimate: true, note: CVW, date: NOW }) },
+    { id: "cvw-gw-ea18", name: "Washington air wing: EA-18G", equipment: "ea-18g", base: "washington-csg", count: n(5, W("Nimitz-class_aircraft_carrier"), { estimate: true, note: CVW, date: NOW }) },
+    { id: "cvw-gw-e2", name: "Washington air wing: E-2D", equipment: "e-2d", base: "washington-csg", count: n(4, W("Nimitz-class_aircraft_carrier"), { estimate: true, note: CVW, date: NOW }) },
+    { id: "cvn71", name: "USS Theodore Roosevelt", equipment: "nimitz", base: "roosevelt-csg", count: n(1, FLEET_17, { date: NOW }) },
+    { id: "cvw-roosevelt-f35", name: "Roosevelt air wing: F-35C", equipment: "f-35c", base: "roosevelt-csg", count: n(10, W("Nimitz-class_aircraft_carrier"), { estimate: true, note: CVW, date: NOW }) },
+    { id: "cvw-roosevelt-f18", name: "Roosevelt air wing: F/A-18E/F", equipment: "fa-18ef", base: "roosevelt-csg", count: n(36, W("Nimitz-class_aircraft_carrier"), { estimate: true, note: CVW, date: NOW }) },
+    { id: "cvw-roosevelt-ea18", name: "Roosevelt air wing: EA-18G", equipment: "ea-18g", base: "roosevelt-csg", count: n(5, W("Nimitz-class_aircraft_carrier"), { estimate: true, note: CVW, date: NOW }) },
+    { id: "cvw-roosevelt-e2", name: "Roosevelt air wing: E-2D", equipment: "e-2d", base: "roosevelt-csg", count: n(4, W("Nimitz-class_aircraft_carrier"), { estimate: true, note: CVW, date: NOW }) },
+    { id: "cvn75", name: "USS Harry S. Truman", equipment: "nimitz", base: "truman-csg", count: n(1, SHORT, { date: NOW }) },
+    { id: "cvw-truman-f35", name: "Truman air wing: F-35C", equipment: "f-35c", base: "truman-csg", count: n(10, W("Nimitz-class_aircraft_carrier"), { estimate: true, note: CVW, date: NOW }) },
+    { id: "cvw-truman-f18", name: "Truman air wing: F/A-18E/F", equipment: "fa-18ef", base: "truman-csg", count: n(36, W("Nimitz-class_aircraft_carrier"), { estimate: true, note: CVW, date: NOW }) },
+    { id: "cvw-truman-ea18", name: "Truman air wing: EA-18G", equipment: "ea-18g", base: "truman-csg", count: n(5, W("Nimitz-class_aircraft_carrier"), { estimate: true, note: CVW, date: NOW }) },
+    { id: "cvw-truman-e2", name: "Truman air wing: E-2D", equipment: "e-2d", base: "truman-csg", count: n(4, W("Nimitz-class_aircraft_carrier"), { estimate: true, note: CVW, date: NOW }) },
+    { id: "cvn68", name: "USS Nimitz", equipment: "nimitz", base: "nimitz-csg", count: n(1, STRIPES, { date: NOW }) },
+    { id: "cvn70", name: "USS Carl Vinson", equipment: "nimitz", base: "vinson-csg", count: n(1, VINSON, { date: NOW, note: "Game estimate: no air wing on board while in repair or overhaul" }) },
+    { id: "cvn76", name: "USS Ronald Reagan", equipment: "nimitz", base: "reagan-csg", count: n(1, STRIPES, { date: NOW, note: "Game estimate: no air wing on board while in repair or overhaul" }) },
+    { id: "cvn69", name: "USS Dwight D. Eisenhower", equipment: "nimitz", base: "eisenhower-csg", count: n(1, IKE, { date: NOW, note: "Game estimate: no air wing on board while in repair or overhaul" }) },
+    { id: "cvn74", name: "USS John C. Stennis", equipment: "nimitz", base: "stennis-csg", count: n(1, SHORT, { date: NOW, note: "Game estimate: no air wing on board while in repair or overhaul" }) },
+    { id: "f35-kadena", name: "Fighter rotation (Kadena)", equipment: "f-35a", base: "kadena", count: est(12, 24, W("Kadena_Air_Base"), "F-15C/D left in 2024-25; fighters now rotate through Kadena") },
+    { id: "kc135-kadena", name: "KC-135R tankers (Kadena)", equipment: "kc-135r", base: "kadena", count: est(12, 15, W("Kadena_Air_Base")) },
+    { id: "f16-misawa", name: "F-16 wing (Misawa)", equipment: "f-16", base: "misawa", count: est(36, 44, W("Misawa_Air_Base")) },
+    { id: "f16-osan", name: "F-16 squadron (Osan)", equipment: "f-16", base: "osan", count: est(18, 24, W("Osan_Air_Base")) },
+    { id: "f16-kunsan", name: "F-16 wing (Kunsan)", equipment: "f-16", base: "kunsan", count: est(36, 44, W("Kunsan_Air_Base")) },
+    { id: "patriot-kor", name: "Patriot batteries (Korea)", equipment: "patriot-pac3", base: "humphreys", count: est(4, 8, W("Camp_Humphreys")) },
+    { id: "thaad-kor", name: "THAAD battery (Korea)", equipment: "thaad", base: "seongju", count: n(1, W("Terminal_High_Altitude_Area_Defense"), { date: NOW }) },
   ],
   stocks: [
     { equipment: "patriot-pac3", count: n(2330, WAR, { note: "CSIS: about 2,330 US Patriot interceptors before the war (whole US stock, not all in the region)" }) },
@@ -125,6 +276,14 @@ export const USA: CountryForces = {
     { title: "THAAD (Wikipedia)", url: W("Terminal_High_Altitude_Area_Defense"), date: "2026-12-16" },
     { title: "United States Fifth Fleet (Wikipedia)", url: W("United_States_Fifth_Fleet"), date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/", date: "2026-12-16" },
+    { title: "USNI News Fleet and Marine Tracker, 23 Feb 2026 (carrier positions)", url: FLEET, date: NOW },
+    { title: "USNI News Fleet and Marine Tracker, 17 Feb 2026", url: FLEET_17, date: NOW },
+    { title: "USNI News Fleet and Marine Tracker, 9 Feb 2026 (amphibious ships)", url: FLEET_9, date: NOW },
+    { title: "Stars and Stripes, 27 Feb 2026: Nimitz retirement and carrier gap", url: STRIPES, date: NOW },
+    { title: "DVIDS: USS Carl Vinson completes Planned Incremental Availability", url: VINSON, date: NOW },
+    { title: "DVIDS: USS Dwight D. Eisenhower's continued service, 25 Feb 2026", url: IKE, date: NOW },
+    { title: "19FortyFive, Mar 2026: Stennis and Truman overhaul dates", url: SHORT, date: NOW },
   ],
-  approved: "2026-12-16",
+  /** Approved 16 Dec 2026; forces outside the region added 18 Dec 2026 and waiting for approval. */
+  approved: null,
 };

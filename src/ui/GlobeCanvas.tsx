@@ -17,6 +17,16 @@ export function GlobeCanvas() {
       onHover: (p, c) => useUi.getState().hoverEarth(p, c?.id ?? null),
       onClick: (p, c) => useUi.getState().clickEarth(p, c?.id ?? null),
       onBaseClick: (id) => useUi.getState().selectBase(id),
+      onMissionClick: (id) => {
+        // Select it in Operations and open its drawer: photo, specification and what it is doing.
+        useUi.setState({ selectedMissionId: id, opsOpen: true });
+        const m = useUi.getState().world.missions[id];
+        if (m) useUi.getState().openSpec(m.equipment, m.unit, id);
+      },
+      onUnitClick: (id) => {
+        const u = useUi.getState().deployment.units[id];
+        if (u) useUi.getState().openSpec(u.equipment, id);
+      },
       onFrame: () => view.setMissionDots(missionDots(useUi.getState(), performance.now())),
       onBaseDrop: (id, data) => {
         if (data.startsWith("unit:")) useUi.getState().moveUnitTo(data.slice(5), id);
@@ -68,7 +78,9 @@ export function GlobeCanvas() {
         const box = theatreBox(s);
         view.setClouds(s.showClouds && box ? cloudCells(s.world.seed, s.world.timeS, box) : [], 1);
       }
-      if (!last || s.deployment !== last.deployment || s.setup !== last.setup) view.setMovements(movementMarkers(s.deployment, s.setup));
+      if (!last || s.deployment !== last.deployment || s.setup !== last.setup || s.specUnit !== last.specUnit) {
+        view.setMovements(movementMarkers(s.deployment, s.setup, s.specUnit));
+      }
       if (!last || s.world.missions !== last.world.missions || s.draft !== last.draft || s.strike !== last.strike || s.selectedMissionId !== last.selectedMissionId || s.setup !== last.setup
         || Math.floor(s.world.timeS / 60) !== Math.floor(last.world.timeS / 60)) {
         view.setRoutes(missionRoutes(s));

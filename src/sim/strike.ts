@@ -13,7 +13,7 @@
  *
  * Numbers that are game rules live in STRIKE_RULES. Weapon loads come from src/data/equipment/loadouts.ts.
  */
-import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, countryAt, loadsFor, type Equipment } from "../data";
+import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, countryAt, isAirWeapon, loadsFor, type Equipment } from "../data";
 import { distanceM, intermediate } from "./detmath";
 import type { DUnit, LatLon, Outcome, Side, SideOf } from "./deployment";
 import {
@@ -23,6 +23,7 @@ import {
 import { RECON_RULES, clockText, enemyTargets, knownDanger, stillThere, type Contact, type GroupClass } from "./recon";
 import { roll } from "./random";
 import { defend } from "./defence";
+import { weaponStock } from "./cargo";
 
 export const STRIKE_RULES = {
   /** Weapons needed to cover a base, by kind: runways and shelters, piers, launch pads, buildings. */
@@ -148,13 +149,12 @@ export interface PackagePlan {
 export function weaponsForTarget(w: World, u: DUnit, type: TargetType | "radar-only", standoffFirst: boolean): { id: string; per: number }[] {
   const e = EQUIPMENT_BY_ID.get(u.equipment);
   if (!e) return [];
-  const stock = w.stocks[u.country] ?? {};
   if (e.kind === "ship") {
     if (type === "radar-only") return [];
     return weaponsFor(w, u.id).filter((m) => m.kind === "missile" && m.target === "land").map((m) => ({ id: m.id, per: Math.max(1, Math.round(e.missileCells.value)) }));
   }
   if (e.kind !== "aircraft") return [];
-  const loads = loadsFor(e.id).filter((l) => (stock[l.weapon] ?? 0) >= l.perAircraft.value);
+  const loads = loadsFor(e.id).filter((l) => weaponStock(w, u, l.weapon) >= l.perAircraft.value);
   const order: string[] = type === "radar-only" ? ["agm-88"]
     : type === "bunker" ? ["gbu-57", "gbu-31", "jassm-er", "storm-shadow", "rampage", "lora"]
     : type === "radar" ? ["agm-88", "jassm-er", "gbu-31", "storm-shadow", "rampage", "lora"]
@@ -246,6 +246,12 @@ export function suggestPackage(w: World, side: Side, sideOf: SideOf, canUse: Uni
   const used = new Map<string, number>();
   const left = (u: DUnit) => free(w, u) - (used.get(u.id) ?? 0);
   const take = (u: DUnit, n: number) => used.set(u.id, (used.get(u.id) ?? 0) + n);
+  // Weapons already given to earlier elements of this package, by country and weapon.
+  const spent = new Map<string, number>();
+  // Aircraft share their base's store; ships and launchers share the country's stock.
+  const pool = (u: DUnit, weapon: string) => EQUIPMENT_BY_ID.get(u.equipment)?.kind === "aircraft" && isAirWeapon(weapon) ? `${u.country}:${u.base}:${weapon}` : `${u.country}:${weapon}`;
+  const stockLeft = (u: DUnit, weapon: string) => weaponStock(w, u, weapon) - (spent.get(pool(u, weapon)) ?? 0);
+  const spend = (u: DUnit, weapon: string | null, n: number) => { if (weapon) spent.set(pool(u, weapon), (spent.get(pool(u, weapon)) ?? 0) + n); };
   let k = 0;
   const id = () => `E${++k}`;
   const enemyFighters = Object.values(w.deployment.units).filter((u) => {
@@ -259,10 +265,11 @@ export function suggestPackage(w: World, side: Side, sideOf: SideOf, canUse: Uni
     if (t.kind !== "group") {
       const ship = candidates(w, side, sideOf, canUse, t, "standoff").find((c) => left(c.unit) > 0);
       if (ship) {
-        const missiles = Math.min(STRIKE_RULES.maxShipSalvo, Math.ceil(need * STRIKE_RULES.shipShare), left(ship.unit) * ship.per, w.stocks[ship.unit.country]?.[ship.weapon!] ?? 0);
+        const missiles = Math.min(STRIKE_RULES.maxShipSalvo, Math.ceil(need * STRIKE_RULES.shipShare), left(ship.unit) * ship.per, stockLeft(ship.unit, ship.weapon!));
         if (missiles > 0) {
           elements.push({ id: id(), target: ti, role: "standoff", unit: ship.unit.id, count: missiles, weapon: ship.weapon, site: null });
           take(ship.unit, Math.ceil(missiles / ship.per));
+          spend(ship.unit, ship.weapon, missiles);
           need -= missiles;
         }
       }
@@ -271,10 +278,11 @@ export function suggestPackage(w: World, side: Side, sideOf: SideOf, canUse: Uni
     let flights = 0;
     for (const c of candidates(w, side, sideOf, canUse, t, "strike")) {
       if (need <= 0 || flights >= STRIKE_RULES.maxFlightsPerTarget) break;
-      const n = Math.min(left(c.unit), STRIKE_RULES.maxPerFlight, Math.ceil(need / c.per));
+      const n = Math.min(left(c.unit), STRIKE_RULES.maxPerFlight, Math.ceil(need / c.per), Math.floor(stockLeft(c.unit, c.weapon!) / c.per));
       if (n < 1) continue;
       elements.push({ id: id(), target: ti, role: "strike", unit: c.unit.id, count: n, weapon: c.weapon, site: null });
       take(c.unit, n);
+      spend(c.unit, c.weapon, n * c.per);
       need -= n * c.per;
       strikers += n;
       flights++;
@@ -282,9 +290,10 @@ export function suggestPackage(w: World, side: Side, sideOf: SideOf, canUse: Uni
     // Suppress known air defence covering the target.
     for (const site of knownSamsCovering(w, side, t.pos).slice(0, STRIKE_RULES.maxSeadSites)) {
       const st = targetFromContact(site);
-      const c = candidates(w, side, sideOf, canUse, st, "sead").find((x) => left(x.unit) >= 1);
+      const c = candidates(w, side, sideOf, canUse, st, "sead").find((x) => left(x.unit) >= 1 && stockLeft(x.unit, x.weapon!) >= x.per);
       if (!c) continue;
-      const n = Math.min(left(c.unit), STRIKE_RULES.seadAircraft);
+      const n = Math.min(left(c.unit), STRIKE_RULES.seadAircraft, Math.floor(stockLeft(c.unit, c.weapon!) / c.per));
+      spend(c.unit, c.weapon, n * c.per);
       elements.push({ id: id(), target: ti, role: "sead", unit: c.unit.id, count: n, weapon: c.weapon, site: { id: site.id, name: site.name, pos: { lat: site.lat, lon: site.lon } } });
       take(c.unit, n);
     }
@@ -334,9 +343,14 @@ function planElement(w: World, pkg: Package, el: Element, sideOf: SideOf, tot: n
   const standoff = !!wpn && wpn.kind === "missile" && (release.lat !== aimAt.lat || release.lon !== aimAt.lon);
   const weaponFlight = standoff && wpn?.kind === "missile" ? distanceM(release, aimAt) / (wpn.speedKmh.value / 3.6) : 0;
   const per = el.weapon ? loadsFor(u.equipment).find((l) => l.weapon === el.weapon)?.perAircraft.value ?? 0 : 0;
-  const stock = el.weapon ? w.stocks[u.country]?.[el.weapon] ?? 0 : 0;
+  const stock = el.weapon ? weaponStock(w, u, el.weapon) : 0;
   const weapons = el.weapon ? Math.min(el.count * per, stock) : 0;
-  if (el.weapon && weapons < 1) return { ok: false, reason: `${unitName}: no ${eqName(el.weapon)} left in ${w.deployment.countries[u.country]?.name}'s stock.` };
+  if (el.weapon && weapons < 1) {
+    const atBase = EQUIPMENT_BY_ID.get(u.equipment)?.kind === "aircraft" && isAirWeapon(el.weapon);
+    return { ok: false, reason: atBase
+      ? `${unitName}: no ${eqName(el.weapon)} stored at ${w.deployment.bases[u.base]?.name}. Fly some there with cargo aircraft (C-17 or C-5).`
+      : `${unitName}: no ${eqName(el.weapon)} left in ${w.deployment.countries[u.country]?.name}'s stock.` };
+  }
   const task = el.role === "escort" ? "patrol" as const : "strike" as const;
   const r = planFlight(w, {
     unit: el.unit, count: el.count, task, target: release,
@@ -458,7 +472,7 @@ function packageWarnings(w: World, side: Side, pkg: Package, missions: Mission[]
     const u = w.deployment.units[el.unit];
     const per = el.role === "standoff" ? 1 : loadsFor(u?.equipment ?? "").find((l) => l.weapon === el.weapon)?.perAircraft.value ?? 0;
     const want = el.count * per;
-    const have = u ? w.stocks[u.country]?.[el.weapon] ?? 0 : 0;
+    const have = u ? weaponStock(w, u, el.weapon) : 0;
     if (want > have) out.push(`${u?.name}: only ${have} ${eqName(el.weapon)} left; it carries ${have}, not ${want}.`);
   }
   return out;

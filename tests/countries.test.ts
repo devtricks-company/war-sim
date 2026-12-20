@@ -5,6 +5,7 @@ import { EQUIPMENT, EQUIPMENT_BY_ID, FORCES, FORCES_BY_MAP_ID, GULF_EXAMPLE, cou
 const NUMERIC: Record<string, string> = {
   USA: "840", ISR: "376", ARE: "784", QAT: "634", BHR: "048", OMN: "512", KWT: "414", SAU: "682",
   JOR: "400", IRN: "364", YEM: "887", IRQ: "368", LBN: "422", CYP: "196", IOT: "086",
+  GBR: "826", DEU: "276", ITA: "380", ESP: "724", JPN: "392", KOR: "410",
 };
 
 describe("equipment catalogue", () => {

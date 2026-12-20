@@ -15,6 +15,8 @@ export const BaseSchema = z.object({
   host: z.string().length(3).optional(),
   /** A group at sea (a carrier strike group) rather than a fixed place. It moves with its ships. */
   atSea: z.boolean().optional(),
+  /** A group at sea that is in port or in repair: days from the start of the war before it can sail. */
+  readyInDays: z.number().min(0).optional(),
   /** Where the position comes from. */
   source: z.string().min(1),
   note: z.string().optional(),

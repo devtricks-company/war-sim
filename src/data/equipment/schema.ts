@@ -28,7 +28,7 @@ const base = {
 export const AircraftSchema = z.object({
   ...base,
   kind: z.literal("aircraft"),
-  role: z.enum(["fighter", "strike", "bomber", "tanker", "awacs", "sigint", "maritime", "electronic-attack", "isr"]),
+  role: z.enum(["fighter", "strike", "bomber", "tanker", "awacs", "sigint", "maritime", "electronic-attack", "isr", "transport"]),
   carrier: z.boolean(),
   signature: Signature,
   maxSpeedKmh: SourcedSchema,
@@ -37,6 +37,8 @@ export const AircraftSchema = z.object({
   combatRadiusKm: SourcedSchema,
   /** Can take fuel in the air. */
   airRefuel: z.boolean(),
+  /** For transports: most cargo it can carry, kg. */
+  payloadKg: SourcedSchema.optional(),
   /** For tankers: fuel it can give, kg. */
   fuelOffloadKg: SourcedSchema.optional(),
   /** For AWACS, signals and ISR aircraft: how far it sees, km. */
@@ -68,6 +70,8 @@ export const MissileSchema = z.object({
   /** Speed near the target, km/h (ballistic: re-entry speed). */
   speedKmh: SourcedSchema,
   warheadKg: SourcedSchema,
+  /** Weight of one round, for air-delivered weapons that cargo planes carry between bases. */
+  weightKg: SourcedSchema.optional(),
   /** Circular error probable: half of the shots land within this distance, m. */
   cepM: SourcedSchema.optional(),
   guidance: z.string().min(1),

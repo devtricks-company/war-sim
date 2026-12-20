@@ -11,7 +11,7 @@ const dateText = (d: string) =>
   new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 /** A sourced number: the range when sources disagree, with where it came from on hover. */
-function Num({ s }: { s: Sourced }) {
+export function Num({ s }: { s: Sourced }) {
   const tip = [s.note, `Source: ${s.source}`, `Read ${dateText(s.sourceDate)}`].filter(Boolean).join("\n");
   const text = s.range ? `${fmt(s.range[0])}–${fmt(s.range[1])}` : fmt(s.value);
   const body = <span className="num">{text}</span>;

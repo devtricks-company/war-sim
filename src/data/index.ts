@@ -6,3 +6,5 @@ export * from "./equipment";
 export * from "./sourced";
 export * from "./countries";
 export * from "./weather";
+export * from "./campaigns";
+export * from "./photos";

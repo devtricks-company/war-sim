@@ -10,9 +10,32 @@ const BRUSHES: { id: Brush; label: string }[] = [
 ];
 
 export function SetupPanel() {
-  const { setup, brush, setBrush, loadExample, clearSetup, setControl } = useUi();
+  const { setup, brush, setBrush, loadExample, clearSetup, setControl, war, freePlay, startWar } = useUi();
   const mode = setup.control.mode;
   const empty = setup.A.countries.length + setup.B.countries.length === 0;
+  if (war) {
+    // In a war the sides are fixed; changing them would make a different war.
+    return (
+      <>
+        <h2>War</h2>
+        <div className="card">
+          <div className="big">{war.campaign.name}</div>
+          <p className="muted">You command {setup[war.campaign.player].name}. The computer plays {setup[war.campaign.player === "A" ? "B" : "A"].name}.</p>
+          <div className="row wrap">
+            <button onClick={() => startWar(war.campaign.id)}>Start again</button>
+            <button onClick={freePlay}>Leave for free play</button>
+          </div>
+        </div>
+        <h2>Coalitions</h2>
+        {(["A", "B"] as const).map((side) => (
+          <div key={side} className="card">
+            <b style={{ color: SIDE_COLORS[side].you }}>{setup[side].name}</b>
+            <div className="muted">{setup[side].countries.map((id) => COUNTRY_BY_ID.get(id)?.name ?? id).join(", ")}</div>
+          </div>
+        ))}
+      </>
+    );
+  }
 
   return (
     <>

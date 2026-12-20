@@ -1,3 +1,5 @@
+import { SpecCard } from "./SpecCard";
+import { RoomConfirm } from "./RoomConfirm";
 import { useEffect } from "react";
 import { formatClock } from "./deployView";
 import { COUNTRY_BY_ID, FORCES, FORCES_BY_MAP_ID, isControlled } from "../data";
@@ -8,6 +10,7 @@ import { DetailsPanel, fmtLL } from "./DetailsPanel";
 import { GlobeCanvas } from "./GlobeCanvas";
 import { SetupPanel } from "./SetupPanel";
 import { Operations } from "./Operations";
+import { WarScreens } from "./War";
 import { SPEEDS, intelSideOf, ownTarget, sidesOf, useUi, type Tool } from "./store";
 
 const TOOLS: { id: Tool; label: string; key: string }[] = [
@@ -32,6 +35,7 @@ export function App() {
       if (e.target instanceof HTMLInputElement) return;
       const st = useUi.getState();
       if (st.sheetId) return; // the sheet handles its own keys
+      if (e.key === "Escape" && st.roomConfirm) { st.cancelRoomMove(); return; }
       if (e.key === "Escape") {
         if (st.tool === "strike") { st.setTool("select"); return; } // first Esc stops picking, the package stays
         if (st.draft) st.cancelDraft(); if (st.photoDraft) st.cancelPhoto(); st.setTool("select"); st.clearMarks();
@@ -102,9 +106,12 @@ export function App() {
 
       {s.leftOpen && <aside className="panel left"><SetupPanel /></aside>}
 
-      <main className="view">
+      <main className={s.specId ? "view spec-open" : "view"}>
         <GlobeCanvas />
         <Notice />
+        <WarScreens />
+        <SpecCard />
+      <RoomConfirm />
         <Operations />
         <CapabilitySheets />
         <div className="map-help">Drag to turn · scroll to zoom · Esc cancels a tool</div>
@@ -166,7 +173,7 @@ function nextArrival(d: Deployment): number | null {
   for (const u of Object.values(d.units)) if (u.move && (t === null || u.move.arriveS < t)) t = u.move.arriveS;
   for (const b of Object.values(d.bases)) {
     if (b.move && (t === null || b.move.arriveS < t)) t = b.move.arriveS;
-    if (b.built && b.readyAtS > d.timeS && (t === null || b.readyAtS < t)) t = b.readyAtS;
+    if (b.readyAtS > d.timeS && (t === null || b.readyAtS < t)) t = b.readyAtS;
   }
   return t;
 }

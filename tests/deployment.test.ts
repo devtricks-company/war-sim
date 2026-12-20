@@ -66,7 +66,7 @@ describe("moving units", () => {
 
   it("refuses land-based aircraft on a carrier, but takes carrier aircraft", () => {
     const d = start();
-    expect(refused(orderMove(d, "USA:f16-psab", "USA:lincoln-csg", sides))).toMatch(/cannot fly from an aircraft carrier/);
+    expect(refused(orderMove(d, "USA:f16-psab", "USA:lincoln-csg", sides))).toMatch(/cannot fly from a ship/);
     expect(refused(orderMove(d, "USA:cvw-ford-ea18", "USA:lincoln-csg", sides))).toBe("");
   });
 
@@ -137,5 +137,53 @@ describe("building bases", () => {
     expect(refused(orderBuildBase(d, "USA", { lat: 26.5, lon: 52.0 }, sides))).toMatch(/at sea/);
     expect(refused(orderBuildBase(d, "USA", { lat: 33.0, lon: 53.0 }, sides))).toMatch(/not on your side/);
     expect(refused(orderBuildBase(d, "SAU", { lat: 26.3, lon: 50.2 }, sides))).toMatch(/Too close/);
+  });
+});
+
+describe("forces outside the war area", () => {
+  it("sends F-22s from Virginia to Al Udeid in hours", () => {
+    const p = planMove(start(), "USA:f22-langley", "USA:al-udeid", sides);
+    if (!p.ok) throw new Error(p.reason);
+    const h = (p.value.arriveS - p.value.departS) / 3600;
+    expect(h).toBeGreaterThan(4);
+    expect(h).toBeLessThan(20);
+  });
+  it("sails the carrier group from Japan to the Arabian Sea in weeks, not hours", () => {
+    const d = ok(orderGroupMove(advance(start(), 60 * 86400), "USA:washington-csg", { lat: 22, lon: 62 }, sides));
+    const m = d.bases["USA:washington-csg"]!.move!;
+    const days = (m.arriveS - m.departS) / 86400;
+    expect(days).toBeGreaterThan(10);
+    expect(days).toBeLessThan(30);
+  });
+  it("lets the THAAD battery in Korea be flown to Israel", () => {
+    const p = planMove(start(), "USA:thaad-kor", "USA:israel-thaad", sides);
+    expect(refused(p)).toBe("");
+  });
+});
+
+describe("carriers in port or in repair", () => {
+  it("cannot sail until ready, then can", () => {
+    const d = start();
+    const b = d.bases["USA:truman-csg"]!;
+    expect(b.readyAtS).toBe(30 * 86400);
+    expect(refused(orderGroupMove(d, b.id, { lat: 30, lon: -40 }, sides))).toMatch(/cannot sail yet/);
+    const later = advance(d, 30 * 86400);
+    expect(refused(orderGroupMove(later, b.id, { lat: 30, lon: -40 }, sides))).toBe("");
+  });
+  it("has all 11 US carriers", () => {
+    const n = Object.values(start().units).filter((u) => u.country === "USA" && ["nimitz", "ford"].includes(u.equipment)).length;
+    expect(n).toBe(11);
+  });
+});
+
+describe("amphibious forces", () => {
+  it("lets F-35B jets fly to an amphibious group, but not F-16s", () => {
+    const d = start();
+    expect(refused(orderMove(d, "USA:f16-shaw", "USA:iwojima-arg", sides))).toMatch(/cannot fly from a ship/);
+    expect(refused(planMove(d, "USA:f35b-cherry", "USA:iwojima-arg", sides))).toMatch(/room/);
+  });
+  it("sails the amphibious assault ship with its group, not on its own", () => {
+    expect(refused(planMove(start(), "USA:lhd7", "USA:nsa-bahrain", sides))).toMatch(/whole group/);
+    expect(refused(orderGroupMove(start(), "USA:iwojima-arg", { lat: 30, lon: -40 }, sides))).toBe("");
   });
 });

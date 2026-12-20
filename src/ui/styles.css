@@ -231,7 +231,7 @@ button.primary:hover { filter: brightness(1.1); }
 .move-dot.side-a { border-color: #8fc1ff; }
 .move-dot.side-b { border-color: #ff9a88; }
 .notice {
-  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 4; max-width: min(640px, 90%);
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 20; max-width: min(640px, 90%);
   font-size: 13px; padding: 8px 14px; border-radius: 6px; background: rgba(9, 22, 33, 0.95); border: 1px solid var(--line);
   box-shadow: 0 4px 16px #0008; cursor: pointer;
 }
@@ -370,3 +370,129 @@ table.pkg .sub { display: block; color: var(--muted); font-size: 10px; }
 .result-row .why li { margin: 2px 0; }
 button.small { font-size: 11px; padding: 2px 8px; }
 button.warn { border-color: #ff8a70; color: #ffb0a0; }
+
+/* The playable war (step 9) */
+.war-modal { position: absolute; inset: 0; background: #050a14cc; display: flex; align-items: center; justify-content: center; z-index: 30; }
+.war-card { background: #0d1626; border: 1px solid #ffffff22; border-radius: 8px; padding: 22px 26px; max-width: 560px; max-height: 86%; overflow: auto; color: #dfe8f4; font-size: 14px; line-height: 1.45; }
+.war-card h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #9fb0c8; margin: 14px 0 4px; }
+.war-card p { margin: 6px 0; }
+.war-title { font-size: 26px; font-weight: 700; letter-spacing: 0.04em; margin-bottom: 6px; }
+.war-title.victory { color: #6fdc8c; }
+.war-title.defeat { color: #ff8a70; }
+.big-btn { display: block; width: 100%; margin-top: 10px; padding: 10px; font-size: 14px; }
+button.primary { background: #2a6df4; border-color: #2a6df4; color: #fff; }
+.goal-list { margin: 4px 0 8px 18px; padding: 0; }
+.goal-list li.good { color: #6fdc8c; }
+.goal-list li.bad { color: #ff8a70; }
+.how-to { margin: 4px 0 8px 18px; padding: 0; }
+.how-to li { margin: 6px 0; }
+.row.wrap { flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.copied { font-size: 12px; color: #9ef0ff; word-break: break-all; }
+.goals-card { position: absolute; top: 10px; left: 10px; width: 400px; background: #0d1626ee; border: 1px solid #ffffff22; border-radius: 6px; padding: 8px 12px; font-size: 12px; z-index: 12; }
+.goals-card .goal { display: grid; grid-template-columns: 1fr 70px 70px; gap: 8px; align-items: center; margin-top: 4px; }
+.goals-card .goal-bar { height: 5px; background: #ffffff18; border-radius: 3px; overflow: hidden; }
+.goals-card .goal-bar span { display: block; height: 100%; background: #2a6df4; }
+.goals-card .goal.met .goal-bar span { background: #6fdc8c; }
+.goals-card .goal.limit .goal-bar span { background: #ff8a70; }
+.goals-card .goal-now { text-align: right; color: #9fb0c8; }
+.goals-card .hint { margin-top: 6px; color: #ffd27a; }
+.replay-bar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: 660px; display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; background: #0d1626ee; border: 1px solid #ffd27a66; border-radius: 6px; padding: 8px 12px; font-size: 12px; z-index: 12; max-width: 92%; }
+.replay-bar input[type="range"] { width: 260px; }
+.base-marker.truth .icon { background: #0d1626 !important; border-width: 2px; border-style: solid; }
+.base-marker.truth.found .icon { border-color: #6fdc8c; color: #6fdc8c; }
+.base-marker.truth.missed .icon { border-color: #ff5a4a; color: #ff5a4a; }
+
+.replay-bar .muted { flex-basis: 100%; order: 9; }
+.replay-bar input[type="range"] { flex: 1; }
+.country-bases { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.country-bases .link-btn { background: none; border: 0; padding: 0; text-align: left; color: #8fd3ff; cursor: pointer; font-size: 13px; }
+.base-list { list-style: none; padding: 0; margin: 0; max-height: 260px; overflow: auto; }
+.base-list button { display: flex; width: 100%; justify-content: space-between; gap: 8px; text-align: left; border-radius: 4px; padding: 4px 8px; font-size: 12px; height: auto; }
+.base-list button.on { background: #1b3a50; color: #fff; }
+.base-list .cnt { color: var(--muted); font-variant-numeric: tabular-nums; }
+.units .sub.with-group { color: #ffc857; }
+/* Equipment silhouettes */
+.base-marker.has-svg .icon { width: 24px; height: 24px; border-radius: 50%; padding: 2px; border-width: 1.5px; }
+.base-marker.has-svg .icon svg { width: 100%; height: 100%; color: #fff; display: block; }
+.move-icon, .flight-icon { position: absolute; left: 0; top: 0; width: 22px; height: 22px; pointer-events: none; z-index: 3; filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 1px #000); }
+.move-icon { pointer-events: auto; }
+.move-icon svg, .flight-icon svg { width: 100%; height: 100%; display: block; }
+.move-icon.side-a, .flight-icon.side-a { color: #d6e8ff; }
+.move-icon.side-b, .flight-icon.side-b { color: #ffc4b8; }
+.flight-icon.missile { width: 14px; height: 14px; }
+.flight-icon.selected { color: #ffe08a; width: 26px; height: 26px; }
+.units .unit-icon { width: 22px; height: 22px; color: #cfe3f5; flex: none; }
+.units .unit-icon svg { width: 100%; height: 100%; display: block; }
+.count-in { width: 46px; height: 24px; padding: 0 4px; font-size: 12px; background: #0b1b28; color: #fff; border: 1px solid var(--line); border-radius: 4px; }
+.bring { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.bring-list { max-height: 320px; overflow: auto; }
+.bring-list li .nm { min-width: 0; }
+.units li { flex-wrap: wrap; }
+.units .nm { flex: 1 1 110px; min-width: 0; }
+.units .acts { margin-left: auto; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.units .acts .of { color: var(--muted); font-size: 11px; }
+.count-in { width: 44px; }
+.bring-filter { height: 26px; background: #0b1b28; color: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; }
+button.unit-icon { background: none; border: 1px solid transparent; border-radius: 4px; padding: 1px; cursor: pointer; height: 24px; width: 24px; }
+button.unit-icon:hover { border-color: #8fd3ff; background: #12324a; }
+.move-icon { cursor: pointer; }
+.spec-backdrop { position: fixed; inset: 0; z-index: 30; background: #0008; display: grid; place-items: center; }
+.spec-card { width: min(460px, 92vw); max-height: 86vh; overflow: auto; background: #0d1e2c; display: flex; flex-direction: column; gap: 8px; }
+.spec-head { display: flex; gap: 12px; align-items: center; }
+.spec-icon { width: 56px; height: 56px; color: #e6f1fb; flex: none; filter: drop-shadow(0 0 2px #000); }
+.spec-icon svg { width: 100%; height: 100%; display: block; }
+.spec-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.spec-table td { padding: 4px 6px; border-top: 1px solid #16304a; }
+.spec-table td:first-child { color: var(--muted); width: 55%; }
+.spec-table thead td { color: var(--muted); font-size: 11px; text-transform: uppercase; }
+.spec-card a { color: var(--accent); }
+.flight-icon.clickable { pointer-events: auto; cursor: pointer; }
+.type-summary { list-style: none; padding: 0; margin: 0 0 4px; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
+.type-summary li { display: flex; align-items: center; gap: 4px; font-size: 12px; min-width: 0; }
+.type-summary .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.type-summary .cnt { font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
+
+/* Cargo flights and weapons stored at bases */
+.cargo-row { flex-wrap: wrap; }
+.cargo-row .bring { flex-basis: 100%; }
+.cargo-form label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; margin-bottom: 6px; color: var(--muted, #9aa); }
+.cargo-form select { width: 100%; }
+.cargo-amt, .cargo-plane { display: flex; align-items: center; gap: 6px; }
+.cargo-plane { margin: 4px 0 6px; font-size: 12px; }
+.cargo .status-line { font-size: 12px; }
+.type-summary.one-col { grid-template-columns: 1fr; }
+
+/* Confirm before a move puts a base over its room */
+.modal-back { position: fixed; inset: 0; background: #050a14aa; display: flex; align-items: center; justify-content: center; z-index: 60; }
+.modal.room-confirm { max-width: 440px; padding: 18px 20px; background: #0c1a26; box-shadow: 0 12px 40px #000a; }
+.modal.room-confirm p { margin: 6px 0; font-size: 13px; }
+.sub.over-room { color: #f0b84a; }
+
+/* Specification drawer (left side): photo, what the unit or mission is doing, figures */
+.spec-drawer { position: fixed; left: 0; top: 44px; bottom: 48px; width: min(400px, 92vw); z-index: 40; background: #0b1824; border-right: 1px solid var(--line); box-shadow: 8px 0 30px #0009; display: flex; flex-direction: column; animation: spec-in 160ms ease-out; }
+@keyframes spec-in { from { transform: translateX(-100%); } to { transform: none; } }
+.spec-drawer-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 12px 14px 8px; border-bottom: 1px solid var(--line); }
+.spec-drawer-body { overflow: auto; padding: 10px 14px 16px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.spec-drawer a { color: var(--accent); }
+.spec-photo { margin: 0; border-radius: 4px; overflow: hidden; background: #050c14; }
+.spec-photo img { width: 100%; display: block; aspect-ratio: 16 / 10; object-fit: contain; background: #050c14; }
+.spec-photo figcaption { font-size: 11px; color: var(--muted); padding: 4px 6px; }
+.spec-photo.none { display: flex; flex-direction: column; align-items: center; justify-content: center; aspect-ratio: 16 / 10; color: #e6f1fb; }
+.spec-photo.none > span:first-child { width: 96px; height: 96px; opacity: 0.6; }
+.spec-photo.none svg { width: 100%; height: 100%; }
+.spec-block { border: 1px solid #16304a; border-radius: 4px; padding: 8px 10px; background: #0d2131; }
+.spec-block.mission { border-color: #2a5b86; }
+.big-ish { font-weight: 600; margin-bottom: 4px; }
+.ops-icon { width: 20px; height: 20px; vertical-align: middle; margin: 0 2px; }
+.ops-icon svg { width: 100%; height: 100%; display: block; } .ops-icon { color: #cfe3f5; }
+.spec-drawer-body > * { flex: none; }
+/* Moving icons get a slightly larger invisible hit area, so they are easier to catch while the clock runs. */
+.move-icon::after, .flight-icon.clickable::after { content: ""; position: absolute; inset: -6px; }
+/* With the equipment drawer open, Operations and the goals card move right so their icons stay clickable. */
+.view.spec-open .ops { left: max(0px, calc(min(400px, 92vw) - 290px)); }
+.app.no-left .view.spec-open .ops { left: min(400px, 92vw); }
+.view.spec-open .goals-card { left: max(10px, calc(min(400px, 92vw) - 280px)); }
+.app.no-left .view.spec-open .goals-card { left: calc(min(400px, 92vw) + 10px); }
+/* The equipment shown in the drawer: yellow wherever its icon appears, on the map and in every list. */
+button.unit-icon.selected, button.unit-icon.selected:hover { color: #ffe08a; border-color: #ffe08a; background: #3a3214; box-shadow: 0 0 6px #ffe08a66; }
+.move-icon.selected, .flight-icon.selected { color: #ffe08a; width: 28px; height: 28px; z-index: 4; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 4px #ffe08a); }

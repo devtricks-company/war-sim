@@ -1,6 +1,6 @@
 import { EQUIPMENT_BY_ID, isControlled, sideOf, type WarSetup } from "../data";
-import type { BaseMarker, MovementMarker } from "../render";
-import { progress, roomUsed, type Contact, type DBase, type Deployment, type Side } from "../sim";
+import { equipmentIcon, type BaseMarker, type MovementMarker } from "../render";
+import { progress, roomUsed, unitsAt, type Contact, type DBase, type Deployment, type DUnit, type Side } from "../sim";
 
 /** Sides whose forces the player may see in full. The other side's bases show, but not what is in them. */
 export function visibleSides(setup: WarSetup): Set<Side> {
@@ -51,14 +51,31 @@ export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string |
         `side-${side.toLowerCase()}`,
         isControlled(setup, owner.mapId) ? "yours" : "",
         b.id === selectedId ? "selected" : "",
-        b.built && b.readyAtS > d.timeS ? "building" : "",
+        b.readyAtS > d.timeS ? "building" : "",
         b.atSea ? "sea" : "",
       ].join(" "),
       badge,
+      ...(known ? mainIcon(d, b) : {}),
       priority: (b.id === selectedId ? 1e6 : 0) + (b.atSea ? 5000 : 0) + (b.kind === "air" ? 1000 : 0) + used.aircraft + used.ships * 10 + used.airDefence,
     });
   }
   return out;
+}
+
+/** Which unit a base is drawn as: the ship carrying the group's aircraft, else the most aircraft, ships, launchers, then air defence. */
+const CLASS_RANK: Record<DUnit["cls"], number> = { aircraft: 4, ship: 3, launcher: 2, "air-defence": 1, space: 0 };
+export function mainUnit(d: Deployment, b: DBase): DUnit | undefined {
+  let best: DUnit | undefined, score = -1;
+  for (const u of unitsAt(d, b.id).here) {
+    const e = EQUIPMENT_BY_ID.get(u.equipment);
+    const s = (e?.kind === "ship" && e.aircraft ? 1e6 : 0) + CLASS_RANK[u.cls] * 1e4 + u.count;
+    if (s > score) { score = s; best = u; }
+  }
+  return best;
+}
+function mainIcon(d: Deployment, b: DBase): { svg: string } | Record<string, never> {
+  const u = mainUnit(d, b);
+  return u ? { svg: equipmentIcon(u.equipment) } : {};
 }
 
 function isAircraft(id: string): boolean {
@@ -67,14 +84,14 @@ function isAircraft(id: string): boolean {
 }
 
 /** Lines for units and groups on the move, for the sides the player may see. */
-export function movementMarkers(d: Deployment, setup: WarSetup): MovementMarker[] {
+export function movementMarkers(d: Deployment, setup: WarSetup, selectedUnit: string | null = null): MovementMarker[] {
   const seen = visibleSides(setup);
   const out: MovementMarker[] = [];
   for (const u of Object.values(d.units)) {
-    if (!u.move) continue;
+    if (!u.move || u.move.withMission) continue; // tankers flying with fighters show as their flight
     const side = sideOf(setup, u.mapId);
     if (!side || !seen.has(side)) continue;
-    out.push({ id: u.id, from: u.move.fromPos, to: u.move.toPos, progress: progress(u.move, d.timeS), label: u.name, side });
+    out.push({ id: u.id, from: u.move.fromPos, to: u.move.toPos, progress: progress(u.move, d.timeS), label: u.name, side, svg: equipmentIcon(u.equipment), selected: u.id === selectedUnit });
   }
   for (const b of Object.values(d.bases)) {
     if (!b.move) continue;

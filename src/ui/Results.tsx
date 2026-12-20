@@ -16,9 +16,9 @@ export function ResultsPanel() {
   const all = Object.values(s.world.missions);
   const mine = (m: Mission) => m.side === side;
   const atUs = (m: Mission) => ownTarget(s.world, m, side, sides);
-  const incoming = all.filter((m) => atUs(m) && !m.result && m.arriveS[m.targetIndex]! > t)
+  const incoming = all.filter((m) => !m.cargo && atUs(m) && !m.result && m.arriveS[m.targetIndex]! > t)
     .sort((a, b) => a.arriveS[a.targetIndex]! - b.arriveS[b.targetIndex]!);
-  const done = all.filter((m) => m.result && !m.parent && (mine(m) || atUs(m)))
+  const done = all.filter((m) => m.result && !m.cargo && !m.parent && (mine(m) || atUs(m)))
     .sort((a, b) => b.arriveS[b.targetIndex]! - a.arriveS[a.targetIndex]! || a.id.localeCompare(b.id));
   const losses = all.filter((m) => mine(m) && (m.lost || m.downed?.length));
 

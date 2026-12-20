@@ -7,7 +7,7 @@
  */
 
 /** Stored in every save and shared link, so old battles replay on the engine that made them. */
-export const ENGINE_VERSION = "0.5.0";
+export const ENGINE_VERSION = "0.8.3";
 
 export interface WorldState {
   readonly engineVersion: string;

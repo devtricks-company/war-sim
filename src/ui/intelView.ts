@@ -1,6 +1,6 @@
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, sideOf } from "../data";
 import type { BaseMarker, IntelRing, MissionDot } from "../render";
-import { airPicture, missionAt, sensorOf, stillThere, type Contact, type LatLon, type World } from "../sim";
+import { airPicture, enemyTargets, missionAt, sensorOf, stillThere, type Contact, type LatLon, type World } from "../sim";
 import { formatDuration } from "./deployView";
 import { intelSideOf, sidesOf, type useUi } from "./store";
 
@@ -32,6 +32,20 @@ export function contactMarkers(s: State): BaseMarker[] {
       badge: c.count ? String(c.count) : "",
       priority: (c.id === s.selectedContactId ? 1e6 : 0) + 500 + Math.round(still * 100),
     });
+  }
+  // The truth replay after a war: where every hidden enemy group really was.
+  if (s.war?.phase === "replay") {
+    const t = s.world.timeS;
+    for (const g of enemyTargets(s.world, side, sidesOf(s.setup), t)) {
+      if (g.kind !== "group") continue;
+      const known = s.world.intel[side].contacts[g.id];
+      const found = !!known && known.goneS === null && Math.hypot(known.lat - g.pos.lat, known.lon - g.pos.lon) < 0.02;
+      out.push({
+        id: `truth:${g.id}`, name: `Really here: ${g.name}${found ? " · you knew" : " · you did not know"}`,
+        lat: g.pos.lat, lon: g.pos.lon, icon: g.cls === "air-defence" ? "◎" : "▲",
+        cls: ["contact", "truth", found ? "found" : "missed"].join(" "), badge: String(g.count), priority: 400,
+      });
+    }
   }
   return out;
 }
@@ -79,7 +93,7 @@ export function intelRings(s: State): IntelRing[] {
 /** Enemy aircraft and missiles your flying radars and ground radars see now, as red dots. */
 export function enemyTrackDots(s: State, t: number): MissionDot[] {
   const side = intelSideOf(s);
-  if (s.setup.control.mode === "both") return []; // both sides are drawn in full already
+  if (s.setup.control.mode === "both" || s.war?.phase === "replay") return []; // both sides are drawn in full already
   return airPicture(s.world, side, sidesOf(s.setup), t).map((a) => ({
     lat: a.pos.lat, lon: a.pos.lon, side: side === "A" ? "B" : "A", kind: a.kind === "missile" ? "missile" : "flight", selected: false,
   }));

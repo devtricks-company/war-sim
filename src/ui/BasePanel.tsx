@@ -1,8 +1,14 @@
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, isControlled } from "../data";
 import { busyCount, roomUsed, unitsAt, weaponsFor, type DUnit } from "../sim";
 import { baseSide, formatClock, formatDuration, visibleSides } from "./deployView";
-import { ago } from "./intelView";
+import { useState } from "react";
+import { equipmentIcon } from "../render";
+import { BringForces } from "./BringForces";
+import { CargoPlanner, WeaponsHere } from "./CargoPanel";
+import { ago, theatreBox } from "./intelView";
 import { intelSideOf, useUi } from "./store";
+import { opensSpec, useSpecSelected } from "./opensSpec";
+import { TypeIcon } from "./TypeIcon";
 
 const KIND: Record<string, string> = {
   air: "Air base", naval: "Naval base", missile: "Missile base", "air-defence": "Air defence site", army: "Army base",
@@ -24,6 +30,11 @@ export function BasePanel() {
   const { here, inbound } = unitsAt(d, b.id);
   const host = COUNTRY_BY_ID.get(b.hostMapId)?.name;
   const building = b.built && b.readyAtS > d.timeS;
+  // A unit far from the war (at home, in Europe or the Pacific): fly the map back to the war so the player can pick a base there.
+  const backToWar = () => {
+    const box = theatreBox(useUi.getState());
+    if (box && (b.lat < box.s || b.lat > box.n || b.lon < box.w || b.lon > box.e)) flyToPoint((box.s + box.n) / 2, (box.w + box.e) / 2, 1.15);
+  };
 
   return (
     <div className="card base-card">
@@ -34,6 +45,7 @@ export function BasePanel() {
       <div className="muted">
         {b.atSea ? "Group at sea" : KIND[b.kind]} · {owner.name}{!b.atSea && host && host !== owner.name ? `, in ${host}` : ""}
       </div>
+      {b.atSea && !b.built && b.readyAtS > d.timeS && <p className="status-line warn">In port or in repair: can sail in {formatDuration(b.readyAtS - d.timeS)} ({formatClock(b.readyAtS)}).</p>}
       {building && <p className="status-line warn">Being built: ready in {formatDuration(b.readyAtS - d.timeS)} ({formatClock(b.readyAtS)}).</p>}
       {b.move && <p className="status-line" title={b.move.why}>Sailing: arrives in {formatDuration(b.move.arriveS - d.timeS)} ({formatClock(b.move.arriveS)}).</p>}
 
@@ -75,11 +87,12 @@ export function BasePanel() {
               ))}
             </tbody>
           </table>
+          <TypeSummary units={here} />
           <h3 className="sub-h">Stationed here</h3>
           {here.length === 0 ? <p className="hint">Nothing.</p> : (
             <ul className="units">
               {here.map((u) => (
-                <UnitRow key={u.id} u={u} yours={yours} moving={movingUnitId === u.id} onMove={() => startMove(u.id)}
+                <UnitRow key={u.id} u={u} yours={yours} moving={movingUnitId === u.id} onMove={(n) => { startMove(u.id, n); backToWar(); }}
                   busy={busyCount(world, u.id)}
                   onMission={u.cls === "aircraft" ? () => startDraft(u.id, "flight") : u.cls === "space" ? () => startPhoto(u.id) : undefined}
                   missionLabel={u.cls === "space" ? "Photo" : "Mission"}
@@ -102,11 +115,19 @@ export function BasePanel() {
           )}
           {yours && (
             <div className="row">
-              {b.atSea && !b.move && <button className="primary" onClick={() => startSail(b.id)}>Sail group…</button>}
+              {b.atSea && !b.move && <button className="primary" disabled={b.readyAtS > d.timeS} title={b.readyAtS > d.timeS ? "Not ready to sail yet" : undefined} onClick={() => startSail(b.id)}>Sail group…</button>}
               <button onClick={() => flyToPoint(b.lat, b.lon, 0.004)}>Zoom in</button>
             </div>
           )}
-          {yours && here.length > 0 && <p className="hint">Drag a unit onto a base on the map, or press Move and click the base.</p>}
+          {!b.atSea || !b.move ? <BringForces baseId={b.id} /> : null}
+          {(b.kind === "air" || b.atSea) && <WeaponsHere baseId={b.id} />}
+          {!b.atSea && b.kind === "air" && (
+            <div className="row cargo-row">
+              <CargoPlanner baseId={b.id} mode="to" />
+              {yours && <CargoPlanner baseId={b.id} mode="from" />}
+            </div>
+          )}
+          {yours && here.length > 0 && <p className="hint">Drag a unit onto a base on the map, or set how many and press Move, then click the base.</p>}
           {!yours && <p className="hint">The computer controls {owner.name}.</p>}
         </>
       )}
@@ -115,10 +136,14 @@ export function BasePanel() {
 }
 
 function UnitRow({ u, yours, moving, onMove, busy, onMission, onFire, missionLabel }: {
-  u: DUnit; yours: boolean; moving: boolean; onMove: () => void; busy: number; onMission?: (() => void) | undefined; onFire?: (() => void) | undefined; missionLabel: string;
+  u: DUnit; yours: boolean; moving: boolean; onMove: (count?: number) => void; busy: number; onMission?: (() => void) | undefined; onFire?: (() => void) | undefined; missionLabel: string;
 }) {
   const e = EQUIPMENT_BY_ID.get(u.equipment);
-  const canMove = yours && u.cls !== "space" && !(e?.kind === "ship" && e.role === "carrier");
+  const openSpec = useUi((st) => st.openSpec);
+  const specSelected = useSpecSelected(u.equipment, u.id);
+  const canMove = yours && u.cls !== "space" && !(e?.kind === "ship" && !!e.aircraft);
+  const [n, setN] = useState(u.count);
+  const count = Math.max(1, Math.min(u.count, Math.round(n) || 1));
   return (
     <li
       draggable={canMove}
@@ -126,13 +151,38 @@ function UnitRow({ u, yours, moving, onMove, busy, onMission, onFire, missionLab
       className={(canMove ? "draggable" : "") + (moving ? " moving" : "")}
       title={e?.summary}
     >
+      <button className={`unit-icon${specSelected ? " selected" : ""}`} {...opensSpec(() => openSpec(u.equipment, u.id))} title="Show its specification" aria-label={`Specification of ${e?.name ?? u.equipment}`} dangerouslySetInnerHTML={{ __html: equipmentIcon(u.equipment) }} />
       <span className="cnt">{u.count}</span>
-      <span className="nm">{u.name}<span className="sub">{e?.name}{busy ? ` · ${busy} busy` : ""}</span></span>
+      <span className="nm">{u.name}<span className="sub">{e?.name}{busy ? ` · ${busy} busy` : ""}</span>{yours && e?.kind === "ship" && !!e.aircraft && <span className="sub with-group">Sails with the whole group: press Sail group below.</span>}</span>
       <span className="acts">
         {yours && onMission && <button className="mini go" onClick={onMission} disabled={u.count < 1}>{missionLabel}</button>}
         {yours && onFire && <button className="mini go" onClick={onFire}>Fire</button>}
-        {canMove && <button className="mini" onClick={onMove}>{moving ? "Pick a base" : "Move"}</button>}
+        {canMove && u.count > 1 && <input className="count-in" type="number" min={1} max={u.count} value={Math.min(n, u.count)} onChange={(ev) => setN(Number(ev.target.value))} title="How many to move" aria-label="How many to move" />}
+        {canMove && <button className="mini" onClick={() => onMove(count < u.count ? count : undefined)}>{moving ? "Pick a base" : "Move"}</button>}
       </span>
     </li>
   );
 }
+
+/** What is at a base by type: "F-15E 24 · KC-135R 70", each with its silhouette (click for the specification). */
+function TypeSummary({ units }: { units: DUnit[] }) {
+  const byType = new Map<string, number>();
+  for (const u of units) if (u.cls !== "space") byType.set(u.equipment, (byType.get(u.equipment) ?? 0) + u.count);
+  if (byType.size === 0) return null;
+  const rows = [...byType].sort((a, b) => b[1] - a[1]);
+  return (
+    <>
+      <h3 className="sub-h">By type</h3>
+      <ul className="type-summary one-col">
+        {rows.map(([eq, n]) => (
+          <li key={eq}>
+            <TypeIcon eq={eq} />
+            <span className="nm">{EQUIPMENT_BY_ID.get(eq)?.name ?? eq}</span>
+            <span className="cnt">{n}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+

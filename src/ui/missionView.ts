@@ -1,4 +1,4 @@
-import type { MissionDot, RouteLine } from "../render";
+import { flightIcon, type MissionDot, type RouteLine } from "../render";
 import { missionAt, missionEndS } from "../sim";
 import { visibleSides } from "./deployView";
 import { enemyTrackDots } from "./intelView";
@@ -6,9 +6,14 @@ import type { useUi } from "./store";
 
 type State = ReturnType<typeof useUi.getState>;
 
+/** Sides whose missions are drawn: yours, or both in the truth replay after a war. */
+export function shownSides(s: State) {
+  return s.war?.phase === "replay" ? new Set(["A", "B"] as const) : visibleSides(s.setup);
+}
+
 /** Routes of the missions the player may see that are still flying, plus the plan being drawn up. */
 export function missionRoutes(s: State): RouteLine[] {
-  const seen = visibleSides(s.setup);
+  const seen: ReadonlySet<string> = shownSides(s);
   const t = s.world.timeS;
   const out: RouteLine[] = [];
   for (const m of Object.values(s.world.missions)) {
@@ -32,7 +37,7 @@ export function missionRoutes(s: State): RouteLine[] {
 
 /** Where every visible mission is right now. Between simulation steps the time is carried forward so motion is smooth. */
 export function missionDots(s: State, nowMs: number): MissionDot[] {
-  const seen = visibleSides(s.setup);
+  const seen: ReadonlySet<string> = shownSides(s);
   const ahead = s.playing ? Math.min(1, (nowMs - s.steppedAt) / 1000) * s.speed : 0;
   const t = s.world.timeS + ahead;
   const out: MissionDot[] = [];
@@ -41,9 +46,11 @@ export function missionDots(s: State, nowMs: number): MissionDot[] {
     if (t >= missionEndS(m) || t < m.leaveS[0]!) continue;
     const st = missionAt(m, t);
     const selected = m.id === s.selectedMissionId;
+    const next = missionAt(m, Math.min(t + 120, missionEndS(m) - 1)).position;
     out.push({
       lat: st.position.lat, lon: st.position.lon, side: m.side, kind: m.kind, selected,
       ...(selected ? { label: m.name } : {}),
+      svg: flightIcon(m.equipment), next, id: m.id,
     });
   }
   out.push(...enemyTrackDots(s, t));

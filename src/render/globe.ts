@@ -31,6 +31,10 @@ export interface GlobeHandlers {
   onClick(point: LatLon, country: Country | null): void;
   /** A click on a base marker. */
   onBaseClick?(id: string): void;
+  /** A unit on the move was clicked (its silhouette on the map). */
+  onUnitClick?(id: string): void;
+  /** A flight or missile in the air was clicked (its silhouette on the map). */
+  onMissionClick?(id: string): void;
   /** Something was dragged from the panels and dropped on a base marker (the drag's text data). */
   onBaseDrop?(id: string, data: string): void;
   /** Called every frame before drawing, to move things that move (missions). */
@@ -55,6 +59,12 @@ export interface MissionDot {
   readonly selected: boolean;
   /** Shown next to the dot (only for the selected mission, to keep the map clean). */
   readonly label?: string;
+  /** Mission id, so a click on its silhouette can select it. */
+  readonly id?: string;
+  /** Silhouette drawn on top of the dot (SVG markup), turned to point along `next`. */
+  readonly svg?: string;
+  /** Where it will be a little later, to point the silhouette along its course. */
+  readonly next?: LatLon;
 }
 
 /** A base drawn on the map. */
@@ -69,6 +79,8 @@ export interface BaseMarker {
   readonly cls: string;
   /** Short text beside the marker, such as the number of aircraft. Empty for none. */
   readonly badge: string;
+  /** Silhouette of the main equipment there (SVG markup); replaces the letter when given. */
+  readonly svg?: string;
   /** Shown before smaller bases when they would overlap. */
   readonly priority: number;
 }
@@ -82,6 +94,10 @@ export interface MovementMarker {
   readonly progress: number;
   readonly label: string;
   readonly side: "A" | "B";
+  /** Silhouette of what is moving (SVG markup), drawn pointing along the route. */
+  readonly svg?: string;
+  /** Shown in the equipment drawer: drawn in the selected colour. */
+  readonly selected?: boolean;
 }
 
 export interface CountryPaint {
@@ -230,6 +246,10 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   dotLabel.style.display = "none";
   labelLayer.appendChild(dotLabel);
   let dotLabelAt: THREE.Vector3 | null = null;
+  /** Silhouettes of flights and missiles in the air, placed every frame. */
+  const MAX_FLIGHT_ICONS = 300;
+  const flightEls: HTMLSpanElement[] = [];
+  let flights: { at: THREE.Vector3; ahead: THREE.Vector3 | null; svg: string; cls: string; id: string }[] = [];
 
   // Layers sit a little above the ground so they draw in order. Near the ground those gaps
   // (up to 4 km) would put the camera under them, so they shrink with the camera's height.
@@ -317,7 +337,16 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   const overlayLabels: { el: HTMLSpanElement; at: THREE.Vector3 }[] = [];
   let baseMarkers: readonly BaseMarker[] = [];
   const baseEls = new Map<string, HTMLDivElement>();
-  const moveLabels: { el: HTMLSpanElement; at: THREE.Vector3 }[] = [];
+  const moveLabels: { el: HTMLSpanElement; at: THREE.Vector3; ahead: THREE.Vector3 | null }[] = [];
+  /** One element per moving unit, kept from tick to tick: rebuilding them while the clock runs would swallow clicks. */
+  const moveEls = new Map<string, HTMLSpanElement>();
+  /** Angle on screen, in degrees clockwise from up, from one point on the globe towards another. */
+  const screenHeading = (a: THREE.Vector3, b: THREE.Vector3, w: number, h: number): number => {
+    projected.copy(a).project(camera);
+    const ax = projected.x * w, ay = projected.y * h;
+    projected.copy(b).project(camera);
+    return (Math.atan2(projected.x * w - ax, projected.y * h - ay) * 180) / Math.PI;
+  };
   const projected = new THREE.Vector3();
 
   const placeLabels = () => {
@@ -430,7 +459,13 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       }
       el.className = "base-marker " + b.cls;
       el.title = b.name;
-      el.firstElementChild!.textContent = b.icon;
+      const iconEl = el.firstElementChild as HTMLElement;
+      const want = b.svg ?? b.icon;
+      if (iconEl.dataset["k"] !== want) {
+        if (b.svg) iconEl.innerHTML = b.svg; else iconEl.textContent = b.icon;
+        iconEl.dataset["k"] = want;
+      }
+      if (b.svg) el.classList.add("has-svg");
       el.lastElementChild!.textContent = b.badge;
       el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
       el.style.display = "";
@@ -439,9 +474,11 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
 
     for (const o of moveLabels) {
       if (o.at.dot(cam) < 1.0) { o.el.style.display = "none"; continue; }
+      const turn = o.ahead ? screenHeading(o.at, o.ahead, w, h) : 0;
       projected.copy(o.at).project(camera);
       o.el.style.display = "";
       o.el.style.transform = `translate(${(((projected.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - projected.y) / 2) * h).toFixed(1)}px) translate(-50%, -50%)`;
+      if (o.ahead) (o.el.firstElementChild as HTMLElement | null)?.style.setProperty("transform", `rotate(${turn.toFixed(0)}deg)`);
     }
 
     for (const o of overlayLabels) {
@@ -502,6 +539,37 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       applyStyle();
     }
     handlers.onFrame?.();
+    {
+      const cam = camera.position;
+      const w = container.clientWidth, h = container.clientHeight;
+      flights.forEach((f, i) => {
+        let el = flightEls[i];
+        if (!el) {
+          el = document.createElement("span");
+          const me = el;
+          // Opens on press, not on release: while the clock runs the flight moves (and this element may show another
+          // flight next frame), so the release can land somewhere else and the click would be lost.
+          me.addEventListener("pointerdown", (e) => {
+            const id = me.dataset["id"];
+            if (!id) return;
+            e.stopPropagation();
+            if (e.button === 0) handlers.onMissionClick?.(id);
+          });
+          me.addEventListener("click", (e) => { if (me.dataset["id"]) e.stopPropagation(); });
+          labelLayer.appendChild(el);
+          flightEls.push(el);
+        }
+        if (el.dataset["id"] !== f.id) el.dataset["id"] = f.id;
+        if (f.at.dot(cam) < 1.0) { el.style.display = "none"; return; }
+        if (el.dataset["svg"] !== f.svg) { el.innerHTML = f.svg; el.dataset["svg"] = f.svg; }
+        if (el.className !== f.cls) el.className = f.cls;
+        const turn = f.ahead ? screenHeading(f.at, f.ahead, w, h) : 0;
+        projected.copy(f.at).project(camera);
+        el.style.display = "";
+        el.style.transform = `translate(${(((projected.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - projected.y) / 2) * h).toFixed(1)}px) translate(-50%, -50%) rotate(${turn.toFixed(0)}deg)`;
+      });
+      for (let i = flights.length; i < flightEls.length; i++) flightEls[i]!.style.display = "none";
+    }
     if (dotLabelAt) {
       const cam = camera.position;
       if (dotLabelAt.dot(cam) < 1.0) dotLabel.style.display = "none";
@@ -648,6 +716,17 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       dotGeom.attributes["position"]!.needsUpdate = true;
       dotGeom.attributes["color"]!.needsUpdate = true;
       dotGeom.computeBoundingSphere();
+      flights = [];
+      for (const d of list) {
+        if (!d.svg || flights.length >= MAX_FLIGHT_ICONS) continue;
+        flights.push({
+          at: latLonToVec(d.lat, d.lon, 1.0025),
+          ahead: d.next ? latLonToVec(d.next.lat, d.next.lon, 1.0025) : null,
+          svg: d.svg,
+          cls: `flight-icon side-${d.side.toLowerCase()}${d.kind === "missile" ? " missile" : ""}${d.selected ? " selected" : ""}${d.id ? " clickable" : ""}`,
+          id: d.id ?? "",
+        });
+      }
       if (label) {
         dotLabel.textContent = label.label!;
         dotLabelAt = latLonToVec(label.lat, label.lon, 1);
@@ -709,8 +788,8 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         moveGroup.remove(child);
         (child as THREE.Line).geometry.dispose();
       }
-      for (const l of moveLabels) l.el.remove();
       moveLabels.length = 0;
+      const keep = new Set<string>();
       for (const m of moves) {
         const inv = inverse(m.from, m.to);
         const n = Math.max(8, Math.ceil(inv.distanceM / 20_000));
@@ -721,13 +800,39 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         moveGroup.add(ln);
         if (!m.label) continue; // groups at sea: their own marker moves, so no extra label
         const at = direct(m.from, inv.initialBearingDeg, inv.distanceM * m.progress);
-        const el = document.createElement("span");
-        el.className = `move-dot side-${m.side.toLowerCase()}`;
-        el.title = m.label;
-        el.textContent = m.label;
-        labelLayer.appendChild(el);
-        moveLabels.push({ el, at: latLonToVec(at.lat, at.lon, 1) });
+        const key = `${m.svg ? "icon" : "dot"}:${m.id}`;
+        keep.add(key);
+        let el = moveEls.get(key);
+        if (!el) {
+          el = document.createElement("span");
+          el.dataset["id"] = m.id;
+          if (m.svg) {
+            // Opens on press, not on release: the icon moves while the clock runs and could slip away before the release.
+            el.addEventListener("pointerdown", (e) => {
+              e.stopPropagation();
+              if (e.button === 0) handlers.onUnitClick?.(m.id);
+            });
+            el.addEventListener("click", (e) => e.stopPropagation());
+          }
+          labelLayer.appendChild(el);
+          moveEls.set(key, el);
+        }
+        if (el.title !== m.label) el.title = m.label;
+        let ahead: THREE.Vector3 | null = null;
+        if (m.svg) {
+          const cls = `move-icon side-${m.side.toLowerCase()}${m.selected ? " selected" : ""}`;
+          if (el.className !== cls) el.className = cls;
+          if (el.dataset["svg"] !== m.svg) { el.innerHTML = m.svg; el.dataset["svg"] = m.svg; }
+          const nx = direct(m.from, inv.initialBearingDeg, Math.min(inv.distanceM, inv.distanceM * m.progress + 50_000));
+          ahead = latLonToVec(nx.lat, nx.lon, 1);
+        } else {
+          const cls = `move-dot side-${m.side.toLowerCase()}`;
+          if (el.className !== cls) el.className = cls;
+          if (el.textContent !== m.label) el.textContent = m.label;
+        }
+        moveLabels.push({ el, at: latLonToVec(at.lat, at.lon, 1), ahead });
       }
+      for (const [key, el] of moveEls) if (!keep.has(key)) { el.remove(); moveEls.delete(key); }
       dirty = true;
     },
     dispose(): void {

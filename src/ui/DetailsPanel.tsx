@@ -2,6 +2,7 @@ import { COUNTRY_BY_ID, FORCES_BY_MAP_ID, isControlled, sideOf, sheetTotals } fr
 import { formatKm, formatNm } from "../render";
 import { inverse } from "../shared";
 import { BasePanel } from "./BasePanel";
+import { CountryBases } from "./CountryBases";
 import { Planner } from "./Planner";
 import { PhotoPlanner, ReconPanel } from "./Recon";
 import { ResultsPanel } from "./Results";
@@ -44,6 +45,7 @@ export function DetailsPanel() {
             <button onClick={() => flyToCountry(country.id)}>Fly here</button>
           </div>
           <ForcesCard id={country.id} onOpen={() => openSheet(country.id)} />
+          <CountryBases mapId={country.id} />
         </div>
       )}
 

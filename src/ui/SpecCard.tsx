@@ -1,0 +1,190 @@
+import { useEffect } from "react";
+import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, FORCES, ISO3_TO_NUMERIC, PHOTOS, loadsFor, type Equipment, type Sourced, type WarSetup } from "../data";
+import { missionAt, type Mission } from "../sim";
+import { formatClock, formatDuration } from "./deployView";
+import { equipmentIcon } from "../render";
+import { Num } from "./CapabilitySheet";
+import { useUi } from "./store";
+
+/** Labels for the catalogue's fields, in the order they are shown. Fields not listed are not shown. */
+const FIELDS: [string, string][] = [
+  ["role", "Role"], ["layer", "Defence layer"], ["platform", "Based on"], ["threat", "Threat class"], ["launch", "Launched from"],
+  ["target", "Hits"], ["signature", "Radar signature"], ["carrier", "Flies from ships"],
+  ["maxSpeedKmh", "Top speed, km/h"], ["cruiseSpeedKmh", "Cruise speed, km/h"], ["speedKmh", "Speed near target, km/h"],
+  ["maxSpeedKn", "Top speed, knots"], ["combatRadiusKm", "Combat radius, km"], ["rangeKm", "Range, km"],
+  ["enduranceH", "Endurance, hours"], ["airRefuel", "Refuels in the air"], ["fuelOffloadKg", "Fuel it can give, kg"], ["payloadKg", "Cargo it carries, kg"],
+  ["sensorRangeKm", "Sees out to, km"], ["radarRangeKm", "Radar range, km"], ["maxAltitudeKm", "Highest intercept, km"],
+  ["warheadKg", "Warhead, kg"], ["weightKg", "Weight, kg"], ["cepM", "Accuracy (half land within), m"], ["guidance", "Guidance"],
+  ["jammable", "Can be jammed"], ["manoeuvring", "Manoeuvres to dodge"],
+  ["launchersPerBattery", "Launchers per battery"], ["interceptorsPerLauncher", "Interceptors per launcher"],
+  ["reloadMin", "Reload, minutes"], ["interceptorCostUsd", "Cost per interceptor, US$"],
+  ["missileCells", "Missile cells"], ["aircraft", "Aircraft on board"],
+  ["sensor", "Sensor"], ["resolutionM", "Sees detail down to, m"], ["revisitH", "Passes over the same place every, hours"],
+  ["blockedByCloud", "Blind in cloud and at night"],
+];
+
+const KIND: Record<Equipment["kind"], string> = {
+  aircraft: "Aircraft", drone: "Drone", missile: "Missile or bomb", "air-defence": "Air defence system", ship: "Ship", satellite: "Satellite", radar: "Radar",
+};
+
+const isSourced = (v: unknown): v is Sourced => typeof v === "object" && v !== null && "value" in v && "source" in v;
+const words = (s: string) => s.replace(/-/g, " ");
+
+function Value({ v }: { v: unknown }) {
+  if (isSourced(v)) return <Num s={v} />;
+  if (typeof v === "boolean") return <>{v ? "Yes" : "No"}</>;
+  if (typeof v === "string") return <>{words(v)}</>;
+  return null;
+}
+
+/**
+ * The specification drawer: opens on the left when an equipment silhouette is clicked (a unit at a
+ * base, a unit on the move, or a flight or missile on the map or in Operations). A photo of the
+ * real equipment with its credit, what this unit or mission is doing, the published figures, and
+ * the sources.
+ */
+export function SpecCard() {
+  const { specId, specUnit, specMission, closeSpec, deployment, world, setup } = useUi();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeSpec(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [closeSpec]);
+  const e = specId ? EQUIPMENT_BY_ID.get(specId) : undefined;
+  if (!e) return null;
+  const rec = e as unknown as Record<string, unknown>;
+  const unit = specUnit ? deployment.units[specUnit] : undefined;
+  const mission = specMission ? world.missions[specMission] : undefined;
+  const origin = COUNTRY_BY_ID.get(ISO3_TO_NUMERIC[e.origin] ?? "")?.name ?? e.origin;
+  const loads = loadsFor(e.id);
+  const defences = "airDefence" in e ? e.airDefence : [];
+  const photo = PHOTOS[e.id];
+  const users = operators(e.id);
+  return (
+    <aside className="spec-drawer" role="dialog" aria-label={`${e.name} specification`}>
+      <div className="spec-drawer-head">
+        <div className="spec-head">
+          <span className="spec-icon" dangerouslySetInnerHTML={{ __html: equipmentIcon(e.id) }} />
+          <div>
+            <div className="big">{e.name}</div>
+            <div className="muted">{KIND[e.kind]} · made in {origin}</div>
+          </div>
+        </div>
+        <button className="x" onClick={closeSpec} aria-label="Close">×</button>
+      </div>
+      <div className="spec-drawer-body">
+        {photo ? (
+          <figure className="spec-photo">
+            <img src={photo.file} alt={e.name} loading="lazy" />
+            <figcaption>
+              Photo: <a href={photo.page} target="_blank" rel="noreferrer">{photo.author || "Wikimedia Commons"}</a>
+              {" · "}{photo.licenseUrl ? <a href={photo.licenseUrl} target="_blank" rel="noreferrer">{photo.license}</a> : photo.license}
+            </figcaption>
+          </figure>
+        ) : (
+          <div className="spec-photo none"><span dangerouslySetInnerHTML={{ __html: equipmentIcon(e.id) }} /><span className="hint">No photo yet</span></div>
+        )}
+        {mission && <MissionBlock m={mission} />}
+        {unit && !mission && (
+          <div className="spec-block">
+            <h3 className="sub-h">This unit</h3>
+            <p>{unit.name}: {unit.count} at {deployment.bases[unit.move?.to ?? unit.base]?.name}{unit.move ? ` (on the way, arrives ${formatClock(unit.move.arriveS)})` : ""}.</p>
+          </div>
+        )}
+        <p>{e.summary}</p>
+        <h3 className="sub-h">Specifications</h3>
+        <table className="spec-table">
+          <tbody>
+            {FIELDS.filter(([k]) => rec[k] !== undefined).map(([k, label]) => (
+              <tr key={k}><td>{label}</td><td><Value v={rec[k]} /></td></tr>
+            ))}
+          </tbody>
+        </table>
+        {"envelopes" in e && (
+          <>
+            <h3 className="sub-h">Against each threat</h3>
+            <table className="spec-table">
+              <thead><tr><td>Threat</td><td>Range, km</td><td>Chance per interceptor</td></tr></thead>
+              <tbody>
+                {e.envelopes.map((v) => <tr key={v.threat}><td>{v.threat}</td><td><Num s={v.rangeKm} /></td><td><Num s={v.pk} /></td></tr>)}
+              </tbody>
+            </table>
+            <p className="hint">These are the published or estimated figures. In battle the game uses its own simple chances, the same for every country (see Results, "Why?").</p>
+          </>
+        )}
+        {defences.length > 0 && <p className="hint">Air defence on board: {defences.map((d) => EQUIPMENT_BY_ID.get(d)?.name ?? d).join(", ")}.</p>}
+        {loads.length > 0 && (
+          <>
+            <h3 className="sub-h">Strike loads per aircraft</h3>
+            <table className="spec-table">
+              <tbody>{loads.map((l) => <tr key={l.weapon}><td>{EQUIPMENT_BY_ID.get(l.weapon)?.name ?? l.weapon}</td><td><Num s={l.perAircraft} /></td></tr>)}</tbody>
+            </table>
+          </>
+        )}
+        {users.length > 0 && (
+          <>
+            <h3 className="sub-h">Who has it in this war</h3>
+            <table className="spec-table">
+              <tbody>{users.map((x) => <tr key={x.country}><td>{x.name}</td><td>{x.count.toLocaleString("en-GB")}{x.estimate ? " (est.)" : ""}</td></tr>)}</tbody>
+            </table>
+            <p className="hint">Published numbers before the war{visibleNote(setup)}.</p>
+          </>
+        )}
+        {e.note && <p className="hint">{e.note}</p>}
+        <p className="hint">Hover a number to see its source and date; "est." marks our own estimates. Sources: {e.sources.map((s, i) => <a key={s} href={s} target="_blank" rel="noreferrer">{i ? ", " : ""}{new URL(s).hostname.replace(/^www\./, "")}</a>)}.</p>
+      </div>
+    </aside>
+  );
+}
+
+/** What the flight or missile that was clicked is doing now. */
+function MissionBlock({ m }: { m: Mission }) {
+  const { world, deployment } = useUi();
+  const s = missionAt(m, world.timeS);
+  const unit = deployment.units[m.unit];
+  const toTarget = m.arriveS[m.targetIndex]! - world.timeS;
+  const status = s.status === "holding" && m.kind === "tanker" ? "On station" : s.status === "holding" && m.cargo ? (s.next < m.targetIndex ? "Loading" : "Unloading") : STATUS[s.status];
+  return (
+    <div className="spec-block mission">
+      <h3 className="sub-h">In this mission</h3>
+      <div className="big-ish">{m.name}</div>
+      <table className="spec-table">
+        <tbody>
+          <tr><td>Status</td><td>{status}</td></tr>
+          {unit && <tr><td>From</td><td>{unit.name}</td></tr>}
+          <tr><td>How many</td><td>{m.count}</td></tr>
+          {s.status !== "lost" && s.status !== "landed" && s.status !== "arrived" && <tr><td>Next</td><td>{s.status === "holding" ? `Leaves ${m.labels[s.next]?.toLowerCase()}` : m.labels[s.next]} in {formatDuration(s.etaS)}</td></tr>}
+          {m.aim && <tr><td>Target</td><td>{m.aim.name}</td></tr>}
+          {m.aim?.weapon && <tr><td>Weapons</td><td>{m.aim.weapons} × {EQUIPMENT_BY_ID.get(m.aim.weapon)?.name ?? m.aim.weapon}</td></tr>}
+          {m.cargo && <tr><td>Cargo</td><td>{m.cargo.amount} × {EQUIPMENT_BY_ID.get(m.cargo.weapon)?.name}</td></tr>}
+          {toTarget > 0 && <tr><td>{m.labels[m.targetIndex]}</td><td>in {formatDuration(toTarget)} ({formatClock(m.arriveS[m.targetIndex]!)})</td></tr>}
+          {s.fuel !== null && <tr><td>Fuel</td><td>{Math.round(s.fuel * 100)}%</td></tr>}
+        </tbody>
+      </table>
+      {m.result && <p className="status-line">{m.result}</p>}
+      {m.lost && <p className="status-line warn">{m.lost.why}</p>}
+      <p className="hint">{m.why}</p>
+    </div>
+  );
+}
+
+const STATUS: Record<string, string> = {
+  preparing: "Preparing", outbound: "Outbound", holding: "Over the point", returning: "Returning",
+  landed: "Landed", flying: "In flight", arrived: "Arrived", lost: "Shot down",
+};
+
+/** Countries in the game that have this equipment, from the published figures (not where it is now). */
+function operators(id: string): { country: string; name: string; count: number; estimate: boolean }[] {
+  const out: { country: string; name: string; count: number; estimate: boolean }[] = [];
+  for (const c of FORCES) {
+    let n = 0, est = false;
+    for (const u of c.units) if (u.equipment === id) { n += Math.round(u.count.value); est ||= !!u.count.estimate; }
+    for (const st of c.stocks) if (st.equipment === id) { n += Math.round(st.count.value); est ||= !!st.count.estimate; }
+    if (n > 0) out.push({ country: c.id, name: COUNTRY_BY_ID.get(ISO3_TO_NUMERIC[c.id] ?? "")?.name ?? c.id, count: n, estimate: est });
+  }
+  return out.sort((a, b) => b.count - a.count);
+}
+
+function visibleNote(setup: WarSetup): string {
+  return setup.A.countries.length + setup.B.countries.length > 0 ? "; where the enemy's units are now is only known from reconnaissance" : "";
+}
