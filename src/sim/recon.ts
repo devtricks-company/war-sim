@@ -20,7 +20,7 @@
  */
 import { EQUIPMENT_BY_ID, cloudChance, countryAt, type Equipment } from "../data";
 import { DEG, dcos, dsin, distanceM } from "./detmath";
-import { progress, type DBase, type DUnit, type LatLon, type Side, type SideOf } from "./deployment";
+import { occupiedBases, progress, type DBase, type DUnit, type LatLon, type Side, type SideOf } from "./deployment";
 import { missionAt, type Mission, type World } from "./missions";
 import { roll } from "./random";
 import { alongRoute } from "./searoute";
@@ -264,8 +264,10 @@ export function enemyTargets(w: World, side: Side, sideOf: SideOf, t: number): T
     const c = d.countries[country];
     return !!c && sideOf(c.mapId) === enemy;
   };
+  const occupied = occupiedBases(d);
   for (const b of Object.values(d.bases)) {
     if (!isEnemy(b.country)) continue;
+    if (b.atSea && !occupied.has(b.id)) continue; // a group whose last ship has left: nothing there
     out.push({
       id: `base:${b.id}`, kind: "base", country: b.country, baseId: b.id, unitId: null, equipment: null, count: 0,
       name: b.name, pos: basePosition(b, t), emits: false, sam: null, publicSite: !b.built && !b.atSea, cls: null,

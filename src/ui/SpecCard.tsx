@@ -1,10 +1,38 @@
 import { useEffect } from "react";
-import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, FORCES, ISO3_TO_NUMERIC, PHOTOS, loadsFor, type Equipment, type Sourced, type WarSetup } from "../data";
-import { missionAt, type Mission } from "../sim";
+import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, FORCES, ISO3_TO_NUMERIC, PHOTOS, isControlled, loadsFor, type Equipment, type Sourced, type WarSetup } from "../data";
+import { carriesAircraft, missionAt, unitsAt, type DUnit, type Mission } from "../sim";
+import { shipSail } from "./BasePanel";
 import { formatClock, formatDuration } from "./deployView";
 import { equipmentIcon } from "../render";
 import { Num } from "./CapabilitySheet";
 import { useUi } from "./store";
+
+/**
+ * Orders for one of your ships, right in its drawer: sail it on its own, sail its whole group, or
+ * send it to join another group or a port.
+ */
+function ShipOrders({ u }: { u: DUnit }) {
+  const { deployment: d, setup, startSailShip, startSail, startMove, sailingUnitId, sailingBaseId, movingUnitId } = useUi();
+  if (u.cls !== "ship" || u.move || !isControlled(setup, u.mapId)) return null;
+  const b = d.bases[u.base];
+  if (!b) return null;
+  if (b.move) return <p className="hint">Sailing with {b.name}: arrives {formatClock(b.move.arriveS)}.</p>;
+  const here = unitsAt(d, b.id).here;
+  const others = here.length > 1;
+  const notReady = b.atSea && b.readyAtS > d.timeS;
+  const sail = shipSail(u, others, b.atSea, notReady, sailingUnitId === u.id, () => startSailShip(u.id));
+  const ships = here.filter((x) => x.cls === "ship").length;
+  return (
+    <>
+      {b.atSea && <p className="hint">{ships > 1 ? `In a group of ${ships} ships.` : "Sailing on its own."}{notReady ? ` In port or in repair: can sail in ${formatDuration(b.readyAtS - d.timeS)}.` : ""}</p>}
+      <div className="row spec-orders">
+        <button className="primary" onClick={sail.onClick} disabled={sail.disabled} title={sail.title}>{sail.label}</button>
+        {b.atSea && others && <button onClick={() => startSail(b.id)} disabled={notReady}>{sailingBaseId === b.id ? "Click the sea" : "Sail whole group…"}</button>}
+        {!carriesAircraft(u) && <button onClick={() => startMove(u.id)} title="Then click a group at sea or a port on the map">{movingUnitId === u.id ? "Click a group or port" : "Join a group or port…"}</button>}
+      </div>
+    </>
+  );
+}
 
 /** Labels for the catalogue's fields, in the order they are shown. Fields not listed are not shown. */
 const FIELDS: [string, string][] = [
@@ -89,6 +117,7 @@ export function SpecCard() {
           <div className="spec-block">
             <h3 className="sub-h">This unit</h3>
             <p>{unit.name}: {unit.count} at {deployment.bases[unit.move?.to ?? unit.base]?.name}{unit.move ? ` (on the way, arrives ${formatClock(unit.move.arriveS)})` : ""}.</p>
+            <ShipOrders u={unit} />
           </div>
         )}
         <p>{e.summary}</p>

@@ -57,6 +57,17 @@ Exact versions, no `^`, so every install is the same. `package-lock.json` pins t
 - Countries in the war show their bases on the map (✈ air base, ⚓ port, M missiles, D air defence, ⛴ group at sea). The number is how many aircraft are there. Enemy bases show, but not what is in them.
 - Click a base to see its units and how full it is. Drag a unit onto another base, or press **Move** and click the base. The game says how long the move takes, or why it is not allowed (no room, wrong kind of base, not your side, no transport aircraft, still being built).
 - Carrier groups: click the group, press **Sail group…**, click a point at sea. Its aircraft go with it.
+- Every ship is its own unit with its own icon. A unit of three destroyers in a country file becomes
+  three ships in the game (named when the file gives `names`, otherwise "(1 of 3)"). A group at sea
+  shows its carrier in the middle and each other ship around it; clicking any of them opens that
+  ship's drawer (photo, specification and orders) and the group's panel. Each ship can then:
+  - **Sail alone…** (or **Sail…**): it leaves its group or port and sails as a group of its own. A
+    carrier or assault ship takes its aircraft along and the other ships stay where they were.
+  - **Sail whole group…**: everything in the group sails together, as before.
+  - **Join a group or port…**: then click a group at sea (any of its ships) or a naval base.
+  Each carrier and assault ship leads its own group, so two carriers never share one icon.
+  The order is `sailShip` (`orderShipSail` in `src/sim/missions.ts`); a group whose last ship has
+  left disappears from the map and from the enemy's target list.
 - Ships sail through water, never over land: they follow sea lanes through the real straits and canals (Hormuz, Bab el-Mandeb, Suez, Gibraltar, Panama, Malacca and others) and the trip time comes from that route. The route is drawn on the map and named in the move's description. Lanes are in `src/data/sealanes.ts` and the routing in `src/sim/searoute.ts`; a point the ships can't reach (the Caspian Sea) is refused.
 - **Build base** in the top bar: a forward air base on your own or an allied country's land, ready after 3 days.
 - The rules (room at bases, speeds, build time) are in `RULES` at the top of `src/sim/deployment.ts`. They are game rules, not real-world figures.

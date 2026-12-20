@@ -1,6 +1,6 @@
 import { EQUIPMENT_BY_ID, isControlled, sideOf, type WarSetup } from "../data";
 import { equipmentIcon, type BaseMarker, type MovementMarker } from "../render";
-import { alongRoute, progress, roomUsed, unitsAt, type Contact, type DBase, type Deployment, type DUnit, type Side } from "../sim";
+import { alongRoute, occupiedBases, progress, roomUsed, shipsAt, unitsAt, type Contact, type DBase, type Deployment, type DUnit, type Side } from "../sim";
 
 /** Sides whose forces the player may see in full. The other side's bases show, but not what is in them. */
 export function visibleSides(setup: WarSetup): Set<Side> {
@@ -27,20 +27,23 @@ export function baseSide(d: Deployment, setup: WarSetup, b: DBase): Side | undef
  * bases are public, but a base built during the war or a group at sea must be found first, and then
  * shows where it was seen. What is inside shows once a sensor has looked.
  */
-export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string | null, intel?: Readonly<Record<string, Contact>>): BaseMarker[] {
+export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string | null, intel?: Readonly<Record<string, Contact>>, specUnit: string | null = null): BaseMarker[] {
   const seen = visibleSides(setup);
   const out: BaseMarker[] = [];
+  const occupied = occupiedBases(d);
   for (const b of Object.values(d.bases)) {
     const side = baseSide(d, setup, b);
     if (!side) continue;
-    const used = roomUsed(d, b.id);
     const known = seen.has(side);
+    // A group of your own whose last ship has left is gone. (An enemy one still shows where it was seen.)
+    if (known && b.atSea && !occupied.has(b.id)) continue;
+    const used = roomUsed(d, b.id);
     const contact = known ? undefined : intel?.[`base:${b.id}`];
     if (!known && (b.built || b.atSea) && !contact) continue;
     const owner = d.countries[b.country]!;
     const pos = contact && (b.built || b.atSea) ? contact : b.move ? alongRoute(b.move.route, progress(b.move, d.timeS)).at : b;
     const seenAircraft = contact?.contents?.reduce((n, c) => n + (isAircraft(c.equipment) ? c.count : 0), 0) ?? 0;
-    const badge = !known ? (contact?.contents ? (seenAircraft ? `${seenAircraft}?` : "seen") : "") : b.atSea ? `${used.aircraft} ac` : used.aircraft ? `${used.aircraft}` : "";
+    const badge = !known ? (contact?.contents ? (seenAircraft ? `${seenAircraft}?` : "seen") : "") : b.atSea ? (b.capacity.aircraft || used.aircraft ? `${used.aircraft} ac` : "") : used.aircraft ? `${used.aircraft}` : "";
     out.push({
       id: b.id,
       name: `${b.name} (${owner.name})`,
@@ -56,6 +59,7 @@ export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string |
       ].join(" "),
       badge,
       ...(known ? mainIcon(d, b) : {}),
+      ...(known && b.atSea ? formation(d, b, specUnit) : {}),
       priority: (b.id === selectedId ? 1e6 : 0) + (b.atSea ? 5000 : 0) + (b.kind === "air" ? 1000 : 0) + used.aircraft + used.ships * 10 + used.airDefence,
     });
   }
@@ -76,6 +80,19 @@ export function mainUnit(d: Deployment, b: DBase): DUnit | undefined {
 function mainIcon(d: Deployment, b: DBase): { svg: string } | Record<string, never> {
   const u = mainUnit(d, b);
   return u ? { svg: equipmentIcon(u.equipment) } : {};
+}
+
+/**
+ * A group at sea of your own: every ship gets its own icon. The carrier (or the first ship) is the
+ * main icon and the others sit around it; each opens its drawer when clicked.
+ */
+function formation(d: Deployment, b: DBase, specUnit: string | null): Pick<BaseMarker, "svg" | "lead" | "leadSelected" | "ships"> {
+  const [lead, ...rest] = shipsAt(d, b.id); // the carrier first
+  if (!lead) return {};
+  return {
+    svg: equipmentIcon(lead.equipment), lead: lead.id, leadSelected: lead.id === specUnit,
+    ships: rest.map((u) => ({ unit: u.id, name: u.name, svg: equipmentIcon(u.equipment), selected: u.id === specUnit })),
+  };
 }
 
 function isAircraft(id: string): boolean {

@@ -181,10 +181,17 @@ export function initialDeployment(countries: readonly CheckedForces[]): Deployme
     for (const u of c.units) {
       const e = EQUIPMENT_BY_ID.get(u.equipment);
       if (!e) throw new Error(`${c.id} unit ${u.id}: unknown equipment ${u.equipment}`);
-      units[`${c.id}:${u.id}`] = {
+      const count = Math.max(1, Math.round(u.count.value));
+      const unit: DUnit = {
         id: `${c.id}:${u.id}`, country: c.id, mapId: c.mapId, name: u.name, equipment: u.equipment,
-        count: Math.max(1, Math.round(u.count.value)), cls: classOf(e), base: `${c.id}:${u.base}`, move: null,
+        count, cls: classOf(e), base: `${c.id}:${u.base}`, move: null,
       };
+      if (unit.cls !== "ship" || count === 1) { units[unit.id] = unit; continue; }
+      // Every ship is its own unit, so each one shows on the map and takes its own orders.
+      for (let k = 1; k <= count; k++) {
+        const id = `${unit.id}.${k}`;
+        units[id] = { ...unit, id, count: 1, name: u.names?.length === count ? u.names[k - 1]! : `${u.name} (${k} of ${count})` };
+      }
     }
   }
   // Room: the base's default, or half as much again as was there before the war, whichever is more.
@@ -252,8 +259,32 @@ export function unitsAt(d: Deployment, baseId: string): { here: DUnit[]; inbound
   return { here, inbound };
 }
 
-/** Ships that carry a group's aircraft (carriers and amphibious assault ships) move with the whole group. */
-const isCarrier = (u: DUnit) => { const e = EQUIPMENT_BY_ID.get(u.equipment); return e?.kind === "ship" && !!e.aircraft; };
+/**
+ * Ships that carry aircraft (carriers and amphibious assault ships). Each leads a group at sea: its
+ * aircraft live on the group, so it sails with the group and never leaves it.
+ */
+export const carriesAircraft = (u: DUnit): boolean => { const e = EQUIPMENT_BY_ID.get(u.equipment); return e?.kind === "ship" && !!e.aircraft; };
+const isCarrier = carriesAircraft;
+
+/**
+ * Bases with something at them or on the way to them. A group at sea whose last ship has left is
+ * not in this set: it is no longer drawn, found or aimed at.
+ */
+export function occupiedBases(d: Deployment): Set<string> {
+  const out = new Set<string>();
+  for (const u of Object.values(d.units)) {
+    if (u.count < 1) continue;
+    out.add(u.move ? u.move.to : u.base);
+  }
+  return out;
+}
+
+/** Ships at a base, not counting ones that have left: the group's carrier (if any) first, then by id. */
+export function shipsAt(d: Deployment, baseId: string): DUnit[] {
+  return Object.values(d.units)
+    .filter((u) => u.base === baseId && !u.move && u.cls === "ship" && u.count >= 1)
+    .sort((a, b) => Number(isCarrier(b)) - Number(isCarrier(a)) || a.id.localeCompare(b.id));
+}
 
 /** Where a base is, or for a group under way, where it is going (units fly to meet it there). */
 function posOf(b: DBase): LatLon {
@@ -312,12 +343,15 @@ export function planMove(d: Deployment, unitId: string, toBaseId: string, sideOf
   if (!from) return { ok: false, reason: "The unit's base no longer exists." };
   if (u.move) return { ok: false, reason: `${u.name} is already on its way to ${d.bases[u.move.to]?.name}. Wait until it arrives.` };
   if (u.base === toBaseId) return { ok: false, reason: `${u.name} is already at ${to.name}.` };
-  if (isCarrier(u)) return { ok: false, reason: "A ship that carries the group's aircraft moves with its whole group: sail the group on the map instead." };
+  if (isCarrier(u)) return { ok: false, reason: `${u.name} carries the group's aircraft, so it leads its own group and cannot join another or go into port. Sail it on the map instead.` };
   if (from.move && from.atSea) return { ok: false, reason: `${from.name} is sailing. Wait until it arrives before moving units off it.` };
   if (to.built && to.readyAtS > d.timeS) return { ok: false, reason: `${to.name} is still being built. It is ready in ${hours((to.readyAtS - d.timeS) / H)}.` };
 
   const station = stationProblem(u, to);
   if (station) return { ok: false, reason: station };
+  if (u.cls === "aircraft" && to.atSea && to.capacity.aircraft === 0) {
+    return { ok: false, reason: `${to.name} has no carrier or assault ship for aircraft to fly from.` };
+  }
   const access = accessProblem(d, u.country, to, sideOf);
   if (access) return { ok: false, reason: access };
 
@@ -456,9 +490,67 @@ export function orderGroupMove(d: Deployment, baseId: string, to: LatLon, sideOf
   if (!sea) return { ok: false, reason: `${b.name} cannot reach that point by sea. Choose a point it can sail to.` };
   const kmh = kn * RULES.shipSpeedShare * 1.852;
   const h = RULES.shipPrepH + sea.lengthM / 1000 / kmh;
-  const why = `Takes ${hours(h)}: about ${km(sea.lengthM)} km by sea${passagesText(sea.passages)} at ${Math.round(kn * RULES.shipSpeedShare)} knots (the slowest ship sets the pace), plus ${RULES.shipPrepH} h to sail.`;
+  const why = `Takes ${hours(h)}: about ${km(sea.lengthM)} km by sea${passagesText(sea.passages)} at ${Math.round(kn * RULES.shipSpeedShare)} knots${ships.length > 1 ? " (the slowest ship sets the pace)" : ""}, plus ${RULES.shipPrepH} h to sail.`;
   const move: GroupMove = { from, to: { lat: to.lat, lon: to.lon }, departS: d.timeS, arriveS: d.timeS + Math.round(h * H), why, route: sea.points };
   return { ok: true, why, value: { ...d, bases: { ...d.bases, [baseId]: { ...b, move } } } };
+}
+
+/**
+ * Moves ships out of where they are (a group at sea or a port) into a new group at sea at the same
+ * place, which can then sail on its own. Deterministic ids: "ISO3:sea-N", the first free N.
+ */
+function formGroup(d: Deployment, unitIds: readonly string[], from: DBase, name: string): { d: Deployment; id: string } {
+  const country = d.units[unitIds[0]!]!.country;
+  let n = 1;
+  while (d.bases[`${country}:sea-${n}`]) n++;
+  const id = `${country}:sea-${n}`;
+  const units: Record<string, DUnit> = { ...d.units };
+  for (const uid of unitIds) units[uid] = { ...units[uid]!, base: id };
+  const base: DBase = {
+    id, country, hostMapId: d.countries[country]?.mapId ?? from.hostMapId, name, lat: from.lat, lon: from.lon,
+    kind: "naval", atSea: true, built: false, readyAtS: from.atSea ? from.readyAtS : 0,
+    capacity: { aircraft: carrierRoom(units, id), launchers: 0, airDefence: 0, ships: RULES.groupShips }, move: null,
+  };
+  return { d: { ...d, units, bases: { ...d.bases, [id]: base } }, id };
+}
+
+/**
+ * Sails one ship to a point at sea, apart from the others.
+ * - A ship in a group leaves it and sails as a group of its own.
+ * - A carrier or assault ship keeps its group, because its aircraft live there; the other ships
+ *   stay where they are as a group of their own. (To take them along, sail the whole group.)
+ * - A ship in port leaves as a group of its own.
+ * - A ship that is already alone just sails.
+ */
+export function sailShipAlone(d: Deployment, unitId: string, to: LatLon, sideOf: SideOf): Outcome<Deployment> {
+  const u = d.units[unitId];
+  if (!u) return { ok: false, reason: "Unknown unit." };
+  if (u.cls !== "ship") return { ok: false, reason: `${u.name} is not a ship.` };
+  if (u.count < 1) return { ok: false, reason: `${u.name} is lost.` };
+  if (u.move) return { ok: false, reason: `${u.name} is already on its way to ${d.bases[u.move.to]?.name}. Wait until it arrives.` };
+  const from = d.bases[u.base];
+  if (!from) return { ok: false, reason: "The ship's base no longer exists." };
+  if (from.move) return { ok: false, reason: `${from.name} is sailing. Wait until it arrives.` };
+  const others = Object.values(d.units).filter((x) => x.base === from.id && !x.move && x.id !== u.id && x.count >= 1);
+  let dd = d, groupId: string, note = "";
+  if (from.atSea && isCarrier(u)) {
+    groupId = from.id;
+    const stay = others.filter((x) => x.cls === "ship");
+    if (stay.length > 0) {
+      dd = formGroup(d, stay.map((x) => x.id), from, `Ships from ${from.name}`).d;
+      note = ` Its aircraft go with it; ${stay.length === 1 ? stay[0]!.name : `the other ${stay.length} ships`} stay${stay.length === 1 ? "s" : ""} here.`;
+    }
+  } else if (from.atSea && others.length === 0) {
+    groupId = from.id;
+  } else {
+    const f = formGroup(d, [u.id], from, u.name);
+    dd = f.d;
+    groupId = f.id;
+    note = from.atSea ? ` It leaves ${from.name}.` : ` It leaves port at ${from.name}.`;
+  }
+  const r = orderGroupMove(dd, groupId, to, sideOf);
+  if (!r.ok) return { ok: false, reason: r.reason.split(dd.bases[groupId]!.name).join(u.name) };
+  return { ok: true, why: r.why + note, value: r.value };
 }
 
 /** Builds a new forward base for a country at a point on land. Ready after RULES.buildHours. */

@@ -89,7 +89,7 @@ describe("missile launches", () => {
     expect(refused(orderLaunch(game(), { unit: "IRN:srbm-west", weapon: "fateh-110", count: 4, target: NEVATIM }, both))).toMatch(/Out of range/);
   });
   it("fires Tomahawks from destroyers", () => {
-    const w = ok(orderLaunch(game(), { unit: "USA:ddg-lincoln", weapon: "tomahawk", count: 30, target: BANDAR_ABBAS }, both));
+    const w = ok(orderLaunch(game(), { unit: "USA:ddg-lincoln.1", weapon: "tomahawk", count: 30, target: BANDAR_ABBAS }, both));
     const m = Object.values(w.missions)[0]!;
     expect((m.arriveS[1]! - m.leaveS[0]!) / 3600).toBeGreaterThan(0.5);
   });

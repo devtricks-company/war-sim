@@ -19,7 +19,7 @@ const ROOM: [keyof ReturnType<typeof roomUsed>, string][] = [
 ];
 
 export function BasePanel() {
-  const { deployment: d, world, setup, selectedBaseId, selectBase, startMove, startSail, movingUnitId, flyToPoint, startDraft, startPhoto, intelView, toggleRecon, reconOpen, addStrikeTargetById } = useUi();
+  const { deployment: d, world, setup, selectedBaseId, selectBase, startMove, startSail, startSailShip, movingUnitId, sailingUnitId, flyToPoint, startDraft, startPhoto, intelView, toggleRecon, reconOpen, addStrikeTargetById } = useUi();
   const b = selectedBaseId ? d.bases[selectedBaseId] : undefined;
   if (!b) return null;
   const owner = d.countries[b.country]!;
@@ -94,6 +94,7 @@ export function BasePanel() {
               {here.map((u) => (
                 <UnitRow key={u.id} u={u} yours={yours} moving={movingUnitId === u.id} onMove={(n) => { startMove(u.id, n); backToWar(); }}
                   busy={busyCount(world, u.id)}
+                  sail={u.cls === "ship" && !b.move ? shipSail(u, here.length > 1, b.atSea, b.readyAtS > d.timeS, sailingUnitId === u.id, () => startSailShip(u.id)) : undefined}
                   onMission={u.cls === "aircraft" ? () => startDraft(u.id, "flight") : u.cls === "space" ? () => startPhoto(u.id) : undefined}
                   missionLabel={u.cls === "space" ? "Photo" : "Mission"}
                   onFire={(u.cls === "launcher" || u.cls === "ship") && weaponsFor(world, u.id).length > 0 ? () => startDraft(u.id, "launch") : undefined} />
@@ -127,7 +128,7 @@ export function BasePanel() {
               {yours && <CargoPlanner baseId={b.id} mode="from" />}
             </div>
           )}
-          {yours && here.length > 0 && <p className="hint">Drag a unit onto a base on the map, or set how many and press Move, then click the base.</p>}
+          {yours && here.length > 0 && <p className="hint">Drag a unit onto a base on the map, or set how many and press Move, then click the base.{here.some((u) => u.cls === "ship") ? " Every ship can also sail on its own: press its Sail button, then click the sea." : ""}</p>}
           {!yours && <p className="hint">The computer controls {owner.name}.</p>}
         </>
       )}
@@ -135,8 +136,25 @@ export function BasePanel() {
   );
 }
 
-function UnitRow({ u, yours, moving, onMove, busy, onMission, onFire, missionLabel }: {
+/** The Sail button of one ship: what it says and what it does, or why it cannot sail yet. */
+export interface ShipSail { label: string; title: string; disabled: boolean; onClick: () => void }
+export function shipSail(u: DUnit, others: boolean, atSea: boolean, notReady: boolean, active: boolean, onClick: () => void): ShipSail {
+  const e = EQUIPMENT_BY_ID.get(u.equipment);
+  const carrier = e?.kind === "ship" && !!e.aircraft;
+  return {
+    label: active ? "Click the sea" : atSea && others && !carrier ? "Sail alone…" : "Sail…",
+    title: notReady ? "Not ready to sail yet"
+      : carrier && others ? "Sails with its aircraft. The other ships stay here; to take them along, press Sail group."
+      : atSea && others ? "Leaves the group and sails on its own to a point you click at sea."
+      : atSea ? "Sails to a point you click at sea." : "Leaves port and sails on its own to a point you click at sea.",
+    disabled: notReady,
+    onClick,
+  };
+}
+
+function UnitRow({ u, yours, moving, onMove, busy, onMission, onFire, missionLabel, sail }: {
   u: DUnit; yours: boolean; moving: boolean; onMove: (count?: number) => void; busy: number; onMission?: (() => void) | undefined; onFire?: (() => void) | undefined; missionLabel: string;
+  sail?: ShipSail | undefined;
 }) {
   const e = EQUIPMENT_BY_ID.get(u.equipment);
   const openSpec = useUi((st) => st.openSpec);
@@ -153,10 +171,11 @@ function UnitRow({ u, yours, moving, onMove, busy, onMission, onFire, missionLab
     >
       <button className={`unit-icon${specSelected ? " selected" : ""}`} {...opensSpec(() => openSpec(u.equipment, u.id))} title="Show its specification" aria-label={`Specification of ${e?.name ?? u.equipment}`} dangerouslySetInnerHTML={{ __html: equipmentIcon(u.equipment) }} />
       <span className="cnt">{u.count}</span>
-      <span className="nm">{u.name}<span className="sub">{e?.name}{busy ? ` · ${busy} busy` : ""}</span>{yours && e?.kind === "ship" && !!e.aircraft && <span className="sub with-group">Sails with the whole group: press Sail group below.</span>}</span>
+      <span className="nm">{u.name}<span className="sub">{e?.name}{busy ? ` · ${busy} busy` : ""}</span>{e?.kind === "ship" && !!e.aircraft && <span className="sub with-group">Leads this group: its aircraft fly from it.</span>}</span>
       <span className="acts">
         {yours && onMission && <button className="mini go" onClick={onMission} disabled={u.count < 1}>{missionLabel}</button>}
         {yours && onFire && <button className="mini go" onClick={onFire}>Fire</button>}
+        {yours && sail && <button className="mini" onClick={sail.onClick} disabled={sail.disabled} title={sail.title}>{sail.label}</button>}
         {canMove && u.count > 1 && <input className="count-in" type="number" min={1} max={u.count} value={Math.min(n, u.count)} onChange={(ev) => setN(Number(ev.target.value))} title="How many to move" aria-label="How many to move" />}
         {canMove && <button className="mini" onClick={() => onMove(count < u.count ? count : undefined)}>{moving ? "Pick a base" : "Move"}</button>}
       </span>

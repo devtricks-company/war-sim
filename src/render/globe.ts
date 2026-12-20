@@ -32,6 +32,8 @@ export interface GlobeHandlers {
   onClick(point: LatLon, country: Country | null): void;
   /** A click on a base marker. */
   onBaseClick?(id: string): void;
+  /** A ship in a group at sea was clicked: the group and that ship. */
+  onShipClick?(baseId: string, unitId: string): void;
   /** A unit on the move was clicked (its silhouette on the map). */
   onUnitClick?(id: string): void;
   /** A flight or missile in the air was clicked (its silhouette on the map). */
@@ -86,6 +88,20 @@ export interface BaseMarker {
   readonly svg?: string;
   /** Shown before smaller bases when they would overlap. */
   readonly priority: number;
+  /** Groups at sea: the ship drawn as the main icon (a click on it opens its drawer). */
+  readonly lead?: string;
+  /** The main ship is the one in the drawer: drawn in the selected colour. */
+  readonly leadSelected?: boolean;
+  /** Groups at sea: the other ships, each with its own icon around the main one. */
+  readonly ships?: readonly ShipIcon[];
+}
+
+/** One ship of a group at sea, drawn around the group's main icon. */
+export interface ShipIcon {
+  readonly unit: string;
+  readonly name: string;
+  readonly svg: string;
+  readonly selected: boolean;
 }
 
 /** Something on its way: a line from where it left to where it goes, and a dot where it is now. */
@@ -439,22 +455,37 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       const x0 = ((projected.x + 1) / 2) * w, y0 = ((1 - projected.y) / 2) * h;
       if (x0 < -20 || x0 > w + 20 || y0 < -20 || y0 > h + 20) continue;
       // Bases at the same place (a US unit at a Saudi base) sit side by side instead of hiding each other.
+      // Ships of your own (b.lead) get more places to go, so every carrier keeps its own icon.
+      const escorts = Math.min(b.ships?.length ?? 0, ESCORT_SLOTS.length);
+      const r = escorts ? FORMATION_HALF : 9;
+      const step = escorts ? 2 * FORMATION_HALF + 4 : 21;
       let x = x0, y = y0, free = false;
-      for (const [dx, dy] of BASE_NUDGES) {
-        x = x0 + dx; y = y0 + dy;
-        const bx: [number, number, number, number] = [x - 9, y - 9, x + 9, y + 9];
+      for (const [dx, dy] of b.lead ? SHIP_NUDGES : BASE_NUDGES) {
+        x = x0 + dx * step; y = y0 + dy * step;
+        const bx: [number, number, number, number] = [x - r, y - r, x + r, y + r];
         if (!basePlaced.some((q) => bx[0] < q[2] && bx[2] > q[0] && bx[1] < q[3] && bx[3] > q[1])) { free = true; break; }
       }
       if (!free) continue;
-      basePlaced.push([x - 9, y - 9, x + 9, y + 9]);
+      basePlaced.push([x - r, y - r, x + r, y + r]);
       shownBases.add(b.id);
       let el = baseEls.get(b.id);
       if (!el) {
         el = document.createElement("div");
         el.dataset["id"] = b.id;
-        el.innerHTML = `<span class="icon"></span><span class="badge"></span>`;
-        el.addEventListener("click", (e) => { e.stopPropagation(); handlers.onBaseClick?.(b.id); });
-        el.addEventListener("pointerdown", (e) => e.stopPropagation());
+        el.innerHTML = `<span class="icon"></span><span class="badge"></span><span class="escorts"></span>`;
+        // A ship's icon opens its drawer on press, so it works while the clock runs and icons move.
+        let shipDown = false;
+        el.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (shipDown) { shipDown = false; return; }
+          handlers.onBaseClick?.(b.id);
+        });
+        el.addEventListener("pointerdown", (e) => {
+          e.stopPropagation();
+          const unit = e.button === 0 ? (e.target as Element | null)?.closest?.("[data-unit]")?.getAttribute("data-unit") : null;
+          shipDown = !!unit;
+          if (unit) handlers.onShipClick?.(b.id, unit);
+        });
         el.addEventListener("dragover", (e) => { e.preventDefault(); el!.classList.add("drop"); });
         el.addEventListener("dragleave", () => el!.classList.remove("drop"));
         el.addEventListener("drop", (e) => {
@@ -466,7 +497,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         labelLayer.appendChild(el);
         baseEls.set(b.id, el);
       }
-      el.className = "base-marker " + b.cls;
+      el.className = "base-marker " + b.cls + (escorts ? " fleet" : "") + (b.leadSelected ? " lead-selected" : "");
       el.title = b.name;
       const iconEl = el.firstElementChild as HTMLElement;
       const want = b.svg ?? b.icon;
@@ -474,8 +505,18 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         if (b.svg) iconEl.innerHTML = b.svg; else iconEl.textContent = b.icon;
         iconEl.dataset["k"] = want;
       }
+      if (b.lead) { iconEl.dataset["unit"] = b.lead; iconEl.title = b.name; } else delete iconEl.dataset["unit"];
       if (b.svg) el.classList.add("has-svg");
-      el.lastElementChild!.textContent = b.badge;
+      (el.querySelector(".badge") as HTMLElement).textContent = b.badge + ((b.ships?.length ?? 0) > escorts ? ` +${b.ships!.length - escorts} ships` : "");
+      const escortEl = el.querySelector(".escorts") as HTMLElement;
+      const escortKey = (b.ships ?? []).slice(0, escorts).map((sh) => `${sh.unit}${sh.selected ? "*" : ""}`).join(",");
+      if (escortEl.dataset["k"] !== escortKey) {
+        escortEl.innerHTML = (b.ships ?? []).slice(0, escorts).map((sh, i) => {
+          const [dx, dy] = ESCORT_SLOTS[i]!;
+          return `<span class="escort${sh.selected ? " selected" : ""}" data-unit="${attr(sh.unit)}" title="${attr(sh.name)}" style="left:${dx - ESCORT_HALF}px;top:${dy - ESCORT_HALF}px">${sh.svg}</span>`;
+        }).join("");
+        escortEl.dataset["k"] = escortKey;
+      }
       el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
       el.style.display = "";
     }
@@ -938,7 +979,19 @@ function cloudTexture(): THREE.Texture {
   return t;
 }
 
-const BASE_NUDGES: readonly (readonly [number, number])[] = [[0, 0], [21, 0], [-21, 0], [0, 21], [0, -21], [21, 21], [-21, -21]];
+/** Where a base goes when its own place is taken, in steps of about its own size. */
+const BASE_NUDGES: readonly (readonly [number, number])[] = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1]];
+/** Ships of your own may go further, so two carriers in one port still show as two icons. */
+const SHIP_NUDGES: readonly (readonly [number, number])[] = [
+  ...BASE_NUDGES, [1, -1], [-1, 1],
+  [2, 0], [-2, 0], [0, 2], [0, -2], [2, 1], [-2, -1], [2, -1], [-2, 1], [1, 2], [-1, -2], [1, -2], [-1, 2], [2, 2], [-2, -2], [2, -2], [-2, 2],
+];
+/** Escort icons around a group's main icon (pixels from its centre): a screen in front and to the sides. */
+const ESCORT_SLOTS: readonly (readonly [number, number])[] = [[-19, 12], [19, 12], [0, -22], [-22, -9], [22, -9], [0, 23]];
+const ESCORT_HALF = 8;
+/** Half the size of a group with escorts, for keeping markers apart. */
+const FORMATION_HALF = 30;
+const attr = (t: string) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const RING_MAT = new THREE.LineBasicMaterial({ color: 0xffc857 });
 const MEASURE_MAT = new THREE.LineBasicMaterial({ color: 0x9ef0ff });
 const MOVE_A_MAT = new THREE.LineDashedMaterial({ color: 0x8fc1ff, dashSize: 0.004, gapSize: 0.003 });

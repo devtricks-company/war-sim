@@ -29,6 +29,11 @@ export const UnitSchema = z.object({
   equipment: z.string(),
   /** Aircraft, launchers, batteries or ships in the unit. */
   count: SourcedSchema,
+  /**
+   * Ships only: the name of each ship, when known. In the game every ship is its own unit, so a
+   * unit of three destroyers becomes three ships; without names they are numbered "(1 of 3)".
+   */
+  names: z.array(z.string().min(1)).optional(),
   /** Base id, in this country file. */
   base: z.string(),
   note: z.string().optional(),

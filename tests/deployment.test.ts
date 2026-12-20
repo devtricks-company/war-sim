@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FORCES, GULF_EXAMPLE, sideOf } from "../src/data";
+import { EQUIPMENT_BY_ID, FORCES, GULF_EXAMPLE, sideOf } from "../src/data";
 import {
   advance, initialDeployment, orderBuildBase, orderGroupMove, orderMove, planMove, roomUsed, unitsAt,
   type Deployment, type SideOf,
@@ -16,7 +16,8 @@ const refused = (o: { ok: boolean; reason?: string }) => (o.ok ? "" : o.reason!)
 describe("starting deployment", () => {
   it("puts every unit of every country file at its base", () => {
     const d = start();
-    const total = FORCES.reduce((n, c) => n + c.units.length, 0);
+    // Every ship is its own unit: a unit of three destroyers in a country file is three ships in the game.
+    const total = FORCES.reduce((n, c) => n + c.units.reduce((m, u) => m + (EQUIPMENT_BY_ID.get(u.equipment)?.kind === "ship" ? Math.max(1, Math.round(u.count.value)) : 1), 0), 0);
     expect(Object.keys(d.units).length).toBe(total);
     for (const u of Object.values(d.units)) expect(d.bases[u.base], u.id).toBeDefined();
   });
@@ -117,7 +118,7 @@ describe("groups at sea", () => {
     expect(d.units["USA:cvw-lincoln-f18"]!.base).toBe("USA:lincoln-csg");
   });
   it("refuses moving a carrier by itself", () => {
-    expect(refused(orderMove(start(), "USA:cvn72", "USA:nsa-bahrain", sides))).toMatch(/whole group/);
+    expect(refused(orderMove(start(), "USA:cvn72", "USA:nsa-bahrain", sides))).toMatch(/leads its own group/);
   });
 });
 
@@ -183,7 +184,7 @@ describe("amphibious forces", () => {
     expect(refused(planMove(d, "USA:f35b-cherry", "USA:iwojima-arg", sides))).toMatch(/room/);
   });
   it("sails the amphibious assault ship with its group, not on its own", () => {
-    expect(refused(planMove(start(), "USA:lhd7", "USA:nsa-bahrain", sides))).toMatch(/whole group/);
+    expect(refused(planMove(start(), "USA:lhd7", "USA:nsa-bahrain", sides))).toMatch(/leads its own group/);
     expect(refused(orderGroupMove(start(), "USA:iwojima-arg", { lat: 30, lon: -40 }, sides))).toBe("");
   });
 });

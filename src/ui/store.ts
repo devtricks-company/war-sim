@@ -4,7 +4,7 @@ import {
   type Campaign, type Control, type Side, type WarSetup,
 } from "../data";
 import {
-  createGame, orderBuildBase, weaponsFor, orderFlight, orderLaunch, orderPackage, orderSail, orderUnitMove, orderCargo, moveRoomWarning, planFlight, planLaunch, planPackage,
+  createGame, orderBuildBase, weaponsFor, orderFlight, orderLaunch, orderPackage, orderSail, orderShipSail, orderUnitMove, orderCargo, moveRoomWarning, planFlight, planLaunch, planPackage,
   requestPhoto, sensorOf, step, suggestPackage, targetFromBase, targetFromContact, targetFromPoint,
   type Deployment, type DUnit, type Element, type Outcome, type Package, type PackagePlan, type Plan, type SideOf, type StrikeRole,
   type StrikeTarget, type Task, type World, type CargoOrder,
@@ -127,6 +127,8 @@ interface UiState {
   specMission: string | null;
   /** Group at sea waiting for a destination while the Sail tool is on. */
   sailingBaseId: string | null;
+  /** One ship waiting for a destination while the Sail tool is on: it sails on its own. */
+  sailingUnitId: string | null;
   /** Country (ISO3) that the Build base tool builds for. */
   builder: string | null;
   /** Result of the last order: why it was refused, or how long it takes. */
@@ -159,6 +161,8 @@ interface UiState {
   openSpec(equipmentId: string, unitId?: string, missionId?: string): void;
   closeSpec(): void;
   selectBase(id: string | null): void;
+  /** A ship clicked on the map: its group is selected and the drawer shows the ship. */
+  selectShip(baseId: string, unitId: string): void;
   startMove(unitId: string, count?: number): void;
   moveUnitTo(unitId: string, baseId: string, count?: number, overRoom?: boolean): void;
   confirmRoomMove(): void;
@@ -166,6 +170,8 @@ interface UiState {
   /** Orders a cargo flight of bombs or missiles between two bases. */
   sendCargo(o: CargoOrder): boolean;
   startSail(baseId: string): void;
+  /** Sails one ship on its own: the next click at sea is where it goes. */
+  startSailShip(unitId: string): void;
   startBuild(country: string | null): void;
   advanceTime(seconds: number): void;
   setPlaying(p: boolean): void;
@@ -253,6 +259,7 @@ export const useUi = create<UiState>()((set, get) => ({
   specUnit: null,
   specMission: null,
   sailingBaseId: null,
+  sailingUnitId: null,
   builder: null,
   notice: null,
   roomConfirm: null,
@@ -270,6 +277,11 @@ export const useUi = create<UiState>()((set, get) => ({
       set({ measure: !s.measure || s.measure.b ? { a: point } : { a: s.measure.a, b: point } });
     } else if (s.tool === "ring") {
       set({ rings: [...s.rings, { center: point, radiusM: s.ringRadiusKm * 1000 }] });
+    } else if (s.tool === "sail" && s.sailingUnitId) {
+      const unit = s.sailingUnitId;
+      const r = orderShipSail(s.world, unit, point, sidesOf(s.setup));
+      apply(set, r, { tool: "select", sailingUnitId: null }, `${s.deployment.units[unit]?.name}: `);
+      if (r.ok) record({ t: s.world.timeS, kind: "sailShip", unit, to: point });
     } else if (s.tool === "sail" && s.sailingBaseId) {
       const r = orderSail(s.world, s.sailingBaseId, point, sidesOf(s.setup));
       apply(set, r, { tool: "select", sailingBaseId: null });
@@ -304,7 +316,7 @@ export const useUi = create<UiState>()((set, get) => ({
     set({ setup: GULF_EXAMPLE, selectedId: null, flyTo: { target: { lat: 27, lon: 46 }, altitude: 1.15, n: Date.now() } }),
   clearSetup: () => set({ setup: EMPTY_SETUP, selectedId: null }),
   setBrush: (brush) => set({ brush, tool: "select" }),
-  setTool: (tool) => set(tool === "select" || tool === "measure" || tool === "ring" ? { tool, movingUnitId: null, sailingBaseId: null } : { tool }),
+  setTool: (tool) => set(tool === "select" || tool === "measure" || tool === "ring" ? { tool, movingUnitId: null, sailingBaseId: null, sailingUnitId: null } : { tool }),
   setRingRadiusKm: (km) => set({ ringRadiusKm: km }),
   removeRing: (i) => set((s) => ({ rings: s.rings.filter((_, j) => j !== i) })),
   clearMarks: () => set({ measure: null, rings: [] }),
@@ -349,6 +361,14 @@ export const useUi = create<UiState>()((set, get) => ({
     }
     if (id && s.tool === "move" && s.movingUnitId) return get().moveUnitTo(s.movingUnitId, id);
     set({ selectedBaseId: id });
+  },
+  selectShip: (baseId, unitId) => {
+    const s = get();
+    // While a tool is waiting for a base (a move, a target), the ship stands for its group.
+    if (s.tool !== "select") return get().selectBase(baseId);
+    const u = s.deployment.units[unitId];
+    set({ selectedBaseId: baseId, rightOpen: true });
+    if (u) get().openSpec(u.equipment, unitId);
   },
   startMove: (unitId, count) => {
     const s = get();
@@ -409,7 +429,18 @@ export const useUi = create<UiState>()((set, get) => ({
     if (warLocked(get())) { set(lockedNotice()); return; }
     const b = get().deployment.bases[baseId];
     if (!b) return;
-    set({ tool: "sail", sailingBaseId: baseId, notice: { kind: "ok", text: `Click a point at sea to sail ${b.name} there. Esc cancels.`, n: Date.now() } });
+    set({ tool: "sail", sailingBaseId: baseId, sailingUnitId: null, notice: { kind: "ok", text: `Click a point at sea to sail ${b.name} there. Esc cancels.`, n: Date.now() } });
+  },
+  startSailShip: (unitId) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    const u = s.deployment.units[unitId];
+    if (!u) return;
+    if (!isControlled(s.setup, u.mapId)) {
+      set({ notice: { kind: "refused", text: `You do not control ${COUNTRY_BY_ID.get(u.mapId)?.name ?? u.country}; the computer does.`, n: Date.now() } });
+      return;
+    }
+    set({ tool: "sail", sailingUnitId: unitId, sailingBaseId: null, notice: { kind: "ok", text: `Click a point at sea to sail ${u.name} there on its own. Esc cancels.`, n: Date.now() } });
   },
   startBuild: (country) =>
     set(country
@@ -809,5 +840,5 @@ function apply(
 ) {
   if (r.ok) set({ ...onOk, ...withWorld(r.value), notice: { kind: "ok", text: prefix + r.why, n: Date.now() } });
   // A refused move or sail order ends the tool, so the next click on the map does something ordinary.
-  else set({ notice: { kind: "refused", text: r.reason, n: Date.now() }, ...(onOk.tool === "select" && !("selectedBaseId" in onOk) ? { tool: "select", movingUnitId: null, sailingBaseId: null } : {}) });
+  else set({ notice: { kind: "refused", text: r.reason, n: Date.now() }, ...(onOk.tool === "select" && !("selectedBaseId" in onOk) ? { tool: "select", movingUnitId: null, sailingBaseId: null, sailingUnitId: null } : {}) });
 }

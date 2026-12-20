@@ -414,6 +414,22 @@ button.primary { background: #2a6df4; border-color: #2a6df4; color: #fff; }
 /* Equipment silhouettes */
 .base-marker.has-svg .icon { width: 24px; height: 24px; border-radius: 50%; padding: 2px; border-width: 1.5px; }
 .base-marker.has-svg .icon svg { width: 100%; height: 100%; color: #fff; display: block; }
+/* Every ship of a group at sea has its own icon: the carrier in the middle, the others around it. */
+.base-marker .escorts { position: absolute; left: 12px; top: 50%; width: 0; height: 0; }
+.base-marker .escort {
+  position: absolute; width: 16px; height: 16px; border-radius: 50%; padding: 1.5px; box-sizing: border-box;
+  border: 1.2px solid #fff; box-shadow: 0 0 0 1px #0009, 0 1px 3px #000a; display: block;
+}
+.base-marker .escort svg { width: 100%; height: 100%; color: #fff; display: block; pointer-events: none; }
+.base-marker.side-a .escort { background: #1f4a80; }
+.base-marker.side-a.yours .escort { background: var(--a); }
+.base-marker.side-b .escort { background: #86312a; }
+.base-marker.side-b.yours .escort { background: var(--b); }
+.base-marker .escort:hover { transform: scale(1.25); z-index: 1; }
+.base-marker.fleet .badge { margin-left: 16px; }
+.base-marker .escort.selected, .base-marker.lead-selected .icon { border-color: #ffe08a; background: #3a3214; box-shadow: 0 0 0 1px #0009, 0 0 8px #ffe08a; }
+.base-marker .escort.selected svg, .base-marker.lead-selected .icon svg { color: #ffe08a; }
+.base-marker .icon svg { pointer-events: none; }
 .move-icon, .flight-icon { position: absolute; left: 0; top: 0; width: 22px; height: 22px; pointer-events: none; z-index: 3; filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 1px #000); }
 .move-icon { pointer-events: auto; }
 .move-icon svg, .flight-icon svg { width: 100%; height: 100%; display: block; }
@@ -472,6 +488,7 @@ button.unit-icon:hover { border-color: #8fd3ff; background: #12324a; }
 .spec-drawer { position: fixed; left: 0; top: 44px; bottom: 48px; width: min(400px, 92vw); z-index: 40; background: #0b1824; border-right: 1px solid var(--line); box-shadow: 8px 0 30px #0009; display: flex; flex-direction: column; animation: spec-in 160ms ease-out; }
 @keyframes spec-in { from { transform: translateX(-100%); } to { transform: none; } }
 .spec-drawer-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 12px 14px 8px; border-bottom: 1px solid var(--line); }
+.spec-orders { flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .spec-drawer-body { overflow: auto; padding: 10px 14px 16px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
 .spec-drawer a { color: var(--accent); }
 .spec-photo { margin: 0; border-radius: 4px; overflow: hidden; background: #050c14; }

@@ -12,7 +12,8 @@
 import { EQUIPMENT_BY_ID, isAirWeapon, type CheckedForces, type Equipment } from "../data";
 import { distanceM, intermediate } from "./detmath";
 import {
-  RULES as DEPLOY_RULES, advance, ferryNeed, initialDeployment, overRoomText, roomUsed, orderGroupMove as deployGroupMove, orderMove as deployMove, roomLeft, splitUnit,
+  RULES as DEPLOY_RULES, advance, carriesAircraft, ferryNeed, initialDeployment, overRoomText, roomUsed, orderGroupMove as deployGroupMove, orderMove as deployMove,
+  sailShipAlone as deployShipSail, roomLeft, splitUnit,
   type DBase, type Deployment, type DUnit, type UnitMove, type LatLon, type Outcome, type Side, type SideOf,
 } from "./deployment";
 import { ENGINE_VERSION } from "./engine";
@@ -656,12 +657,33 @@ export function arrivalsFor(w: World, toBaseId: string, sideOf: SideOf, canUse: 
 
 /** Sails a group at sea, unless its aircraft are out on missions. */
 export function orderSail(w: World, baseId: string, to: LatLon, sideOf: SideOf): Outcome<World> {
+  const air = airborneFrom(w, baseId);
+  if (air) return { ok: false, reason: air };
+  const r = deployGroupMove({ ...w.deployment, timeS: w.timeS }, baseId, to, sideOf);
+  return r.ok ? { ok: true, why: r.why, value: { ...w, deployment: r.value } } : r;
+}
+
+/** Why a group cannot sail yet because its aircraft are flying (they need its deck to land on), or null. */
+function airborneFrom(w: World, baseId: string): string | null {
   for (const m of Object.values(w.missions)) {
     const u = w.deployment.units[m.unit];
     if (u?.base === baseId && w.timeS < missionEndS(m) && !m.oneWay) {
-      return { ok: false, reason: `Aircraft from ${w.deployment.bases[baseId]?.name} are in the air. The group sails once they are back.` };
+      return `Aircraft from ${w.deployment.bases[baseId]?.name} are in the air. It sails once they are back.`;
     }
   }
-  const r = deployGroupMove({ ...w.deployment, timeS: w.timeS }, baseId, to, sideOf);
+  return null;
+}
+
+/**
+ * Sails one ship on its own to a point at sea (see deployment.sailShipAlone). A carrier takes its
+ * aircraft along, so it waits until they are back on deck.
+ */
+export function orderShipSail(w: World, unitId: string, to: LatLon, sideOf: SideOf): Outcome<World> {
+  const u = w.deployment.units[unitId];
+  if (u && carriesAircraft(u)) {
+    const air = airborneFrom(w, u.base);
+    if (air) return { ok: false, reason: air };
+  }
+  const r = deployShipSail({ ...w.deployment, timeS: w.timeS }, unitId, to, sideOf);
   return r.ok ? { ok: true, why: r.why, value: { ...w, deployment: r.value } } : r;
 }

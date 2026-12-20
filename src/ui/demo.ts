@@ -16,7 +16,7 @@ export function launchDemoMissions(target = 50): number {
     const r = orderFlight(w, { unit: flyers[i % flyers.length]!, count: 2, task: (["strike", "patrol", "recon"] as const)[i % 3]!, target: targets[i % targets.length]!, loiterH: 1 }, sides);
     if (r.ok) { w = r.value; n++; }
   }
-  for (const [unit, t] of [["USA:ddg-lincoln", targets[0]!], ["USA:ddg-ford", { lat: 33.9, lon: 35.5 }], ["USA:ddg-bahrain", targets[6]!]] as const) {
+  for (const [unit, t] of [["USA:ddg-lincoln.1", targets[0]!], ["USA:ddg-ford.1", { lat: 33.9, lon: 35.5 }], ["USA:ddg-bahrain.1", targets[6]!]] as const) {
     for (let k = 0; k < 2; k++) {
       const r = orderLaunch(w, { unit, weapon: "tomahawk", count: 8, target: t }, sides);
       if (r.ok) { w = r.value; n++; }

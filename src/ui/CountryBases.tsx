@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { sideOf } from "../data";
-import { roomUsed, type DBase } from "../sim";
+import { occupiedBases, roomUsed, type DBase } from "../sim";
 import { visibleSides } from "./deployView";
 import { theatreBox } from "./intelView";
 import { useUi } from "./store";
@@ -22,7 +22,9 @@ export function CountryBases({ mapId }: { mapId: string }) {
   const box = theatreBox(s);
   const inArea = (b: { lat: number; lon: number }) =>
     !box || (b.lat >= box.s && b.lat <= box.n && b.lon >= box.w && b.lon <= box.e);
-  const mine = Object.values(d.bases).filter((b) => b.country === owner);
+  const occupied = occupiedBases(d);
+  // A group at sea whose last ship has left is gone.
+  const mine = Object.values(d.bases).filter((b) => b.country === owner && (!b.atSea || occupied.has(b.id)));
   if (mine.length === 0) return null;
   const groups: Record<(typeof AREAS)[number], DBase[]> = { "In the war area": [], "Elsewhere in the world": [] };
   for (const b of mine) groups[inArea(b) ? AREAS[0] : AREAS[1]].push(b);

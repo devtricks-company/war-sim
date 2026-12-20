@@ -7,7 +7,7 @@
  */
 import { orderBuildBase, type LatLon, type Outcome, type Side, type SideOf } from "./deployment";
 import {
-  orderFlight, orderLaunch, orderSail, orderUnitMove, step,
+  orderFlight, orderLaunch, orderSail, orderShipSail, orderUnitMove, step,
   type FlightOrder, type LaunchOrder, type World,
 } from "./missions";
 import { requestPhoto } from "./recon";
@@ -21,6 +21,7 @@ export type Order =
   | { t: number; kind: "package"; side: Side; pkg: Package }
   | { t: number; kind: "move"; unit: string; base: string; count?: number; overRoom?: boolean }
   | { t: number; kind: "sail"; base: string; to: LatLon }
+  | { t: number; kind: "sailShip"; unit: string; to: LatLon }
   | { t: number; kind: "build"; country: string; at: LatLon }
   | { t: number; kind: "cargo"; o: CargoOrder };
 
@@ -33,6 +34,7 @@ export function applyOrder(w: World, o: Order, sideOf: SideOf): Outcome<World> {
     case "package": return orderPackage(w, o.side, o.pkg, sideOf);
     case "move": return orderUnitMove(w, o.unit, o.base, sideOf, o.count, o.overRoom ?? false);
     case "sail": return orderSail(w, o.base, o.to, sideOf);
+    case "sailShip": return orderShipSail(w, o.unit, o.to, sideOf);
     case "cargo": return orderCargo(w, o.o, sideOf);
     case "build": {
       const r = orderBuildBase({ ...w.deployment, timeS: w.timeS }, o.country, o.at, sideOf);

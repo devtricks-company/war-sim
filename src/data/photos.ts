@@ -516,7 +516,7 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
   "nimitz": {
     "file": "photos/nimitz.jpg",
     "title": "File:USS Nimitz in Victoria Canada 036.jpg",
-    "author": "Unknown authorUnknown author",
+    "author": "Unknown author",
     "license": "Public domain",
     "licenseUrl": null,
     "page": "https://commons.wikimedia.org/wiki/File:USS_Nimitz_in_Victoria_Canada_036.jpg"
