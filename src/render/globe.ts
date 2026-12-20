@@ -142,7 +142,7 @@ export interface Overlays {
 export interface IntelRing {
   readonly center: LatLon;
   readonly radiusM: number;
-  readonly kind: "danger" | "error" | "sensor" | "frame" | "target";
+  readonly kind: "danger" | "error" | "sensor" | "frame" | "target" | "jam";
 }
 
 export type MapStyle = "map" | "satellite";
@@ -794,7 +794,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         (child as THREE.Line).geometry.dispose();
       }
       for (const r of rings) {
-        const mat = r.kind === "danger" ? DANGER_MAT : r.kind === "error" ? ERROR_MAT : r.kind === "frame" ? FRAME_MAT : r.kind === "target" ? TARGET_MAT : SENSOR_MAT;
+        const mat = r.kind === "danger" ? DANGER_MAT : r.kind === "error" ? ERROR_MAT : r.kind === "frame" ? FRAME_MAT : r.kind === "target" ? TARGET_MAT : r.kind === "jam" ? JAM_MAT : SENSOR_MAT;
         const ln = line(rangeRing(r.center, r.radiusM, r.radiusM > 50_000 ? 180 : 72), mat);
         if (mat instanceof THREE.LineDashedMaterial) ln.computeLineDistances();
         intelGroup.add(ln);
@@ -966,6 +966,8 @@ const ERROR_MAT = new THREE.LineDashedMaterial({ color: 0xffb0a0, dashSize: 0.00
 const SENSOR_MAT = new THREE.LineDashedMaterial({ color: 0x9ef0ff, dashSize: 0.002, gapSize: 0.0015 });
 const TARGET_MAT = new THREE.LineBasicMaterial({ color: 0xffe08a });
 const FRAME_MAT = new THREE.LineDashedMaterial({ color: 0xd9b8ff, dashSize: 0.002, gapSize: 0.0015 });
+/** How far a jamming aircraft's jamming reaches. */
+const JAM_MAT = new THREE.LineBasicMaterial({ color: 0x6fe3a0, transparent: true, opacity: 0.8 });
 
 /** A soft white blob for cloud patches. */
 function cloudTexture(): THREE.Texture {

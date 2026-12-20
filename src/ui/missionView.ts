@@ -16,8 +16,10 @@ export function missionRoutes(s: State): RouteLine[] {
   const seen: ReadonlySet<string> = shownSides(s);
   const t = s.world.timeS;
   const out: RouteLine[] = [];
+  // A flight being given new orders shows the new route instead of the old one.
+  const replaced = s.draft?.mode === "retarget" && s.draft.plan?.ok ? s.draft.mission : undefined;
   for (const m of Object.values(s.world.missions)) {
-    if (!seen.has(m.side) || t >= missionEndS(m)) continue;
+    if (!seen.has(m.side) || t >= missionEndS(m) || m.id === replaced) continue;
     out.push({ id: m.id, points: m.waypoints, side: m.side, kind: m.kind, selected: m.id === s.selectedMissionId });
   }
   const sp = s.strike?.plan;
@@ -26,7 +28,14 @@ export function missionRoutes(s: State): RouteLine[] {
   }
   const plan = s.draft?.plan;
   if (plan?.ok) {
-    for (const m of plan.value.missions) out.push({ id: `draft-${m.id}`, points: m.waypoints, side: m.side, kind: "draft", selected: true });
+    for (const m of plan.value.missions) {
+      // New orders: only the route from where the flight is now.
+      const from = s.draft?.mode === "retarget" ? Math.max(0, m.leaveS.findIndex((x) => x >= t)) : 0;
+      out.push({ id: `draft-${m.id}`, points: m.waypoints.slice(from), side: m.side, kind: "draft", selected: true });
+    }
+  } else if (s.draft?.mode === "retarget" && s.draft.target) {
+    const m = s.world.missions[s.draft.mission ?? ""];
+    if (m) out.push({ id: "draft", points: [missionAt(m, t).position, s.draft.target], side: m.side, kind: "draft", selected: true });
   } else if (s.draft?.target) {
     const u = s.world.deployment.units[s.draft.unit];
     const b = u ? s.world.deployment.bases[u.base] : undefined;

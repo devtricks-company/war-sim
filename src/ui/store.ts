@@ -5,7 +5,7 @@ import {
 } from "../data";
 import {
   createGame, orderBuildBase, weaponsFor, orderFlight, orderLaunch, orderPackage, orderSail, orderShipSail, orderUnitMove, orderCargo, moveRoomWarning, planFlight, planLaunch, planPackage,
-  requestPhoto, sensorOf, step, suggestPackage, targetFromBase, targetFromContact, targetFromPoint,
+  orderRetarget, planRetarget, retargetable, requestPhoto, sensorOf, singleAttack, weaponChoices, step, suggestPackage, targetFromBase, targetFromContact, targetFromPoint,
   type Deployment, type DUnit, type Element, type Outcome, type Package, type PackagePlan, type Plan, type SideOf, type StrikeRole,
   type StrikeTarget, type Task, type World, type CargoOrder,
   ENGINE_VERSION, replay, warStatus, type Order, type WarStatus,
@@ -31,15 +31,22 @@ export interface PhotoDraft {
   resume: boolean;
 }
 
-/** A mission being planned in the panel: what flies or fires, and where, before it is launched. */
+/**
+ * A mission being planned in the panel: what flies or fires, and where, before it is launched.
+ * Mode "retarget" is new orders for a flight already out (`mission`): only the point and the hours change.
+ */
 export interface Draft {
   unit: string;
-  mode: "flight" | "launch";
+  mode: "flight" | "launch" | "retarget";
+  /** The flight given new orders (mode "retarget"). */
+  mission?: string;
   task: Task;
   weapon: string | null;
   count: number;
   loiterH: number;
   target: { lat: number; lon: number } | null;
+  /** What is attacked there (an enemy base, a target found, or a point), for a strike or a missile launch. */
+  strikeTarget?: StrikeTarget | null;
   /** The plan for the current choices, or why it is not possible. */
   plan: Outcome<Plan> | null;
   /** Whether the clock was running before planning paused it. */
@@ -179,8 +186,10 @@ interface UiState {
   /** Called by the clock loop with real seconds passed. */
   tick(realS: number): void;
   startDraft(unit: string, mode: "flight" | "launch"): void;
+  /** New orders for a flight in the air: pick a new point on the map. */
+  startRetarget(missionId: string): void;
   editDraft(p: Partial<Pick<Draft, "task" | "weapon" | "count" | "loiterH">>): void;
-  editDraftTarget(t: { lat: number; lon: number }): void;
+  editDraftTarget(t: { lat: number; lon: number }, ref?: StrikeTarget): void;
   launchDraft(): void;
   cancelDraft(): void;
   selectMission(id: string | null): void;
@@ -336,7 +345,7 @@ export const useUi = create<UiState>()((set, get) => ({
       const c = id.slice(8);
       const side = intelSideOf(s);
       const ct = s.world.intel[side].contacts[c];
-      if (s.tool === "target" && s.draft && ct) { set({ tool: "select" }); get().editDraftTarget({ lat: ct.lat, lon: ct.lon }); return; }
+      if (s.tool === "target" && s.draft && ct) { set({ tool: "select" }); get().editDraftTarget({ lat: ct.lat, lon: ct.lon }, draftTargetOf(s, { contact: c }) ?? undefined); return; }
       if (s.tool === "photo" && s.photoDraft && ct) { get().setPhotoPoint({ lat: ct.lat, lon: ct.lon }); return; }
       if (s.tool === "strike" && s.strike && ct) { get().addStrikeTargetById(c); return; }
       set({ selectedContactId: c, reconOpen: true, rightOpen: true });
@@ -356,7 +365,7 @@ export const useUi = create<UiState>()((set, get) => ({
     }
     if (id && s.tool === "target" && s.draft) {
       const b = s.deployment.bases[id];
-      if (b) { set({ tool: "select" }); get().editDraftTarget({ lat: b.lat, lon: b.lon }); }
+      if (b) { set({ tool: "select" }); get().editDraftTarget({ lat: b.lat, lon: b.lon }, draftTargetOf(s, { base: id }) ?? undefined); }
       return;
     }
     if (id && s.tool === "move" && s.movingUnitId) return get().moveUnitTo(s.movingUnitId, id);
@@ -479,13 +488,40 @@ export const useUi = create<UiState>()((set, get) => ({
     }
     // Planning pauses the clock; it starts again when the mission is launched or cancelled.
     const resume = s.draft ? s.draft.resume : s.playing;
-    const weapons = mode === "launch" ? weaponsFor(s.world, unit) : [];
-    // Reconnaissance aircraft and drones default to a single aircraft watching a point.
-    const scout = mode === "flight" && !!sensorOf(EQUIPMENT_BY_ID.get(u.equipment));
+    // Weapons it can use against an ordinary target on land, best first (the target picked later may change this).
+    const b = s.deployment.bases[u.base];
+    const weapons = b ? weaponChoices(s.world, u, targetFromPoint({ lat: b.lat, lon: b.lon })) : [];
+    const fallback = mode === "launch" ? weaponsFor(s.world, unit)[0]?.id ?? null : null;
+    // Reconnaissance aircraft and drones default to a single aircraft watching a point; aircraft with no bombs to patrol.
+    const eq = EQUIPMENT_BY_ID.get(u.equipment);
+    const scout = mode === "flight" && !!sensorOf(eq);
+    // Jamming aircraft fly in pairs and hold for an hour: close to enemy radars, fuel goes fast.
+    const jammer = scout && eq?.kind === "aircraft" && !!eq.electronicWarfare;
+    const task: Task = scout ? "recon" : mode === "flight" && weapons.length === 0 ? "patrol" : "strike";
     set({
       playing: false, tool: "target", photoDraft: null, strike: null,
-      draft: { unit, mode, task: scout ? "recon" : "strike", weapon: weapons[0]?.id ?? null, count: scout ? 1 : Math.min(4, Math.max(1, u.count)), loiterH: scout ? 4 : 2, target: null, plan: null, resume },
+      draft: { unit, mode, task, weapon: weapons[0]?.id ?? fallback, count: jammer ? Math.min(2, Math.max(1, u.count)) : scout ? 1 : Math.min(4, Math.max(1, u.count)), loiterH: jammer ? 1 : scout ? 4 : 2, target: null, strikeTarget: null, plan: null, resume },
       notice: { kind: "ok", text: "Planning: the clock is paused. Click the target on the map.", n: Date.now() },
+    });
+  },
+  startRetarget: (missionId) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    const m = s.world.missions[missionId];
+    const u = m ? s.deployment.units[m.unit] : undefined;
+    if (!m || !u) return;
+    if (!isControlled(s.setup, u.mapId)) {
+      set({ notice: { kind: "refused", text: `You do not control ${COUNTRY_BY_ID.get(u.mapId)?.name ?? u.country}; the computer does.`, n: Date.now() } });
+      return;
+    }
+    const r = retargetable(s.world, missionId);
+    if (!r.ok) { set({ notice: { kind: "refused", text: r.reason, n: Date.now() } }); return; }
+    const resume = s.draft ? s.draft.resume : s.photoDraft ? s.photoDraft.resume : s.strike ? s.strike.resume : s.playing;
+    const oldH = (m.leaveS[m.targetIndex]! - m.arriveS[m.targetIndex]!) / 3600;
+    set({
+      playing: false, tool: "target", photoDraft: null, strike: null, selectedMissionId: missionId,
+      draft: { unit: m.unit, mode: "retarget", mission: missionId, task: m.task as Task, weapon: null, count: m.count, loiterH: Math.max(0.25, Math.round((oldH || 2) * 4) / 4), target: null, plan: null, resume },
+      notice: { kind: "ok", text: `New orders for ${m.name}: the clock is paused. Click the new point on the map.`, n: Date.now() },
     });
   },
   editDraft: (p) => {
@@ -493,15 +529,37 @@ export const useUi = create<UiState>()((set, get) => ({
     if (!d) return;
     set({ draft: replan({ ...d, ...p }) });
   },
-  editDraftTarget: (target) => {
+  editDraftTarget: (target, ref) => {
     const d = get().draft;
     if (!d) return;
-    set({ draft: replan({ ...d, target }) });
+    set({ draft: replan({ ...d, target, strikeTarget: ref ?? targetFromPoint(target) }) });
   },
   launchDraft: () => {
     const s = get();
     const d = s.draft;
     if (!d || !d.target) return;
+    if (d.mode === "retarget") {
+      const o = { mission: d.mission ?? "", target: d.target, loiterH: d.loiterH };
+      const rt = orderRetarget(s.world, o);
+      if (!rt.ok) { set({ notice: { kind: "refused", text: rt.reason, n: Date.now() } }); return; }
+      record({ t: s.world.timeS, kind: "retarget", o });
+      set({ ...withWorld(rt.value), draft: null, tool: "select", playing: d.resume, steppedAt: performance.now(), selectedMissionId: o.mission,
+        notice: { kind: "ok", text: rt.why, n: Date.now() } });
+      return;
+    }
+    if (isAttack(d)) {
+      const u = s.world.deployment.units[d.unit];
+      if (!u || !d.weapon) return;
+      const pkg = singleAttack(d.strikeTarget ?? targetFromPoint(d.target), u, d.weapon, d.count);
+      const side = intelSideOf(s);
+      const ra = orderPackage(s.world, side, pkg, sidesOf(s.setup));
+      if (!ra.ok) { set({ notice: { kind: "refused", text: ra.reason, n: Date.now() } }); return; }
+      record({ t: s.world.timeS, kind: "package", side, pkg });
+      const first = Object.keys(ra.value.missions).find((id) => !s.world.missions[id]) ?? null;
+      set({ ...withWorld(ra.value), draft: null, tool: "select", playing: d.resume, steppedAt: performance.now(), selectedMissionId: first, opsOpen: true,
+        notice: { kind: "ok", text: `Launched. ${ra.why}`, n: Date.now() } });
+      return;
+    }
     const r = d.mode === "flight"
       ? orderFlight(s.world, { unit: d.unit, count: d.count, task: d.task, target: d.target, loiterH: d.loiterH }, sidesOf(s.setup))
       : orderLaunch(s.world, { unit: d.unit, weapon: d.weapon ?? "", count: d.count, target: d.target }, sidesOf(s.setup));
@@ -611,6 +669,7 @@ export const useUi = create<UiState>()((set, get) => ({
     const side = intelSideOf(s);
     const c = s.world.intel[side].contacts[id];
     const baseId = id.startsWith("base:") ? id.slice(5) : null;
+    if (c && c.destroyedS !== null) return; // nothing left to hit
     const t = baseId ? targetFromBase(s.world, side, baseId) : c ? targetFromContact(c) : null;
     if (t) get().addStrikeTarget(t);
   },
@@ -821,10 +880,47 @@ function withWorld(world: World): Pick<UiState, "world" | "deployment"> {
   return { world, deployment: world.deployment };
 }
 
+/** A strike flight or a missile launch from the base panel: it attacks what was clicked, with the chosen weapon. */
+export function isAttack(d: Draft): boolean {
+  return d.mode === "launch" || (d.mode === "flight" && d.task === "strike");
+}
+
+/** What a click on the map means as a target: an enemy base, a target the side has found, or just a point. */
+function draftTargetOf(s: UiState, what: { base: string } | { contact: string }): StrikeTarget | null {
+  const side = intelSideOf(s);
+  const id = "base" in what ? `base:${what.base}` : what.contact;
+  if (id.startsWith("base:")) {
+    const b = s.deployment.bases[id.slice(5)];
+    if (!b) return null;
+    const theirs = sideOf(s.setup, s.deployment.countries[b.country]?.mapId ?? "");
+    return theirs && theirs !== side ? targetFromBase(s.world, side, id.slice(5)) : targetFromPoint({ lat: b.lat, lon: b.lon });
+  }
+  const c = s.world.intel[side].contacts[id];
+  return c ? targetFromContact(c) : null;
+}
+
 /** Works out the plan for a draft's current choices, without launching it. */
 function replan(d: Draft): Draft {
   if (!d.target) return { ...d, plan: null };
   const s = useUi.getState();
+  if (d.mode === "retarget") return { ...d, plan: planRetarget(s.world, { mission: d.mission ?? "", target: d.target, loiterH: d.loiterH }) };
+  if (isAttack(d)) {
+    // A strike or a missile launch: a package of one, with the weapon chosen (or the best one for this target).
+    const u = s.world.deployment.units[d.unit];
+    const t = d.strikeTarget ?? targetFromPoint(d.target);
+    if (!u) return { ...d, plan: { ok: false, reason: "Unknown unit." } };
+    const choices = weaponChoices(s.world, u, t);
+    const weapon = choices.some((c) => c.id === d.weapon) ? d.weapon : choices[0]?.id ?? null;
+    if (!weapon) {
+      const base = s.world.deployment.bases[u.base]?.name;
+      return { ...d, weapon, plan: { ok: false, reason: u.cls === "aircraft"
+        ? `${u.name} has no bombs or missiles at ${base} for this target. Fly some there with cargo aircraft, or choose Patrol or Reconnaissance.`
+        : `${u.name} has nothing left that can hit this target.` } };
+    }
+    const p = planPackage(s.world, intelSideOf(s), singleAttack(t, u, weapon, d.count), sidesOf(s.setup));
+    const why = p.ok ? [p.value.elements[0]?.why, p.value.why].filter(Boolean).join(" ") : "";
+    return { ...d, weapon, plan: p.ok ? { ok: true, why, value: { missions: p.value.missions, warnings: p.value.warnings, why } } : p };
+  }
   const plan = d.mode === "flight"
     ? planFlight(s.world, { unit: d.unit, count: d.count, task: d.task, target: d.target, loiterH: d.loiterH }, sidesOf(s.setup))
     : planLaunch(s.world, { unit: d.unit, weapon: d.weapon ?? "", count: d.count, target: d.target }, sidesOf(s.setup));

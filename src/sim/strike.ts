@@ -15,15 +15,15 @@
  */
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, countryAt, isAirWeapon, loadsFor, type Equipment } from "../data";
 import { distanceM, intermediate } from "./detmath";
-import type { DUnit, LatLon, Outcome, Side, SideOf } from "./deployment";
+import { carriesAircraft, shipsAt, type DUnit, type LatLon, type Outcome, type Side, type SideOf } from "./deployment";
 import {
   busyCount, launch, planFlight, planLaunch, weaponsFor,
-  type Aim, type Mission, type Plan, type StrikeRole, type World,
+  type Aim, type DamageReport, type DamageWhat, type Mission, type Plan, type StrikeRole, type World,
 } from "./missions";
 import { RECON_RULES, clockText, enemyTargets, knownDanger, stillThere, type Contact, type GroupClass } from "./recon";
 import { roll } from "./random";
 import { defend } from "./defence";
-import { weaponStock } from "./cargo";
+import { changeDepot, weaponStock } from "./cargo";
 
 export const STRIKE_RULES = {
   /** Weapons needed to cover a base, by kind: runways and shelters, piers, launch pads, buildings. */
@@ -46,9 +46,25 @@ export const STRIKE_RULES = {
   shipShare: 0.5,
   /** Ship missiles in one salvo, at most. */
   maxShipSalvo: 8,
-  /** Chance one guided weapon hits its aim point when the target is there; anti-radar missiles home on the radar. */
+  /**
+   * Chance one guided weapon hits its aim point when the target is there; anti-radar missiles home on
+   * the radar. Used for weapons with no published accuracy, and for the Iran-led side's missiles and
+   * drones (gameValueCountries), which keep these game values (chosen 20 Dec 2026).
+   */
   pHit: 0.9,
   pHitAntiRadar: 0.75,
+  gameValueCountries: ["IRN", "YEM", "IRQ", "LBN"] as readonly string[],
+  /**
+   * Everyone else's weapons hit by their own accuracy and warhead: a weapon destroys what lies within
+   * lethalK × (warhead kg)^(1/3) metres of where it lands (blast scales with the cube root of the
+   * charge; game estimate: a 450 kg warhead, about 23 m), and lands within that distance of its aim
+   * point with the chance its CEP gives, 1 − 0.5^((radius / CEP)²).
+   */
+  lethalK: 3,
+  /** A warhead of this size counts as one aim point; others count by the area they destroy, (kg / aimPointKg)^(2/3). */
+  aimPointKg: 450,
+  /** Chance a guided bomb's guidance and fuze work (missiles roll their own reliability against air defence). */
+  bombWorks: 0.95,
   /** A target within this distance of the aim point is hit; within nearKm, only by luck; beyond, missed. */
   hitKm: 1,
   nearKm: 3,
@@ -63,6 +79,18 @@ export const STRIKE_RULES = {
   standoffKm: 40,
   /** A target seen with this little chance of still being there gets a warning. */
   oldInfo: 0.6,
+  /** A hit on a base's aircraft shelters or parking destroys one aircraft on the ground with this chance: most are in hardened shelters or spread out. */
+  groundKill: 0.15,
+  /** The same for a precise weapon (half its shots within preciseCepM), which can be aimed at single shelters. */
+  groundKillPrecise: 0.4,
+  preciseCepM: 5,
+  /** A hit on a base's radars destroys one with this chance. */
+  radarKill: 0.7,
+  /** Hits that put a ship out of action; a carrier or assault ship takes more. */
+  shipHitsOut: 2,
+  carrierHitsOut: 4,
+  /** Share of each weapon in a base's store destroyed by one hit on the store: weapons are kept in many separate bunkers. */
+  storeShare: 0.05,
 } as const;
 
 const KM = 1000;
@@ -170,7 +198,7 @@ function free(w: World, u: DUnit): number {
 function knownSamsCovering(w: World, side: Side, p: LatLon): Contact[] {
   const out: Contact[] = [];
   for (const c of Object.values(w.intel[side].contacts)) {
-    if (c.kind !== "group" || c.goneS !== null || !c.equipment || stillThere(c, w.timeS) < 0.3) continue;
+    if (c.kind !== "group" || c.goneS !== null || c.destroyedS !== null || !c.equipment || stillThere(c, w.timeS) < 0.3) continue;
     const e = EQUIPMENT_BY_ID.get(c.equipment);
     const env = e?.kind === "air-defence" ? e.envelopes.find((v) => v.threat === "aircraft") : undefined;
     if (env && distanceM(c, p) <= env.rangeKm.value * KM) out.push(c);
@@ -224,6 +252,89 @@ export function candidates(w: World, side: Side, sideOf: SideOf, canUse: UnitFil
   const best = Math.min(...out.map((c) => c.arrive));
   const bucket = (c: { arrive: number }) => Math.floor((c.arrive - best) / 3600);
   return out.sort((a, b) => bucket(a) - bucket(b) || b.per - a.per || a.arrive - b.arrive || a.unit.id.localeCompare(b.unit.id));
+}
+
+/** What fires or carries the weapon in an attack option. */
+export type AttackKind = "aircraft" | "ship" | "launcher" | "drone";
+
+/** One way to attack a target: a unit and one of its weapons, with how many it carries and when it can get there. */
+export interface AttackOption {
+  unit: DUnit;
+  kind: AttackKind;
+  /** Package role: aircraft strike, ships and launchers fire from where they are. */
+  role: "strike" | "standoff";
+  weapon: string;
+  /** Weapons per aircraft, or per ship or launcher in one salvo. */
+  per: number;
+  /** Weapons left where the unit takes them from (its base's store for aircraft, the country's stock otherwise). */
+  stock: number;
+  /** Aircraft, ships or launchers ready now. */
+  free: number;
+  /** Earliest time the weapons can be on the target. */
+  arrive: number;
+}
+
+const ATTACK_ORDER: Record<AttackKind, number> = { aircraft: 0, ship: 1, launcher: 2, drone: 3 };
+
+/**
+ * Every weapon a unit can use against a target, best first: what the player may choose from. Aircraft
+ * use the weapons of their load that their base has in store (anti-radar missiles only against air
+ * defence); ships and launchers fire missiles or one-way drones from their country's stock (anti-ship
+ * missiles only against ships at sea).
+ */
+export function weaponChoices(w: World, u: DUnit, t: StrikeTarget): { id: string; per: number; stock: number }[] {
+  const e = EQUIPMENT_BY_ID.get(u.equipment);
+  if (!e) return [];
+  const type = targetType(t);
+  if (e.kind === "aircraft") {
+    const best = weaponsForTarget(w, u, type, false).map((x) => x.id);
+    const rank = (id: string) => (best.includes(id) ? best.indexOf(id) : best.length);
+    return loadsFor(e.id)
+      .filter((l) => weaponStock(w, u, l.weapon) >= l.perAircraft.value && (l.weapon !== "agm-88" || type === "radar"))
+      .sort((a, b) => rank(a.weapon) - rank(b.weapon) || a.weapon.localeCompare(b.weapon))
+      .map((l) => ({ id: l.weapon, per: l.perAircraft.value, stock: weaponStock(w, u, l.weapon) }));
+  }
+  if (e.kind !== "ship" && u.cls !== "launcher") return [];
+  const atSea = t.kind === "base" && !!w.deployment.bases[t.id.replace(/^base:/, "")]?.atSea;
+  const per = e.kind === "ship" ? Math.max(1, Math.round(e.missileCells.value)) : 1;
+  return weaponsFor(w, u.id)
+    .filter((m) => m.kind === "drone" || (m.kind === "missile" && (m.target === "land" || m.target === "bunker" || (m.target === "ship" && atSea) || (m.target === "radar" && type === "radar"))))
+    .map((m) => ({ id: m.id, per, stock: w.stocks[u.country]?.[m.id] ?? 0 }));
+}
+
+/**
+ * Everything of the side that can attack a target now: each aircraft unit with each weapon it can
+ * carry there, each ship with its missiles, each launcher with its missiles or attack drones. Aircraft
+ * first, then ships, launchers and drones; soonest first within each.
+ */
+export function attackOptions(w: World, side: Side, sideOf: SideOf, canUse: UnitFilter, t: StrikeTarget): AttackOption[] {
+  const out: AttackOption[] = [];
+  for (const u of ownUnits(w, side, sideOf, canUse)) {
+    const e = EQUIPMENT_BY_ID.get(u.equipment);
+    if (!e || (e.kind !== "aircraft" && e.kind !== "ship" && u.cls !== "launcher")) continue;
+    for (const c of weaponChoices(w, u, t)) {
+      if (e.kind === "aircraft") {
+        const a = earliestArrival(w, u, releasePoint(w, u, c.id, t.pos), sideOf);
+        if (a === null) continue;
+        const wpn = EQUIPMENT_BY_ID.get(c.id);
+        const rel = releasePoint(w, u, c.id, t.pos);
+        const fly = wpn?.kind === "missile" ? distanceM(rel, t.pos) / (wpn.speedKmh.value / 3.6) : 0;
+        out.push({ unit: u, kind: "aircraft", role: "strike", weapon: c.id, per: c.per, stock: c.stock, free: free(w, u), arrive: Math.round(a + fly) });
+        continue;
+      }
+      const p = planLaunch(w, { unit: u.id, weapon: c.id, count: 1, target: t.pos }, sideOf);
+      if (!p.ok) continue;
+      const kind: AttackKind = e.kind === "ship" ? "ship" : EQUIPMENT_BY_ID.get(c.id)?.kind === "drone" ? "drone" : "launcher";
+      out.push({ unit: u, kind, role: "standoff", weapon: c.id, per: c.per, stock: c.stock, free: free(w, u), arrive: p.value.missions[0]!.arriveS[1]! });
+    }
+  }
+  return out.sort((a, b) => ATTACK_ORDER[a.kind] - ATTACK_ORDER[b.kind] || a.arrive - b.arrive || a.unit.id.localeCompare(b.unit.id) || a.weapon.localeCompare(b.weapon));
+}
+
+/** A strike on one target by one unit with the weapon the player chose: a package of one (the base panel's Mission and Fire). */
+export function singleAttack(t: StrikeTarget, unit: DUnit, weapon: string, count: number): Package {
+  const role: StrikeRole = unit.cls === "aircraft" ? "strike" : "standoff";
+  return { targets: [t], elements: [{ id: "E1", target: 0, role, unit: unit.id, count, weapon, site: null }], tot: null };
 }
 
 /** Where an aircraft lets a weapon go: over the target for bombs, short of it for stand-off missiles. */
@@ -460,7 +571,8 @@ function packageWarnings(w: World, side: Side, pkg: Package, missions: Mission[]
   if (neutral.size) out.push(`Routes cross neutral airspace: ${[...neutral].map((id) => COUNTRY_BY_ID.get(id)?.name ?? id).join(", ")}. It is closed unless they agree.`);
   for (const t of pkg.targets) {
     const c = w.intel[side].contacts[t.id];
-    if (t.kind === "group" && c) {
+    if (c && c.destroyedS !== null) out.push(`${t.name} was reported destroyed at ${clockText(c.destroyedS)}: there is nothing left to hit.`);
+    else if (t.kind === "group" && c) {
       if (c.goneS !== null) out.push(`${t.name} has moved since it was seen: the strike will hit an empty place. Find it again first.`);
       else if (stillThere(c, tot) < STRIKE_RULES.oldInfo) out.push(`${t.name} was seen ${Math.round((w.timeS - c.seenS) / 360) / 10} h ago; by ${clockText(tot)} there is only ${Math.round(stillThere(c, tot) * 100)}% chance it is still there. Strike sooner or look again.`);
       if (c.errorKm > STRIKE_RULES.hitKm) out.push(`${t.name} is known only within ${Math.round(c.errorKm)} km (radar signals). Most weapons will miss; look with a drone or satellite first.`);
@@ -532,11 +644,68 @@ export function strikeTick(w: World, t: number, sideOf: SideOf): World {
   return world;
 }
 
+/** What a hit on a part of a base can destroy. */
+type PartEffect = "aircraft" | "ships" | "radars" | "store" | null;
+
+/**
+ * What each kind of base is made of: the parts weapons land on, with weights (a share of the base's
+ * aim points each). Game values, so the report can say where hits landed and what they destroyed.
+ */
+export const BASE_PARTS: Readonly<Record<string, readonly (readonly [string, number, PartEffect])[]>> = {
+  air: [["Runway and taxiways", 2, null], ["Aircraft shelters and parking", 2, "aircraft"], ["Weapons store", 1, "store"], ["Fuel store", 1, null], ["Hangars and workshops", 1, null], ["Command and operations", 1, null]],
+  naval: [["Piers and ships in port", 2, "ships"], ["Missile and ammunition stores", 1, "store"], ["Fuel store", 1, null], ["Workshops", 1, null], ["Command", 1, null]],
+  missile: [["Launch pads", 2, null], ["Tunnels and missile stores", 2, null], ["Workshops", 1, null], ["Command", 1, null]],
+  "air-defence": [["Radar positions", 2, "radars"], ["Launcher positions", 1, null], ["Command", 1, null]],
+  army: [["Barracks", 2, null], ["Vehicle parks", 2, null], ["Stores", 1, null], ["Command", 1, null]],
+  command: [["Command buildings", 2, null], ["Communications", 1, null], ["Bunker", 1, null]],
+  nuclear: [["Underground halls", 4, null], ["Entrances and tunnels", 2, null], ["Power and support buildings", 2, null]],
+  oil: [["Storage tanks", 3, null], ["Processing plant", 2, null], ["Loading terminal", 1, null]],
+};
+
+/** Parts of a base right now: its kind's parts, plus parking, radars or piers where there are aircraft, radars or ships. A group at sea is all ships. */
+function partsOf(w: World, baseId: string): { name: string; weight: number; effect: PartEffect }[] {
+  const b = w.deployment.bases[baseId];
+  if (!b) return [];
+  if (b.atSea) return [{ name: "Ships", weight: 1, effect: "ships" }];
+  const here = Object.values(w.deployment.units).filter((u) => u.base === baseId && !u.move && u.count > 0);
+  const list = (BASE_PARTS[b.kind] ?? BASE_PARTS["army"]!).map(([name, weight, effect]) => ({ name, weight, effect }));
+  const has = (e: PartEffect) => list.some((p) => p.effect === e);
+  if (!has("aircraft") && here.some((u) => u.cls === "aircraft")) list.push({ name: "Aircraft parking", weight: 1, effect: "aircraft" });
+  if (!has("radars") && here.some((u) => EQUIPMENT_BY_ID.get(u.equipment)?.kind === "radar")) list.push({ name: "Radars", weight: 1, effect: "radars" });
+  if (!has("ships") && here.some((u) => u.cls === "ship")) list.push({ name: "Piers and ships in port", weight: 1, effect: "ships" });
+  return list;
+}
+
+const pickWeighted = <T,>(items: readonly T[], weight: (x: T) => number, r: number): T | undefined => {
+  const total = items.reduce((n, x) => n + weight(x), 0);
+  let at = r * total;
+  for (const x of items) { at -= weight(x); if (at < 0) return x; }
+  return items[items.length - 1];
+};
+
+/** How one weapon of a country performs: chance to hit its aim point when the target is there, aim points per hit, and why. */
+export function weaponEffect(weaponId: string, country: string, bomb: boolean): { p: number; points: number; why: string; lethalM: number | null } {
+  const weapon = EQUIPMENT_BY_ID.get(weaponId);
+  const antiRadar = weapon?.kind === "missile" && weapon.target === "radar";
+  const base = antiRadar ? STRIKE_RULES.pHitAntiRadar : STRIKE_RULES.pHit;
+  if (STRIKE_RULES.gameValueCountries.includes(country)) return { p: base, points: 1, why: `${Math.round(base * 100)}% per weapon that arrives`, lethalM: null };
+  const wh = weapon && "warheadKg" in weapon && weapon.warheadKg ? weapon.warheadKg.value : STRIKE_RULES.aimPointKg;
+  const points = Math.round((wh / STRIKE_RULES.aimPointKg) ** (2 / 3) * 100) / 100;
+  const cep = weapon?.kind === "missile" ? weapon.cepM?.value : undefined;
+  if (cep === undefined || antiRadar) return { p: base, points, why: `${Math.round(base * 100)}% per weapon that arrives (no published accuracy)`, lethalM: null };
+  const lethalM = STRIKE_RULES.lethalK * Math.cbrt(wh);
+  const within = 1 - 0.5 ** ((lethalM / cep) ** 2);
+  const p = within * (bomb ? STRIKE_RULES.bombWorks : 1);
+  const why = `${Math.round(p * 100)}% per weapon that arrives: a ${Math.round(wh)} kg warhead destroys what is within about ${Math.round(lethalM)} m, and with half of them landing within ${cep} m, ${Math.round(within * 100)}% land that close${bomb ? `; ${Math.round(STRIKE_RULES.bombWorks * 100)}% of guided bombs work` : ""}`;
+  return { p, points, why, lethalM };
+}
+
 function resolve(w: World, m: Mission, at: number, sideOf: SideOf, weapons: number, defended: string): World {
   const aim = m.aim!;
   const weapon = EQUIPMENT_BY_ID.get(aim.weapon);
   const antiRadar = weapon?.kind === "missile" && weapon.target === "radar";
-  const p = antiRadar ? STRIKE_RULES.pHitAntiRadar : STRIKE_RULES.pHit;
+  const perf = weaponEffect(aim.weapon, m.country, m.kind === "flight");
+  const p = perf.p;
   const target = enemyTargets(w, m.side, sideOf, at).find((x) => x.id === aim.targetId);
   let located = 1;
   let where = "";
@@ -552,38 +721,112 @@ function resolve(w: World, m: Mission, at: number, sideOf: SideOf, weapons: numb
   }
   let hits = 0;
   for (let i = 0; i < weapons; i++) if (roll(w.seed, "hit", m.id, i) < p * located) hits++;
+  /** What the crews see is left of a hidden group after the strike, and whether a group of ships at sea has none left. */
+  let groupLeft: number | null = null;
+  let seaGroupGone = false;
   const chance = Math.round(p * located * 100);
   let effect = "";
-  let losses = w.losses, damage = w.damage, units = w.deployment.units;
+  let losses = w.losses, damage = w.damage, units = w.deployment.units, depots = w.depots, stocks = w.stocks, shipHits = w.shipHits ?? {};
+  const report: DamageReport = {
+    target: aim.name, targetId: aim.targetId, baseId: target?.baseId ?? null, arrived: weapons, hits,
+    parts: [], destroyed: [], damaged: [], stores: [], shareBefore: null, shareAfter: null, missed: where,
+  };
+  const destroy = (u: DUnit, n: number, what: DamageWhat) => {
+    const row = report.destroyed.find((x) => x.unit === u.id && x.what === what);
+    if (row) row.count += n;
+    else report.destroyed.push({ unit: u.id, country: u.country, equipment: u.equipment, count: n, what });
+  };
   if (target && hits > 0) {
     if (target.kind === "group") {
-      const perWeapon = target.cls === "air-defence" ? 1 / STRIKE_RULES.weaponsPerBattery : 1;
+      // An anti-radar missile that hits wrecks the battery's radar, which puts the whole battery out of action.
+      const perWeapon = target.cls === "air-defence" && !antiRadar ? 1 / STRIKE_RULES.weaponsPerBattery : 1;
       const killed = Math.min(target.count, Math.floor(hits * perWeapon + 1e-9));
       if (killed > 0) {
         losses = { ...losses, [target.id]: (losses[target.id] ?? 0) + killed };
         const u = target.unitId ? units[target.unitId] : undefined;
-        if (u) units = { ...units, [u.id]: { ...u, count: Math.max(0, u.count - killed) } };
+        if (u) {
+          units = { ...units, [u.id]: { ...u, count: Math.max(0, u.count - killed) } };
+          destroy(u, killed, target.cls === "air-defence" ? "air-defence" : "launcher");
+        }
       }
+      groupLeft = target.count - killed;
       effect = `${killed} of ${target.count} ${target.cls === "air-defence" ? "batteries" : "launchers"} destroyed`;
     } else {
       const b = w.deployment.bases[target.baseId];
       const need = STRIKE_RULES.aimPoints[b?.kind ?? "army"] ?? 6;
-      const eff = b?.kind === "nuclear" && weapon?.kind === "missile" && weapon.target !== "bunker" ? hits * STRIKE_RULES.bunkerShare : hits;
-      const share = Math.min(1, (damage[target.baseId] ?? 0) + eff / need);
+      const eff = hits * perf.points * (b?.kind === "nuclear" && weapon?.kind === "missile" && weapon.target !== "bunker" ? STRIKE_RULES.bunkerShare : 1);
+      const before = damage[target.baseId] ?? 0;
+      const share = Math.min(1, before + eff / need);
       damage = { ...damage, [target.baseId]: share };
-      effect = `${Math.round(share * 100)}% of the base's aim points now hit${b?.kind === "nuclear" && weapon?.kind === "missile" && weapon.target !== "bunker" ? " (ordinary bombs count half against a buried site)" : ""}`;
+      report.shareBefore = before;
+      report.shareAfter = share;
+      // Where each hit landed, and what it destroyed there.
+      const parts = partsOf(w, target.baseId);
+      const here = Object.values(w.deployment.units).filter((u) => u.base === target.baseId && !u.move);
+      const ground = new Map(here.filter((u) => u.cls === "aircraft").map((u) => [u.id, Math.max(0, u.count - busyCount(w, u.id, at))]));
+      const unitNow = (id: string) => units[id]!;
+      for (let i = 0; i < hits; i++) {
+        const part = pickWeighted(parts, (x) => x.weight, roll(w.seed, "part", m.id, i));
+        if (!part) break;
+        const row = report.parts.find((x) => x.name === part.name);
+        if (row) row.hits++; else report.parts.push({ name: part.name, hits: 1 });
+        const r = roll(w.seed, "effect", m.id, i);
+        const r2 = roll(w.seed, "which", m.id, i);
+        if (part.effect === "aircraft" && r < groundKillOf(weapon)) {
+          const on = here.filter((u) => (ground.get(u.id) ?? 0) > 0);
+          const u = pickWeighted(on, (x) => ground.get(x.id) ?? 0, r2);
+          if (u) {
+            ground.set(u.id, (ground.get(u.id) ?? 0) - 1);
+            const cur = unitNow(u.id);
+            units = { ...units, [u.id]: { ...cur, count: Math.max(0, cur.count - 1) } };
+            destroy(u, 1, "aircraft");
+          }
+        } else if (part.effect === "radars" && r < STRIKE_RULES.radarKill) {
+          const on = here.filter((u) => EQUIPMENT_BY_ID.get(u.equipment)?.kind === "radar" && unitNow(u.id).count > 0);
+          const u = pickWeighted(on, () => 1, r2);
+          if (u) { const cur = unitNow(u.id); units = { ...units, [u.id]: { ...cur, count: cur.count - 1 } }; destroy(u, 1, "radar"); }
+        } else if (part.effect === "ships") {
+          const on = here.filter((u) => u.cls === "ship" && unitNow(u.id).count > 0);
+          const u = pickWeighted(on, () => 1, r2);
+          if (u) {
+            const n = (shipHits[u.id] ?? 0) + 1;
+            const out = carriesAircraft(u) ? STRIKE_RULES.carrierHitsOut : STRIKE_RULES.shipHitsOut;
+            shipHits = { ...shipHits, [u.id]: n };
+            report.damaged = report.damaged.filter((x) => x.unit !== u.id);
+            if (n >= out) { const cur = unitNow(u.id); units = { ...units, [u.id]: { ...cur, count: 0 } }; destroy(u, 1, "ship"); }
+            else report.damaged.push({ unit: u.id, country: u.country, equipment: u.equipment, hits: n, outAt: out });
+          }
+        } else if (part.effect === "store") {
+          // A share of every weapon kept in the base's store (bombs and air-launched missiles).
+          for (const [country, byWeapon] of Object.entries(depots[target.baseId] ?? {}).sort(([x], [y]) => x.localeCompare(y))) {
+            for (const [wpn, n] of Object.entries(byWeapon).sort(([x], [y]) => x.localeCompare(y))) {
+              const lost = Math.min(n, Math.ceil(n * STRIKE_RULES.storeShare));
+              if (lost < 1) continue;
+              depots = changeDepot(depots, target.baseId, country, wpn, -lost);
+              stocks = { ...stocks, [country]: { ...stocks[country], [wpn]: Math.max(0, (stocks[country]?.[wpn] ?? 0) - lost) } };
+              const s0 = report.stores.find((x) => x.country === country && x.weapon === wpn);
+              if (s0) s0.count += lost; else report.stores.push({ country, weapon: wpn, count: lost });
+            }
+          }
+        }
+      }
+      report.parts.sort((x, y) => y.hits - x.hits || x.name.localeCompare(y.name));
+      seaGroupGone = !!b?.atSea && shipsAt({ ...w.deployment, units }, target.baseId).length === 0;
+      effect = `${Math.round(share * 100)}% of the base's aim points now hit${perf.points !== 1 ? ` (each hit counts as ${perf.points} aim points for its warhead)` : ""}${b?.kind === "nuclear" && weapon?.kind === "missile" && weapon.target !== "bunker" ? " (ordinary bombs count half against a buried site)" : ""}`;
+      const lostText = destroyedText(report);
+      if (lostText) effect += `; ${lostText}`;
     }
   }
   const head = `${aim.weapons} × ${eqName(aim.weapon)} on ${aim.name} at ${clockText(at)}`;
   const through = defended ? ` Air defence: ${defended}.` : "";
   const result = weapons < 1
     ? `${head}: none got through.${through}`
-    : `${head}: ${hits} hit${hits === 1 ? "" : "s"}${effect ? `, ${effect}` : ""}.${where && hits < weapons ? ` Missed because ${where}.` : ""}${through} (${chance}% per weapon that arrives.)`;
-  const missions = { ...w.missions, [m.id]: { ...m, result } };
-  if (m.parent && w.missions[m.parent]) missions[m.parent] = { ...missions[m.parent]!, result };
+    : `${head}: ${hits} hit${hits === 1 ? "" : "s"}${effect ? `, ${effect}` : ""}.${where && hits < weapons ? ` Missed because ${where}.` : ""}${through} (${located < 1 ? `${chance}% per weapon that arrives` : perf.why}.)`;
+  const missions = { ...w.missions, [m.id]: { ...m, result, report } };
+  if (m.parent && w.missions[m.parent]) missions[m.parent] = { ...missions[m.parent]!, result, report };
   const own = w.intel[m.side];
   const contact = own.contacts[aim.targetId];
-  const contacts = contact ? { ...own.contacts, [aim.targetId]: { ...contact, struck: result } } : own.contacts;
+  const contacts = contact ? { ...own.contacts, [aim.targetId]: afterStrike(contact, result, at, groupLeft, seaGroupGone) } : own.contacts;
   const enemy: Side = m.side === "A" ? "B" : "A";
   const theirs = w.intel[enemy];
   const intel = {
@@ -591,7 +834,111 @@ function resolve(w: World, m: Mission, at: number, sideOf: SideOf, weapons: numb
     [m.side]: { ...own, contacts, log: [...own.log, { s: at, text: `${m.op ?? m.name}: ${result} (crew report)` }].slice(-RECON_RULES.logLength) },
     [enemy]: target ? { ...theirs, log: [...theirs.log, { s: at, text: `${target.name} was struck: ${hits} hit${hits === 1 ? "" : "s"}${effect ? `, ${effect}` : ""}.` }].slice(-RECON_RULES.logLength) } : theirs,
   };
-  return { ...w, missions, losses, damage, intel, deployment: units === w.deployment.units ? w.deployment : { ...w.deployment, units } };
+  return { ...w, missions, losses, damage, intel, depots, stocks, shipHits, deployment: units === w.deployment.units ? w.deployment : { ...w.deployment, units } };
+}
+
+/**
+ * The side's contact after its crews report on a strike: a hidden group with nothing left, or a group
+ * of ships at sea with no ship left, is marked destroyed (the map stops drawing it and the planner
+ * stops offering it). A group partly destroyed shows how many are left, if the number was known.
+ */
+function afterStrike(c: Contact, result: string, at: number, groupLeft: number | null, seaGroupGone: boolean): Contact {
+  const out: Contact = { ...c, struck: result };
+  if (c.destroyedS !== null) return out;
+  if (seaGroupGone || (groupLeft !== null && groupLeft < 1)) return { ...out, destroyedS: at, count: c.kind === "group" ? 0 : c.count };
+  if (groupLeft !== null && c.count !== null && groupLeft < c.count) return { ...out, count: groupLeft, name: c.name.replace(/\(\d+\)$/, `(${groupLeft})`) };
+  return out;
+}
+
+/** Chance a hit on aircraft shelters or parking destroys an aircraft: higher for precise weapons. */
+export function groundKillOf(weapon: Equipment | undefined): number {
+  const cep = weapon?.kind === "missile" ? weapon.cepM?.value : undefined;
+  return cep !== undefined && cep <= STRIKE_RULES.preciseCepM ? STRIKE_RULES.groundKillPrecise : STRIKE_RULES.groundKill;
+}
+
+/** Equipment a strike destroyed, in words: "2 F-4E Phantom II destroyed on the ground, USS X put out of action". */
+export function destroyedText(r: DamageReport): string {
+  const out: string[] = [];
+  for (const d of r.destroyed) {
+    const name = eqName(d.equipment);
+    if (d.what === "aircraft") out.push(`${d.count} ${name} destroyed on the ground`);
+    else if (d.what === "ship") out.push(`${name} put out of action`);
+    else if (d.what === "radar") out.push(`${d.count} ${name} destroyed`);
+  }
+  for (const d of r.damaged) out.push(`${eqName(d.equipment)} damaged`);
+  const st = r.stores.reduce((n, x) => n + x.count, 0);
+  if (st > 0) out.push(`${st} weapons destroyed in the store`);
+  return out.join(", ");
+}
+
+/** Damage done to one base over the war: every hit, where it landed, and what was lost there. */
+export interface BaseDamage {
+  baseId: string;
+  name: string;
+  /** Share of its aim points hit (0 to 1). */
+  share: number;
+  strikes: number;
+  hits: number;
+  parts: { name: string; hits: number }[];
+  destroyed: DamageReport["destroyed"];
+  stores: DamageReport["stores"];
+  lastS: number;
+}
+
+/** All damage one side's strikes have done so far: per base (most hit first), and everything destroyed, added up. */
+export interface DamageSummary {
+  bases: BaseDamage[];
+  /** Equipment destroyed or put out of action, added up by equipment and kind, most first. */
+  destroyed: { equipment: string; what: DamageWhat; count: number }[];
+  /** Ships hit but still working, with hits so far. */
+  damaged: { unit: string; equipment: string; hits: number; outAt: number }[];
+  stores: { weapon: string; count: number }[];
+  strikes: number;
+  hits: number;
+}
+
+/** Adds up the damage reports of every strike and salvo by a side. */
+export function damageSummary(w: World, by: Side): DamageSummary {
+  const bases = new Map<string, BaseDamage>();
+  const destroyed = new Map<string, { equipment: string; what: DamageWhat; count: number }>();
+  const stores = new Map<string, number>();
+  const damaged = new Map<string, { unit: string; equipment: string; hits: number; outAt: number }>();
+  let strikes = 0, hits = 0;
+  const reports = Object.values(w.missions)
+    .filter((m) => m.side === by && m.report && !m.parent)
+    .sort((a, b) => a.arriveS[a.targetIndex]! - b.arriveS[b.targetIndex]! || a.id.localeCompare(b.id));
+  for (const m of reports) {
+    const r = m.report!;
+    strikes++;
+    hits += r.hits;
+    for (const d of r.destroyed) {
+      const k = `${d.what}:${d.equipment}`;
+      const row = destroyed.get(k) ?? { equipment: d.equipment, what: d.what, count: 0 };
+      row.count += d.count;
+      destroyed.set(k, row);
+      damaged.delete(d.unit);
+    }
+    for (const d of r.damaged) damaged.set(d.unit, { unit: d.unit, equipment: d.equipment, hits: d.hits, outAt: d.outAt });
+    for (const st of r.stores) stores.set(st.weapon, (stores.get(st.weapon) ?? 0) + st.count);
+    if (!r.baseId) continue;
+    const b = w.deployment.bases[r.baseId];
+    const bd = bases.get(r.baseId) ?? { baseId: r.baseId, name: b?.name ?? r.baseId, share: w.damage[r.baseId] ?? 0, strikes: 0, hits: 0, parts: [], destroyed: [], stores: [], lastS: 0 };
+    bd.strikes++;
+    bd.hits += r.hits;
+    bd.lastS = Math.max(bd.lastS, m.arriveS[m.targetIndex]!);
+    for (const p of r.parts) { const x = bd.parts.find((y) => y.name === p.name); if (x) x.hits += p.hits; else bd.parts.push({ ...p }); }
+    for (const d of r.destroyed) { const x = bd.destroyed.find((y) => y.unit === d.unit && y.what === d.what); if (x) x.count += d.count; else bd.destroyed.push({ ...d }); }
+    for (const st of r.stores) { const x = bd.stores.find((y) => y.country === st.country && y.weapon === st.weapon); if (x) x.count += st.count; else bd.stores.push({ ...st }); }
+    bases.set(r.baseId, bd);
+  }
+  for (const bd of bases.values()) bd.parts.sort((x, y) => y.hits - x.hits || x.name.localeCompare(y.name));
+  return {
+    bases: [...bases.values()].sort((a, b) => b.share - a.share || b.hits - a.hits || a.name.localeCompare(b.name)),
+    destroyed: [...destroyed.values()].sort((a, b) => b.count - a.count || a.equipment.localeCompare(b.equipment)),
+    damaged: [...damaged.values()],
+    stores: [...stores.entries()].map(([weapon, count]) => ({ weapon, count })).sort((a, b) => b.count - a.count),
+    strikes, hits,
+  };
 }
 
 /** For the UI: equipment kind check without importing data there. */

@@ -1,5 +1,6 @@
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, isControlled } from "../data";
-import { busyCount, roomUsed, unitsAt, weaponsFor, type DUnit } from "../sim";
+import { busyCount, damageSummary, roomUsed, unitsAt, weaponsFor, type DUnit } from "../sim";
+import { BaseDamageBlock } from "./Damage";
 import { baseSide, formatClock, formatDuration, visibleSides } from "./deployView";
 import { useState } from "react";
 import { equipmentIcon } from "../render";
@@ -30,6 +31,9 @@ export function BasePanel() {
   const { here, inbound } = unitsAt(d, b.id);
   const host = COUNTRY_BY_ID.get(b.hostMapId)?.name;
   const building = b.built && b.readyAtS > d.timeS;
+  // Damage so far, from the strikes of the side that fights this base's owner.
+  const hitBy = side === "A" ? "B" : side === "B" ? "A" : null;
+  const dmg = hitBy && (world.damage[b.id] ?? 0) > 0 ? damageSummary(world, hitBy).bases.find((x) => x.baseId === b.id) : undefined;
   // A unit far from the war (at home, in Europe or the Pacific): fly the map back to the war so the player can pick a base there.
   const backToWar = () => {
     const box = theatreBox(useUi.getState());
@@ -66,10 +70,10 @@ export function BasePanel() {
             ) : (
               <p className="hint">Enemy base. Its position is public, but what is stationed here is unknown until your reconnaissance looks: a satellite photo, a spy plane or a drone.</p>
             )}
-            {(world.damage[b.id] ?? 0) > 0 && <p className="struck-line">Struck: about {Math.round((world.damage[b.id] ?? 0) * 100)}% of its aim points hit (crew reports).</p>}
+            <BaseDamageBlock b={dmg} dep={world.deployment} mine={false} />
             <div className="row">
               <button className="primary" onClick={() => addStrikeTargetById(`base:${b.id}`)}>Strike this base</button>
-              {!reconOpen && <button onClick={toggleRecon}>Reconnaissance…</button>}
+              {!reconOpen && <button onClick={toggleRecon}>Find targets…</button>}
               <button onClick={() => flyToPoint(b.lat, b.lon, 0.08)}>Zoom in</button>
             </div>
           </>
@@ -88,6 +92,7 @@ export function BasePanel() {
             </tbody>
           </table>
           <TypeSummary units={here} />
+          <BaseDamageBlock b={dmg} dep={world.deployment} mine={yours || !!(side && side === intelSideOf({ setup, intelView }))} />
           <h3 className="sub-h">Stationed here</h3>
           {here.length === 0 ? <p className="hint">Nothing.</p> : (
             <ul className="units">

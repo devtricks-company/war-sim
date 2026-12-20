@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, FORCES, ISO3_TO_NUMERIC, PHOTOS, isControlled, loadsFor, type Equipment, type Sourced, type WarSetup } from "../data";
-import { carriesAircraft, missionAt, unitsAt, type DUnit, type Mission } from "../sim";
+import { EW_RULES, carriesAircraft, gameChanceNote, harmsLeft, missionAt, retargetable, unitsAt, type DUnit, type Mission } from "../sim";
 import { shipSail } from "./BasePanel";
 import { formatClock, formatDuration } from "./deployView";
 import { equipmentIcon } from "../render";
@@ -138,7 +138,20 @@ export function SpecCard() {
                 {e.envelopes.map((v) => <tr key={v.threat}><td>{v.threat}</td><td><Num s={v.rangeKm} /></td><td><Num s={v.pk} /></td></tr>)}
               </tbody>
             </table>
-            <p className="hint">These are the published or estimated figures. In battle the game uses its own simple chances, the same for every country (see Results, "Why?").</p>
+            <p className="hint">These are the published or estimated figures. {gameChanceNote(e.id)}</p>
+          </>
+        )}
+        {e.kind === "aircraft" && e.electronicWarfare && (
+          <>
+            <h3 className="sub-h">Electronic warfare</h3>
+            <table className="spec-table">
+              <tbody>
+                <tr><td>Jams radars and radios out to, km</td><td><Num s={e.electronicWarfare.jamKm} /></td></tr>
+                <tr><td>Fixes a radar to within, km</td><td><Num s={e.electronicWarfare.fixKm} /></td></tr>
+              </tbody>
+            </table>
+            <ul className="ew-kit">{e.electronicWarfare.kit.map((k) => <li key={k}>{k}</li>)}</ul>
+            <p className="hint">In the game, while it is in the air: it hears and locates enemy radars (and sometimes launcher crews' radios); enemy air defence within its jamming range has {Math.round(EW_RULES.vsAircraft * 100)}% of its chance against your aircraft and {Math.round(EW_RULES.vsMissiles * 100)}% against your missiles and drones, wastes interceptors on false targets, handles {Math.round(EW_RULES.cutOffChannels * 100)}% as many threats at once with its data links jammed, and can't guide its fighters; and it fires {EW_RULES.harmPair} anti-radar missiles at a battery that switches its radar on to track your aircraft, which then keeps its radar off for {EW_RULES.quietH} hour. Air-to-air combat is not in the game yet.</p>
           </>
         )}
         {defences.length > 0 && <p className="hint">Air defence on board: {defences.map((d) => EQUIPMENT_BY_ID.get(d)?.name ?? d).join(", ")}.</p>}
@@ -168,10 +181,20 @@ export function SpecCard() {
 
 /** What the flight or missile that was clicked is doing now. */
 function MissionBlock({ m }: { m: Mission }) {
-  const { world, deployment } = useUi();
+  const { world, deployment, setup, war, draft, startRetarget } = useUi();
   const s = missionAt(m, world.timeS);
   const unit = deployment.units[m.unit];
+  // New orders: for your own flights still out, unless the war is over.
+  const yours = !!unit && isControlled(setup, unit.mapId) && !(war && (war.phase === "ended" || war.phase === "replay"));
+  const canRetarget = yours && m.kind === "flight" ? retargetable(world, m.id) : null;
+  const out = s.status !== "landed" && s.status !== "lost" && s.status !== "arrived";
   const toTarget = m.arriveS[m.targetIndex]! - world.timeS;
+  const eq = EQUIPMENT_BY_ID.get(m.equipment);
+  const ew = eq?.kind === "aircraft" ? eq.electronicWarfare : undefined;
+  const airborne = s.status === "outbound" || s.status === "holding" || s.status === "returning";
+  const harms = ew ? Object.values(world.missions).filter((x) => x.firedBy === m.id) : [];
+  const heard = ew ? world.intel[m.side].log.filter((l) => l.text.includes(`(${m.id}) heard a`)).length : 0;
+  const firedBy = m.firedBy ? world.missions[m.firedBy] : undefined;
   const status = s.status === "holding" && m.kind === "tanker" ? "On station" : s.status === "holding" && m.cargo ? (s.next < m.targetIndex ? "Loading" : "Unloading") : STATUS[s.status];
   return (
     <div className="spec-block mission">
@@ -188,10 +211,23 @@ function MissionBlock({ m }: { m: Mission }) {
           {m.cargo && <tr><td>Cargo</td><td>{m.cargo.amount} × {EQUIPMENT_BY_ID.get(m.cargo.weapon)?.name}</td></tr>}
           {toTarget > 0 && <tr><td>{m.labels[m.targetIndex]}</td><td>in {formatDuration(toTarget)} ({formatClock(m.arriveS[m.targetIndex]!)})</td></tr>}
           {s.fuel !== null && <tr><td>Fuel</td><td>{Math.round(s.fuel * 100)}%</td></tr>}
+          {firedBy && <tr><td>Fired by</td><td>{firedBy.name}</td></tr>}
+          {ew && <tr><td>Jamming</td><td>{airborne ? `Enemy radars and radios within ${Math.round(ew.jamKm.value)} km (green ring)` : "Only while in the air"}</td></tr>}
+          {ew && <tr><td>Radars heard</td><td>{heard}</td></tr>}
+          {ew && <tr><td>Anti-radar missiles left</td><td>{harmsLeft(world, m)}</td></tr>}
         </tbody>
       </table>
+      {harms.length > 0 && (
+        <ul className="ew-shots">
+          {harms.map((h) => <li key={h.id}>{h.count} × HARM at the {h.aim?.name}: {h.result ? h.result.replace(/^.*?: /, "") : "on the way"}</li>)}
+        </ul>
+      )}
       {m.result && <p className="status-line">{m.result}</p>}
       {m.lost && <p className="status-line warn">{m.lost.why}</p>}
+      {canRetarget && out && (canRetarget.ok
+        ? <div className="row"><button className="primary" onClick={() => startRetarget(m.id)} disabled={draft?.mode === "retarget" && draft.mission === m.id}>
+            {draft?.mode === "retarget" && draft.mission === m.id ? "Choosing a new target…" : "New target…"}</button></div>
+        : <p className="hint">{canRetarget.reason}</p>)}
       <p className="hint">{m.why}</p>
     </div>
   );

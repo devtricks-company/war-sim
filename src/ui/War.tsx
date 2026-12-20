@@ -19,8 +19,7 @@ export function WarScreens() {
   if (s.war.phase === "briefing") return <Briefing />;
   if (s.war.phase === "ended") return <WarEnd />;
   if (s.war.phase === "replay") return <ReplayBar />;
-  if (s.sheetId) return null; // the capability sheet covers the map; the goals card would sit on top of it
-  return <GoalsCard />;
+  return null; // while playing, the goals and the next step are in the panel on the left (WarGoals)
 }
 
 function Welcome() {
@@ -39,10 +38,10 @@ function Welcome() {
 }
 
 const HOW_TO = [
-  ["Find", "Open Reconnaissance, pick a drone or spy plane, click a missile base on the map, then Launch. Satellites take photos too."],
-  ["Strike", "Press Strike, click what you found (red triangles) or an enemy base. The game suggests aircraft and weapons. Press Launch operation."],
-  ["Run the clock", "Press ▶ or +1 h at the bottom. Planning pauses the clock."],
-  ["Watch out", "The enemy answers each strike with missiles and drones. Results shows what happened and why."],
+  ["Find targets", "Press 1 Find targets at the top, pick a drone or spy plane, click a missile base on the map, then Launch. Satellites take photos too."],
+  ["Strike", "Press 2 Strike, click what you found (red triangles) or an enemy base. The game suggests aircraft and weapons. Press Launch operation."],
+  ["Run the clock", "Press ▶ Play at the top right, or Skip ahead. Planning pauses the clock."],
+  ["Watch out", "The enemy answers each strike with missiles and drones. 3 Results shows what happened and why."],
 ];
 
 function Briefing() {
@@ -69,7 +68,7 @@ function Briefing() {
           <>
             <h3>How to play</h3>
             <ol className="how-to">{HOW_TO.map(([t, d]) => <li key={t}><b>{t}.</b> {d}</li>)}</ol>
-            <p className="muted">The goals stay at the top of the map, with a hint for what to do next.</p>
+            <p className="muted">Your goals and what to do next stay in the panel on the left.</p>
             <div className="row">
               <button onClick={() => setStep(0)}>Back</button>
               <button className="primary" onClick={beginWar}>Start the war</button>
@@ -91,37 +90,42 @@ function hint(s: ReturnType<typeof useUi.getState>): string {
   const flying = Object.values(w.missions).some((m) => m.side === side && w.timeS < m.arriveS.at(-1)!);
   const found = Object.values(w.intel[side].contacts).filter((c) => c.kind === "group" && c.cls === "launcher" && c.goneS === null && !c.struck);
   const anyRecon = Object.values(w.missions).some((m) => m.side === side && m.task === "recon");
-  if (!anyRecon) return "Start by finding launchers: Reconnaissance → pick a drone (Global Hawk) → click near a missile base in Iran → Launch.";
-  if (found.length) return `You know of ${found.length} launcher group${found.length === 1 ? "" : "s"} not yet struck. Press Strike and click them (red triangles) before they move.`;
-  if (flying && !s.playing) return "Your missions are ready. Press ▶ (or +1 h) to run the clock.";
-  return "Keep looking: send more drones and spy planes, and strike the missile bases themselves (Strike → click the base).";
+  if (!anyRecon) return "Find the launchers first: press 1 Find targets at the top, pick a drone (Global Hawk), click near a missile base in Iran, then Launch.";
+  if (found.length) return `You know of ${found.length} launcher group${found.length === 1 ? "" : "s"} not yet struck. Press 2 Strike and click them (red triangles) before they move.`;
+  if (flying && !s.playing) return "Your missions are ready. Press ▶ Play at the top right (or Skip ahead) to run the clock.";
+  return "Keep looking: send more drones and spy planes, and strike the missile bases themselves (2 Strike, then click the base).";
 }
 
-function GoalsCard() {
+/** The war's goals, the time left and what to do next, for the panel on the left. */
+export function WarGoals() {
   const s = useUi();
-  const [open, setOpen] = useState(true);
   const war = s.war!;
   const st = war.status;
   return (
-    <div className="goals-card">
-      <div className="row-between">
-        <b>{war.campaign.name}</b>
-        <span className="muted">{formatDuration(st.leftS)} left · score {st.score}</span>
-        <button className="x" onClick={() => setOpen(!open)} aria-label={open ? "Fold goals" : "Show goals"}>{open ? "▴" : "▾"}</button>
-      </div>
-      {open && (
-        <>
-          {st.goals.map((g, i) => (
-            <div key={i} className={`goal ${g.limit ? "limit" : ""} ${g.met && !g.limit ? "met" : ""}`}>
-              <div className="goal-text">{g.limit ? "Limit: " : g.met ? "✓ " : ""}{g.text}</div>
+    <>
+      {war.phase === "playing" && (
+        <div className="next-step" role="status">
+          <div className="next-step-head">What to do next</div>
+          {hint(s)}
+        </div>
+      )}
+      <h2>Your goals</h2>
+      <div className="card goals">
+        <div className="row-between">
+          <b>{formatDuration(st.leftS)} left</b>
+          <span className="muted">score {st.score}</span>
+        </div>
+        {st.goals.map((g, i) => (
+          <div key={i} className={`goal ${g.limit ? "limit" : ""} ${g.met && !g.limit ? "met" : ""}`}>
+            <div className="goal-text">{g.limit ? "Limit: " : g.met ? "✓ " : ""}{g.text}</div>
+            <div className="goal-line">
               <div className="goal-bar"><span style={{ width: `${g.progress * 100}%` }} /></div>
               <div className="goal-now">{g.now}</div>
             </div>
-          ))}
-          <div className="hint">Next: {hint(s)}</div>
-        </>
-      )}
-    </div>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 

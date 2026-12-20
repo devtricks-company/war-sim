@@ -7,8 +7,8 @@
  */
 import { orderBuildBase, type LatLon, type Outcome, type Side, type SideOf } from "./deployment";
 import {
-  orderFlight, orderLaunch, orderSail, orderShipSail, orderUnitMove, step,
-  type FlightOrder, type LaunchOrder, type World,
+  orderFlight, orderLaunch, orderRetarget, orderSail, orderShipSail, orderUnitMove, step,
+  type FlightOrder, type LaunchOrder, type RetargetOrder, type World,
 } from "./missions";
 import { requestPhoto } from "./recon";
 import { orderPackage, type Package } from "./strike";
@@ -17,6 +17,7 @@ import { orderCargo, type CargoOrder } from "./cargo";
 export type Order =
   | { t: number; kind: "flight"; o: FlightOrder }
   | { t: number; kind: "launch"; o: LaunchOrder }
+  | { t: number; kind: "retarget"; o: RetargetOrder }
   | { t: number; kind: "photo"; unit: string; point: LatLon }
   | { t: number; kind: "package"; side: Side; pkg: Package }
   | { t: number; kind: "move"; unit: string; base: string; count?: number; overRoom?: boolean }
@@ -30,6 +31,7 @@ export function applyOrder(w: World, o: Order, sideOf: SideOf): Outcome<World> {
   switch (o.kind) {
     case "flight": return orderFlight(w, o.o, sideOf);
     case "launch": return orderLaunch(w, o.o, sideOf);
+    case "retarget": return orderRetarget(w, o.o);
     case "photo": return requestPhoto(w, o.unit, o.point, sideOf);
     case "package": return orderPackage(w, o.side, o.pkg, sideOf);
     case "move": return orderUnitMove(w, o.unit, o.base, sideOf, o.count, o.overRoom ?? false);

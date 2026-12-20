@@ -95,12 +95,24 @@ export const AIRCRAFT: Equipment[] = [
   },
   {
     id: "ea-18g", kind: "aircraft", name: "EA-18G Growler", origin: "USA", role: "electronic-attack", carrier: true, signature: "reduced",
-    summary: "Carrier jamming aircraft. Blinds enemy radars and fires anti-radar missiles.",
-    sources: [W("Boeing_EA-18G_Growler")],
+    summary: "Carrier electronic attack aircraft. Listens for enemy radars and radios, jams them, and fires anti-radar missiles at radars that switch on.",
+    sources: [W("Boeing_EA-18G_Growler"), "https://www.navair.navy.mil/ngj"],
     maxSpeedKmh: n(1900, W("Boeing_EA-18G_Growler"), { note: "Mach 1.8" }),
     cruiseSpeedKmh: n(kn(482), W("Boeing_F/A-18E/F_Super_Hornet"), { note: "same airframe as the Super Hornet" }),
     combatRadiusKm: n(722, W("Boeing_EA-18G_Growler"), { note: "interdiction mission" }),
     airRefuel: true,
+    sensorRangeKm: n(350, W("Boeing_EA-18G_Growler"), { estimate: true, note: "AN/ALQ-218 receivers; range classified, game estimate from line of sight at altitude" }),
+    electronicWarfare: {
+      jamKm: n(150, W("Boeing_EA-18G_Growler"), { estimate: true, note: "jamming range classified; game estimate" }),
+      fixKm: n(2, W("Boeing_EA-18G_Growler"), { estimate: true, note: "ALQ-218 locates emitters precisely enough to aim HARMs; game estimate" }),
+      kit: [
+        "Listening: AN/ALQ-218 receivers on the wingtips and body hear enemy radars and radios, work out what each one is, where it is and how dangerous it is.",
+        "Jamming: AN/ALQ-99 pods, being replaced by the Next Generation Jammer (AN/ALQ-249). The Mid-Band pod reached initial operational capability in December 2024 and was used in combat on its first cruise; Low-Band and High-Band pods follow.",
+        "Cutting communications: AN/ALQ-227 jams enemy radio links; the INCANS interference-cancellation system lets the crew keep using their own radios while jamming.",
+        "Hitting back: AGM-88 HARM / AARGM anti-radiation missiles home on enemy radars; AIM-120 AMRAAM for self-defence.",
+        "Crew of two: the pilot, and an electronic warfare officer in the back seat who runs the sensors and jammers, helped by heavy automation.",
+      ],
+    },
   },
   {
     id: "b-2a", kind: "aircraft", name: "B-2A Spirit", origin: "USA", role: "bomber", carrier: false, signature: "stealth",

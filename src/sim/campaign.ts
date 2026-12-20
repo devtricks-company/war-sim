@@ -50,12 +50,23 @@ export function launcherCount(w: World, side: Side, sideOf: SideOf): { lost: num
   return { lost, total };
 }
 
-/** Your aircraft lost so far: whole flights shot down and single aircraft lost from flights. */
+/** Your aircraft lost so far: whole flights shot down, single aircraft lost from flights, and aircraft destroyed on the ground. */
 export function aircraftLost(w: World, side: Side): number {
   let n = 0;
   for (const m of Object.values(w.missions)) {
     if (m.side !== side || m.kind !== "flight") continue;
     n += (m.downed?.length ?? 0) + (m.lost ? m.count : 0);
+  }
+  return n + groundLosses(w, side);
+}
+
+/** Aircraft of a side destroyed on the ground by the other side's strikes. */
+export function groundLosses(w: World, side: Side): number {
+  let n = 0;
+  for (const m of Object.values(w.missions)) {
+    // A stand-off weapon's report is copied to the aircraft that released it: count it once.
+    if (m.side === side || !m.report || m.parent) continue;
+    for (const d of m.report.destroyed) if (d.what === "aircraft") n += d.count;
   }
   return n;
 }

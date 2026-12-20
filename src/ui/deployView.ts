@@ -40,6 +40,8 @@ export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string |
     const used = roomUsed(d, b.id);
     const contact = known ? undefined : intel?.[`base:${b.id}`];
     if (!known && (b.built || b.atSea) && !contact) continue;
+    // An enemy group of ships at sea that your strikes left with no ship is gone from the map.
+    if (contact && contact.destroyedS !== null) continue;
     const owner = d.countries[b.country]!;
     const pos = contact && (b.built || b.atSea) ? contact : b.move ? alongRoute(b.move.route, progress(b.move, d.timeS)).at : b;
     const seenAircraft = contact?.contents?.reduce((n, c) => n + (isAircraft(c.equipment) ? c.count : 0), 0) ?? 0;
@@ -71,6 +73,7 @@ const CLASS_RANK: Record<DUnit["cls"], number> = { aircraft: 4, ship: 3, launche
 export function mainUnit(d: Deployment, b: DBase): DUnit | undefined {
   let best: DUnit | undefined, score = -1;
   for (const u of unitsAt(d, b.id).here) {
+    if (u.count < 1) continue; // destroyed: never drawn
     const e = EQUIPMENT_BY_ID.get(u.equipment);
     const s = (e?.kind === "ship" && e.aircraft ? 1e6 : 0) + CLASS_RANK[u.cls] * 1e4 + u.count;
     if (s > score) { score = s; best = u; }

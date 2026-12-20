@@ -31,6 +31,7 @@ export function ReconPanel() {
   const contacts = Object.values(intel.contacts).sort((a, b) => b.seenS - a.seenS);
   const groups = contacts.filter((c) => c.kind === "group");
   const bases = contacts.filter((c) => c.kind === "base");
+  const destroyed = contacts.filter((c) => c.destroyedS !== null).length;
   const waiting = intel.requests.filter((r) => r.state === "waiting");
   const selected = s.selectedContactId ? intel.contacts[s.selectedContactId] : undefined;
   const coalition = s.setup[side].name;
@@ -38,7 +39,7 @@ export function ReconPanel() {
   return (
     <div className="card recon">
       <div className="row-between">
-        <div className="big">Reconnaissance</div>
+        <div className="big">Find targets</div>
         <button className="x" onClick={s.toggleRecon} aria-label="Close reconnaissance">×</button>
       </div>
       <div className="muted">What {coalition} knows. Enemy launchers and air defence hide and move; find them before you strike.</div>
@@ -52,7 +53,7 @@ export function ReconPanel() {
 
       {selected && <ContactCard c={selected} />}
 
-      <h3 className="sub-h">Find targets</h3>
+      <h3 className="sub-h">Send something to look</h3>
       <AssetGroup title="Satellites" trade={TRADE.satellite} units={sats} action="Photo" onAct={(u) => s.startPhoto(u.id)}
         line={(u) => { const p = nextPasses(s.world, u.id, { lat: 30, lon: 52 }, 1)[0]; const e = EQUIPMENT_BY_ID.get(u.equipment); return `${e?.kind === "satellite" && e.sensor === "radar" ? "radar" : "camera"} · next pass over the region ${p ? clockText(p.s) : "?"}`; }} />
       <AssetGroup title="Aircraft" units={planes} action="Send" onAct={(u) => s.startDraft(u.id, "flight")}
@@ -74,15 +75,15 @@ export function ReconPanel() {
         </>
       )}
 
-      <h3 className="sub-h">Found: {groups.length} hidden group{groups.length === 1 ? "" : "s"}, {bases.length} base{bases.length === 1 ? "" : "s"} looked into</h3>
+      <h3 className="sub-h">Found: {groups.length} hidden group{groups.length === 1 ? "" : "s"}, {bases.length} base{bases.length === 1 ? "" : "s"} looked into{destroyed ? `, ${destroyed} destroyed` : ""}</h3>
       {contacts.length === 0 ? <p className="hint">Nothing yet. Enemy bases whose places are public are on the map, but what is inside them, and where the launchers and air defence hide, is unknown.</p> : (
         <ul className="intel-list">
           {contacts.slice(0, 60).map((c) => (
-            <li key={c.id} className={`${c.id === s.selectedContactId ? "sel" : ""} ${c.goneS !== null ? "gone" : ""}`}
+            <li key={c.id} className={`${c.id === s.selectedContactId ? "sel" : ""} ${c.destroyedS !== null ? "gone destroyed" : c.goneS !== null ? "gone" : ""}`}
               onClick={() => { s.selectContact(c.id); s.flyToPoint(c.lat, c.lon, 0.08); }}>
               <span className={`lvl lvl-${c.level}`}>{c.kind === "base" ? "B" : c.cls === "air-defence" ? "◎" : "▲"}</span>
               <span className="nm">{c.name}
-                <span className="sub">{levelText(c)} · seen {ago(s.world, c.seenS)} by {c.by}{c.kind === "group" ? ` · ${c.goneS !== null ? "has moved" : `${Math.round(stillThere(c, s.world.timeS) * 100)}% still there`}` : ""}</span>
+                <span className="sub">{c.destroyedS !== null ? `Destroyed ${clockText(c.destroyedS)} · off the map` : <>{levelText(c)} · seen {ago(s.world, c.seenS)} by {c.by}{c.kind === "group" ? ` · ${c.goneS !== null ? "has moved" : `${Math.round(stillThere(c, s.world.timeS) * 100)}% still there`}` : ""}</>}</span>
               </span>
             </li>
           ))}
@@ -102,6 +103,8 @@ export function ReconPanel() {
 function sensorLine(u: DUnit): string {
   const s = sensorOf(EQUIPMENT_BY_ID.get(u.equipment));
   if (!s) return "";
+  const e = EQUIPMENT_BY_ID.get(u.equipment);
+  if (e?.kind === "aircraft" && e.electronicWarfare) return `hears radars and radios ${Math.round(s.rangeKm)} km around it, jams ${Math.round(e.electronicWarfare.jamKm.value)} km`;
   const what = s.kind === "sigint" ? "hears radars" : s.kind === "air" ? "sees aircraft" : "sees the ground";
   return `${what} ${Math.round(s.rangeKm)} km around it`;
 }
@@ -140,7 +143,8 @@ function ContactCard({ c }: { c: Contact }) {
       </div>
       <div className="muted">{world.deployment.countries[c.country]?.name} · {levelText(c)} · {pointText(c)}{c.errorKm >= 1 ? ` (within ${Math.round(c.errorKm)} km)` : ""}</div>
       <p>First seen {clockText(c.firstS)}. Last seen {clockText(c.seenS)} ({ago(world, c.seenS)}) by {c.by}.</p>
-      {c.kind === "group" && (
+      {c.destroyedS !== null && <p className="plan-warn">Destroyed: your crews reported at {clockText(c.destroyedS)} that nothing is left{c.kind === "base" ? " of this group of ships" : ""}. It is no longer drawn on the map.</p>}
+      {c.kind === "group" && c.destroyedS === null && (
         <p className={c.goneS !== null || still < 0.5 ? "plan-warn" : ""}>
           {c.goneS !== null
             ? `Gone: a look at ${clockText(c.goneS)} found the place empty. Find it again before you strike.`
@@ -148,7 +152,7 @@ function ContactCard({ c }: { c: Contact }) {
         </p>
       )}
       {c.struck && <p className="struck-line">Last strike: {c.struck}</p>}
-      <div className="row"><button className="primary" onClick={() => addStrikeTargetById(c.id)} disabled={c.goneS !== null}>Strike this</button></div>
+      <div className="row"><button className="primary" onClick={() => addStrikeTargetById(c.id)} disabled={c.goneS !== null || c.destroyedS !== null}>Strike this</button></div>
       {c.level === "suspected" && <p className="hint">Suspected only: a coarse photo, or a missile launch seen from far away. Look again with a drone or a sharper satellite.</p>}
       {c.level === "located" && <p className="hint">Located from its radar signals only: the position is rough and nobody has seen it.</p>}
       {c.contents && (

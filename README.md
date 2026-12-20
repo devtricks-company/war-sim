@@ -12,6 +12,18 @@ npm install      # once
 npm run dev      # starts the game, open the address it prints (usually http://localhost:5173)
 ```
 
+## The screen
+
+- **Top bar**: the three things you do in a war, in order: **1 Find targets**, **2 Strike**,
+  **3 Results** (with how many targets you found and how many enemy weapons are incoming), then
+  **Country forces** (the capability sheets). On the right: the game clock, **▶ Play**, the speed
+  and **Skip ahead**. ☰ shows or hides the left panel, ⓘ the right one.
+- **Left panel**: in a war, "What to do next", your goals and the two sides; in free play, the war setup.
+- **Right panel**: whatever you clicked on the map (a base, ship, aircraft or country) and the
+  planners. It only shows the parts that are in use.
+- **Map tools** at the top right of the map: Distance, Range ring, Build base, Clear marks, Map or
+  Satellite, and Clouds. Messages appear at the top left of the map.
+
 ## Other commands
 
 | Command | What it does |
@@ -49,7 +61,7 @@ Exact versions, no `^`, so every install is the same. `package-lock.json` pins t
 
 - `src/data/equipment/`: about 100 weapon types (aircraft, drones, missiles, rockets, air defence, ships, satellites, radars). Every real-world number stores its source, the date it was read, and a range when sources disagree (the game uses the middle).
 - `src/data/countries/<iso3>.ts`: one file per country: bases with positions, units, stocks, strengths, weaknesses, how the computer plays it, and what has happened in the war so far. The example war's numbers describe 20 Dec 2026, ten months into the 2026 Iran war (until 18 Dec 2026 they described 27 Feb 2026, the day before it). Numbers used up in the war, such as interceptor and missile stocks, are our estimates and marked as such.
-- In the game: **Capability sheets** in the top bar, or click a country and choose **Open capability sheet**. Hover a number to see its source; "est." marks our own estimate.
+- In the game: **Country forces** in the top bar (the capability sheets), or click a country and choose **Open capability sheet**. Hover a number to see its source; "est." marks our own estimate.
 - `approved` in each country file holds the date Jay approved its sheet, or `null` while waiting.
 
 ## Bases and deployment
@@ -69,15 +81,17 @@ Exact versions, no `^`, so every install is the same. `package-lock.json` pins t
   The order is `sailShip` (`orderShipSail` in `src/sim/missions.ts`); a group whose last ship has
   left disappears from the map and from the enemy's target list.
 - Ships sail through water, never over land: they follow sea lanes through the real straits and canals (Hormuz, Bab el-Mandeb, Suez, Gibraltar, Panama, Malacca and others) and the trip time comes from that route. The route is drawn on the map and named in the move's description. Lanes are in `src/data/sealanes.ts` and the routing in `src/sim/searoute.ts`; a point the ships can't reach (the Caspian Sea) is refused.
-- **Build base** in the top bar: a forward air base on your own or an allied country's land, ready after 3 days.
+- **Build base** in the map tools (top right of the map): a forward air base on your own or an allied country's land, ready after 3 days.
 - The rules (room at bases, speeds, build time) are in `RULES` at the top of `src/sim/deployment.ts`. They are game rules, not real-world figures.
 
 ## Clock and missions
 
-- **▶ / ❚❚** (or the space bar) starts and stops the clock. Speeds: real time, 10×, 1 game minute per second, 10 minutes per second, 1 hour per second. **+1 h / +6 h / +1 day** jump ahead.
-- Click a base, then **Mission** on an aircraft or drone unit (strike, patrol or reconnaissance), or **Fire** on a missile unit or warship. Click the target on the map or on an enemy base. The clock pauses while you plan.
+- **▶ Play / ❚❚ Pause** at the top right (or the space bar) starts and stops the clock. The speed list next to it: real time, 10× real time, 1 minute a second, 10 minutes a second, 1 hour a second. **Skip ahead** jumps 1 hour, 6 hours, 1 day or to the next arrival.
+- Click a base, then **Mission** on an aircraft or drone unit (strike, patrol or reconnaissance), or **Fire** on a missile unit or warship. Click the target on the map, an enemy base or a target you have found. The clock pauses while you plan.
+- A **Strike** mission or a **Fire** order is a real attack with the weapon you choose in the **Weapon** menu (bombs or missiles the aircraft carries and its base has in store, or the missiles and drones a launcher or ship can fire). The plan shows when the weapons hit and how many; it is a strike package of one, so it meets air defence and its result shows in Operations and **3 Results**. Aircraft with no bombs in the game (fighters, tankers, spy planes) start on Patrol.
 - The plan shows take-off, time over the target, time home and the lowest fuel. Too far for the fuel: a tanker of your side is added and sent to a refuelling point, or the plan is refused with the reason (out of range, cannot refuel in the air, not enough aircraft ready, no missiles left).
-- The **Operations** list at the bottom shows every mission with its status, next waypoint, time to target and fuel. Click one to follow it.
+- The **Operations** list at the bottom of the map shows every mission with its status, next waypoint, time to target and fuel. Click one to follow it.
+- **New target** (change a mission in flight): click your aircraft or drone on the map (or its icon in Operations), press **New target…** in the drawer on the left, then click the new point. The clock pauses; the drawer on the right shows when it gets there, when it is home, the fuel on landing and known air defence on the new route. **Send to the new point** gives the order. The flight turns from where it is now (or keeps its take-off time if it is still getting ready), watches the new point for the hours you set, then flies home. Fuel is checked from what is left now. A flight with a tanker still waiting meets it again on the way home when it needs to (the tanker stays up to 12 hours on station); otherwise the tanker goes home. Works for reconnaissance, patrol and plain strike flights. Missiles, tankers, cargo flights and flights of a strike package keep their route. Code: `planRetarget` / `orderRetarget` in `src/sim/missions.ts`, order kind `"retarget"`, so replays and share links include it.
 - Rules (preparation time, turnaround, fuel reserve, fighters per tanker) are in `MISSION_RULES` in `src/sim/missions.ts`. Missions are timetables, so the clock can jump hours at once and stay exact.
 - Test hook: `window.__warsimDemo()` in the browser console launches about 50 missions at once.
 
@@ -94,23 +108,28 @@ base, hide within 40 to 60 km of it and move every 8 to 12 hours, so what you sa
   160 km wide. AWACS and E-2D show enemy aircraft, drones and cruise missiles around them.
 - **Drones**: watch a point for hours and see launchers move, but fly slowly and can be shot down.
 - Enemy air defence shoots at reconnaissance flights in its reach; every loss says why, with the numbers.
-- The Reconnaissance button opens the list of what you found, how sure you are, how old it is, and the log.
+- **1 Find targets** in the top bar opens the list of what you found, how sure you are, how old it is, and the log.
 
 Chances and times are in `RECON_RULES`; cloud by latitude is in `src/data/weather.ts`.
 
 ## Strike planning
 
-The Strike button (or "Strike this" on a contact or enemy base) opens the strike planner
+**2 Strike** in the top bar (or "Strike this" on a contact or enemy base) opens the strike planner
 (`src/sim/strike.ts`, `src/ui/StrikePlanner.tsx`).
 
 1. Pick targets: click found launchers, air defence, enemy bases, or any point on the map.
 2. The game suggests a package: strike flights from the nearest bases with the right weapons, ship
    missiles against fixed targets, suppression flights against known air defence covering the target,
    escorts when enemy fighters can reach it, and tankers where fuel needs them.
-3. Change it in a few clicks: swap the unit, change the number of aircraft or the weapon, add a flight
-   (for example from a carrier) or an escort, or remove one.
-4. Every flight and missile is timed to one time on target. Earliest, +15 min, +1 h move it.
-5. Read the warnings (known air defence on the way, neutral airspace, old or rough target
+3. Change it in a few clicks: swap the unit, change the number of aircraft or missiles, pick the weapon
+   from the menu under each flight (every weapon it can carry that its base has in store, with how
+   many are left), add an escort, or remove one.
+4. **+ Add to the attack** under each target lists everything of yours that can hit it, grouped:
+   aircraft with each weapon they can carry (for example a B-2 with GBU-57 or with GBU-31), ships with
+   their missiles, missile launchers and attack drones. Each line says where it is, how many are ready
+   and how soon it can be on the target. Code: `attackOptions` and `weaponChoices` in `src/sim/strike.ts`.
+5. Every flight and missile is timed to one time on target. Earliest, +15 min, +1 h move it.
+6. Read the warnings (known air defence on the way, neutral airspace, old or rough target
    information, low stock) and launch. You can run several operations at once.
 
 Weapons hit only if the target is really where you believed it was: launchers move every few hours,
@@ -118,10 +137,46 @@ and a radar-signal fix (about 5 km) mostly misses. Results show in Operations, o
 both sides' logs. Weapon loads are in `src/data/equipment/loadouts.ts`; rules in `STRIKE_RULES`.
 Air defence does not fire at strike aircraft yet (step 8).
 
+### How hard a weapon hits (engine 0.17.0)
+
+A weapon's chance to hit and what it destroys come from its own published figures
+(`weaponEffect` in `src/sim/strike.ts`, rules in `STRIKE_RULES`):
+
+- **Chance to hit.** A warhead destroys what lies within `lethalK` × (warhead kg)^(1/3) metres of
+  where it lands (blast scales with the cube root of the charge; game estimate, 3 × cbrt(kg), about
+  20 m for a 310 kg Tomahawk). Half of the weapons land within the published circular error (CEP), so
+  the chance a weapon lands that close is 1 − 0.5^((radius / CEP)²). Guided bombs also have to work
+  (`bombWorks`, 95%). A GBU-31 or a JASSM-ER is about 95% or better, a Tomahawk about 94%, a
+  PrSM about 72%, a Dezful about 98% with its 10 m accuracy. "Why?" in Results shows the numbers.
+- **Weapons with no published accuracy** (ship missiles) and anti-radar missiles keep the game chance
+  (`pHit` 90%, `pHitAntiRadar` 75%).
+- **What it destroys.** Against a base, each hit counts as (warhead kg / 450)^(2/3) aim points: a
+  450 kg warhead is one, a GBU-31 (945 kg) 1.6, a GBU-57 (2,423 kg) 3.1, a PrSM (91 kg) 0.3.
+- **The Iran-led side keeps the old game values** (Iran, Yemen, Iraq, Lebanon: `gameValueCountries`):
+  every missile and drone of theirs hits 90% (75% anti-radar) and counts as one aim point. Chosen
+  by Jay on 20 Dec 2026, so that their missiles stay as they were.
+
 ## Air defence and the enemy's answer
 
-Air defence now fights back (`src/sim/defence.ts`). The chances are simple, rounded game values in
-`DEFENCE_RULES`, the same for every country. They are not tuned to match any real attack.
+Air defence now fights back (`src/sim/defence.ts`, rules in `DEFENCE_RULES`). Patriot, THAAD and
+every US and Israeli system use a fixed game chance chosen by Jay; every other system uses its own
+catalogue figures.
+
+- Patriot (PAC-3 MSE and PAC-2) and THAAD, whoever owns them (`systemSuccess`), and every US and
+  Israeli system, on the ground and on ships (`countrySuccess`: SM-2, SM-3, SM-6, Arrow 2 and 3,
+  David's Sling, Iron Dome, Barak 8), destroy 90% of the threats they fire at, whatever the threat.
+  Against a ballistic missile they fire two interceptors, each with about 68%, which together make 90%.
+  They do worse only when they have just one round left for a threat, for the long-range layers when
+  their side has no early-warning radar left, and for point defence under cloud. They still run out
+  of rounds and stock, and big salvos still swamp them.
+- Every other system fires with its own figures from the catalogue (engine 0.17.0): its chance per
+  interceptor against each kind of threat (`pk` in each envelope, a published or estimated figure
+  that the system's sheet shows), and how many threats one battery or ship can engage at once
+  (`targetsAtOnce`). Published limits: S-300PMU2 6, Bavar-373 6 to 9, 3rd Khordad 4, Tor-M1 2,
+  Mersad (HAWK) 2, Pantsir-S1 4, NASAMS 72 (Washington Institute table, CSIS, Kongsberg via Airforce
+  Technology). The others have no published figure and keep 6 (`channelsPerBattery`). Kill chances are
+  rarely published, so the `pk` values are mostly marked estimates. Fighters keep their own game
+  chance (`fighterChance`), and 90% of missiles and drones work all the way (`reliability`).
 
 - Missiles and drones that reach a target meet the defending side's air defence, layer by layer:
   fighters first (against slow drones and cruise missiles, if there was time to scramble), then
@@ -132,15 +187,80 @@ Air defence now fights back (`src/sim/defence.ts`). The chances are simple, roun
 - The computer answers strikes (`src/sim/opponent.ts`, `OPPONENT_RULES`): an hour or more after it is
   struck, it fires a wave of missiles and drones at your military bases and ships, timed to arrive
   together, then waits a few hours. It never targets cities.
-- The Results button lists incoming waves, every strike and enemy salvo that landed, and your losses.
+- **3 Results** in the top bar lists incoming waves, every strike and enemy salvo that landed, and your losses.
   "Why?" shows every shot with its numbers.
+
+## Electronic warfare (EA-18G Growler)
+
+Jamming aircraft are simulated in `src/sim/ew.ts` (`EW_RULES`, simple game values). The Growler's own
+figures and kit are in the catalogue (`electronicWarfare`: jamming reach 150 km, radar fix 2 km, both
+estimates; the ALQ-218 receivers, ALQ-99 and Next Generation Jammer pods, ALQ-227 radio jammer,
+HARM/AARGM and AMRAAM, and the crew of two). While a Growler is in the air:
+
+- **Listening.** Its receivers hear enemy air defence radars within 350 km (estimate), name them, fix
+  them to about 2 km (a Rivet Joint fixes to 5 km) and say how far they can fire. They also sometimes
+  hear a launcher crew's radio, which gives a rough position (10 km) worth a drone's look.
+- **Jamming radars.** Enemy air defence within 150 km of it has 50% of its chance against your
+  aircraft and 70% against your missiles and drones, and fires one extra interceptor at false targets
+  each time it engages.
+- **Cutting communications.** Enemy batteries within 150 km can't share a picture over their data
+  links, so each handles half as many threats at once, and enemy fighters can't be guided in.
+- **Hitting back.** When an enemy battery switches its radar on to track your aircraft, the nearest
+  Growler in range with HARMs left fires two at it (from its base's store), and the battery keeps its
+  radar off for an hour: it doesn't fire and can't be heard. Only short-range and point defence fire
+  at anti-radar missiles, and a HARM that hits destroys the battery's radar, which puts the battery
+  out of action. The shots show in **3 Results** like any other strike.
+
+Plan it from **1 Find targets** or a carrier's panel: **Jam and listen** holds over a point (the
+green ring shows the jamming reach), **Attack a radar** fires HARMs at a known radar. The equipment
+drawer shows what each Growler is jamming, how many radars it heard and how many HARMs it has left.
+Air-to-air combat is not in the game yet, so the AMRAAMs are not used.
+
+## Damage report
+
+Every strike and enemy salvo that lands now records exactly what it hit (`resolve` and `damageSummary`
+in `src/sim/strike.ts`, `src/ui/Damage.tsx`, engine 0.13.0).
+
+- A base is made of parts, each worth some aim points (`BASE_PARTS`): for an air base the runway and
+  taxiways, aircraft shelters and parking, the weapons store, the fuel store, hangars and workshops,
+  and command; naval bases, missile bases, air-defence sites, army bases, command centres, nuclear
+  sites and oil sites have their own lists. A ship group at sea is just its ships.
+- Each weapon that gets through hits one part (picked by its aim points, seeded so a replay gives the
+  same answer). Its effect:
+  - **Aircraft shelters and parking**: destroys one aircraft on the ground (not one in the air at the
+    time) 15% of the time, 40% for weapons that land within 5 m (`groundKill`, `groundKillPrecise`).
+  - **Radars**: destroys a radar 70% of the time (`radarKill`).
+  - **Piers and ships in port** or a group at sea: 2 hits put a ship out of action, 4 for a carrier.
+  - **Weapons store**: 5% of every air weapon kept at that base is lost, from the base store and from
+    the country's stock (`storeShare`).
+  - Other parts (runway, fuel, workshops, command) count as hits on the base.
+- Missile launchers and air-defence batteries spread out from their bases, so they are attacked as
+  their own targets; those strikes list how many launchers or batteries were destroyed.
+- **3 Results** has a **Damage report**: "Damage you have done" and "Damage done to you", with
+  totals (equipment destroyed, weapons lost in stores) and every hit base with its share hit and the
+  parts struck. Each landed strike shows its own hits, share before and after, parts, and what was
+  destroyed. A base's panel shows the damage to it.
+- Aircraft destroyed on the ground count towards the "lose no more than 25 aircraft" limit.
+- Damage does not yet stop a base working: closed runways and repairs come in roadmap step 11.
+
+### Destroyed equipment leaves the map (engine 0.17.1)
+
+- When your crews report that a strike left nothing of a hidden launcher group or air-defence battery
+  (for example a 3rd Khordad battery), the contact is marked destroyed (`Contact.destroyedS`, set in
+  `afterStrike` in `src/sim/strike.ts`). Its marker and danger ring come off the map, it no longer
+  counts as a threat when planning, and it can't be picked as a target. **1 Find targets** still
+  lists it, greyed, as "Destroyed".
+- A group partly destroyed shows how many launchers or batteries are left, if the number was known.
+- An enemy group of ships at sea whose last ship is put out of action leaves the map the same way.
+- Your own bases are never drawn as a unit that has been destroyed (a radar, a ship put out of action);
+  the base shows its next unit, or its letter if nothing is left.
 
 ## The playable war
 
 Open the game and press **Play the war** (`src/data/campaigns.ts`, `src/sim/campaign.ts`, `src/ui/War.tsx`).
 
-- A briefing, the goals and a short "how to play". The goals stay at the top left of the map with a
-  hint for what to do next.
+- A briefing, the goals and a short "how to play". During the war the panel on the left shows
+  "What to do next", the goals with their progress, the time left and the score.
 - Win by meeting every goal (destroy launchers, hit missile bases). Lose by breaking a limit (too many
   of your bases badly hit, too many aircraft lost) or when three game days pass. The score shows how
   close it was.

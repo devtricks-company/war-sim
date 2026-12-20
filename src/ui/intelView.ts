@@ -1,6 +1,6 @@
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, sideOf } from "../data";
 import type { BaseMarker, IntelRing, MissionDot } from "../render";
-import { airPicture, enemyTargets, missionAt, sensorOf, stillThere, type Contact, type LatLon, type World } from "../sim";
+import { airPicture, enemyTargets, jammers, missionAt, sensorOf, stillThere, type Contact, type LatLon, type World } from "../sim";
 import { formatDuration } from "./deployView";
 import { intelSideOf, sidesOf, type useUi } from "./store";
 
@@ -20,7 +20,8 @@ export function contactMarkers(s: State): BaseMarker[] {
   const side = intelSideOf(s);
   const out: BaseMarker[] = [];
   for (const c of Object.values(s.world.intel[side].contacts)) {
-    if (c.kind !== "group") continue;
+    // Destroyed groups come off the map; they stay in the Find targets list, marked destroyed.
+    if (c.kind !== "group" || c.destroyedS !== null) continue;
     const still = stillThere(c, s.world.timeS);
     const ad = c.cls === "air-defence";
     out.push({
@@ -55,17 +56,19 @@ export function intelRings(s: State): IntelRing[] {
   const side = intelSideOf(s);
   const out: IntelRing[] = [];
   for (const c of Object.values(s.world.intel[side].contacts)) {
-    if (c.kind !== "group" || c.goneS !== null) continue;
+    if (c.kind !== "group" || c.goneS !== null || c.destroyedS !== null) continue;
     if (c.errorKm >= 2) out.push({ center: c, radiusM: c.errorKm * 1000, kind: "error" });
     const e = c.equipment ? EQUIPMENT_BY_ID.get(c.equipment) : undefined;
     const env = e?.kind === "air-defence" ? e.envelopes.find((v) => v.threat === "aircraft") : undefined;
     if (env && stillThere(c, s.world.timeS) > 0) out.push({ center: c, radiusM: env.rangeKm.value * 1000, kind: "danger" });
   }
   const d = s.draft;
-  if (d?.target && d.mode === "flight") {
+  if (d?.target && (d.mode === "flight" || d.mode === "retarget")) {
     const u = s.world.deployment.units[d.unit];
     const sensor = sensorOf(u ? EQUIPMENT_BY_ID.get(u.equipment) : undefined);
     if (sensor) out.push({ center: d.target, radiusM: sensor.rangeKm * 1000, kind: "sensor" });
+    const e = u ? EQUIPMENT_BY_ID.get(u.equipment) : undefined;
+    if (e?.kind === "aircraft" && e.electronicWarfare) out.push({ center: d.target, radiusM: e.electronicWarfare.jamKm.value * 1000, kind: "jam" });
   }
   if (s.photoDraft?.point) {
     const u = s.world.deployment.units[s.photoDraft.unit];
@@ -79,6 +82,8 @@ export function intelRings(s: State): IntelRing[] {
     if (sensor) out.push({ center: r.point, radiusM: sensor.rangeKm * 1000, kind: "frame" });
   }
   for (const t of s.strike?.pkg.targets ?? []) out.push({ center: t.pos, radiusM: Math.max(4000, t.errorKm * 1000), kind: "target" });
+  // How far your jamming aircraft in the air jam right now.
+  for (const j of jammers(s.world, side, s.world.timeS)) out.push({ center: j.pos, radiusM: j.jamKm * 1000, kind: "jam" });
   // What your reconnaissance flights see right now.
   for (const m of Object.values(s.world.missions)) {
     if (m.side !== side || m.task !== "recon") continue;
