@@ -309,6 +309,9 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
     dirty = true;
   };
   renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
+  // Icons and labels sit in an HTML layer above the canvas, so the wheel over them never reaches it.
+  // Listen there too, so the map zooms wherever the mouse is.
+  labelLayer.addEventListener("wheel", onWheel, { passive: false });
 
   // ----- fly to -----
   let tween: { from: THREE.Vector3; to: THREE.Vector3; t: number } | null = null;
@@ -907,6 +910,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       observer.disconnect();
       controls.dispose();
       renderer.domElement.removeEventListener("wheel", onWheel);
+      labelLayer.removeEventListener("wheel", onWheel);
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
