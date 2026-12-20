@@ -1,8 +1,11 @@
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { NE, OA, PRE_WAR, W, WAF } from "./sources";
+import { NE, OA, TODAY, W, WAF } from "./sources";
 
-/** Saudi Arabia, as it stood on 27 Feb 2026. Read 16 Dec 2026. */
+/**
+ * Saudi Arabia on 20 Dec 2026, ten months into the Iran war (until 18 Dec 2026 this file described
+ * 27 Feb 2026). Interceptor stocks after the war's use are our estimates and marked as such.
+ */
 const RSAF = W("Royal_Saudi_Air_Force");
 const RSADF = W("Royal_Saudi_Air_Defense_Forces");
 
@@ -11,7 +14,7 @@ export const SAU: CountryForces = {
   mapId: "682",
   name: "Saudi Arabia",
   forces: "Saudi Arabian Armed Forces (Royal Saudi Air Force, Air Defence Forces, Navy)",
-  asOf: PRE_WAR,
+  asOf: TODAY,
   summary:
     "The biggest air force among the Gulf states, with about 230 F-15s, Typhoons and Tornados, and a " +
     "large Patriot force hardened by years of Houthi missile attacks. Its oil sites on the Gulf coast " +
@@ -30,22 +33,22 @@ export const SAU: CountryForces = {
     { id: "abqaiq", name: "Abqaiq oil processing plant", lat: 25.935, lon: 49.666, kind: "oil", source: W("Abqaiq") },
   ],
   units: [
-    { id: "f15sa", name: "F-15SA wings", equipment: "f-15e", base: "khamis", count: r(140, 154, RSAF, { note: "84 new-build and 70 upgraded F-15S; WAF table is ambiguous" }) },
+    { id: "f15sa", name: "F-15SA wings", equipment: "f-15e", base: "khamis", count: r(139, 153, RSAF, { date: "2026-12-20", note: "84 new-build and 70 upgraded F-15S before the war (WAF table is ambiguous); 1 lost in 2026" }) },
     { id: "f15c", name: "F-15C/D wings", equipment: "f-15c", base: "tabuk", count: r(60, 80, RSAF, { estimate: true, note: "WAF table is ambiguous" }) },
     { id: "typhoon", name: "Typhoon wings", equipment: "typhoon", base: "taif", count: n(72, RSAF, { note: WAF }) },
     { id: "tornado", name: "Tornado IDS wing", equipment: "tornado-ids", base: "dhahran", count: n(81, RSAF, { note: `${WAF}; not all flyable` }) },
     { id: "e3", name: "E-3A Sentry", equipment: "e-3", base: "prince-sultan", count: r(5, 6, RSAF, { note: WAF }) },
     { id: "mrtt", name: "A330 MRTT tankers", equipment: "a330-mrtt", base: "prince-sultan", count: n(6, RSAF, { note: WAF }) },
-    { id: "wing-loong", name: "Wing Loong II drones", equipment: "wing-loong-2", base: "khamis", count: r(10, 30, W("CAIG_Wing_Loong_II"), { estimate: true }) },
+    { id: "wing-loong", name: "Wing Loong II drones", equipment: "wing-loong-2", base: "khamis", count: r(9, 29, W("CAIG_Wing_Loong_II"), { estimate: true, date: "2026-12-20", note: "1 lost in 2026" }) },
     { id: "thaad", name: "THAAD battery", equipment: "thaad", base: "ad-riyadh", count: n(1, W("Terminal_High_Altitude_Area_Defense"), { note: "first of 7 planned batteries, 2025" }) },
     { id: "patriot-east", name: "Patriot batteries, east", equipment: "patriot-pac3", base: "ad-east", count: r(8, 12, RSADF, { estimate: true }) },
     { id: "patriot-riyadh", name: "Patriot batteries, Riyadh", equipment: "patriot-pac3", base: "ad-riyadh", count: r(4, 8, RSADF, { estimate: true }) },
     { id: "patriot-south", name: "Patriot batteries, south-west", equipment: "patriot-pac2", base: "ad-south", count: r(4, 8, RSADF, { estimate: true }) },
   ],
   stocks: [
-    { equipment: "thaad", count: r(24, 48, W("Terminal_High_Altitude_Area_Defense"), { estimate: true }) },
-    { equipment: "patriot-pac3", count: r(500, 1000, RSADF, { estimate: true, note: "large purchases, heavy use against the Houthis 2015-2022" }) },
-    { equipment: "patriot-pac2", count: r(300, 600, RSADF, { estimate: true }) },
+    { equipment: "thaad", count: r(5, 25, W("Terminal_High_Altitude_Area_Defense"), { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply" }) },
+    { equipment: "patriot-pac3", count: r(250, 600, RSADF, { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply" }) },
+    { equipment: "patriot-pac2", count: r(150, 400, RSADF, { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply" }) },
     { equipment: "storm-shadow", count: r(50, 150, W("Storm_Shadow"), { estimate: true }) },
   ],
   strengths: [
@@ -65,13 +68,17 @@ export const SAU: CountryForces = {
     "Strikes Iran only together with the US; prefers to defend and intercept.",
   ],
   sinceThen: [
-    "Saudi Arabia joined the coalition against Iran in the 2026 war.",
+    "Saudi Arabia joined the coalition against Iran. Prince Sultan Air Base and Ras Tanura were struck, and a THAAD radar was hit on 1-2 Mar 2026.",
+    "The Houthis attacked Saudi airports in Oct 2026. One F-15SA and a Wing Loong II were lost in the war.",
   ],
   sources: [
+    { title: "2026 Iran war (Wikipedia, what happened from 28 Feb to Dec 2026)", url: W("2026_Iran_war"), date: TODAY },
+    { title: "Iran war 2026 losses (Global Military)", url: "https://www.globalmilitary.net/conflicts/iran-2026/", date: TODAY },
     { title: "Royal Saudi Air Force (Wikipedia, inventory from FlightGlobal 2026)", url: RSAF, date: "2026-12-16" },
     { title: "Royal Saudi Air Defense Forces (Wikipedia)", url: RSADF, date: "2026-12-16" },
     { title: "THAAD (Wikipedia): operators", url: W("Terminal_High_Altitude_Area_Defense"), date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/SA/", date: "2026-12-16" },
   ],
-  approved: "2026-12-16",
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
+  approved: null,
 };

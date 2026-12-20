@@ -457,8 +457,8 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       // Bases at the same place (a US unit at a Saudi base) sit side by side instead of hiding each other.
       // Ships of your own (b.lead) get more places to go, so every carrier keeps its own icon.
       const escorts = Math.min(b.ships?.length ?? 0, ESCORT_SLOTS.length);
-      const r = escorts ? FORMATION_HALF : 9;
-      const step = escorts ? 2 * FORMATION_HALF + 4 : 21;
+      const r = escorts ? FORMATION_HALF : 11;
+      const step = escorts ? 2 * FORMATION_HALF + 4 : 25;
       let x = x0, y = y0, free = false;
       for (const [dx, dy] of b.lead ? SHIP_NUDGES : BASE_NUDGES) {
         x = x0 + dx * step; y = y0 + dy * step;
@@ -987,10 +987,10 @@ const SHIP_NUDGES: readonly (readonly [number, number])[] = [
   [2, 0], [-2, 0], [0, 2], [0, -2], [2, 1], [-2, -1], [2, -1], [-2, 1], [1, 2], [-1, -2], [1, -2], [-1, 2], [2, 2], [-2, -2], [2, -2], [-2, 2],
 ];
 /** Escort icons around a group's main icon (pixels from its centre): a screen in front and to the sides. */
-const ESCORT_SLOTS: readonly (readonly [number, number])[] = [[-19, 12], [19, 12], [0, -22], [-22, -9], [22, -9], [0, 23]];
-const ESCORT_HALF = 8;
+const ESCORT_SLOTS: readonly (readonly [number, number])[] = [[-25, 15], [25, 15], [0, -28], [-28, -12], [28, -12], [0, 29]];
+const ESCORT_HALF = 10;
 /** Half the size of a group with escorts, for keeping markers apart. */
-const FORMATION_HALF = 30;
+const FORMATION_HALF = 40;
 const attr = (t: string) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const RING_MAT = new THREE.LineBasicMaterial({ color: 0xffc857 });
 const MEASURE_MAT = new THREE.LineBasicMaterial({ color: 0x9ef0ff });

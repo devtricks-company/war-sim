@@ -412,12 +412,15 @@ button.primary { background: #2a6df4; border-color: #2a6df4; color: #fff; }
 .base-list .cnt { color: var(--muted); font-variant-numeric: tabular-nums; }
 .units .sub.with-group { color: #ffc857; }
 /* Equipment silhouettes */
-.base-marker.has-svg .icon { width: 24px; height: 24px; border-radius: 50%; padding: 2px; border-width: 1.5px; }
+.base-marker.has-svg .icon { width: 28px; height: 28px; border-radius: 50%; padding: 1.5px; border-width: 1.5px; }
 .base-marker.has-svg .icon svg { width: 100%; height: 100%; color: #fff; display: block; }
+/* A group at sea: the lead ship (long and narrow) gets a bigger badge so its outline still reads. */
+.base-marker.fleet.has-svg .icon { width: 32px; height: 32px; padding: 1px; }
+.base-marker.fleet .escorts { left: 16px; }
 /* Every ship of a group at sea has its own icon: the carrier in the middle, the others around it. */
-.base-marker .escorts { position: absolute; left: 12px; top: 50%; width: 0; height: 0; }
+.base-marker .escorts { position: absolute; left: 14px; top: 50%; width: 0; height: 0; }
 .base-marker .escort {
-  position: absolute; width: 16px; height: 16px; border-radius: 50%; padding: 1.5px; box-sizing: border-box;
+  position: absolute; width: 20px; height: 20px; border-radius: 50%; padding: 0.5px; box-sizing: border-box;
   border: 1.2px solid #fff; box-shadow: 0 0 0 1px #0009, 0 1px 3px #000a; display: block;
 }
 .base-marker .escort svg { width: 100%; height: 100%; color: #fff; display: block; pointer-events: none; }
@@ -426,18 +429,18 @@ button.primary { background: #2a6df4; border-color: #2a6df4; color: #fff; }
 .base-marker.side-b .escort { background: #86312a; }
 .base-marker.side-b.yours .escort { background: var(--b); }
 .base-marker .escort:hover { transform: scale(1.25); z-index: 1; }
-.base-marker.fleet .badge { margin-left: 16px; }
+.base-marker.fleet .badge { margin-left: 22px; }
 .base-marker .escort.selected, .base-marker.lead-selected .icon { border-color: #ffe08a; background: #3a3214; box-shadow: 0 0 0 1px #0009, 0 0 8px #ffe08a; }
 .base-marker .escort.selected svg, .base-marker.lead-selected .icon svg { color: #ffe08a; }
 .base-marker .icon svg { pointer-events: none; }
-.move-icon, .flight-icon { position: absolute; left: 0; top: 0; width: 22px; height: 22px; pointer-events: none; z-index: 3; filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 1px #000); }
+.move-icon, .flight-icon { position: absolute; left: 0; top: 0; width: 28px; height: 28px; pointer-events: none; z-index: 3; filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 1px #000); }
 .move-icon { pointer-events: auto; }
 .move-icon svg, .flight-icon svg { width: 100%; height: 100%; display: block; }
 .move-icon.side-a, .flight-icon.side-a { color: #d6e8ff; }
 .move-icon.side-b, .flight-icon.side-b { color: #ffc4b8; }
-.flight-icon.missile { width: 14px; height: 14px; }
-.flight-icon.selected { color: #ffe08a; width: 26px; height: 26px; }
-.units .unit-icon { width: 22px; height: 22px; color: #cfe3f5; flex: none; }
+.flight-icon.missile { width: 18px; height: 18px; }
+.flight-icon.selected { color: #ffe08a; width: 32px; height: 32px; }
+.units .unit-icon { width: 26px; height: 26px; color: #cfe3f5; flex: none; }
 .units .unit-icon svg { width: 100%; height: 100%; display: block; }
 .count-in { width: 46px; height: 24px; padding: 0 4px; font-size: 12px; background: #0b1b28; color: #fff; border: 1px solid var(--line); border-radius: 4px; }
 .bring { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 6px; display: flex; flex-direction: column; gap: 6px; }
@@ -449,7 +452,7 @@ button.primary { background: #2a6df4; border-color: #2a6df4; color: #fff; }
 .units .acts .of { color: var(--muted); font-size: 11px; }
 .count-in { width: 44px; }
 .bring-filter { height: 26px; background: #0b1b28; color: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; }
-button.unit-icon { background: none; border: 1px solid transparent; border-radius: 4px; padding: 1px; cursor: pointer; height: 24px; width: 24px; }
+button.unit-icon { background: none; border: 1px solid transparent; border-radius: 4px; padding: 1px; cursor: pointer; height: 28px; width: 28px; }
 button.unit-icon:hover { border-color: #8fd3ff; background: #12324a; }
 .move-icon { cursor: pointer; }
 .spec-backdrop { position: fixed; inset: 0; z-index: 30; background: #0008; display: grid; place-items: center; }
@@ -512,8 +515,8 @@ button.unit-icon:hover { border-color: #8fd3ff; background: #12324a; }
 .app.no-left .view.spec-open .goals-card { left: calc(min(400px, 92vw) + 10px); }
 /* The equipment shown in the drawer: yellow wherever its icon appears, on the map and in every list. */
 button.unit-icon.selected, button.unit-icon.selected:hover { color: #ffe08a; border-color: #ffe08a; background: #3a3214; box-shadow: 0 0 6px #ffe08a66; }
-.move-icon.selected, .flight-icon.selected { color: #ffe08a; width: 28px; height: 28px; z-index: 4; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 4px #ffe08a); }
+.move-icon.selected, .flight-icon.selected { color: #ffe08a; width: 32px; height: 32px; z-index: 4; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 4px #ffe08a); }
 /* One silhouette per aircraft, missile or drone: the lead, with the rest in formation behind it (src/render/icons.ts). */
 .formation { position: relative; display: block; width: 100%; height: 100%; }
 .formation .wing { position: absolute; display: block; }
-.flight-icon.missile.selected { width: 18px; height: 18px; }
+.flight-icon.missile.selected { width: 22px; height: 22px; }

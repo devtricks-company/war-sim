@@ -48,8 +48,8 @@ describe("flights", () => {
   });
 
   it("refuses more aircraft than are ready", () => {
-    const w = ok(orderFlight(game(), { unit: "USA:f22", count: 10, task: "patrol", target: { lat: 33, lon: 38 }, loiterH: 1 }, sides));
-    expect(refused(planFlight(w, { unit: "USA:f22", count: 4, task: "patrol", target: { lat: 33, lon: 38 } }, sides))).toMatch(/2 of 12 ready/);
+    const w = ok(orderFlight(game(), { unit: "USA:f16-salti", count: 16, task: "patrol", target: { lat: 33, lon: 38 }, loiterH: 1 }, sides));
+    expect(refused(planFlight(w, { unit: "USA:f16-salti", count: 4, task: "patrol", target: { lat: 33, lon: 38 } }, sides))).toMatch(/2 of 18 ready/);
   });
 
   it("moves along its route and reports fuel going down", () => {
@@ -68,8 +68,8 @@ describe("flights", () => {
   });
 
   it("will not sail a carrier group while its aircraft are flying", () => {
-    const w = ok(orderFlight(game(), { unit: "USA:cvw-lincoln-f18", count: 4, task: "patrol", target: { lat: 24, lon: 60 }, loiterH: 1 }, sides));
-    expect(refused(orderSail(w, "USA:lincoln-csg", { lat: 20, lon: 63 }, sides))).toMatch(/in the air/);
+    const w = ok(orderFlight(game(), { unit: "USA:cvw-roosevelt-f18", count: 4, task: "patrol", target: { lat: 24, lon: 60 }, loiterH: 1 }, sides));
+    expect(refused(orderSail(w, "USA:roosevelt-csg", { lat: 20, lon: 63 }, sides))).toMatch(/in the air/);
   });
 });
 
@@ -89,12 +89,12 @@ describe("missile launches", () => {
     expect(refused(orderLaunch(game(), { unit: "IRN:srbm-west", weapon: "fateh-110", count: 4, target: NEVATIM }, both))).toMatch(/Out of range/);
   });
   it("fires Tomahawks from destroyers", () => {
-    const w = ok(orderLaunch(game(), { unit: "USA:ddg-lincoln.1", weapon: "tomahawk", count: 30, target: BANDAR_ABBAS }, both));
+    const w = ok(orderLaunch(game(), { unit: "USA:ddg-roosevelt.1", weapon: "tomahawk", count: 30, target: BANDAR_ABBAS }, both));
     const m = Object.values(w.missions)[0]!;
     expect((m.arriveS[1]! - m.leaveS[0]!) / 3600).toBeGreaterThan(0.5);
   });
   it("flies one-way drones slowly", () => {
-    const w = ok(orderLaunch(game(), { unit: "IRN:drones", weapon: "shahed-136", count: 50, target: { lat: 26.27, lon: 50.15 } }, both));
+    const w = ok(orderLaunch(game(), { unit: "IRN:drones", weapon: "shahed-136", count: 20, target: { lat: 26.27, lon: 50.15 } }, both));
     const m = Object.values(w.missions)[0]!;
     expect((m.arriveS[1]! - m.leaveS[0]!) / 3600).toBeGreaterThan(2);
   });
@@ -104,7 +104,7 @@ describe("many missions at once", () => {
   it("runs 50 missions for a day, the same way every time, and quickly", () => {
     const run = () => {
       let w = game();
-      const flyers = ["USA:f35-dhafra", "USA:f15e-salti", "USA:f16-psab", "ISR:f35i", "ISR:f15i", "ISR:f16-ramon", "SAU:typhoon", "QAT:rafale", "ARE:f16", "USA:cvw-lincoln-f18"];
+      const flyers = ["USA:f35-dhafra", "USA:f15e-salti", "USA:f16-psab", "ISR:f35i", "ISR:f15i", "ISR:f16-ramon", "SAU:typhoon", "QAT:rafale", "ARE:f16", "USA:cvw-roosevelt-f18"];
       const targets = [BANDAR_ABBAS, TEHRAN, { lat: 32.6, lon: 51.7 }, { lat: 29.6, lon: 52.5 }, { lat: 34.3, lon: 47.1 }];
       let n = 0;
       for (let i = 0; n < 40 && i < 400; i++) {

@@ -101,9 +101,9 @@ export type Outcome<T> = { ok: true; value: T; why: string } | { ok: false; reas
 
 /** Game rules for deployment. Not real-world numbers, so no sources: tune them freely. */
 export const RULES = {
-  /** A real base has room for this many times what was there before the war. A soft limit: the player can confirm and go over it. */
+  /** A real base has room for this many times what was there at the start. A soft limit: the player can confirm and go over it. */
   roomFactor: 1.5,
-  /** Room at a base before the war, by kind, when it had nothing of that class. */
+  /** Room at a base at the start, by kind, when it had nothing of that class. */
   baseRoom: {
     air: { aircraft: 48, launchers: 20, airDefence: 6, ships: 0 },
     naval: { aircraft: 0, launchers: 20, airDefence: 4, ships: 8 },
@@ -163,7 +163,7 @@ export function classOf(e: Equipment): UnitClass {
 const capKey = (cls: UnitClass): keyof Capacity | null =>
   cls === "aircraft" ? "aircraft" : cls === "launcher" ? "launchers" : cls === "air-defence" ? "airDefence" : cls === "ship" ? "ships" : null;
 
-/** Turns the approved country files into the starting deployment (where everything was before the war). */
+/** Turns the approved country files into the starting deployment (where everything is on the date the country files describe). */
 export function initialDeployment(countries: readonly CheckedForces[]): Deployment {
   const bases: Record<string, DBase> = {};
   const units: Record<string, DUnit> = {};
@@ -194,7 +194,7 @@ export function initialDeployment(countries: readonly CheckedForces[]): Deployme
       }
     }
   }
-  // Room: the base's default, or half as much again as was there before the war, whichever is more.
+  // Room: the base's default, or half as much again as was there at the start, whichever is more.
   const load = new Map<string, Capacity>();
   for (const u of Object.values(units)) {
     const k = capKey(u.cls);

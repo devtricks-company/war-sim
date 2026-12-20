@@ -61,8 +61,8 @@ export const RECON_RULES = {
   engageShare: 0.5,
   /** How much harder each radar signature is to hit. */
   signatureFactor: { stealth: 0.1, reduced: 0.4, conventional: 0.8, large: 1 },
-  /** Daylight, in local sun time (late February near 30° north). */
-  daylight: [6.5, 17.5] as const,
+  /** Daylight, in local sun time (late December near 30° north: about 10 hours 15 minutes of day). Until 20 Dec 2026 this was late February, 6.5 to 17.5. */
+  daylight: [6.9, 17.1] as const,
   /** The game clock shows UTC plus this many hours (Saudi Arabia, Qatar, Kuwait, Iraq). */
   clockUtcOffsetH: 3,
   /** Weather changes every this many hours. */

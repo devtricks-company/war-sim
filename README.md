@@ -48,7 +48,7 @@ Exact versions, no `^`, so every install is the same. `package-lock.json` pins t
 ## Equipment and countries
 
 - `src/data/equipment/`: about 100 weapon types (aircraft, drones, missiles, rockets, air defence, ships, satellites, radars). Every real-world number stores its source, the date it was read, and a range when sources disagree (the game uses the middle).
-- `src/data/countries/<iso3>.ts`: one file per country: bases with positions, units, stocks, strengths, weaknesses, how the computer plays it, and what changed since. The example war's numbers describe 27 Feb 2026, the day before the 2026 Iran war.
+- `src/data/countries/<iso3>.ts`: one file per country: bases with positions, units, stocks, strengths, weaknesses, how the computer plays it, and what has happened in the war so far. The example war's numbers describe 20 Dec 2026, ten months into the 2026 Iran war (until 18 Dec 2026 they described 27 Feb 2026, the day before it). Numbers used up in the war, such as interceptor and missile stocks, are our estimates and marked as such.
 - In the game: **Capability sheets** in the top bar, or click a country and choose **Open capability sheet**. Hover a number to see its source; "est." marks our own estimate.
 - `approved` in each country file holds the date Jay approved its sheet, or `null` while waiting.
 
@@ -189,23 +189,32 @@ The preview link is built without a key and cannot show these photos.
 
 The United States file now also has its main forces outside the region: bomber, fighter and
 tanker bases at home, in Europe and in the Pacific, the Norfolk, San Diego, Pearl Harbor, Rota
-and Yokosuka fleets, and the George Washington and George H.W. Bush carrier groups. Select the
+and Yokosuka fleets, and every US carrier and amphibious group where it is now. Select the
 United States, open **All bases**, click a base to fly there, then press **Move** next to a unit
 and click a base in the war area. Aircraft ferry at up to 850 km/h (about 15 h from Virginia
 to Qatar); carrier groups take weeks. Most home-base numbers are marked as game estimates.
-All 11 carriers are in: the ones in port or in repair on 27 Feb 2026 show "can sail in …" and
-cannot sail before then (Roosevelt about a week, Nimitz two weeks, Truman a month, George Washington
-two months, Vinson, Stennis, Reagan and Eisenhower months to a year).
-Amphibious forces too: the Tripoli group (Okinawa, 31st MEU) and Iwo Jima group (Caribbean, 22nd MEU),
-the amphibious ships at San Diego and Norfolk, and Marine F-35B squadrons at Yuma, Cherry Point
-and Iwakuni. F-35Bs can fly from amphibious ships and carriers.
+All 11 carriers and the new John F. Kennedy are placed where the USNI News fleet tracker of
+14 Dec 2026 put them: Bush and Roosevelt in the Arabian Sea; the rest in port or in repair, showing
+"can sail in …" and unable to sail before then (Nimitz two weeks, Eisenhower a month, Vinson about
+six weeks, Ford, George Washington and Reagan two to three months, Lincoln, Stennis, Kennedy and Truman
+much longer). Amphibious forces too: the Makin Island group in the Arabian Sea, the Boxer group in
+the Indian Ocean, Tripoli at Sasebo, the others at Norfolk, off North Carolina and at San Diego,
+and Marine F-35B squadrons at Yuma, Cherry Point and Iwakuni. F-35Bs can fly from amphibious ships
+and carriers. Destroyers enforce the blockade of Iran in the Gulf of Oman, and a few sit in the
+Red Sea and eastern Mediterranean.
 
 ## Equipment silhouettes
 
 Bases, units on the move, flights and missiles are drawn as top-down silhouettes of their
 equipment (F-35, F-15, B-2, tanker, E-3, MQ-9, Shahed, carrier, destroyer, launcher truck and so
-on), pointing along their course. The shapes are drawn for this game in `src/render/icons.ts`;
-`BY_ID` there says which shape each catalogue entry uses. `screenshots/icons-all.png` shows them all.
+on), pointing along their course. The shapes are drawn for this game in `src/render/icons.ts`
+(not copied from any icon set). Each drawing is laid out in metres from the real length and
+wingspan, so proportions match the real thing: an F-22 has its diamond wings and twin tails, a
+B-52 its eight engines, a Nimitz carrier its angled deck and island. Long, thin things (missiles,
+ships, trucks) are widened a little so they still read when small. Details are drawn on top in
+darker tones: cockpit glass, intakes, nozzles, engine pods, deck lines, wheels and tracks, and the
+missiles or canisters on a launcher. `BY_ID` says which drawing each catalogue entry uses.
+`screenshots/icons-all.png` shows them all.
 
 ## Bringing forces to a base
 

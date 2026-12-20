@@ -108,7 +108,7 @@ function ForcesCard({ id, onOpen }: { id: string; onOpen: () => void }) {
         <li><b>{t.bases}</b> bases and sites</li>
       </ul>
       <button className="primary" onClick={onOpen}>Open capability sheet</button>
-      <p className="hint">{f.approved ? `Approved ${f.approved}.` : "Waiting for your approval."} Numbers as of {f.asOf}, before the war.</p>
+      <p className="hint">{f.approved ? `Approved ${f.approved}.` : "Waiting for your approval."} Numbers as of {f.asOf}.</p>
     </div>
   );
 }

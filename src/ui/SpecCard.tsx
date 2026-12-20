@@ -156,7 +156,7 @@ export function SpecCard() {
             <table className="spec-table">
               <tbody>{users.map((x) => <tr key={x.country}><td>{x.name}</td><td>{x.count.toLocaleString("en-GB")}{x.estimate ? " (est.)" : ""}</td></tr>)}</tbody>
             </table>
-            <p className="hint">Published numbers before the war{visibleNote(setup)}.</p>
+            <p className="hint">Numbers at the start of the game (20 Dec 2026, ten months into the war){visibleNote(setup)}.</p>
           </>
         )}
         {e.note && <p className="hint">{e.note}</p>}

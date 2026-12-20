@@ -41,13 +41,14 @@ export const GULF_CAMPAIGN: Campaign = {
   speed: 600,
   playMin: "30 to 45",
   briefing: [
-    "You command the US-led coalition: nine countries, their air forces, ships and air defence.",
-    "The Iran-led coalition has hundreds of missile and drone launchers. They hide around their bases and move every few hours. Every strike you make, the computer answers with a wave of its own at your bases and ships.",
+    "December 2026, ten months into the war. You command the US-led coalition: nine countries, their air forces, ships and air defence. US warships blockade Iran's ports, and two US carriers are in the Arabian Sea.",
+    "Iran has lost about half its launchers, but the Iran-led coalition still has hundreds of missile and drone launchers. They hide around their bases and move every few hours. Every strike you make, the computer answers with a wave of its own at your bases and ships, and after ten months your interceptor stocks are low.",
     "You have three days. Find the launchers with drones, spy planes and satellites, then strike them and the bases they fire from. Protect your own bases and do not lose too many aircraft.",
     "The game is a simplified model with game rules. It is not a prediction of a real war.",
   ],
   goals: [
-    { kind: "launchers", count: 80 },
+    // 80 of about 835 when the war began on 27 Feb 2026; 65 of about 680 keeps the same share for Dec 2026.
+    { kind: "launchers", count: 65 },
     { kind: "bases", baseKinds: ["missile"], count: 3, share: 0.5 },
     { kind: "defend", count: 6, share: 0.5 },
     { kind: "aircraft", max: 25 },

@@ -63,7 +63,7 @@ export const CountrySchema = z.object({
   weaknesses: z.array(z.string()).min(1),
   /** How the computer plays this country: what it protects first, how it answers, what it saves. */
   doctrine: z.array(z.string()).min(1),
-  /** What changed after `asOf`, so the player knows how the picture has moved. */
+  /** What has happened in the war up to `asOf`, already counted in the numbers (until 20 Dec 2026 this was what changed after the eve of the war). */
   sinceThen: z.array(z.string()),
   sources: z.array(z.object({ title: z.string(), url: z.string().url(), date: z.string() })).min(1),
   /** Whether it has transport aircraft to fly ground units (batteries, launchers) to other countries. */

@@ -97,11 +97,11 @@ describe("sea routes", () => {
 });
 
 describe("ships use sea routes", () => {
-  it("a carrier group sails from the eastern Mediterranean to the Arabian Sea through Suez, timed by the route", () => {
+  it("a group sails from the eastern Mediterranean to the Arabian Sea through Suez, timed by the route", () => {
     const d = initialDeployment(FORCES);
-    const r = orderGroupMove(d, "USA:ford-csg", { lat: 21.5, lon: 62.5 }, sideOf);
+    const r = orderGroupMove(d, "USA:med-ddg", { lat: 21.5, lon: 62.5 }, sideOf);
     if (!r.ok) throw new Error(r.reason);
-    const mv = r.value.bases["USA:ford-csg"]!.move!;
+    const mv = r.value.bases["USA:med-ddg"]!.move!;
     expect(r.why).toContain("the Suez Canal");
     expect(mv.route.length).toBeGreaterThan(4);
     expect(landOn(mv.route)).toEqual([]);
@@ -109,12 +109,12 @@ describe("ships use sea routes", () => {
     const half = alongRoute(mv.route, 0.5).at;
     expect(countryAt(half.lat, half.lon)).toBeUndefined();
     const after = advance(r.value, mv.arriveS - r.value.timeS);
-    expect(after.bases["USA:ford-csg"]!.lat).toBe(21.5);
+    expect(after.bases["USA:med-ddg"]!.lat).toBe(21.5);
   });
 
   it("refuses a point in an inland sea", () => {
     const d = initialDeployment(FORCES);
-    const r = orderGroupMove(d, "USA:lincoln-csg", { lat: 42, lon: 51 }, sideOf);
+    const r = orderGroupMove(d, "USA:roosevelt-csg", { lat: 42, lon: 51 }, sideOf);
     expect(r.ok).toBe(false);
   });
 

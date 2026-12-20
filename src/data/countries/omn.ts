@@ -1,8 +1,11 @@
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { NE, OA, PRE_WAR, W, WAF } from "./sources";
+import { NE, OA, TODAY, W, WAF } from "./sources";
 
-/** Oman, as it stood on 27 Feb 2026. Read 16 Dec 2026. */
+/**
+ * Oman on 20 Dec 2026, ten months into the Iran war (until 18 Dec 2026 this file described
+ * 27 Feb 2026). Interceptor stocks after the war's use are our estimates and marked as such.
+ */
 const RAFO = W("Royal_Air_Force_of_Oman");
 
 export const OMN: CountryForces = {
@@ -10,7 +13,7 @@ export const OMN: CountryForces = {
   mapId: "512",
   name: "Oman",
   forces: "Sultan's Armed Forces (Royal Air Force of Oman, Royal Navy of Oman)",
-  asOf: PRE_WAR,
+  asOf: TODAY,
   summary:
     "A small air force of F-16s and Typhoons. Oman faces Iran across the Strait of Hormuz, has long " +
     "been the go-between for talks with Tehran, and lets the US and UK use its southern bases.",
@@ -26,17 +29,21 @@ export const OMN: CountryForces = {
     { id: "f16", name: "F-16C/D squadron", equipment: "f-16", base: "thumrait", count: n(23, RAFO, { note: `${WAF}: 17 C and 6 D` }) },
     { id: "nasams", name: "NASAMS batteries", equipment: "nasams", base: "muscat-ad", count: r(1, 3, W("NASAMS"), { estimate: true, note: "contract signed 2014" }) },
   ],
-  stocks: [{ equipment: "nasams", count: r(50, 150, W("NASAMS"), { estimate: true }) }],
+  stocks: [{ equipment: "nasams", count: r(40, 130, W("NASAMS"), { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply" }) }],
   strengths: ["Southern bases far from Iran, useful to the US and UK.", "Controls the south side of the Strait of Hormuz."],
   weaknesses: ["Small air force and light air defence.", "Musandam sits right next to Iran's naval bases."],
   doctrine: [
     "Prefers to stay out of the fighting and keep talks with Iran going.",
     "Defends its own territory; allows allied use of bases.",
   ],
-  sinceThen: ["Oman joined the coalition against Iran in the 2026 war."],
+  sinceThen: [
+    "Oman joined the coalition against Iran; its southern bases support the US Navy's blockade.",
+  ],
   sources: [
+    { title: "2026 Iran war (Wikipedia, what happened from 28 Feb to Dec 2026)", url: W("2026_Iran_war"), date: TODAY },
     { title: "Royal Air Force of Oman (Wikipedia, inventory from FlightGlobal 2026)", url: RAFO, date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/OM/", date: "2026-12-16" },
   ],
-  approved: "2026-12-16",
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
+  approved: null,
 };

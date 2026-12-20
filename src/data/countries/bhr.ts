@@ -1,8 +1,11 @@
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { NE, OA, PRE_WAR, W, WAF } from "./sources";
+import { NE, OA, TODAY, W, WAF } from "./sources";
 
-/** Bahrain, as it stood on 27 Feb 2026. Read 16 Dec 2026. */
+/**
+ * Bahrain on 20 Dec 2026, ten months into the Iran war (until 18 Dec 2026 this file described
+ * 27 Feb 2026). Interceptor stocks after the war's use are our estimates and marked as such.
+ */
 const RBAF = W("Royal_Bahraini_Air_Force");
 
 export const BHR: CountryForces = {
@@ -10,7 +13,7 @@ export const BHR: CountryForces = {
   mapId: "048",
   name: "Bahrain",
   forces: "Bahrain Defence Force (Royal Bahraini Air Force, Navy, Air Defence)",
-  asOf: PRE_WAR,
+  asOf: TODAY,
   summary:
     "An island state with a small F-16 force, newly upgraded to Block 70, and home of the US Fifth " +
     "Fleet. Its own air defence is light; it relies on US ships and Saudi Patriot cover.",
@@ -26,8 +29,8 @@ export const BHR: CountryForces = {
     { id: "patriot", name: "Patriot battery", equipment: "patriot-pac3", base: "manama-ad", count: r(0, 1, W("MIM-104_Patriot"), { estimate: true, note: "bought in 2019; delivery status not public" }) },
   ],
   stocks: [
-    { equipment: "hawk", count: r(50, 100, W("MIM-23_Hawk"), { estimate: true }) },
-    { equipment: "patriot-pac3", count: r(0, 60, W("MIM-104_Patriot"), { estimate: true }) },
+    { equipment: "hawk", count: r(20, 60, W("MIM-23_Hawk"), { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply" }) },
+    { equipment: "patriot-pac3", count: r(0, 15, W("MIM-104_Patriot"), { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply; up to 87% used by Mar 2026" }) },
   ],
   strengths: ["New F-16 Block 70s.", "US Fifth Fleet headquarters and its ships next door."],
   weaknesses: [
@@ -38,10 +41,15 @@ export const BHR: CountryForces = {
     "Protects first: Manama, the Fifth Fleet base and the refinery.",
     "Defends only, under the cover of US and Saudi forces.",
   ],
-  sinceThen: ["Bahrain joined the coalition against Iran in the 2026 war."],
+  sinceThen: [
+    "Bahrain joined the coalition against Iran. By 29 Mar 2026 it had used up to 87% of its Patriot missiles.",
+    "Iranian attacks on Bahrain go on: a Patriot radar there was destroyed on 21 Nov 2026.",
+  ],
   sources: [
+    { title: "2026 Iran war (Wikipedia, what happened from 28 Feb to Dec 2026)", url: W("2026_Iran_war"), date: TODAY },
     { title: "Royal Bahraini Air Force (Wikipedia, inventory from FlightGlobal 2026)", url: RBAF, date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/BH/", date: "2026-12-16" },
   ],
-  approved: "2026-12-16",
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
+  approved: null,
 };

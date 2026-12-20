@@ -1,8 +1,11 @@
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { NE, OA, PRE_WAR, W, WAF } from "./sources";
+import { NE, OA, TODAY, W, WAF } from "./sources";
 
-/** Jordan, as it stood on 27 Feb 2026. Read 16 Dec 2026. */
+/**
+ * Jordan on 20 Dec 2026, ten months into the Iran war (until 18 Dec 2026 this file described
+ * 27 Feb 2026). Interceptor stocks after the war's use are our estimates and marked as such.
+ */
 const RJAF = W("Royal_Jordanian_Air_Force");
 
 export const JOR: CountryForces = {
@@ -10,7 +13,7 @@ export const JOR: CountryForces = {
   mapId: "400",
   name: "Jordan",
   forces: "Jordan Armed Forces (Royal Jordanian Air Force, Air Defence)",
-  asOf: PRE_WAR,
+  asOf: TODAY,
   summary:
     "A small F-16 force that sits on the path of Iranian missiles and drones flying to Israel, and " +
     "helped shoot them down in April and October 2024. It hosts US aircraft at Muwaffaq Salti.",
@@ -25,8 +28,8 @@ export const JOR: CountryForces = {
     { id: "patriot", name: "Patriot batteries", equipment: "patriot-pac2", base: "amman-ad", count: r(3, 4, W("MIM-104_Patriot")) },
   ],
   stocks: [
-    { equipment: "hawk", count: r(300, 600, W("MIM-23_Hawk"), { estimate: true }) },
-    { equipment: "patriot-pac2", count: r(50, 150, W("MIM-104_Patriot"), { estimate: true }) },
+    { equipment: "hawk", count: r(200, 450, W("MIM-23_Hawk"), { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply" }) },
+    { equipment: "patriot-pac2", count: r(20, 80, W("MIM-104_Patriot"), { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply" }) },
   ],
   strengths: ["Right under the flight path from Iran and Iraq to Israel.", "Experienced at intercepting drones in 2024."],
   weaknesses: ["Old F-16s and a small budget.", "Little defence against ballistic missiles."],
@@ -34,10 +37,14 @@ export const JOR: CountryForces = {
     "Shoots down whatever crosses its airspace; does not strike Iran.",
     "Protects first: Amman and the air bases.",
   ],
-  sinceThen: ["Jordan joined the coalition against Iran in the 2026 war."],
+  sinceThen: [
+    "Jordan joined the coalition against Iran. Iranian missiles were fired at Jordan and a THAAD radar there was hit on 1-2 Mar 2026; Muwaffaq Salti is a main US base in the war.",
+  ],
   sources: [
+    { title: "2026 Iran war (Wikipedia, what happened from 28 Feb to Dec 2026)", url: W("2026_Iran_war"), date: TODAY },
     { title: "Royal Jordanian Air Force (Wikipedia, inventory from FlightGlobal 2026)", url: RJAF, date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/JO/", date: "2026-12-16" },
   ],
-  approved: "2026-12-16",
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
+  approved: null,
 };

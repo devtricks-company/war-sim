@@ -1,29 +1,39 @@
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { CSIS, NE, OA, PRE_WAR, W, WAF } from "./sources";
+import { CSIS, NE, OA, TODAY, W, WAF } from "./sources";
 
 /**
- * Iran, as it stood on 27 Feb 2026. Read 16 Dec 2026.
- * Missile totals: JINSA (6 Mar 2026, quoted in the 2026 Iran war article) gives about 2,000
- * medium-range and 6,000-8,000 short-range missiles and about 400 launchers before the war.
- * The split between missile types is our estimate; every split number is marked as one.
+ * Iran on 20 Dec 2026, ten months into the war and under a US naval blockade. Until 18 Dec 2026
+ * this file described 27 Feb 2026, the eve of the war.
+ * Before the war JINSA gave about 2,000 medium-range and 6,000-8,000 short-range missiles and
+ * about 400 launchers. Now: US intelligence estimates 1,500-2,500 missiles left (WSJ, Nov 2026);
+ * Israeli officials say more than 1,500-1,700 that can reach Israel; the US and Israel claim 190+
+ * launchers destroyed. The split between types and bases is our estimate and marked as one.
+ * Aircraft: the pre-war inventory less the losses documented by a public tracker (to 4 Dec 2026);
+ * more were likely destroyed on the ground without being counted.
  */
 const IRIAF = W("Islamic_Republic_of_Iran_Air_Force");
 const WAR = W("2026_Iran_war");
 const BMP = W("Ballistic_missile_program_of_Iran");
-const SPLIT = "Game estimate: JINSA pre-war total split by type using CSIS profiles";
+const DEC = "2026-12-20";
+const SPLIT = "Game estimate: the reported total left in Nov 2026 split by type, in the same shares as before the war";
+const LEFT = "https://www.israelhayom.com/2026/11/15/iran-rebuilds-missile-arsenal-intelligence-estimates-up-to-2500-missiles";
+const ALMA = "https://israel-alma.org/irans-missile-arsenal-erosion-rebuilding-renewed-erosion-and-a-further-attempt-to-rebuild/";
+const LOSSES = "https://www.globalmilitary.net/conflicts/iran-2026/";
+const LAUNCH = "Game estimate: about 400 launchers before the war; 190+ claimed destroyed, some rebuilt; this group's share";
+const BEAT = "Game estimate: long-range air defence was a main target of the 2026 strikes";
 
 export const IRN: CountryForces = {
   id: "IRN",
   mapId: "364",
   name: "Iran",
   forces: "Armed forces of the Islamic Republic of Iran (Army, Air Force, IRGC Aerospace Force, IRGC Navy)",
-  asOf: PRE_WAR,
+  asOf: TODAY,
   summary:
-    "The largest missile and drone force in the Middle East, with an old air force. Its punch is " +
-    "thousands of ballistic missiles and one-way attack drones; its weak spot is defending its own " +
-    "sky: Israeli strikes in October 2024 and the twelve-day war of June 2025 (when the US also " +
-    "bombed Fordow, Natanz and Isfahan) wrecked much of its long-range air defence.",
+    "Battered after ten months of war and blockaded at sea, but still the largest missile and drone " +
+    "force in the Middle East: perhaps 1,200-1,900 medium-range missiles that can reach Israel, thousands of " +
+    "short-range ones and about half its launchers are left, and it keeps building more. Its air force is old and smaller, its long-range air defence " +
+    "and navy were hit hard, and it answers the blockade with attacks on ships and Gulf bases.",
   bases: [
     { id: "mehrabad", name: "Mehrabad (Tehran)", lat: 35.689, lon: 51.314, kind: "air", source: OA("OIII") },
     { id: "tabriz", name: "Tabriz 2nd Tactical Air Base", lat: 38.134, lon: 46.235, kind: "air", source: OA("OITT") },
@@ -47,56 +57,56 @@ export const IRN: CountryForces = {
     { id: "kharg", name: "Kharg Island oil terminal", lat: 29.245, lon: 50.31, kind: "oil", source: W("Kharg_Island") },
   ],
   units: [
-    { id: "f14", name: "F-14A squadrons", equipment: "f-14a", base: "isfahan", count: r(20, 25, IRIAF, { note: `${WAF}: up to 25 flyable` }) },
-    { id: "mig29", name: "MiG-29 squadrons", equipment: "mig-29", base: "mehrabad", count: n(24, IRIAF, { note: WAF }) },
+    { id: "f14", name: "F-14A squadrons", equipment: "f-14a", base: "isfahan", count: r(17, 22, IRIAF, { date: DEC, note: `${WAF}: up to 25 flyable before the war; 3 documented losses in 2026` }) },
+    { id: "mig29", name: "MiG-29 squadrons", equipment: "mig-29", base: "mehrabad", count: r(16, 24, IRIAF, { estimate: true, date: DEC, note: `${WAF}: 24 before the war; Mehrabad was struck, losses not documented` }) },
     { id: "f4-bushehr", name: "F-4D/E squadrons, Bushehr", equipment: "f-4e", base: "bushehr", count: n(21, IRIAF, { estimate: true, note: "63 F-4 in total (WAF), shared between Bushehr, Bandar Abbas and Hamadan" }) },
-    { id: "f4-bandar", name: "F-4 squadron, Bandar Abbas", equipment: "f-4e", base: "bandar-abbas", count: n(21, IRIAF, { estimate: true, note: "share of 63" }) },
+    { id: "f4-bandar", name: "F-4 squadron, Bandar Abbas", equipment: "f-4e", base: "bandar-abbas", count: n(20, IRIAF, { estimate: true, date: DEC, note: "share of 63 before the war; 1 documented loss" }) },
     { id: "f4-hamadan", name: "F-4 squadrons, Hamadan", equipment: "f-4e", base: "hamadan", count: n(21, IRIAF, { estimate: true, note: "share of 63" }) },
-    { id: "su24", name: "Su-24MK squadrons", equipment: "su-24mk", base: "shiraz", count: n(21, IRIAF, { note: WAF }) },
+    { id: "su24", name: "Su-24MK squadrons", equipment: "su-24mk", base: "shiraz", count: n(18, LOSSES, { date: DEC, note: `${WAF}: 21 before the war; 3 documented losses` }) },
     { id: "su25", name: "IRGC Su-25 squadron", equipment: "su-25", base: "kermanshah", count: r(7, 10, IRIAF, { estimate: true }) },
     // Missiles: launchers, by brigade. JINSA: about 400 launchers in total.
-    { id: "srbm-west", name: "IRGC short-range missile brigades, west", equipment: "fateh-110", base: "kermanshah", count: r(80, 120, WAR, { estimate: true, note: "launchers; share of about 400" }) },
-    { id: "srbm-south", name: "IRGC short-range missile brigades, south", equipment: "zolfaghar", base: "shiraz-missile", count: r(60, 100, WAR, { estimate: true, note: "launchers; share of about 400" }) },
-    { id: "mrbm-west", name: "IRGC medium-range missile brigades, Khorramabad", equipment: "ghadr", base: "khorramabad", count: r(40, 70, WAR, { estimate: true, note: "launchers; share of about 400" }) },
-    { id: "mrbm-north", name: "IRGC medium-range missile brigades, Tabriz", equipment: "emad", base: "tabriz-missile", count: r(30, 50, WAR, { estimate: true, note: "launchers; share of about 400" }) },
-    { id: "mrbm-solid", name: "Solid-fuel medium-range brigades", equipment: "kheibar-shekan", base: "kermanshah", count: r(20, 40, WAR, { estimate: true, note: "launchers; share of about 400" }) },
-    { id: "sejjil", name: "Sejjil brigade", equipment: "sejjil", base: "semnan", count: r(5, 15, BMP, { estimate: true }) },
-    { id: "cruise", name: "Cruise missile batteries", equipment: "paveh", base: "khorramabad", count: r(10, 30, CSIS("paveh"), { estimate: true, note: "launchers" }) },
-    { id: "drones", name: "IRGC one-way drone units", equipment: "shahed-136", base: "shiraz-missile", count: r(30, 80, WAR, { estimate: true, note: "launch racks of 5" }) },
+    { id: "srbm-west", name: "IRGC short-range missile brigades, west", equipment: "fateh-110", base: "kermanshah", count: r(45, 75, WAR, { estimate: true, date: DEC, note: LAUNCH }) },
+    { id: "srbm-south", name: "IRGC short-range missile brigades, south", equipment: "zolfaghar", base: "shiraz-missile", count: r(35, 60, WAR, { estimate: true, date: DEC, note: LAUNCH }) },
+    { id: "mrbm-west", name: "IRGC medium-range missile brigades, Khorramabad", equipment: "ghadr", base: "khorramabad", count: r(20, 40, WAR, { estimate: true, date: DEC, note: LAUNCH }) },
+    { id: "mrbm-north", name: "IRGC medium-range missile brigades, Tabriz", equipment: "emad", base: "tabriz-missile", count: r(15, 30, WAR, { estimate: true, date: DEC, note: LAUNCH }) },
+    { id: "mrbm-solid", name: "Solid-fuel medium-range brigades", equipment: "kheibar-shekan", base: "kermanshah", count: r(10, 25, WAR, { estimate: true, date: DEC, note: LAUNCH }) },
+    { id: "sejjil", name: "Sejjil brigade", equipment: "sejjil", base: "semnan", count: r(3, 10, BMP, { estimate: true, date: DEC, note: LAUNCH }) },
+    { id: "cruise", name: "Cruise missile batteries", equipment: "paveh", base: "khorramabad", count: r(8, 20, CSIS("paveh"), { estimate: true, date: DEC, note: "launchers" }) },
+    { id: "drones", name: "IRGC one-way drone units", equipment: "shahed-136", base: "shiraz-missile", count: r(25, 60, WAR, { estimate: true, date: DEC, note: "launch racks of 5; drones are cheap and quick to replace" }) },
     { id: "mohajer", name: "Mohajer-6 reconnaissance drones", equipment: "mohajer-6", base: "bandar-abbas", count: r(20, 40, W("Qods_Mohajer-6"), { estimate: true }) },
     { id: "shahed129", name: "Shahed-129 armed drones", equipment: "shahed-129", base: "kermanshah", count: r(10, 25, W("Shahed_129"), { estimate: true }) },
     // Air defence
-    { id: "bavar", name: "Bavar-373 batteries", equipment: "bavar-373", base: "tehran-ad", count: r(2, 6, W("Bavar-373"), { estimate: true }) },
-    { id: "s300", name: "S-300PMU2 batteries", equipment: "s-300pmu2", base: "isfahan", count: r(0, 2, W("S-300_missile_system"), { note: "4 delivered in 2016; Israel's October 2024 strikes disabled most of them" }) },
-    { id: "khordad", name: "3rd Khordad batteries", equipment: "khordad-3", base: "bushehr", count: r(6, 12, W("3rd_Khordad"), { estimate: true }) },
-    { id: "tor", name: "Tor-M1 batteries", equipment: "tor-m1", base: "natanz", count: n(29, W("Tor_missile_system"), { note: "IISS 2025: 29 launchers" }) },
+    { id: "bavar", name: "Bavar-373 batteries", equipment: "bavar-373", base: "tehran-ad", count: r(0, 3, W("Bavar-373"), { estimate: true, date: DEC, note: BEAT }) },
+    { id: "s300", name: "S-300PMU2 batteries", equipment: "s-300pmu2", base: "isfahan", count: r(0, 1, W("S-300_missile_system"), { estimate: true, date: DEC, note: `4 delivered in 2016; most disabled in Oct 2024. ${BEAT}` }) },
+    { id: "khordad", name: "3rd Khordad batteries", equipment: "khordad-3", base: "bushehr", count: r(3, 8, W("3rd_Khordad"), { estimate: true, date: DEC, note: BEAT }) },
+    { id: "tor", name: "Tor-M1 batteries", equipment: "tor-m1", base: "natanz", count: r(15, 25, W("Tor_missile_system"), { estimate: true, date: DEC, note: "IISS 2025: 29 launchers before the war; some lost in the strikes" }) },
     // Navy
-    { id: "moudge", name: "Moudge-class frigates", equipment: "moudge", base: "bandar-abbas", count: r(3, 5, W("Moudge-class_frigate"), { estimate: true, note: "Sahand capsized in 2024" }) },
-    { id: "noor-ships", name: "IRGC Navy anti-ship missile batteries", equipment: "noor", base: "bandar-abbas", count: r(20, 40, W("Noor_(missile)"), { estimate: true, note: "coastal launchers and fast boats" }) },
+    { id: "moudge", name: "Moudge-class frigates", equipment: "moudge", base: "bandar-abbas", count: r(0, 2, LOSSES, { estimate: true, date: DEC, note: "Sabalan, Jamaran and others are listed as lost in 2026; the US and Israel claim 155 Iranian vessels destroyed or damaged" }) },
+    { id: "noor-ships", name: "IRGC Navy anti-ship missile batteries", equipment: "noor", base: "bandar-abbas", count: r(10, 30, W("Noor_(missile)"), { estimate: true, date: DEC, note: "coastal launchers and fast boats; still attacking ships in the Strait of Hormuz" }) },
     { id: "satellite", name: "Noor-3 reconnaissance satellite", equipment: "noor-3", base: "semnan", count: n(1, W("Noor_(satellite)")) },
   ],
   stocks: [
-    { equipment: "fateh-110", count: r(3000, 4000, WAR, { estimate: true, note: `${SPLIT}; short-range total 6,000-8,000` }) },
-    { equipment: "zolfaghar", count: r(1500, 2000, WAR, { estimate: true, note: SPLIT }) },
-    { equipment: "dezful", count: r(300, 500, WAR, { estimate: true, note: SPLIT }) },
-    { equipment: "qiam-1", count: r(1200, 1500, WAR, { estimate: true, note: SPLIT }) },
-    { equipment: "ghadr", count: r(600, 800, WAR, { estimate: true, note: `${SPLIT}; medium-range total about 2,000` }) },
-    { equipment: "emad", count: r(400, 600, WAR, { estimate: true, note: SPLIT }) },
-    { equipment: "shahab-3", count: r(100, 200, WAR, { estimate: true, note: SPLIT }) },
-    { equipment: "kheibar-shekan", count: r(200, 400, WAR, { estimate: true, note: SPLIT }) },
-    { equipment: "sejjil", count: r(50, 100, WAR, { estimate: true, note: SPLIT }) },
-    { equipment: "fattah-1", count: r(20, 60, CSIS("fattah-1"), { estimate: true }) },
-    { equipment: "khorramshahr", count: r(20, 50, CSIS("khorramshahr"), { estimate: true }) },
-    { equipment: "paveh", count: r(100, 300, CSIS("paveh"), { estimate: true }) },
-    { equipment: "hoveyzeh", count: r(100, 300, CSIS("hoveyzeh"), { estimate: true }) },
-    { equipment: "noor", count: r(300, 600, W("Noor_(missile)"), { estimate: true }) },
-    { equipment: "shahed-136", count: r(3000, 10000, CSIS("shahed-136"), { estimate: true, note: "Iran can build hundreds a month" }) },
-    { equipment: "shahed-238", count: r(100, 500, W("HESA_Shahed_136"), { estimate: true }) },
-    { equipment: "bavar-373", count: r(50, 150, W("Bavar-373"), { estimate: true, note: "interceptors" }) },
-    { equipment: "khordad-3", count: r(100, 300, W("3rd_Khordad"), { estimate: true, note: "interceptors" }) },
+    { equipment: "fateh-110", count: r(2100, 2800, WAR, { estimate: true, date: DEC, note: "Game estimate: about 70% of the 3,000-4,000 before the war; short-range numbers are not public" }) },
+    { equipment: "zolfaghar", count: r(1050, 1400, WAR, { estimate: true, date: DEC, note: "Game estimate: about 70% of the stock before the war" }) },
+    { equipment: "dezful", count: r(210, 350, WAR, { estimate: true, date: DEC, note: "Game estimate: about 70% of the stock before the war" }) },
+    { equipment: "qiam-1", count: r(840, 1050, WAR, { estimate: true, date: DEC, note: "Game estimate: about 70% of the stock before the war" }) },
+    { equipment: "ghadr", count: r(500, 700, LEFT, { estimate: true, date: DEC, note: SPLIT }) },
+    { equipment: "emad", count: r(340, 510, LEFT, { estimate: true, date: DEC, note: SPLIT }) },
+    { equipment: "shahab-3", count: r(85, 170, LEFT, { estimate: true, date: DEC, note: SPLIT }) },
+    { equipment: "kheibar-shekan", count: r(170, 340, LEFT, { estimate: true, date: DEC, note: SPLIT }) },
+    { equipment: "sejjil", count: r(40, 85, LEFT, { estimate: true, date: DEC, note: SPLIT }) },
+    { equipment: "fattah-1", count: r(15, 50, CSIS("fattah-1"), { estimate: true, date: DEC, note: SPLIT }) },
+    { equipment: "khorramshahr", count: r(15, 40, CSIS("khorramshahr"), { estimate: true, date: DEC, note: SPLIT }) },
+    { equipment: "paveh", count: r(80, 250, CSIS("paveh"), { estimate: true, date: DEC }) },
+    { equipment: "hoveyzeh", count: r(80, 250, CSIS("hoveyzeh"), { estimate: true, date: DEC }) },
+    { equipment: "noor", count: r(200, 500, W("Noor_(missile)"), { estimate: true, date: DEC }) },
+    { equipment: "shahed-136", count: r(2000, 8000, CSIS("shahed-136"), { estimate: true, date: DEC, note: "Iran still has large numbers and builds hundreds a month" }) },
+    { equipment: "shahed-238", count: r(50, 400, W("HESA_Shahed_136"), { estimate: true, date: DEC }) },
+    { equipment: "bavar-373", count: r(20, 80, W("Bavar-373"), { estimate: true, date: DEC, note: "interceptors" }) },
+    { equipment: "khordad-3", count: r(50, 150, W("3rd_Khordad"), { estimate: true, date: DEC, note: "interceptors" }) },
   ],
   strengths: [
-    "About 8,000-10,000 ballistic missiles before the war (JINSA), enough to fire large salvos for weeks.",
+    "Perhaps 1,500-2,500 medium-range missiles left (US and Israeli estimates, Nov 2026) and thousands of short-range ones, and it keeps building more.",
     "Cheap one-way drones in the thousands, which use up expensive interceptors.",
     "Medium-range missiles reach Israel and every Gulf base; short-range missiles reach all Gulf states from the coast.",
     "Missile bases deep in mountains and tunnels; mobile launchers are hard to find.",
@@ -104,9 +114,10 @@ export const IRN: CountryForces = {
   ],
   weaknesses: [
     "Air force of 1970s-80s aircraft with little spare parts; no match for F-35s or F-22s.",
-    "Long-range air defence badly damaged in October 2024 and June 2025.",
+    "Long-range air defence wrecked in Oct 2024, Jun 2025 and again in the 2026 war.",
+    "Navy largely sunk or damaged; ports blockaded by the US Navy.",
     "Few satellites: Iran depends on drones and partners to find targets far away.",
-    "Launchers, not missiles, limit how fast it can fire: about 400 before the war.",
+    "Launchers, not missiles, limit how fast it can fire: about 400 before the war, perhaps half left.",
     "Oil export runs through Kharg Island, a single point that is easy to hit.",
   ],
   doctrine: [
@@ -117,16 +128,21 @@ export const IRN: CountryForces = {
     "Keeps its fighters close to home for defence; does not seek air battles over the Gulf.",
   ],
   sinceThen: [
-    "From 28 Feb 2026 US and Israeli strikes hit missile bases, launchers and air defence; the US and Israel claim 190+ launchers destroyed.",
-    "FDD (May 2026): Iran lost a third to a half of its missile force; a New York Times report says it kept about 70%.",
-    "Ceasefires came and went; fighting continued into November 2026.",
+    "From 28 Feb 2026 US and Israeli strikes hit missile bases, launchers, air defence and the navy; the US and Israel claim 190+ launchers and 155 vessels destroyed or damaged.",
+    "Iran fired about 650 ballistic missiles at Israel and many more missiles and drones at Gulf bases; most were intercepted.",
+    "A ceasefire on 8 Jul 2026 collapsed after Iran attacked ships in the Strait of Hormuz; since then the US Navy blockades Iran's ports.",
+    "Iran rebuilds its missiles from stored parts, more slowly than before the war, and keeps attacking ships and Gulf bases.",
   ],
   sources: [
     { title: "Islamic Republic of Iran Air Force (Wikipedia, inventory from FlightGlobal 2026)", url: IRIAF, date: "2026-12-16" },
     { title: "2026 Iran war (Wikipedia), JINSA and IDF missile estimates", url: WAR, date: "2026-12-16" },
+    { title: "Israel Hayom, 15 Nov 2026: US intelligence estimates 1,500-2,500 missiles left", url: LEFT, date: DEC },
+    { title: "Alma Center, 12 Nov 2026: Iran's missile arsenal, erosion and rebuilding", url: ALMA, date: DEC },
+    { title: "Global Military, 2026 Iran war losses tracker (to 4 Dec 2026)", url: LOSSES, date: DEC },
     { title: "Ballistic missile program of Iran (Wikipedia)", url: BMP, date: "2026-12-16" },
     { title: "CSIS Missile Threat: Iran", url: "https://missilethreat.csis.org/country/iran/", date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/IR/", date: "2026-12-16" },
   ],
-  approved: "2026-12-16",
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
+  approved: null,
 };

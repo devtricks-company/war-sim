@@ -100,7 +100,7 @@ describe("cargo flights", () => {
     const orders: Order[] = [{ t: 3600, kind: "cargo", o: order }];
     const a = replay(w, orders, 40 * 3600, sides);
     const b = replay(w, orders, 40 * 3600, sides);
-    expect(depotAt(a, order.to, "USA", "gbu-31")).toBe(80);
+    expect(depotAt(a, order.to, "USA", "gbu-31") - depotAt(w, order.to, "USA", "gbu-31")).toBe(80);
     expect(JSON.stringify(a.depots)).toBe(JSON.stringify(b.depots));
   });
 });

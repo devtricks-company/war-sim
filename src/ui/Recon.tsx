@@ -75,7 +75,7 @@ export function ReconPanel() {
       )}
 
       <h3 className="sub-h">Found: {groups.length} hidden group{groups.length === 1 ? "" : "s"}, {bases.length} base{bases.length === 1 ? "" : "s"} looked into</h3>
-      {contacts.length === 0 ? <p className="hint">Nothing yet. Enemy bases built before the war are on the map, but what is inside them, and where the launchers and air defence hide, is unknown.</p> : (
+      {contacts.length === 0 ? <p className="hint">Nothing yet. Enemy bases whose places are public are on the map, but what is inside them, and where the launchers and air defence hide, is unknown.</p> : (
         <ul className="intel-list">
           {contacts.slice(0, 60).map((c) => (
             <li key={c.id} className={`${c.id === s.selectedContactId ? "sel" : ""} ${c.goneS !== null ? "gone" : ""}`}

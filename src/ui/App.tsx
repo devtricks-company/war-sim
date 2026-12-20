@@ -148,7 +148,7 @@ export function App() {
           <button onClick={() => { const t = nextArrival(s.deployment); if (t !== null) s.advanceTime(t - s.deployment.timeS); }} disabled={nextArrival(s.deployment) === null}>
             Next arrival
           </button>
-          <button onClick={s.resetDeployment} title="Put every unit back where it was before the war">Reset deployment</button>
+          <button onClick={s.resetDeployment} title="Put every unit back where it was at the start">Reset deployment</button>
         </span>
         <label className="clouds-toggle" title="Clouds on the map. Optical satellites cannot see through them.">
           <input type="checkbox" checked={s.showClouds} onChange={s.toggleClouds} /> Clouds

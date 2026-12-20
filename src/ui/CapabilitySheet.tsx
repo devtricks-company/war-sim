@@ -47,7 +47,7 @@ function Sheet({ c }: { c: CountryForces }) {
         </div>
         <div className="sheet-meta">
           {side && <span className={`pill side-${side.toLowerCase()}`}>{setup[side].name}</span>}
-          <span className="pill">Forces as of {dateText(c.asOf)}, before the war</span>
+          <span className="pill">Forces as of {dateText(c.asOf)}</span>
           <span className={`pill ${c.approved ? "ok" : "wait"}`}>{c.approved ? `Approved ${dateText(c.approved)}` : "Waiting for your approval"}</span>
         </div>
       </header>
@@ -118,7 +118,7 @@ function Sheet({ c }: { c: CountryForces }) {
           <ul>{c.doctrine.map((s) => <li key={s}>{s}</li>)}</ul>
           {c.sinceThen.length > 0 && (
             <>
-              <h2>Since then (not in the numbers)</h2>
+              <h2>The war so far</h2>
               <ul className="since">{c.sinceThen.map((s) => <li key={s}>{s}</li>)}</ul>
             </>
           )}

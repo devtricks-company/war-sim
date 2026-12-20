@@ -36,19 +36,20 @@ describe("air defence against missiles and drones", () => {
     const share = (n: number) => {
       let through = 0, fired = 0;
       for (let seed = 1; seed <= 10; seed++) {
-        const { w, m } = salvo(game(seed), "IRN:mrbm-west", "ghadr", n, "KWT:ali-al-salem");
+        const { w, m } = salvo(game(seed), "IRN:srbm-west", "zolfaghar", n, "KWT:ali-al-salem");
         through += defend(w, m, arrive(m), sides, new Map()).through;
         fired += n;
       }
       return through / fired;
     };
-    expect(share(50)).toBeGreaterThan(share(4) + 0.1);
+    expect(share(60)).toBeGreaterThan(share(4) + 0.08);
   });
 
   it("has fewer rounds ready for a second wave soon after the first", () => {
-    const first = salvo(game(), "IRN:mrbm-west", "ghadr", 20, "KWT:ali-al-salem");
+    // Bahrain has few Patriot rounds left after ten months of war.
+    const first = salvo(game(), "IRN:srbm-south", "zolfaghar", 20, "BHR:isa");
     const r1 = defend(first.w, first.m, arrive(first.m), sides, new Map());
-    const second = salvo(r1.world, "IRN:mrbm-west", "ghadr", 20, "KWT:ali-al-salem");
+    const second = salvo(r1.world, "IRN:srbm-south", "zolfaghar", 20, "BHR:isa");
     const r2 = defend(second.w, second.m, arrive(first.m) + 600, sides, new Map());
     expect(r2.through).toBeGreaterThan(r1.through);
     expect(r2.lines.some((l) => /Out of ready rounds or stock/.test(l))).toBe(true);
@@ -63,7 +64,7 @@ describe("air defence against missiles and drones", () => {
   });
 
   it("halves surface-to-air fire at aircraft when your jamming aircraft is near", () => {
-    const w = ok(orderFlight(game(), { unit: "USA:cvw-lincoln-ea18", count: 2, task: "patrol", target: { lat: 25.5, lon: 58 }, loiterH: 2 }, sides));
+    const w = ok(orderFlight(game(), { unit: "USA:cvw-roosevelt-ea18", count: 2, task: "patrol", target: { lat: 25.5, lon: 58 }, loiterH: 2 }, sides));
     const ea = Object.values(w.missions)[0]!;
     const t = ea.arriveS[ea.targetIndex]! + 600;
     const pos = missionAt(ea, t).position;

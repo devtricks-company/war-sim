@@ -19,6 +19,7 @@ export function WarScreens() {
   if (s.war.phase === "briefing") return <Briefing />;
   if (s.war.phase === "ended") return <WarEnd />;
   if (s.war.phase === "replay") return <ReplayBar />;
+  if (s.sheetId) return null; // the capability sheet covers the map; the goals card would sit on top of it
   return <GoalsCard />;
 }
 

@@ -19,15 +19,17 @@ const newBases = (before: Deployment, after: Deployment) => Object.keys(after.ba
 describe("every ship is its own unit", () => {
   it("splits a unit of several ships into single ships, numbered or named", () => {
     const d = start();
-    expect(d.units["USA:ddg-lincoln"]).toBeUndefined();
-    const ddg = ["USA:ddg-lincoln.1", "USA:ddg-lincoln.2", "USA:ddg-lincoln.3"].map((id) => d.units[id]!);
+    expect(d.units["USA:ddg-roosevelt"]).toBeUndefined();
+    const ddg = ["USA:ddg-roosevelt.1", "USA:ddg-roosevelt.2", "USA:ddg-roosevelt.3"].map((id) => d.units[id]!);
     expect(ddg.map((u) => u.count)).toEqual([1, 1, 1]);
-    expect(ddg[0]!.name).toBe("Lincoln group destroyers (1 of 3)");
-    expect(ddg.every((u) => u.base === "USA:lincoln-csg")).toBe(true);
+    expect(ddg[0]!.name).toBe("USS Paul Hamilton");
+    expect(ddg.every((u) => u.base === "USA:roosevelt-csg")).toBe(true);
     // Known hull names are used.
-    expect([d.units["USA:lpd-tripoli.1"]!.name, d.units["USA:lpd-tripoli.2"]!.name]).toEqual(["USS San Diego", "USS New Orleans"]);
+    expect([d.units["USA:lpd-makin.1"]!.name, d.units["USA:lpd-makin.2"]!.name]).toEqual(["USS John P. Murtha", "USS Anchorage"]);
+    // Without a name for each ship they are numbered.
+    expect(d.units["USA:ddg-blockade.2"]!.name).toBe("Blockade destroyers (2 of 5)");
     // Aircraft stay in squadrons.
-    expect(d.units["USA:cvw-lincoln-f18"]!.count).toBeGreaterThan(1);
+    expect(d.units["USA:cvw-roosevelt-f18"]!.count).toBeGreaterThan(1);
   });
 
   it("gives ship names only where there is one per ship", () => {
@@ -47,7 +49,7 @@ describe("every ship is its own unit", () => {
       const first = shipsAt(d, b.id)[0];
       if (shipsAt(d, b.id).some(carriesAircraft)) expect(carriesAircraft(first!), b.id).toBe(true);
     }
-    for (const id of ["america-sd", "boxer-sd", "essex-sd", "makin-sd", "wasp-nf", "kearsarge-nf", "bataan-nf"]) {
+    for (const id of ["america-sd", "boxer-arg", "essex-sd", "makin-arg", "wasp-nf", "kearsarge-nf", "bataan-nf"]) {
       expect(shipsAt(d, `USA:${id}`).filter(carriesAircraft), id).toHaveLength(1);
     }
   });
@@ -56,77 +58,77 @@ describe("every ship is its own unit", () => {
 describe("sailing one ship on its own", () => {
   it("takes a destroyer out of its carrier group and sails it as a group of its own", () => {
     const d = start();
-    const after = ok(sailShipAlone(d, "USA:ddg-lincoln.2", ARABIAN_SEA, sides));
+    const after = ok(sailShipAlone(d, "USA:ddg-roosevelt.2", ARABIAN_SEA, sides));
     const [id] = newBases(d, after);
     expect(id).toBe("USA:sea-1");
     const g = after.bases[id!]!;
-    expect(g.name).toBe("Lincoln group destroyers (2 of 3)");
+    expect(g.name).toBe("USS Decatur");
     expect(g.atSea).toBe(true);
     expect(g.move?.to).toEqual(ARABIAN_SEA);
-    expect(after.units["USA:ddg-lincoln.2"]!.base).toBe(id);
+    expect(after.units["USA:ddg-roosevelt.2"]!.base).toBe(id);
     // The carrier group stays where it was, with its other destroyers and its aircraft.
-    expect(after.bases["USA:lincoln-csg"]!.move).toBeNull();
-    expect(shipsAt(after, "USA:lincoln-csg").map((u) => u.id)).toEqual(["USA:cvn72", "USA:ddg-lincoln.1", "USA:ddg-lincoln.3"]);
+    expect(after.bases["USA:roosevelt-csg"]!.move).toBeNull();
+    expect(shipsAt(after, "USA:roosevelt-csg").map((u) => u.id)).toEqual(["USA:cvn71", "USA:ddg-roosevelt.1", "USA:ddg-roosevelt.3"]);
     expect(g.capacity.aircraft).toBe(0);
   });
 
   it("sails a carrier with its aircraft and leaves the other ships where they were", () => {
     const d = start();
-    const r = sailShipAlone(d, "USA:cvn72", ARABIAN_SEA, sides);
+    const r = sailShipAlone(d, "USA:cvn71", ARABIAN_SEA, sides);
     const after = ok(r);
     expect(r.ok && r.why).toMatch(/aircraft go with it; the other 3 ships stay here/);
-    expect(after.bases["USA:lincoln-csg"]!.move?.to).toEqual(ARABIAN_SEA);
-    expect(after.units["USA:cvw-lincoln-f18"]!.base).toBe("USA:lincoln-csg");
+    expect(after.bases["USA:roosevelt-csg"]!.move?.to).toEqual(ARABIAN_SEA);
+    expect(after.units["USA:cvw-roosevelt-f18"]!.base).toBe("USA:roosevelt-csg");
     const [stay] = newBases(d, after);
-    expect(after.bases[stay!]!.name).toBe("Ships from USS Abraham Lincoln carrier group (Arabian Sea)");
+    expect(after.bases[stay!]!.name).toBe("Ships from USS Theodore Roosevelt carrier group (Arabian Sea)");
     expect(after.bases[stay!]!.move).toBeNull();
-    expect(after.bases[stay!]!.lat).toBe(d.bases["USA:lincoln-csg"]!.lat);
-    expect(shipsAt(after, stay!).map((u) => u.id)).toEqual(["USA:ddg-lincoln.1", "USA:ddg-lincoln.2", "USA:ddg-lincoln.3"]);
+    expect(after.bases[stay!]!.lat).toBe(d.bases["USA:roosevelt-csg"]!.lat);
+    expect(shipsAt(after, stay!).map((u) => u.id)).toEqual(["USA:ddg-roosevelt.1", "USA:ddg-roosevelt.2", "USA:ddg-roosevelt.3"]);
   });
 
   it("sails a ship that is already alone without making another group", () => {
-    let d = ok(sailShipAlone(start(), "USA:ddg-lincoln.1", ARABIAN_SEA, sides));
+    let d = ok(sailShipAlone(start(), "USA:ddg-roosevelt.1", ARABIAN_SEA, sides));
     d = advance(d, 30 * 24 * 3600);
-    const again = ok(sailShipAlone(d, "USA:ddg-lincoln.1", { lat: 22, lon: 64 }, sides));
+    const again = ok(sailShipAlone(d, "USA:ddg-roosevelt.1", { lat: 22, lon: 64 }, sides));
     expect(newBases(d, again)).toEqual([]);
     expect(again.bases["USA:sea-1"]!.move?.to).toEqual({ lat: 22, lon: 64 });
   });
 
   it("sails a ship out of port, and sails the whole group when asked", () => {
     const d = start();
-    const fromPort = ok(sailShipAlone(d, "USA:ddg-bahrain.1", { lat: 26.5, lon: 52 }, sides));
+    const fromPort = ok(sailShipAlone(d, "USA:ddg-norfolk.1", { lat: 36.5, lon: -73 }, sides));
     const [id] = newBases(d, fromPort);
-    expect(fromPort.units["USA:ddg-bahrain.1"]!.base).toBe(id);
-    expect(fromPort.units["USA:ddg-bahrain.2"]!.base).toBe("USA:nsa-bahrain");
+    expect(fromPort.units["USA:ddg-norfolk.1"]!.base).toBe(id);
+    expect(fromPort.units["USA:ddg-norfolk.2"]!.base).toBe("USA:norfolk");
     // Sailing the group takes everything in it.
-    const whole = ok(orderGroupMove(d, "USA:lincoln-csg", ARABIAN_SEA, sides));
+    const whole = ok(orderGroupMove(d, "USA:roosevelt-csg", ARABIAN_SEA, sides));
     expect(newBases(d, whole)).toEqual([]);
   });
 
   it("refuses land, a group that is not ready and a ship that is moving", () => {
-    expect(refused(sailShipAlone(start(), "USA:ddg-lincoln.1", { lat: 24, lon: 46 }, sides))).toMatch(/on land/);
+    expect(refused(sailShipAlone(start(), "USA:ddg-roosevelt.1", { lat: 24, lon: 46 }, sides))).toMatch(/on land/);
     expect(refused(sailShipAlone(start(), "USA:cvn70", ARABIAN_SEA, sides))).toMatch(/USS Carl Vinson is in port or in repair/);
     const d = ok(orderMove(start(), "USA:ddg-rota.1", "USA:nsa-bahrain", sides));
     expect(refused(sailShipAlone(d, "USA:ddg-rota.1", ARABIAN_SEA, sides))).toMatch(/already on its way/);
-    expect(refused(sailShipAlone(start(), "USA:cvw-lincoln-f18", ARABIAN_SEA, sides))).toMatch(/not a ship/);
+    expect(refused(sailShipAlone(start(), "USA:cvw-roosevelt-f18", ARABIAN_SEA, sides))).toMatch(/not a ship/);
   });
 
   it("lets a ship join another group, but not aircraft onto a group with no carrier", () => {
-    let d = ok(sailShipAlone(start(), "USA:ddg-lincoln.1", ARABIAN_SEA, sides));
+    let d = ok(sailShipAlone(start(), "USA:ddg-roosevelt.1", ARABIAN_SEA, sides));
     d = advance(d, 30 * 24 * 3600);
-    expect(refused(planMove(d, "USA:ddg-lincoln.1", "USA:lincoln-csg", sides))).toBe("");
-    expect(refused(planMove(d, "USA:cvw-lincoln-e2", "USA:sea-1", sides))).toMatch(/no carrier or assault ship/);
+    expect(refused(planMove(d, "USA:ddg-roosevelt.1", "USA:roosevelt-csg", sides))).toBe("");
+    expect(refused(planMove(d, "USA:cvw-roosevelt-e2", "USA:sea-1", sides))).toMatch(/no carrier or assault ship/);
   });
 
   it("forgets a group once its last ship has left: not drawn, found or aimed at", () => {
-    let d = ok(sailShipAlone(start(), "USA:ddg-lincoln.1", ARABIAN_SEA, sides));
+    let d = ok(sailShipAlone(start(), "USA:ddg-roosevelt.1", ARABIAN_SEA, sides));
     d = advance(d, 30 * 24 * 3600);
     expect(occupiedBases(d).has("USA:sea-1")).toBe(true);
-    d = ok(orderMove(d, "USA:ddg-lincoln.1", "USA:lincoln-csg", sides));
+    d = ok(orderMove(d, "USA:ddg-roosevelt.1", "USA:roosevelt-csg", sides));
     expect(occupiedBases(d).has("USA:sea-1")).toBe(false);
     const w: World = { ...createGame(1, FORCES), deployment: d, timeS: d.timeS };
     const seen = enemyTargets(w, "B", sides, d.timeS).map((t) => t.id);
-    expect(seen).toContain("base:USA:lincoln-csg");
+    expect(seen).toContain("base:USA:roosevelt-csg");
     expect(seen).not.toContain("base:USA:sea-1");
   });
 });
@@ -135,22 +137,22 @@ describe("ship orders in the war", () => {
   it("replays a ship sailing alone exactly", () => {
     const w0 = createGame(7, FORCES);
     const orders: Order[] = [
-      { t: 3600, kind: "sailShip", unit: "USA:ddg-lincoln.3", to: ARABIAN_SEA },
-      { t: 7200, kind: "sailShip", unit: "USA:cvn72", to: { lat: 23, lon: 62 } },
+      { t: 3600, kind: "sailShip", unit: "USA:ddg-roosevelt.3", to: ARABIAN_SEA },
+      { t: 7200, kind: "sailShip", unit: "USA:cvn71", to: { lat: 23, lon: 62 } },
     ];
     const a = replay(w0, orders, 48 * 3600, sides);
     const b = replay(w0, orders, 48 * 3600, sides);
     expect(a.deployment).toEqual(b.deployment);
-    expect(a.deployment.units["USA:ddg-lincoln.3"]!.base).toBe("USA:sea-1");
-    expect(a.deployment.units["USA:ddg-lincoln.1"]!.base).toBe("USA:sea-2");
-    expect(a.deployment.bases["USA:lincoln-csg"]!.lat).toBe(23);
+    expect(a.deployment.units["USA:ddg-roosevelt.3"]!.base).toBe("USA:sea-1");
+    expect(a.deployment.units["USA:ddg-roosevelt.1"]!.base).toBe("USA:sea-2");
+    expect(a.deployment.bases["USA:roosevelt-csg"]!.lat).toBe(23);
   });
 
   it("keeps a carrier in place while its aircraft are flying", () => {
     const w0 = createGame(7, FORCES);
-    const flying = replay(w0, [{ t: 0, kind: "flight", o: { unit: "USA:cvw-lincoln-f18", count: 4, task: "patrol", target: { lat: 22, lon: 61 }, loiterH: 2 } }], 600, sides);
-    expect(refused(orderShipSail(flying, "USA:cvn72", ARABIAN_SEA, sides))).toMatch(/in the air/);
+    const flying = replay(w0, [{ t: 0, kind: "flight", o: { unit: "USA:cvw-roosevelt-f18", count: 4, task: "patrol", target: { lat: 22, lon: 61 }, loiterH: 2 } }], 600, sides);
+    expect(refused(orderShipSail(flying, "USA:cvn71", ARABIAN_SEA, sides))).toMatch(/in the air/);
     // A destroyer can still leave.
-    expect(refused(orderShipSail(flying, "USA:ddg-lincoln.1", ARABIAN_SEA, sides))).toBe("");
+    expect(refused(orderShipSail(flying, "USA:ddg-roosevelt.1", ARABIAN_SEA, sides))).toBe("");
   });
 });
