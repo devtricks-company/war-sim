@@ -8,3 +8,4 @@ export * from "./countries";
 export * from "./weather";
 export * from "./campaigns";
 export * from "./photos";
+export * from "./sealanes";

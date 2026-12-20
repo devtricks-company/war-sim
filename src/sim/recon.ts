@@ -19,10 +19,11 @@
  * Chances and times are game rules in RECON_RULES; sensor ranges come from the catalogue.
  */
 import { EQUIPMENT_BY_ID, cloudChance, countryAt, type Equipment } from "../data";
-import { DEG, dcos, dsin, distanceM, intermediate } from "./detmath";
+import { DEG, dcos, dsin, distanceM } from "./detmath";
 import { progress, type DBase, type DUnit, type LatLon, type Side, type SideOf } from "./deployment";
 import { missionAt, type Mission, type World } from "./missions";
 import { roll } from "./random";
+import { alongRoute } from "./searoute";
 import { jamFactor } from "./defence";
 
 export const RECON_RULES = {
@@ -215,7 +216,7 @@ export function groupSizes(u: DUnit, losses: Readonly<Record<string, number>> = 
 
 export function basePosition(b: DBase, t: number): LatLon {
   if (!b.move) return { lat: b.lat, lon: b.lon };
-  return intermediate(b.move.from, b.move.to, progress(b.move, t));
+  return alongRoute(b.move.route, progress(b.move, t)).at;
 }
 
 const siteCache = new Map<string, LatLon>();

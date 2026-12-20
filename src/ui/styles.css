@@ -496,3 +496,7 @@ button.unit-icon:hover { border-color: #8fd3ff; background: #12324a; }
 /* The equipment shown in the drawer: yellow wherever its icon appears, on the map and in every list. */
 button.unit-icon.selected, button.unit-icon.selected:hover { color: #ffe08a; border-color: #ffe08a; background: #3a3214; box-shadow: 0 0 6px #ffe08a66; }
 .move-icon.selected, .flight-icon.selected { color: #ffe08a; width: 28px; height: 28px; z-index: 4; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 4px #ffe08a); }
+/* One silhouette per aircraft, missile or drone: the lead, with the rest in formation behind it (src/render/icons.ts). */
+.formation { position: relative; display: block; width: 100%; height: 100%; }
+.formation .wing { position: absolute; display: block; }
+.flight-icon.missile.selected { width: 18px; height: 18px; }

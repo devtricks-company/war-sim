@@ -1,6 +1,6 @@
 import { EQUIPMENT_BY_ID, isControlled, sideOf, type WarSetup } from "../data";
 import { equipmentIcon, type BaseMarker, type MovementMarker } from "../render";
-import { progress, roomUsed, unitsAt, type Contact, type DBase, type Deployment, type DUnit, type Side } from "../sim";
+import { alongRoute, progress, roomUsed, unitsAt, type Contact, type DBase, type Deployment, type DUnit, type Side } from "../sim";
 
 /** Sides whose forces the player may see in full. The other side's bases show, but not what is in them. */
 export function visibleSides(setup: WarSetup): Set<Side> {
@@ -38,7 +38,7 @@ export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string |
     const contact = known ? undefined : intel?.[`base:${b.id}`];
     if (!known && (b.built || b.atSea) && !contact) continue;
     const owner = d.countries[b.country]!;
-    const pos = contact && (b.built || b.atSea) ? contact : b.move ? along(b.move.from, b.move.to, progress(b.move, d.timeS)) : b;
+    const pos = contact && (b.built || b.atSea) ? contact : b.move ? alongRoute(b.move.route, progress(b.move, d.timeS)).at : b;
     const seenAircraft = contact?.contents?.reduce((n, c) => n + (isAircraft(c.equipment) ? c.count : 0), 0) ?? 0;
     const badge = !known ? (contact?.contents ? (seenAircraft ? `${seenAircraft}?` : "seen") : "") : b.atSea ? `${used.aircraft} ac` : used.aircraft ? `${used.aircraft}` : "";
     out.push({
@@ -91,13 +91,13 @@ export function movementMarkers(d: Deployment, setup: WarSetup, selectedUnit: st
     if (!u.move || u.move.withMission) continue; // tankers flying with fighters show as their flight
     const side = sideOf(setup, u.mapId);
     if (!side || !seen.has(side)) continue;
-    out.push({ id: u.id, from: u.move.fromPos, to: u.move.toPos, progress: progress(u.move, d.timeS), label: u.name, side, svg: equipmentIcon(u.equipment), selected: u.id === selectedUnit });
+    out.push({ id: u.id, from: u.move.fromPos, to: u.move.toPos, progress: progress(u.move, d.timeS), label: u.name, side, svg: equipmentIcon(u.equipment), count: u.count, selected: u.id === selectedUnit, ...(u.move.route ? { path: u.move.route } : {}) });
   }
   for (const b of Object.values(d.bases)) {
     if (!b.move) continue;
     const side = baseSide(d, setup, b);
     if (!side || !seen.has(side)) continue;
-    out.push({ id: b.id, from: b.move.from, to: b.move.to, progress: progress(b.move, d.timeS), label: "", side });
+    out.push({ id: b.id, from: b.move.from, to: b.move.to, progress: progress(b.move, d.timeS), label: "", side, path: b.move.route });
   }
   return out;
 }

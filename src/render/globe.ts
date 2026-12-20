@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CITIES, COUNTRIES, countryAt, type Country } from "../data";
 import { direct, inverse, rangeRing, type LatLon } from "../shared";
+import { formationIcon } from "./icons";
 import { loadImagery, type Imagery } from "./imagery";
 import { PHOTOS_CREDIT, PhotoLayer, type PhotoStatus } from "./photos";
 import { STREETS_CREDIT, StreetLayer, TileSource, zoomForHeight } from "./streets";
@@ -65,6 +66,8 @@ export interface MissionDot {
   readonly svg?: string;
   /** Where it will be a little later, to point the silhouette along its course. */
   readonly next?: LatLon;
+  /** How many aircraft, missiles or drones fly together: one silhouette each, in formation. */
+  readonly count?: number;
 }
 
 /** A base drawn on the map. */
@@ -98,6 +101,10 @@ export interface MovementMarker {
   readonly svg?: string;
   /** Shown in the equipment drawer: drawn in the selected colour. */
   readonly selected?: boolean;
+  /** Turning points from start to end (ships follow sea lanes); without it the move is a straight line. */
+  readonly path?: readonly LatLon[];
+  /** How many are moving together: one silhouette each, in formation. */
+  readonly count?: number;
 }
 
 export interface CountryPaint {
@@ -249,6 +256,8 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   /** Silhouettes of flights and missiles in the air, placed every frame. */
   const MAX_FLIGHT_ICONS = 300;
   const flightEls: HTMLSpanElement[] = [];
+  /** The markup each flight element shows now, so it is only rebuilt when the flight or its size changes. */
+  const flightMarkup: string[] = [];
   let flights: { at: THREE.Vector3; ahead: THREE.Vector3 | null; svg: string; cls: string; id: string }[] = [];
 
   // Layers sit a little above the ground so they draw in order. Near the ground those gaps
@@ -561,7 +570,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         }
         if (el.dataset["id"] !== f.id) el.dataset["id"] = f.id;
         if (f.at.dot(cam) < 1.0) { el.style.display = "none"; return; }
-        if (el.dataset["svg"] !== f.svg) { el.innerHTML = f.svg; el.dataset["svg"] = f.svg; }
+        if (flightMarkup[i] !== f.svg) { el.innerHTML = f.svg; flightMarkup[i] = f.svg; }
         if (el.className !== f.cls) el.className = f.cls;
         const turn = f.ahead ? screenHeading(f.at, f.ahead, w, h) : 0;
         projected.copy(f.at).project(camera);
@@ -722,7 +731,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         flights.push({
           at: latLonToVec(d.lat, d.lon, 1.0025),
           ahead: d.next ? latLonToVec(d.next.lat, d.next.lon, 1.0025) : null,
-          svg: d.svg,
+          svg: formationIcon(d.svg, d.count ?? 1, d.kind === "missile" ? "missile" : "aircraft"),
           cls: `flight-icon side-${d.side.toLowerCase()}${d.kind === "missile" ? " missile" : ""}${d.selected ? " selected" : ""}${d.id ? " clickable" : ""}`,
           id: d.id ?? "",
         });
@@ -791,15 +800,27 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       moveLabels.length = 0;
       const keep = new Set<string>();
       for (const m of moves) {
-        const inv = inverse(m.from, m.to);
-        const n = Math.max(8, Math.ceil(inv.distanceM / 20_000));
+        // The route, leg by leg (one leg for a straight move), drawn along the curve of the Earth.
+        const path = m.path && m.path.length >= 2 ? m.path : [m.from, m.to];
+        const legs: { from: LatLon; inv: ReturnType<typeof inverse>; start: number }[] = [];
         const pts: LatLon[] = [];
-        for (let i = 0; i <= n; i++) pts.push(direct(m.from, inv.initialBearingDeg, (inv.distanceM * i) / n));
+        let total = 0;
+        for (let k = 1; k < path.length; k++) {
+          const inv = inverse(path[k - 1]!, path[k]!);
+          legs.push({ from: path[k - 1]!, inv, start: total });
+          total += inv.distanceM;
+          const n = Math.max(2, Math.ceil(inv.distanceM / 20_000));
+          for (let i = k === 1 ? 0 : 1; i <= n; i++) pts.push(direct(path[k - 1]!, inv.initialBearingDeg, (inv.distanceM * i) / n));
+        }
         const ln = line(pts, m.side === "A" ? MOVE_A_MAT : MOVE_B_MAT);
         ln.computeLineDistances();
         moveGroup.add(ln);
         if (!m.label) continue; // groups at sea: their own marker moves, so no extra label
-        const at = direct(m.from, inv.initialBearingDeg, inv.distanceM * m.progress);
+        const done = total * m.progress;
+        let leg = legs[0]!;
+        for (const l of legs) if (l.start <= done) leg = l;
+        const into = Math.min(leg.inv.distanceM, done - leg.start);
+        const at = direct(leg.from, leg.inv.initialBearingDeg, into);
         const key = `${m.svg ? "icon" : "dot"}:${m.id}`;
         keep.add(key);
         let el = moveEls.get(key);
@@ -822,8 +843,9 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         if (m.svg) {
           const cls = `move-icon side-${m.side.toLowerCase()}${m.selected ? " selected" : ""}`;
           if (el.className !== cls) el.className = cls;
-          if (el.dataset["svg"] !== m.svg) { el.innerHTML = m.svg; el.dataset["svg"] = m.svg; }
-          const nx = direct(m.from, inv.initialBearingDeg, Math.min(inv.distanceM, inv.distanceM * m.progress + 50_000));
+          const html = formationIcon(m.svg, m.count ?? 1, "aircraft");
+          if (el.dataset["svg"] !== html) { el.innerHTML = html; el.dataset["svg"] = html; }
+          const nx = direct(leg.from, leg.inv.initialBearingDeg, Math.min(leg.inv.distanceM, into + 50_000));
           ahead = latLonToVec(nx.lat, nx.lon, 1);
         } else {
           const cls = `move-dot side-${m.side.toLowerCase()}`;

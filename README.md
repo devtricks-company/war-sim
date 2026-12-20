@@ -57,6 +57,7 @@ Exact versions, no `^`, so every install is the same. `package-lock.json` pins t
 - Countries in the war show their bases on the map (✈ air base, ⚓ port, M missiles, D air defence, ⛴ group at sea). The number is how many aircraft are there. Enemy bases show, but not what is in them.
 - Click a base to see its units and how full it is. Drag a unit onto another base, or press **Move** and click the base. The game says how long the move takes, or why it is not allowed (no room, wrong kind of base, not your side, no transport aircraft, still being built).
 - Carrier groups: click the group, press **Sail group…**, click a point at sea. Its aircraft go with it.
+- Ships sail through water, never over land: they follow sea lanes through the real straits and canals (Hormuz, Bab el-Mandeb, Suez, Gibraltar, Panama, Malacca and others) and the trip time comes from that route. The route is drawn on the map and named in the move's description. Lanes are in `src/data/sealanes.ts` and the routing in `src/sim/searoute.ts`; a point the ships can't reach (the Caspian Sea) is refused.
 - **Build base** in the top bar: a forward air base on your own or an allied country's land, ready after 3 days.
 - The rules (room at bases, speeds, build time) are in `RULES` at the top of `src/sim/deployment.ts`. They are game rules, not real-world figures.
 
@@ -228,6 +229,9 @@ It works the same while the clock runs: icons open on press, so a moving flight 
 can't slip away before the release, and Operations moves aside so its icons stay visible next to it.
 Whatever the drawer shows is drawn in yellow wherever its icon appears: the flight or moving unit on
 the map, its row in Operations, and its icon in a base's lists. Closing the drawer clears it.
+On the map every aircraft, missile and drone has its own silhouette: a flight of 8 Tomahawks shows 8,
+flying as a stream two abreast, and a pair of F-15Es flies as a pair (larger groups fly in a V or in rows
+of four, up to 24 drawn). A lost aircraft disappears from its formation.
 
 The photos are freely licensed pictures from Wikimedia Commons (public domain, CC BY, CC BY-SA,
 OGL): the lead picture of each type's English Wikipedia article (`scripts/photo-articles.json`).

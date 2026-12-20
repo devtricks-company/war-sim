@@ -1,3 +1,3 @@
 export * from "./globe";
 export type { ImageryManifest } from "./imagery";
-export { equipmentIcon, flightIcon, iconTurns } from "./icons";
+export { MAX_FORMATION, equipmentIcon, flightIcon, formationIcon, iconTurns } from "./icons";

@@ -50,7 +50,7 @@ export function missionDots(s: State, nowMs: number): MissionDot[] {
     out.push({
       lat: st.position.lat, lon: st.position.lon, side: m.side, kind: m.kind, selected,
       ...(selected ? { label: m.name } : {}),
-      svg: flightIcon(m.equipment), next, id: m.id,
+      svg: flightIcon(m.equipment), next, id: m.id, count: m.count,
     });
   }
   out.push(...enemyTrackDots(s, t));

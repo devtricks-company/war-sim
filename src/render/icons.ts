@@ -120,3 +120,36 @@ export function flightIcon(id: string): string {
 export function iconTurns(id: string): boolean {
   return !["tel", "sam", "radar", "sat"].includes(keyFor(id));
 }
+
+/** Most silhouettes drawn for one flight or move; bigger groups show this many. */
+export const MAX_FORMATION = 24;
+const formationCache = new Map<string, string>();
+
+/** Where the i-th member (1 = first behind the lead) sits, in pixels from the lead, with the group pointing up. */
+function formationSpot(i: number, n: number, kind: "aircraft" | "missile"): [number, number] {
+  if (kind === "missile") return [(i % 2 ? -1 : 1) * 8, Math.ceil(i / 2) * 14]; // a stream, two abreast
+  if (n <= 9) { const row = Math.ceil(i / 2); return [(i % 2 ? -1 : 1) * row * 11, row * 12]; } // a V
+  const j = i - 1;
+  return [((j % 4) - 1.5) * 13, (Math.floor(j / 4) + 1) * 13]; // larger groups: rows of four behind the lead
+}
+
+/**
+ * One silhouette for each aircraft, missile or drone: the lead in the middle and the rest in formation behind it.
+ * Drawn pointing up; turning the element turns the whole group. One of anything is just its silhouette.
+ */
+export function formationIcon(svg: string, count: number, kind: "aircraft" | "missile"): string {
+  const n = Math.max(1, Math.min(MAX_FORMATION, Math.round(count)));
+  if (n === 1) return svg;
+  const k = `${kind}|${n}|${svg}`;
+  const hit = formationCache.get(k);
+  if (hit) return hit;
+  const size = kind === "missile" ? 13 : 16;
+  const parts = [svg];
+  for (let i = 1; i < n; i++) {
+    const [dx, dy] = formationSpot(i, n, kind);
+    parts.push(`<span class="wing" style="width:${size}px;height:${size}px;left:calc(50% + ${dx - size / 2}px);top:calc(50% + ${dy - size / 2}px)">${svg}</span>`);
+  }
+  const html = `<span class="formation">${parts.join("")}</span>`;
+  formationCache.set(k, html);
+  return html;
+}

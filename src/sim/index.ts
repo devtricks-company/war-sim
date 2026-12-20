@@ -9,3 +9,4 @@ export * from "./opponent";
 export * from "./orders";
 export * from "./campaign";
 export * from "./cargo";
+export * from "./searoute";

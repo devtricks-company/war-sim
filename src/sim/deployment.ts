@@ -11,6 +11,7 @@ import {
   type Base as DataBase, type CheckedForces, type Equipment,
 } from "../data";
 import { distanceM } from "./detmath";
+import { passagesText, seaRoute } from "./searoute";
 
 export type Side = "A" | "B";
 /** Which coalition a country (by map id) is in, or undefined when neutral. */
@@ -31,7 +32,11 @@ export interface Capacity {
 
 export interface LatLon { lat: number; lon: number }
 
-export interface GroupMove { from: LatLon; to: LatLon; departS: number; arriveS: number; why: string }
+export interface GroupMove {
+  from: LatLon; to: LatLon; departS: number; arriveS: number; why: string;
+  /** The way by sea, from start to end, so the group sails around land (see searoute.ts). */
+  route: readonly LatLon[];
+}
 
 export interface DBase {
   /** "ISO3:base-id", unique across countries. */
@@ -65,6 +70,8 @@ export interface UnitMove {
   why: string;
   /** Flown as this mission (tankers that go with fighters): the map shows the flight, not a separate move. */
   withMission?: string;
+  /** Ships: the way by sea, from start to end (see searoute.ts). Others go in a straight line. */
+  route?: readonly LatLon[];
 }
 
 export interface DUnit {
@@ -132,10 +139,9 @@ export const RULES = {
   /** Ground units by air: hours to arrange the airlift and set up, and transport speed. */
   airliftSetupH: 30,
   airliftKmh: 750,
-  /** Ships: hours to sail, share of top speed used in transit, and how much longer sea routes are. */
+  /** Ships: hours to sail and share of top speed used in transit. They follow sea lanes around land (searoute.ts). */
   shipPrepH: 4,
   shipSpeedShare: 0.75,
-  seaRouteFactor: 1.4,
 } as const;
 
 const H = 3600;
@@ -321,7 +327,7 @@ export function planMove(d: Deployment, unitId: string, toBaseId: string, sideOf
   const a = posOf(from), b = posOf(to);
   const dist = distanceM(a, b);
   const e = EQUIPMENT_BY_ID.get(u.equipment)!;
-  let h: number, why: string;
+  let h: number, why: string, route: readonly LatLon[] | undefined;
   if (u.cls === "aircraft") {
     const speed = Math.min(RULES.ferryMaxKmh, e.kind === "aircraft" || e.kind === "drone" ? e.cruiseSpeedKmh.value : 600);
     h = RULES.aircraftPrepH + dist / 1000 / speed;
@@ -336,8 +342,11 @@ export function planMove(d: Deployment, unitId: string, toBaseId: string, sideOf
   } else if (u.cls === "ship") {
     const kn = e.kind === "ship" ? e.maxSpeedKn.value : 20;
     const kmh = kn * RULES.shipSpeedShare * 1.852;
-    h = RULES.shipPrepH + (dist * RULES.seaRouteFactor) / 1000 / kmh;
-    why = `about ${km(dist * RULES.seaRouteFactor)} km by sea at ${Math.round(kn * RULES.shipSpeedShare)} knots, plus ${RULES.shipPrepH} h to sail`;
+    const sea = seaRoute(a, b);
+    if (!sea) return { ok: false, reason: `${u.name} cannot reach ${to.name} by sea.` };
+    route = sea.points;
+    h = RULES.shipPrepH + sea.lengthM / 1000 / kmh;
+    why = `about ${km(sea.lengthM)} km by sea${passagesText(sea.passages)} at ${Math.round(kn * RULES.shipSpeedShare)} knots, plus ${RULES.shipPrepH} h to sail`;
   } else if (from.hostMapId === to.hostMapId) {
     h = RULES.roadSetupH + (dist * RULES.roadFactor) / 1000 / RULES.roadKmh;
     why = `about ${km(dist * RULES.roadFactor)} km by road at ${RULES.roadKmh} km/h, plus ${RULES.roadSetupH} h to pack up and set up`;
@@ -352,7 +361,7 @@ export function planMove(d: Deployment, unitId: string, toBaseId: string, sideOf
   const arriveS = d.timeS + Math.round(h * H);
   return {
     ok: true,
-    value: { from: from.id, to: to.id, fromPos: a, toPos: b, departS: d.timeS, arriveS },
+    value: { from: from.id, to: to.id, fromPos: a, toPos: b, departS: d.timeS, arriveS, ...(route ? { route } : {}) },
     why: `Takes ${hours(h)}: ${why}.`,
   };
 }
@@ -442,11 +451,13 @@ export function orderGroupMove(d: Deployment, baseId: string, to: LatLon, sideOf
   if (ships.length === 0) return { ok: false, reason: `${b.name} has no ships left.` };
   let kn = Infinity;
   for (const s of ships) { const e = EQUIPMENT_BY_ID.get(s.equipment); if (e?.kind === "ship") kn = Math.min(kn, e.maxSpeedKn.value); }
-  const dist = distanceM(b, to);
+  const from = { lat: b.lat, lon: b.lon };
+  const sea = seaRoute(from, to);
+  if (!sea) return { ok: false, reason: `${b.name} cannot reach that point by sea. Choose a point it can sail to.` };
   const kmh = kn * RULES.shipSpeedShare * 1.852;
-  const h = RULES.shipPrepH + (dist * RULES.seaRouteFactor) / 1000 / kmh;
-  const why = `Takes ${hours(h)}: about ${km(dist * RULES.seaRouteFactor)} km at ${Math.round(kn * RULES.shipSpeedShare)} knots (the slowest ship sets the pace), plus ${RULES.shipPrepH} h to sail.`;
-  const move: GroupMove = { from: { lat: b.lat, lon: b.lon }, to, departS: d.timeS, arriveS: d.timeS + Math.round(h * H), why };
+  const h = RULES.shipPrepH + sea.lengthM / 1000 / kmh;
+  const why = `Takes ${hours(h)}: about ${km(sea.lengthM)} km by sea${passagesText(sea.passages)} at ${Math.round(kn * RULES.shipSpeedShare)} knots (the slowest ship sets the pace), plus ${RULES.shipPrepH} h to sail.`;
+  const move: GroupMove = { from, to: { lat: to.lat, lon: to.lon }, departS: d.timeS, arriveS: d.timeS + Math.round(h * H), why, route: sea.points };
   return { ok: true, why, value: { ...d, bases: { ...d.bases, [baseId]: { ...b, move } } } };
 }
 
