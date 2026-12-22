@@ -385,6 +385,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
     "page": "https://commons.wikimedia.org/wiki/File:IAF-Eitan--Independence-Day-2017-Tel-Nof-IZE-099.jpg"
   },
+  "hoveyzeh": {
+    "file": "photos/hoveyzeh.jpg",
+    "title": "File:Hoveyzeh cruise missile.jpg",
+    "author": "Hossein Mersadi",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Hoveyzeh_cruise_missile.jpg"
+  },
   "iron-dome": {
     "file": "photos/iron-dome.jpg",
     "title": "File:IDF Iron Dome 2021.jpg",

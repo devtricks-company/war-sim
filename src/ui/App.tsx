@@ -72,7 +72,7 @@ export function App() {
 
       {s.leftOpen && <aside className="panel left"><SetupPanel /></aside>}
 
-      <main className={["view", s.specId ? "spec-open" : "", s.draft || s.photoDraft || s.strike || s.reconOpen ? "plan-open" : ""].join(" ")}>
+      <main className={["view", s.specId || (s.specContact && s.world.intel[intelSideOf(s)].contacts[s.specContact]) ? "spec-open" : "", s.draft || s.photoDraft || s.strike || s.reconOpen ? "plan-open" : ""].join(" ")}>
         <GlobeCanvas />
         <Notice />
         <WarScreens />

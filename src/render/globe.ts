@@ -70,6 +70,16 @@ export interface MissionDot {
   readonly next?: LatLon;
   /** How many aircraft, missiles or drones fly together: one silhouette each, in formation. */
   readonly count?: number;
+  /** Dashed rings centred on it: how far the weapons and equipment it carries reach. They move with it. */
+  readonly rings?: readonly FlightRing[];
+}
+
+/** How far one thing an aircraft carries reaches: a weapon, its jamming, or its sensors. */
+export interface FlightRing {
+  readonly radiusM: number;
+  readonly kind: "weapon" | "jam" | "sensor";
+  /** Written on the ring, such as "JASSM-ER 926 km". */
+  readonly label: string;
 }
 
 /** A base drawn on the map. */
@@ -249,6 +259,14 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   overlayGroup.add(routeGroup);
   const intelGroup = new THREE.Group();
   overlayGroup.add(intelGroup);
+  /** Reach rings around flights in the air. Kept from frame to frame and turned to follow each flight. */
+  const reachGroup = new THREE.Group();
+  overlayGroup.add(reachGroup);
+  const reachLines: THREE.Line[] = [];
+  /** One ring shape per radius, drawn around the north pole and turned into place. */
+  const reachShapes = new Map<number, THREE.BufferGeometry>();
+  let reachLabels: { at: THREE.Vector3; center: THREE.Vector3; text: string; cls: string }[] = [];
+  const reachLabelEls: HTMLSpanElement[] = [];
   const cloudGroup = new THREE.Group();
   scene.add(cloudGroup);
   const cloudMat = new THREE.MeshBasicMaterial({ map: cloudTexture(), transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide });
@@ -622,6 +640,36 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         el.style.transform = `translate(${(((projected.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - projected.y) / 2) * h).toFixed(1)}px) translate(-50%, -50%) rotate(${turn.toFixed(0)}deg)`;
       });
       for (let i = flights.length; i < flightEls.length; i++) flightEls[i]!.style.display = "none";
+
+      // Reach ring labels, on top of each ring. Skipped where the ring is too small to read on
+      // screen, behind the Earth, or where another ring's label already is.
+      const placed: [number, number, number, number][] = [];
+      let shown = 0;
+      for (const r of reachLabels) {
+        if (r.at.dot(cam) < 1.0 || r.center.dot(cam) < 1.0) continue;
+        projected.copy(r.center).project(camera);
+        const cx = ((projected.x + 1) / 2) * w, cy = ((1 - projected.y) / 2) * h;
+        projected.copy(r.at).project(camera);
+        const x = ((projected.x + 1) / 2) * w, y = ((1 - projected.y) / 2) * h;
+        if (Math.hypot(x - cx, y - cy) < 40) continue;
+        const bw = r.text.length * 6.2 + 10, bh = 15;
+        const box: [number, number, number, number] = [x - bw / 2, y - bh - 2, x + bw / 2, y - 2];
+        if (box[2] < 0 || box[0] > w || box[3] < 0 || box[1] > h) continue;
+        if (placed.some((q) => box[0] < q[2] && box[2] > q[0] && box[1] < q[3] && box[3] > q[1])) continue;
+        placed.push(box);
+        let el = reachLabelEls[shown];
+        if (!el) {
+          el = document.createElement("span");
+          labelLayer.appendChild(el);
+          reachLabelEls.push(el);
+        }
+        if (el.textContent !== r.text) el.textContent = r.text;
+        if (el.className !== r.cls) el.className = r.cls;
+        el.style.display = "";
+        el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+        shown++;
+      }
+      for (let i = shown; i < reachLabelEls.length; i++) reachLabelEls[i]!.style.display = "none";
     }
     if (dotLabelAt) {
       const cam = camera.position;
@@ -693,7 +741,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
     },
     setOverlays(o) {
       for (const child of [...overlayGroup.children]) {
-        if (child === moveGroup || child === routeGroup || child === intelGroup) continue;
+        if (child === moveGroup || child === routeGroup || child === intelGroup || child === reachGroup) continue;
         overlayGroup.remove(child);
         (child as THREE.Line).geometry.dispose();
       }
@@ -780,6 +828,41 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
           id: d.id ?? "",
         });
       }
+      // Reach rings: the shape for each radius is made once, then turned so its centre sits on the flight.
+      let used = 0;
+      reachLabels = [];
+      for (const d of list) {
+        if (!d.rings?.length || d.kind === "missile") continue;
+        const at = latLonToVec(d.lat, d.lon, 1);
+        for (const r of d.rings) {
+          if (used >= MAX_REACH_RINGS) break;
+          let ln = reachLines[used];
+          if (!ln) {
+            ln = new THREE.Line(undefined, REACH_MATS.sensor);
+            ln.frustumCulled = false;
+            reachGroup.add(ln);
+            reachLines.push(ln);
+          }
+          const km = Math.max(1, Math.round(r.radiusM / 1000));
+          let shape = reachShapes.get(km);
+          if (!shape) reachShapes.set(km, (shape = reachShape(km)));
+          ln.geometry = shape;
+          ln.material = d.selected ? REACH_SELECTED_MATS[r.kind === "weapon" ? d.side : r.kind] : REACH_MATS[r.kind === "weapon" ? d.side : r.kind];
+          ln.quaternion.setFromUnitVectors(UP, at);
+          ln.visible = true;
+          used++;
+          // The label sits on the ring's northern edge.
+          reachLabels.push({
+            at: latLonToVec(Math.min(89.9, d.lat + (km / EARTH_KM) * (180 / Math.PI)), d.lon, 1),
+            center: at,
+            text: r.label,
+            cls: `reach-label ${r.kind === "weapon" ? `side-${d.side.toLowerCase()}` : r.kind}${d.selected ? " selected" : ""}`,
+          });
+        }
+      }
+      for (let i = used; i < reachLines.length; i++) reachLines[i]!.visible = false;
+      // The selected flight's labels win when labels would overlap.
+      reachLabels.sort((a, b) => Number(b.cls.endsWith("selected")) - Number(a.cls.endsWith("selected")));
       if (label) {
         dotLabel.textContent = label.label!;
         dotLabelAt = latLonToVec(label.lat, label.lon, 1);
@@ -946,6 +1029,51 @@ const MISSILE_B_MAT = new THREE.LineDashedMaterial({ color: 0xff6b4a, dashSize: 
 const DRAFT_MAT = new THREE.LineDashedMaterial({ color: 0xffe08a, dashSize: 0.005, gapSize: 0.003 });
 const DOT_A = new THREE.Color(0x8fc1ff), DOT_B = new THREE.Color(0xff9a88), DOT_TANKER = new THREE.Color(0x9be7c4);
 const DOT_MISSILE_A = new THREE.Color(0xd8ecff), DOT_MISSILE_B = new THREE.Color(0xffc04a), DOT_SELECTED = new THREE.Color(0xffe08a);
+
+/** Reach rings: weapons in the side's icon colour, jamming green, sensors cyan; the selected flight's brighter, its weapon ring yellow. */
+const MAX_REACH_RINGS = 400;
+const EARTH_KM = 6371;
+const OVERLAY_R = 1.0015;
+const UP = new THREE.Vector3(0, 1, 0);
+const reachMat = (color: number, opacity: number) =>
+  new THREE.LineDashedMaterial({ color, dashSize: 1, gapSize: 0.8, transparent: true, opacity, depthWrite: false });
+// Weapon rings take the colour of the aircraft icons, which stands out on both coalitions' fills.
+const REACH_COLORS = { A: 0xd6e8ff, B: 0xffc4b8, jam: 0x6fe3a0, sensor: 0x9ef0ff } as const;
+type ReachKey = keyof typeof REACH_COLORS;
+const REACH_MATS = Object.fromEntries(
+  Object.entries(REACH_COLORS).map(([k, c]) => [k, reachMat(c, 0.85)]),
+) as Record<ReachKey, THREE.LineDashedMaterial>;
+const REACH_SELECTED_MATS = {
+  ...(Object.fromEntries(Object.entries(REACH_COLORS).map(([k, c]) => [k, reachMat(c, 1)])) as Record<ReachKey, THREE.LineDashedMaterial>),
+  A: reachMat(0xffe08a, 1),
+  B: reachMat(0xffe08a, 1),
+};
+
+/**
+ * A circle of the given radius around the north pole of a unit sphere, as a closed line with dash
+ * distances. Bigger rings get more dashes, but never fewer than 24 or more than 96, so a small bomb
+ * ring and a long-range missile ring both read as dashed at any zoom.
+ */
+function reachShape(radiusKm: number): THREE.BufferGeometry {
+  const a = Math.min(Math.PI * 0.999, radiusKm / EARTH_KM);
+  const n = 128;
+  const dashes = Math.max(24, Math.min(96, Math.round(radiusKm / 6)));
+  const pos = new Float32Array((n + 1) * 3);
+  const dist = new Float32Array(n + 1);
+  for (let i = 0; i <= n; i++) {
+    const f = (i / n) * Math.PI * 2;
+    // At the overlay layer's height (as line() draws), so the country fills don't hide it.
+    pos[i * 3] = OVERLAY_R * Math.sin(a) * Math.cos(f);
+    pos[i * 3 + 1] = OVERLAY_R * Math.cos(a);
+    pos[i * 3 + 2] = OVERLAY_R * Math.sin(a) * Math.sin(f);
+    dist[i] = (i / n) * dashes * 1.8;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  g.setAttribute("lineDistance", new THREE.BufferAttribute(dist, 1));
+  g.computeBoundingSphere();
+  return g;
+}
 
 /** A soft round dot, so mission markers are circles rather than squares. */
 function dotTexture(): THREE.Texture {

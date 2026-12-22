@@ -10,6 +10,7 @@ import { ago, theatreBox } from "./intelView";
 import { intelSideOf, useUi } from "./store";
 import { opensSpec, useSpecSelected } from "./opensSpec";
 import { TypeIcon } from "./TypeIcon";
+import { StrikesOnTheWay } from "./CancelStrike";
 
 const KIND: Record<string, string> = {
   air: "Air base", naval: "Naval base", missile: "Missile base", "air-defence": "Air defence site", army: "Army base",
@@ -62,7 +63,7 @@ export function BasePanel() {
                 <h3 className="sub-h">Seen {ago(world, c.seenS)} by {c.by}</h3>
                 {c.contents.length === 0 ? <p className="hint">Nothing in the open.{b.kind === "missile" ? " Its launchers have left to hide in the country around it." : ""}</p> : (
                   <ul className="units">
-                    {c.contents.map((x) => <li key={x.name}><span className="cnt">{x.count}</span><span className="nm">{x.name}<span className="sub">{EQUIPMENT_BY_ID.get(x.equipment)?.name}</span></span></li>)}
+                    {c.contents.map((x) => <li key={x.name}><TypeIcon eq={x.equipment} /><span className="cnt">{x.count}</span><span className="nm">{x.name}<span className="sub">{EQUIPMENT_BY_ID.get(x.equipment)?.name}</span></span></li>)}
                   </ul>
                 )}
                 <p className="hint">This is what was there then. Units may have come or gone since.</p>
@@ -71,6 +72,7 @@ export function BasePanel() {
               <p className="hint">Enemy base. Its position is public, but what is stationed here is unknown until your reconnaissance looks: a satellite photo, a spy plane or a drone.</p>
             )}
             <BaseDamageBlock b={dmg} dep={world.deployment} mine={false} />
+            <StrikesOnTheWay target={`base:${b.id}`} />
             <div className="row">
               <button className="primary" onClick={() => addStrikeTargetById(`base:${b.id}`)}>Strike this base</button>
               {!reconOpen && <button onClick={toggleRecon}>Find targets…</button>}

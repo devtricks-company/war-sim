@@ -1,11 +1,15 @@
 import { useEffect } from "react";
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, FORCES, ISO3_TO_NUMERIC, PHOTOS, isControlled, loadsFor, type Equipment, type Sourced, type WarSetup } from "../data";
-import { EW_RULES, carriesAircraft, gameChanceNote, harmsLeft, missionAt, retargetable, unitsAt, type DUnit, type Mission } from "../sim";
+import { EW_RULES, airPicture, carriesAircraft, gameChanceNote, harmsLeft, missionAt, retargetable, unitsAt, type Contact, type DUnit, type Mission } from "../sim";
 import { shipSail } from "./BasePanel";
 import { formatClock, formatDuration } from "./deployView";
 import { equipmentIcon } from "../render";
 import { Num } from "./CapabilitySheet";
-import { useUi } from "./store";
+import { ContactFacts } from "./Recon";
+import { knownType } from "./intelView";
+import { shownSides } from "./missionView";
+import { intelSideOf, ownTarget, sidesOf, useUi } from "./store";
+import { MissionCancel } from "./CancelStrike";
 
 /**
  * Orders for one of your ships, right in its drawer: sail it on its own, sail its whole group, or
@@ -69,16 +73,20 @@ function Value({ v }: { v: unknown }) {
  * The specification drawer: opens on the left when an equipment silhouette is clicked (a unit at a
  * base, a unit on the move, or a flight or missile on the map or in Operations). A photo of the
  * real equipment with its credit, what this unit or mission is doing, the published figures, and
- * the sources.
+ * the sources. Enemy equipment opens it too, with only what your side knows about it.
  */
 export function SpecCard() {
-  const { specId, specUnit, specMission, closeSpec, deployment, world, setup } = useUi();
+  const { specId, specUnit, specMission, specContact, closeSpec, deployment, world, setup, intelView, war } = useUi();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeSpec(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [closeSpec]);
-  const e = specId ? EQUIPMENT_BY_ID.get(specId) : undefined;
+  // An enemy group: its type comes from what is known now, so the drawer fills in by itself once a sensor identifies it.
+  const contact = specContact ? world.intel[intelSideOf({ setup, intelView })].contacts[specContact] : undefined;
+  const type = contact ? knownType(contact) : specId;
+  const e = type ? EQUIPMENT_BY_ID.get(type) : undefined;
+  if (contact && !e) return <UnknownContact c={contact} />;
   if (!e) return null;
   const rec = e as unknown as Record<string, unknown>;
   const unit = specUnit ? deployment.units[specUnit] : undefined;
@@ -88,6 +96,7 @@ export function SpecCard() {
   const defences = "airDefence" in e ? e.airDefence : [];
   const photo = PHOTOS[e.id];
   const users = operators(e.id);
+  const enemyTrack = !!mission && !shownSides({ setup, war }).has(mission.side);
   return (
     <aside className="spec-drawer" role="dialog" aria-label={`${e.name} specification`}>
       <div className="spec-drawer-head">
@@ -95,12 +104,12 @@ export function SpecCard() {
           <span className="spec-icon" dangerouslySetInnerHTML={{ __html: equipmentIcon(e.id) }} />
           <div>
             <div className="big">{e.name}</div>
-            <div className="muted">{KIND[e.kind]} · made in {origin}</div>
+            <div className="muted">{contact || enemyTrack ? <span className="enemy-tag">Enemy</span> : null}{" "}{KIND[e.kind]} · made in {origin}</div>
           </div>
         </div>
         <button className="x" onClick={closeSpec} aria-label="Close">×</button>
       </div>
-      <div className="spec-drawer-body">
+      <div className="spec-drawer-body" key={specContact ?? specMission ?? specUnit ?? e.id}>
         {photo ? (
           <figure className="spec-photo">
             <img src={photo.file} alt={e.name} loading="lazy" />
@@ -112,7 +121,8 @@ export function SpecCard() {
         ) : (
           <div className="spec-photo none"><span dangerouslySetInnerHTML={{ __html: equipmentIcon(e.id) }} /><span className="hint">No photo yet</span></div>
         )}
-        {mission && <MissionBlock m={mission} />}
+        {contact && <ContactBlock c={contact} />}
+        {mission && (enemyTrack ? <TrackBlock m={mission} /> : <MissionBlock m={mission} />)}
         {unit && !mission && (
           <div className="spec-block">
             <h3 className="sub-h">This unit</h3>
@@ -179,6 +189,68 @@ export function SpecCard() {
   );
 }
 
+/** The enemy group that was clicked: what your side knows about it, and the button to strike it. */
+function ContactBlock({ c }: { c: Contact }) {
+  return (
+    <div className="spec-block enemy">
+      <h3 className="sub-h">What your side knows</h3>
+      <div className="big-ish">{c.name}</div>
+      <ContactFacts c={c} />
+    </div>
+  );
+}
+
+/** Something found but not identified yet: no photo or figures, because your side does not know what it is. */
+function UnknownContact({ c }: { c: Contact }) {
+  const { closeSpec, reconOpen, toggleRecon } = useUi();
+  return (
+    <aside className="spec-drawer" role="dialog" aria-label={`${c.name}, not identified yet`}>
+      <div className="spec-drawer-head">
+        <div className="spec-head">
+          <span className="spec-icon unknown">?</span>
+          <div>
+            <div className="big">{c.name}</div>
+            <div className="muted"><span className="enemy-tag">Enemy</span> Not identified yet</div>
+          </div>
+        </div>
+        <button className="x" onClick={closeSpec} aria-label="Close">×</button>
+      </div>
+      <div className="spec-drawer-body" key={c.id}>
+        <p>Your side does not know which type this is, so there is no photo or specification yet. They appear here as soon as a drone, a spy plane or a sharp satellite photo identifies it.</p>
+        {!reconOpen && <div className="row"><button onClick={toggleRecon}>Find targets…</button></div>}
+        <ContactBlock c={c} />
+      </div>
+    </aside>
+  );
+}
+
+/** An enemy flight or missile on your radar: only what the radar sees, and the warning of where it is going. */
+function TrackBlock({ m }: { m: Mission }) {
+  const { world, setup, intelView } = useUi();
+  const side = intelSideOf({ setup, intelView });
+  const t = world.timeS;
+  const track = airPicture(world, side, sidesOf(setup), t).find((a) => a.id === m.id);
+  const s = missionAt(m, t).status;
+  const over = s === "arrived" || s === "landed" || s === "lost";
+  const toTarget = m.arriveS[m.targetIndex]! - t;
+  const atUs = ownTarget(world, m, side, sidesOf(setup));
+  return (
+    <div className="spec-block enemy">
+      <h3 className="sub-h">On your radar</h3>
+      <div className="big-ish">{m.count} × {EQUIPMENT_BY_ID.get(m.equipment)?.name ?? m.equipment}</div>
+      <table className="spec-table">
+        <tbody>
+          <tr><td>Status</td><td>{track ? "In the air" : over ? "No longer in the air" : "Not on your radars now"}</td></tr>
+          {track && <tr><td>Seen by</td><td>{track.by}</td></tr>}
+          {atUs && m.aim && <tr><td>Heading for</td><td>{m.aim.name}</td></tr>}
+          {atUs && toTarget > 0 && <tr><td>Arrives</td><td>in {formatDuration(toTarget)} ({formatClock(m.arriveS[m.targetIndex]!)})</td></tr>}
+        </tbody>
+      </table>
+      {atUs && m.result && <p className="status-line">{m.result}</p>}
+    </div>
+  );
+}
+
 /** What the flight or missile that was clicked is doing now. */
 function MissionBlock({ m }: { m: Mission }) {
   const { world, deployment, setup, war, draft, startRetarget } = useUi();
@@ -195,7 +267,8 @@ function MissionBlock({ m }: { m: Mission }) {
   const harms = ew ? Object.values(world.missions).filter((x) => x.firedBy === m.id) : [];
   const heard = ew ? world.intel[m.side].log.filter((l) => l.text.includes(`(${m.id}) heard a`)).length : 0;
   const firedBy = m.firedBy ? world.missions[m.firedBy] : undefined;
-  const status = s.status === "holding" && m.kind === "tanker" ? "On station" : s.status === "holding" && m.cargo ? (s.next < m.targetIndex ? "Loading" : "Unloading") : STATUS[s.status];
+  const status = m.cancelled && s.status !== "lost" ? (out ? "Strike cancelled, flying home" : "Strike cancelled")
+    : s.status === "holding" && m.kind === "tanker" ? "On station" : s.status === "holding" && m.cargo ? (s.next < m.targetIndex ? "Loading" : "Unloading") : STATUS[s.status];
   return (
     <div className="spec-block mission">
       <h3 className="sub-h">In this mission</h3>
@@ -224,7 +297,8 @@ function MissionBlock({ m }: { m: Mission }) {
       )}
       {m.result && <p className="status-line">{m.result}</p>}
       {m.lost && <p className="status-line warn">{m.lost.why}</p>}
-      {canRetarget && out && (canRetarget.ok
+      <MissionCancel m={m} yours={yours} />
+      {canRetarget && out && !m.cancelled && (canRetarget.ok
         ? <div className="row"><button className="primary" onClick={() => startRetarget(m.id)} disabled={draft?.mode === "retarget" && draft.mission === m.id}>
             {draft?.mode === "retarget" && draft.mission === m.id ? "Choosing a new target…" : "New target…"}</button></div>
         : <p className="hint">{canRetarget.reason}</p>)}

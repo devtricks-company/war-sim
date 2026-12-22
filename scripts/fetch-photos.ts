@@ -1,7 +1,8 @@
 /**
  * Fetches a photo of each equipment type for the specification drawer: the lead picture of its
  * English Wikipedia article (scripts/photo-articles.json), when that picture is freely licensed on
- * Wikimedia Commons (public domain, CC0, CC BY or CC BY-SA). Saves public/photos/<id>.jpg (800 px
+ * Wikimedia Commons (public domain, CC0, CC BY or CC BY-SA). An entry that starts with "File:" names
+ * the Commons picture itself, for articles whose lead picture is not free. Saves public/photos/<id>.jpg (800 px
  * wide) and writes src/data/photos.ts with each picture's author, licence and Commons page.
  *
  * Run: `NODE_USE_ENV_PROXY=1 npm run fetch-photos`. Needs en.wikipedia.org and upload.wikimedia.org.
@@ -77,10 +78,11 @@ const strip = (html: string) => html.replace(/<[^>]*>/g, "").replace(/\s+/g, " "
 
 async function main() {
   mkdirSync(OUT, { recursive: true });
-  const titles = [...new Set(Object.values(ARTICLES).filter((t): t is string => !!t).map((t) => t.replace(/_/g, " ")))];
+  const names = [...new Set(Object.values(ARTICLES).filter((t): t is string => !!t).map((t) => t.replace(/_/g, " ")))];
+  const titles = names.filter((t) => !t.startsWith("File:"));
 
   // 1. The lead picture of each article (following redirects).
-  const leadOf = new Map<string, string>();
+  const leadOf = new Map<string, string>(names.filter((t) => t.startsWith("File:")).map((t) => [t, t]));
   for (const batch of chunks(titles, 50)) {
     const r = await api({ action: "query", prop: "pageimages", piprop: "name", redirects: "1", titles: batch.join("|") });
     const back = new Map<string, string>();

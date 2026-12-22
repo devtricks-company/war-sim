@@ -4,8 +4,12 @@ import {
   type Contact, type DUnit, type SensorKind,
 } from "../sim";
 import { formatDuration } from "./deployView";
-import { ago, levelText, pointText } from "./intelView";
+import { equipmentIcon } from "../render";
+import { ago, knownType, levelText, pointText } from "./intelView";
+import { opensSpec } from "./opensSpec";
+import { TypeIcon } from "./TypeIcon";
 import { intelSideOf, sidesOf, useUi } from "./store";
+import { StrikesOnTheWay } from "./CancelStrike";
 
 /** One line on what each way of finding targets is good and bad at. */
 const TRADE: Record<SensorKind, string> = {
@@ -81,7 +85,7 @@ export function ReconPanel() {
           {contacts.slice(0, 60).map((c) => (
             <li key={c.id} className={`${c.id === s.selectedContactId ? "sel" : ""} ${c.destroyedS !== null ? "gone destroyed" : c.goneS !== null ? "gone" : ""}`}
               onClick={() => { s.selectContact(c.id); s.flyToPoint(c.lat, c.lon, 0.08); }}>
-              <span className={`lvl lvl-${c.level}`}>{c.kind === "base" ? "B" : c.cls === "air-defence" ? "◎" : "▲"}</span>
+              {c.kind === "base" ? <span className={`lvl lvl-${c.level}`}>B</span> : <ContactIcon c={c} />}
               <span className="nm">{c.name}
                 <span className="sub">{c.destroyedS !== null ? `Destroyed ${clockText(c.destroyedS)} · off the map` : <>{levelText(c)} · seen {ago(s.world, c.seenS)} by {c.by}{c.kind === "group" ? ` · ${c.goneS !== null ? "has moved" : `${Math.round(stillThere(c, s.world.timeS) * 100)}% still there`}` : ""}</>}</span>
               </span>
@@ -97,6 +101,19 @@ export function ReconPanel() {
         </ul>
       )}
     </div>
+  );
+}
+
+/** A found group in the list: its silhouette ("?" while only suspected). Opens its drawer on the left. */
+function ContactIcon({ c }: { c: Contact }) {
+  const openContact = useUi((s) => s.openContact);
+  const selected = useUi((s) => s.specContact === c.id);
+  const type = knownType(c);
+  return (
+    <button className={`unit-icon enemy${selected ? " selected" : ""}`} {...opensSpec(() => openContact(c.id))} title="Show photo and specification"
+      aria-label={`Specification of ${c.name}`} aria-pressed={selected}>
+      {type ? <span dangerouslySetInnerHTML={{ __html: equipmentIcon(type) }} /> : <span className={`lvl lvl-${c.level}`}>?</span>}
+    </button>
   );
 }
 
@@ -131,16 +148,27 @@ function AssetGroup({ title, trade, units, action, onAct, line }: {
   );
 }
 
-/** Details of one thing found. */
+/** Details of one thing found, in the Find targets panel. */
 function ContactCard({ c }: { c: Contact }) {
-  const { world, selectContact, addStrikeTargetById } = useUi();
-  const still = stillThere(c, world.timeS);
+  const selectContact = useUi((s) => s.selectContact);
   return (
     <div className="contact-card">
       <div className="row-between">
         <b>{c.name}</b>
         <button className="x" onClick={() => selectContact(null)} aria-label="Close">×</button>
       </div>
+      <ContactFacts c={c} />
+    </div>
+  );
+}
+
+/** What your side knows of something it found: where, when, by what, whether it is still there, and the button to strike it. */
+export function ContactFacts({ c }: { c: Contact }) {
+  const { world, war, addStrikeTargetById } = useUi();
+  const still = stillThere(c, world.timeS);
+  const over = war?.phase === "ended" || war?.phase === "replay";
+  return (
+    <>
       <div className="muted">{world.deployment.countries[c.country]?.name} · {levelText(c)} · {pointText(c)}{c.errorKm >= 1 ? ` (within ${Math.round(c.errorKm)} km)` : ""}</div>
       <p>First seen {clockText(c.firstS)}. Last seen {clockText(c.seenS)} ({ago(world, c.seenS)}) by {c.by}.</p>
       {c.destroyedS !== null && <p className="plan-warn">Destroyed: your crews reported at {clockText(c.destroyedS)} that nothing is left{c.kind === "base" ? " of this group of ships" : ""}. It is no longer drawn on the map.</p>}
@@ -152,17 +180,18 @@ function ContactCard({ c }: { c: Contact }) {
         </p>
       )}
       {c.struck && <p className="struck-line">Last strike: {c.struck}</p>}
-      <div className="row"><button className="primary" onClick={() => addStrikeTargetById(c.id)} disabled={c.goneS !== null || c.destroyedS !== null}>Strike this</button></div>
+      <StrikesOnTheWay target={c.id} />
+      {!over && <div className="row"><button className="primary" onClick={() => addStrikeTargetById(c.id)} disabled={c.goneS !== null || c.destroyedS !== null}>Strike this</button></div>}
       {c.level === "suspected" && <p className="hint">Suspected only: a coarse photo, or a missile launch seen from far away. Look again with a drone or a sharper satellite.</p>}
       {c.level === "located" && <p className="hint">Located from its radar signals only: the position is rough and nobody has seen it.</p>}
       {c.contents && (
         c.contents.length === 0 ? <p className="hint">Nothing in the open at the last look.</p> : (
           <ul className="units">
-            {c.contents.map((x) => <li key={x.name}><span className="cnt">{x.count}</span><span className="nm">{x.name}<span className="sub">{EQUIPMENT_BY_ID.get(x.equipment)?.name}</span></span></li>)}
+            {c.contents.map((x) => <li key={x.name}><TypeIcon eq={x.equipment} /><span className="cnt">{x.count}</span><span className="nm">{x.name}<span className="sub">{EQUIPMENT_BY_ID.get(x.equipment)?.name}</span></span></li>)}
           </ul>
         )
       )}
-    </div>
+    </>
   );
 }
 

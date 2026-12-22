@@ -39,7 +39,7 @@ function Welcome() {
 
 const HOW_TO = [
   ["Find targets", "Press 1 Find targets at the top, pick a drone or spy plane, click a missile base on the map, then Launch. Satellites take photos too."],
-  ["Strike", "Press 2 Strike, click what you found (red triangles) or an enemy base. The game suggests aircraft and weapons. Press Launch operation."],
+  ["Strike", "Press 2 Strike, click what you found (red icons) or an enemy base. The game suggests aircraft and weapons. Press Launch operation."],
   ["Run the clock", "Press ▶ Play at the top right, or Skip ahead. Planning pauses the clock."],
   ["Watch out", "The enemy answers each strike with missiles and drones. 3 Results shows what happened and why."],
 ];
@@ -91,7 +91,7 @@ function hint(s: ReturnType<typeof useUi.getState>): string {
   const found = Object.values(w.intel[side].contacts).filter((c) => c.kind === "group" && c.cls === "launcher" && c.goneS === null && !c.struck);
   const anyRecon = Object.values(w.missions).some((m) => m.side === side && m.task === "recon");
   if (!anyRecon) return "Find the launchers first: press 1 Find targets at the top, pick a drone (Global Hawk), click near a missile base in Iran, then Launch.";
-  if (found.length) return `You know of ${found.length} launcher group${found.length === 1 ? "" : "s"} not yet struck. Press 2 Strike and click them (red triangles) before they move.`;
+  if (found.length) return `You know of ${found.length} launcher group${found.length === 1 ? "" : "s"} not yet struck. Press 2 Strike and click them (red icons) before they move.`;
   if (flying && !s.playing) return "Your missions are ready. Press ▶ Play at the top right (or Skip ahead) to run the clock.";
   return "Keep looking: send more drones and spy planes, and strike the missile bases themselves (2 Strike, then click the base).";
 }

@@ -443,7 +443,7 @@ function planElement(w: World, pkg: Package, el: Element, sideOf: SideOf, tot: n
     if (!r.ok) return { ok: false, reason: `${unitName}: ${r.reason}` };
     const m = r.value.missions[0]!;
     const aim: Aim = { targetId: t.id, name: t.name, pos: t.pos, weapon: m.equipment, weapons: el.count };
-    const named = { ...m, op, role: el.role, aim, name: `${op} · Missiles ${m.id}: ${el.count} × ${eqName(m.equipment)}` };
+    const named = { ...m, op, opTarget: t.id, role: el.role, aim, name: `${op} · Missiles ${m.id}: ${el.count} × ${eqName(m.equipment)}` };
     return { ok: true, why: m.why, value: { missions: [named], arrive: m.arriveS[1]!, weapons: el.count, why: m.why } };
   }
   const aimAt = el.role === "sead" && el.site ? el.site.pos : t.pos;
@@ -473,11 +473,11 @@ function planElement(w: World, pkg: Package, el: Element, sideOf: SideOf, tot: n
   const label = el.role === "strike" ? "Strike" : el.role === "sead" ? "Suppression" : "Escort";
   const aim: Aim | null = el.weapon ? { targetId: aimId, name: aimName, pos: aimAt, weapon: el.weapon, weapons, ...(standoff ? { released: true } : {}) } : null;
   const plane: Mission = {
-    ...main, op, role: el.role, aim,
+    ...main, op, opTarget: t.id, role: el.role, aim,
     name: `${op} · ${label} ${main.id}: ${el.count} × ${eqName(main.equipment)}`,
     labels: main.labels.map((l, i) => (i === main.targetIndex ? (standoff ? "Release point" : el.role === "escort" ? "Escort point" : "Target") : l)),
   };
-  const out: Mission[] = [plane, ...rest.map((m) => ({ ...m, op, name: `${op} · ${m.name}` }))];
+  const out: Mission[] = [plane, ...rest.map((m) => ({ ...m, op, opTarget: t.id, name: `${op} · ${m.name}` }))];
   // Escorts arrive five minutes ahead; report them against the package time.
   let arrive = plane.arriveS[plane.targetIndex]! + (el.role === "escort" ? 300 : 0);
   if (standoff && aim) {
@@ -617,7 +617,7 @@ export function orderPackage(w: World, side: Side, pkg: Package, sideOf: SideOf)
 
 /** Whether a mission delivers weapons itself (a stand-off weapon's own mission does it for the aircraft). */
 function delivers(m: Mission): boolean {
-  return !!m.aim && !m.aim.released && m.result === null;
+  return !!m.aim && !m.aim.released && m.result === null && !m.cancelled;
 }
 
 /** Strikes that reach their target during this tick: roll each weapon, destroy what is hit, tell both sides. */

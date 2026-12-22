@@ -735,7 +735,19 @@ export function stillThere(c: Contact, t: number): number {
   return Math.max(0, 1 - (t - c.seenS) / (RECON_RULES.relocateH[c.cls ?? "launcher"] * H));
 }
 
-export interface AirTrack { id: string; pos: LatLon; kind: Mission["kind"]; by: string }
+/** Something of the enemy's in the air that a radar sees now: what it is, how many fly together, and where it is heading. */
+export interface AirTrack {
+  id: string;
+  pos: LatLon;
+  /** Where it will be two minutes later: its course. */
+  next: LatLon;
+  kind: Mission["kind"];
+  /** Catalogue id. Radars tell the type; the warning of each wave names its weapons too. */
+  equipment: string;
+  count: number;
+  /** The radar that sees it. */
+  by: string;
+}
 
 /** Enemy flights and missiles the side can see now: flying radars see everything in the air in range; ground radars too. */
 export function airPicture(w: World, side: Side, sideOf: SideOf, t: number): AirTrack[] {
@@ -761,7 +773,7 @@ export function airPicture(w: World, side: Side, sideOf: SideOf, t: number): Air
     const e = EQUIPMENT_BY_ID.get(m.equipment);
     const ballistic = e?.kind === "missile" && (e.threat === "ballistic" || e.threat === "hypersonic");
     const eye = eyes.find((y) => (!ballistic || y.ballistic) && distanceM(y.pos, pos) <= y.rangeKm * KM);
-    if (eye) out.push({ id: m.id, pos, kind: m.kind, by: eye.by });
+    if (eye) out.push({ id: m.id, pos, next: missionAt(m, Math.min(t + 120, missionEndS(m) - 1)).position, kind: m.kind, equipment: m.equipment, count: m.count, by: eye.by });
   }
   return out;
 }

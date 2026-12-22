@@ -23,6 +23,15 @@ npm run dev      # starts the game, open the address it prints (usually http://l
   planners. It only shows the parts that are in use.
 - **Map tools** at the top right of the map: Distance, Range ring, Build base, Clear marks, Map or
   Satellite, and Clouds. Messages appear at the top left of the map.
+- **Operations list** at the bottom of the map: every flight and missile of yours, with a
+  **Cancel strike** button on strikes that can still be called off. **Hide ▾** folds it down to a
+  thin bar, **Show ▴** brings it back; it stays the way you leave it.
+- **Dashed rings around aircraft in the air** show how far what they carry reaches, with the name
+  and distance written on top. The aircraft stays in the centre and the ring moves with it. White:
+  the bomb or missile it still carries (the ring goes once it drops or releases them; yellow for the
+  flight you selected). Green: how far its jamming reaches. Cyan: what its radar or sensors see.
+  Fighters on patrol have no ring yet, because air-to-air missiles are not in the game. Worked out
+  by `flightReach` in `src/sim/reach.ts`.
 
 ## Other commands
 
@@ -91,7 +100,7 @@ Exact versions, no `^`, so every install is the same. `package-lock.json` pins t
 - A **Strike** mission or a **Fire** order is a real attack with the weapon you choose in the **Weapon** menu (bombs or missiles the aircraft carries and its base has in store, or the missiles and drones a launcher or ship can fire). The plan shows when the weapons hit and how many; it is a strike package of one, so it meets air defence and its result shows in Operations and **3 Results**. Aircraft with no bombs in the game (fighters, tankers, spy planes) start on Patrol.
 - The plan shows take-off, time over the target, time home and the lowest fuel. Too far for the fuel: a tanker of your side is added and sent to a refuelling point, or the plan is refused with the reason (out of range, cannot refuel in the air, not enough aircraft ready, no missiles left).
 - The **Operations** list at the bottom of the map shows every mission with its status, next waypoint, time to target and fuel. Click one to follow it.
-- **New target** (change a mission in flight): click your aircraft or drone on the map (or its icon in Operations), press **New target…** in the drawer on the left, then click the new point. The clock pauses; the drawer on the right shows when it gets there, when it is home, the fuel on landing and known air defence on the new route. **Send to the new point** gives the order. The flight turns from where it is now (or keeps its take-off time if it is still getting ready), watches the new point for the hours you set, then flies home. Fuel is checked from what is left now. A flight with a tanker still waiting meets it again on the way home when it needs to (the tanker stays up to 12 hours on station); otherwise the tanker goes home. Works for reconnaissance, patrol and plain strike flights. Missiles, tankers, cargo flights and flights of a strike package keep their route. Code: `planRetarget` / `orderRetarget` in `src/sim/missions.ts`, order kind `"retarget"`, so replays and share links include it.
+- **New target** (change a mission in flight): click your aircraft or drone on the map (or its icon in Operations), press **New target…** in the drawer on the left, then click the new point. The clock pauses; the drawer on the right shows when it gets there, when it is home, the fuel on landing and known air defence on the new route. **Send to the new point** gives the order. The flight turns from where it is now (or keeps its take-off time if it is still getting ready), watches the new point for the hours you set, then flies home. Fuel is checked from what is left now. A flight with a tanker still waiting meets it again on the way home when it needs to (the tanker stays up to 12 hours on station); otherwise the tanker goes home. Works for reconnaissance, patrol and plain strike flights. Missiles, tankers, cargo flights and flights of a strike package keep their route (a strike package's flights can be called home with **Cancel the strike**, see Strike planning). Code: `planRetarget` / `orderRetarget` in `src/sim/missions.ts`, order kind `"retarget"`, so replays and share links include it.
 - Rules (preparation time, turnaround, fuel reserve, fighters per tanker) are in `MISSION_RULES` in `src/sim/missions.ts`. Missions are timetables, so the clock can jump hours at once and stay exact.
 - Test hook: `window.__warsimDemo()` in the browser console launches about 50 missions at once.
 
@@ -109,6 +118,9 @@ base, hide within 40 to 60 km of it and move every 8 to 12 hours, so what you sa
 - **Drones**: watch a point for hours and see launchers move, but fly slowly and can be shot down.
 - Enemy air defence shoots at reconnaissance flights in its reach; every loss says why, with the numbers.
 - **1 Find targets** in the top bar opens the list of what you found, how sure you are, how old it is, and the log.
+- **Click enemy equipment** (found launchers and air defence, enemy missiles and aircraft on your radars, or
+  the icons of what was seen at an enemy base) to open its photo, specifications and what your side knows
+  about it in the drawer on the left. A "?" is not identified yet: its type shows once a sensor has seen it.
 
 Chances and times are in `RECON_RULES`; cloud by latitude is in `src/data/weather.ts`.
 
@@ -136,6 +148,28 @@ Weapons hit only if the target is really where you believed it was: launchers mo
 and a radar-signal fix (about 5 km) mostly misses. Results show in Operations, on the contact and in
 both sides' logs. Weapon loads are in `src/data/equipment/loadouts.ts`; rules in `STRIKE_RULES`.
 Air defence does not fire at strike aircraft yet (step 8).
+
+### Cancelling a strike (engine 0.18.0)
+
+Changed your mind? Call off a strike on one target while it is on its way:
+
+- Click one of its aircraft or missiles on the map (or its icon in Operations) and press
+  **Cancel the strike on …** in the drawer on the left, or
+- click the enemy base or the target you found: **Your strikes on the way** lists each operation
+  heading there, with a **Cancel…** button, or
+- press **Cancel strike** on its row in the Operations list at the bottom, even at 00:00 before you
+  press Play.
+
+The game first shows what will happen, with the clock paused; **Yes, cancel it** gives the order.
+Flights still on the ground stay there and their weapons go back to the store at once. Flights in the
+air that have not dropped or released their weapons turn for home from where they are (meeting their
+tanker on the way if they need the fuel) and bring their weapons back to their base's store when they
+land; shot down on the way home, the weapons are lost. Escorts come home too; tankers no longer
+needed go home. Missiles from ships and launchers not yet fired stay in stock. Missiles, drones and
+stand-off weapons already in the air cannot be called back and still arrive. A package with several
+targets keeps striking the others. Code: `src/sim/cancel.ts` (`planCancel`, `orderCancel`,
+`strikesOnTheWay`), `planHome` in `src/sim/missions.ts`, UI `src/ui/CancelStrike.tsx`; order kind
+`"cancel"`, so replays and share links include it.
 
 ### How hard a weapon hits (engine 0.17.0)
 

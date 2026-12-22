@@ -274,7 +274,9 @@ button.mini.go { border-color: #ffe08a88; color: #ffe08a; }
 .ops {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; background: rgba(9, 22, 33, 0.94); border-top: 1px solid var(--line);
 }
-.ops-head { width: 100%; border: 0; border-radius: 0; text-align: left; font-size: 12px; color: var(--muted); height: 26px; letter-spacing: 0.05em; }
+.ops-head { width: 100%; border: 0; border-radius: 0; text-align: left; font-size: 12px; color: var(--muted); height: 28px; letter-spacing: 0.05em; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ops-toggle { border: 1px solid var(--line); border-radius: 4px; padding: 1px 10px; color: var(--text); background: #10283a; letter-spacing: 0; }
+.ops-head:hover .ops-toggle { border-color: var(--accent); color: var(--accent); }
 .ops-body { max-height: 190px; overflow: auto; }
 .ops table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .ops th { text-align: left; color: var(--muted); font-weight: 600; padding: 3px 10px; position: sticky; top: 0; background: #0a1822; }
@@ -496,12 +498,21 @@ button.unit-icon:hover { border-color: #8fd3ff; background: #12324a; }
 .ops-icon { width: 20px; height: 20px; vertical-align: middle; margin: 0 2px; }
 .ops-icon svg { width: 100%; height: 100%; display: block; } .ops-icon { color: #cfe3f5; }
 .spec-drawer-body > * { flex: none; }
+/* Enemy equipment in the drawer and in Find targets: red, like on the map. */
+.enemy-tag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 3px; font-size: 11px; font-weight: 700; color: #fff; background: #86312a; }
+.spec-block.enemy { border-color: #ff9a8866; }
+.spec-block.enemy p { margin: 6px 0 0; }
+.spec-icon.unknown { display: grid; place-items: center; font-size: 30px; font-weight: 700; border: 2px dashed #ff9a88; border-radius: 50%; color: #ffc4b8; background: #5a3a30; box-sizing: border-box; }
+.intel-list button.unit-icon { flex: none; padding: 1px; }
+.intel-list button.unit-icon > span { display: grid; place-items: center; width: 100%; height: 100%; }
+.intel-list button.unit-icon > span.lvl { width: 18px; height: 18px; margin: auto; }
+button.unit-icon.enemy { color: #ffc4b8; }
 /* Moving icons get a slightly larger invisible hit area, so they are easier to catch while the clock runs. */
 .move-icon::after, .flight-icon.clickable::after { content: ""; position: absolute; inset: -6px; }
 /* With the equipment drawer open, Operations and the goals card move right so their icons stay clickable. */
 .view.spec-open .ops { left: max(0px, calc(min(400px, 92vw) - 290px)); }
 .app.no-left .view.spec-open .ops { left: min(400px, 92vw); }
-.view.spec-open .app.no-left .view.spec-open /* The equipment shown in the drawer: yellow wherever its icon appears, on the map and in every list. */
+/* The equipment shown in the drawer: yellow wherever its icon appears, on the map and in every list. */
 button.unit-icon.selected, button.unit-icon.selected:hover { color: #ffe08a; border-color: #ffe08a; background: #3a3214; box-shadow: 0 0 6px #ffe08a66; }
 .move-icon.selected, .flight-icon.selected { color: #ffe08a; width: 32px; height: 32px; z-index: 4; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 4px #ffe08a); }
 /* One silhouette per aircraft, missile or drone: the lead, with the rest in formation behind it (src/render/icons.ts). */
@@ -601,3 +612,32 @@ button.unit-icon.selected, button.unit-icon.selected:hover { color: #ffe08a; bor
 .ew-kit li { margin-bottom: 4px; }
 .ew-shots { margin: 6px 0; padding-left: 18px; font-size: 12.5px; }
 .ew-shots li { margin-bottom: 3px; }
+
+/* Reach rings around flights: what their weapons, jamming or sensors reach. Text sits on the ring's top. */
+.reach-label {
+  position: absolute; left: 0; top: 0; font-size: 10.5px; white-space: nowrap; padding: 0 5px; border-radius: 3px;
+  background: rgba(7, 16, 25, 0.72); pointer-events: none; font-family: ui-monospace, Menlo, Consolas, monospace;
+  opacity: 0.9; z-index: 3;
+}
+.reach-label.side-a { color: #d6e8ff; }
+.reach-label.side-b { color: #ffc4b8; }
+.reach-label.jam { color: #6fe3a0; }
+.reach-label.sensor { color: #9ef0ff; }
+.reach-label.selected { opacity: 1; }
+.reach-label.side-a.selected, .reach-label.side-b.selected { color: #ffe08a; }
+
+/* Cancelling a strike: a red outline button, then a question with what would happen. */
+button.danger { border-color: #ff8a7599; color: #ffb3a6; }
+button.danger:hover { background: #ff8a7522; }
+button.danger.solid { background: #c8452f; border-color: #c8452f; color: #fff; font-weight: 600; }
+.cancel-ask { border: 1px solid #ff8a7588; border-left: 3px solid #ff8a75; border-radius: 4px; background: #2a141155; padding: 8px 10px; margin: 8px 0; font-size: 12px; }
+.cancel-ask ul { margin: 6px 0 0 16px; padding: 0; }
+.cancel-ask li { margin: 3px 0; }
+.cancel-ask .hint { margin: 6px 0 0; }
+.strikes-coming { margin-top: 8px; }
+.strikes-coming .units .sub { display: block; }
+.ops td .cancelled { color: #ffb3a6; }
+.ops td.ops-act { width: 1%; padding: 1px 8px; text-align: right; }
+.ops-ask { padding: 0 10px; }
+.ops-ask .cancel-ask { margin: 6px 0; max-width: 640px; }
+.ops-body.asking { max-height: 380px; }

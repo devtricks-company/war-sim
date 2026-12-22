@@ -5,7 +5,7 @@ import {
 } from "../data";
 import {
   createGame, orderBuildBase, weaponsFor, orderFlight, orderLaunch, orderPackage, orderSail, orderShipSail, orderUnitMove, orderCargo, moveRoomWarning, planFlight, planLaunch, planPackage,
-  orderRetarget, planRetarget, retargetable, requestPhoto, sensorOf, singleAttack, weaponChoices, step, suggestPackage, targetFromBase, targetFromContact, targetFromPoint,
+  orderCancel, orderRetarget, planRetarget, retargetable, requestPhoto, sensorOf, singleAttack, weaponChoices, step, suggestPackage, targetFromBase, targetFromContact, targetFromPoint,
   type Deployment, type DUnit, type Element, type Outcome, type Package, type PackagePlan, type Plan, type SideOf, type StrikeRole,
   type StrikeTarget, type Task, type World, type CargoOrder,
   ENGINE_VERSION, replay, warStatus, type Order, type WarStatus,
@@ -13,6 +13,7 @@ import {
 import { EQUIPMENT_BY_ID } from "../data";
 import type { LatLon } from "../shared";
 import type { MapStyle } from "../render";
+import { baseSide, seenLeadShip, visibleSides } from "./deployView";
 
 /** Interface state. Battle state will live in the simulation and arrive as belief (step 5). */
 export type Tool = "select" | "measure" | "ring" | "move" | "sail" | "build" | "target" | "photo" | "strike";
@@ -106,6 +107,7 @@ interface UiState {
   steppedAt: number;
   draft: Draft | null;
   selectedMissionId: string | null;
+  /** The Operations list at the bottom: shown or hidden. Only the Show/Hide button changes it, so the choice sticks. */
   opsOpen: boolean;
   /** Reconnaissance panel (step 6). */
   reconOpen: boolean;
@@ -117,6 +119,8 @@ interface UiState {
   resultsOpen: boolean;
   /** Contact picked in the reconnaissance panel or on the map. */
   selectedContactId: string | null;
+  /** A strike the player asked to cancel, waiting for "Yes, cancel it" (the clock is paused meanwhile). */
+  cancelAsk: { op: string; target: string; resume: boolean; where: "card" | "ops" } | null;
   photoDraft: PhotoDraft | null;
   /** With both coalitions under your control: whose intelligence to show. */
   intelView: Side;
@@ -132,6 +136,8 @@ interface UiState {
   specUnit: string | null;
   /** The flight or missile the drawer was opened from, if any. */
   specMission: string | null;
+  /** Something of the enemy's your side has found, shown in the drawer: its type is read from what is known now. */
+  specContact: string | null;
   /** Group at sea waiting for a destination while the Sail tool is on. */
   sailingBaseId: string | null;
   /** One ship waiting for a destination while the Sail tool is on: it sails on its own. */
@@ -166,6 +172,8 @@ interface UiState {
   openSheet(id: string | null): void;
   /** Opens the specification card of an equipment type (and, when given, the unit it was opened from). */
   openSpec(equipmentId: string, unitId?: string, missionId?: string): void;
+  /** Opens the drawer on an enemy group your side has found: its photo and figures once the type is known. */
+  openContact(id: string): void;
   closeSpec(): void;
   selectBase(id: string | null): void;
   /** A ship clicked on the map: its group is selected and the drawer shows the ship. */
@@ -223,6 +231,11 @@ interface UiState {
   setTot(tot: number | null): void;
   launchStrike(): void;
   cancelStrike(): void;
+  /** Asks to call off a package's strike on one target: shows what would happen and pauses the clock. */
+  askCancelStrike(op: string, target: string, where?: "card" | "ops"): void;
+  /** Calls it off (after askCancelStrike), or keeps it. */
+  confirmCancelStrike(): void;
+  keepStrike(): void;
   resetDeployment(): void;
   dismissNotice(): void;
   setMapStyle(s: MapStyle): void;
@@ -257,6 +270,7 @@ export const useUi = create<UiState>()((set, get) => ({
   welcome: true,
   resultsOpen: false,
   selectedContactId: null,
+  cancelAsk: null,
   photoDraft: null,
   intelView: "A",
   showClouds: true,
@@ -267,6 +281,7 @@ export const useUi = create<UiState>()((set, get) => ({
   specId: null,
   specUnit: null,
   specMission: null,
+  specContact: null,
   sailingBaseId: null,
   sailingUnitId: null,
   builder: null,
@@ -334,9 +349,15 @@ export const useUi = create<UiState>()((set, get) => ({
   flyToPoint: (lat, lon, altitude) => set({ sheetId: null, flyTo: { target: { lat, lon }, altitude, n: Date.now() } }),
   openSheet: (sheetId) => set({ sheetId }),
   // What the drawer shows is the selected thing: its icon turns yellow on the map and in every list.
-  openSpec: (specId, unitId, missionId) => set({ specId, specUnit: unitId ?? null, specMission: missionId ?? null, selectedMissionId: missionId ?? null }),
+  // A found enemy group stays picked only while Find targets shows its card too.
+  openSpec: (specId, unitId, missionId) => set((s) => ({
+    specId, specUnit: unitId ?? null, specMission: missionId ?? null, specContact: null, selectedMissionId: missionId ?? null,
+    selectedContactId: s.reconOpen ? s.selectedContactId : null,
+  })),
+  openContact: (id) => set({ specId: null, specUnit: null, specMission: null, specContact: id, selectedContactId: id, selectedMissionId: null }),
   closeSpec: () => set((s) => ({
-    specId: null, specUnit: null, specMission: null,
+    specId: null, specUnit: null, specMission: null, specContact: null,
+    selectedContactId: s.specContact && !s.reconOpen ? null : s.selectedContactId,
     selectedMissionId: s.specMission && s.selectedMissionId === s.specMission ? null : s.selectedMissionId,
   })),
   selectBase: (id) => {
@@ -348,7 +369,13 @@ export const useUi = create<UiState>()((set, get) => ({
       if (s.tool === "target" && s.draft && ct) { set({ tool: "select" }); get().editDraftTarget({ lat: ct.lat, lon: ct.lon }, draftTargetOf(s, { contact: c }) ?? undefined); return; }
       if (s.tool === "photo" && s.photoDraft && ct) { get().setPhotoPoint({ lat: ct.lat, lon: ct.lon }); return; }
       if (s.tool === "strike" && s.strike && ct) { get().addStrikeTargetById(c); return; }
-      set({ selectedContactId: c, reconOpen: true, rightOpen: true });
+      get().openContact(c);
+      return;
+    }
+    if (id?.startsWith("truth:")) {
+      // The truth replay after a war: everything is known, so the drawer shows the unit itself.
+      const u = s.deployment.units[id.replace(/^truth:grp:/, "").replace(/#\d+$/, "")];
+      if (u) get().openSpec(u.equipment, u.id);
       return;
     }
     if (id && s.tool === "strike" && s.strike) {
@@ -370,6 +397,12 @@ export const useUi = create<UiState>()((set, get) => ({
     }
     if (id && s.tool === "move" && s.movingUnitId) return get().moveUnitTo(s.movingUnitId, id);
     set({ selectedBaseId: id });
+    // An enemy group at sea your side has looked at is drawn as its main ship: that ship's drawer opens too.
+    const at = id ? s.deployment.bases[id] : undefined;
+    if (at?.atSea && !visibleSides(s.setup).has(baseSide(s.deployment, s.setup, at) ?? intelSideOf(s))) {
+      const ship = seenLeadShip(s.world.intel[intelSideOf(s)].contacts[`base:${id}`]);
+      if (ship) get().openSpec(ship);
+    }
   },
   selectShip: (baseId, unitId) => {
     const s = get();
@@ -556,7 +589,7 @@ export const useUi = create<UiState>()((set, get) => ({
       if (!ra.ok) { set({ notice: { kind: "refused", text: ra.reason, n: Date.now() } }); return; }
       record({ t: s.world.timeS, kind: "package", side, pkg });
       const first = Object.keys(ra.value.missions).find((id) => !s.world.missions[id]) ?? null;
-      set({ ...withWorld(ra.value), draft: null, tool: "select", playing: d.resume, steppedAt: performance.now(), selectedMissionId: first, opsOpen: true,
+      set({ ...withWorld(ra.value), draft: null, tool: "select", playing: d.resume, steppedAt: performance.now(), selectedMissionId: first,
         notice: { kind: "ok", text: `Launched. ${ra.why}`, n: Date.now() } });
       return;
     }
@@ -568,7 +601,7 @@ export const useUi = create<UiState>()((set, get) => ({
       ? { t: s.world.timeS, kind: "flight", o: { unit: d.unit, count: d.count, task: d.task, target: d.target, loiterH: d.loiterH } }
       : { t: s.world.timeS, kind: "launch", o: { unit: d.unit, weapon: d.weapon ?? "", count: d.count, target: d.target } });
     const newest = Object.keys(r.value.missions).find((id) => !s.world.missions[id]) ?? null;
-    set({ ...withWorld(r.value), draft: null, tool: "select", playing: d.resume, steppedAt: performance.now(), selectedMissionId: newest, opsOpen: true,
+    set({ ...withWorld(r.value), draft: null, tool: "select", playing: d.resume, steppedAt: performance.now(), selectedMissionId: newest,
       notice: { kind: "ok", text: `Launched. ${r.why}`, n: Date.now() } });
   },
   cancelDraft: () => {
@@ -576,6 +609,34 @@ export const useUi = create<UiState>()((set, get) => ({
     set({ draft: null, tool: "select", playing: d?.resume ?? get().playing, steppedAt: performance.now() });
   },
   selectMission: (selectedMissionId) => set({ selectedMissionId }),
+  askCancelStrike: (op, target, where = "card") => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    const m = Object.values(s.world.missions).find((x) => x.op === op);
+    const u = m ? s.deployment.units[m.unit] : undefined;
+    if (!u || !isControlled(s.setup, u.mapId)) {
+      set({ notice: { kind: "refused", text: "Only your own strikes can be cancelled.", n: Date.now() } });
+      return;
+    }
+    set({ cancelAsk: { op, target, where, resume: s.cancelAsk ? s.cancelAsk.resume : s.playing }, playing: false, steppedAt: performance.now(), ...(where === "ops" ? { opsOpen: true } : {}) });
+  },
+  confirmCancelStrike: () => {
+    const s = get();
+    const a = s.cancelAsk;
+    if (!a) return;
+    const o = { op: a.op, target: a.target };
+    const r = orderCancel(s.world, o);
+    if (!r.ok) {
+      set({ cancelAsk: null, playing: a.resume, steppedAt: performance.now(), notice: { kind: "refused", text: r.reason, n: Date.now() } });
+      return;
+    }
+    record({ t: s.world.timeS, kind: "cancel", o });
+    set({ ...withWorld(r.value), cancelAsk: null, playing: a.resume, steppedAt: performance.now(), notice: { kind: "ok", text: r.why, n: Date.now() } });
+  },
+  keepStrike: () => {
+    const a = get().cancelAsk;
+    set({ cancelAsk: null, playing: a ? a.resume : get().playing, steppedAt: performance.now() });
+  },
   toggleOps: () => set((s) => ({ opsOpen: !s.opsOpen })),
   toggleRecon: () => set((s) => ({ reconOpen: !s.reconOpen, rightOpen: true })),
   toggleResults: () => set((s) => ({ resultsOpen: !s.resultsOpen, rightOpen: true })),
@@ -586,7 +647,7 @@ export const useUi = create<UiState>()((set, get) => ({
     const sides = (m: string) => sideOf(c.setup, m);
     set({
       ...withWorld(start), setup: c.setup, welcome: false, playing: false, speed: c.speed, draft: null, strike: null, photoDraft: null,
-      selectedBaseId: null, selectedMissionId: null, selectedContactId: null, resultsOpen: false, reconOpen: false, notice: null, tool: "select",
+      selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specContact: null, cancelAsk: null, resultsOpen: false, reconOpen: false, notice: null, tool: "select",
       war: { campaign: c, startS: start.timeS, orders: [], phase: "briefing", status: warStatus(start, c, sides, start.timeS), snaps: [start], final: null, replayT: start.timeS, shared: false },
       flyTo: { target: { lat: 29, lon: 48 }, altitude: 1.1, n: Date.now() },
     });
@@ -634,7 +695,7 @@ export const useUi = create<UiState>()((set, get) => ({
     });
   },
   selectContact: (selectedContactId) => set({ selectedContactId }),
-  setIntelView: (intelView) => set({ intelView, selectedContactId: null }),
+  setIntelView: (intelView) => set({ intelView, selectedContactId: null, specContact: null }),
   toggleClouds: () => set((s) => ({ showClouds: !s.showClouds })),
   startPhoto: (unit) => {
     const s = get();
@@ -704,7 +765,7 @@ export const useUi = create<UiState>()((set, get) => ({
     const r = orderPackage(s.world, intelSideOf(s), st.pkg, sidesOf(s.setup));
     if (!r.ok) { set({ notice: { kind: "refused", text: r.reason, n: Date.now() } }); return; }
     record({ t: s.world.timeS, kind: "package", side: intelSideOf(s), pkg: st.pkg });
-    set({ ...withWorld(r.value), strike: null, tool: "select", playing: st.resume, steppedAt: performance.now(), opsOpen: true,
+    set({ ...withWorld(r.value), strike: null, tool: "select", playing: st.resume, steppedAt: performance.now(),
       notice: { kind: "ok", text: `Launched. ${r.why}`, n: Date.now() } });
   },
   cancelStrike: () => {

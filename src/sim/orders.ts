@@ -13,6 +13,7 @@ import {
 import { requestPhoto } from "./recon";
 import { orderPackage, type Package } from "./strike";
 import { orderCargo, type CargoOrder } from "./cargo";
+import { orderCancel, type CancelOrder } from "./cancel";
 
 export type Order =
   | { t: number; kind: "flight"; o: FlightOrder }
@@ -24,7 +25,8 @@ export type Order =
   | { t: number; kind: "sail"; base: string; to: LatLon }
   | { t: number; kind: "sailShip"; unit: string; to: LatLon }
   | { t: number; kind: "build"; country: string; at: LatLon }
-  | { t: number; kind: "cargo"; o: CargoOrder };
+  | { t: number; kind: "cargo"; o: CargoOrder }
+  | { t: number; kind: "cancel"; o: CancelOrder };
 
 /** Carries out one order on a world at its current time. */
 export function applyOrder(w: World, o: Order, sideOf: SideOf): Outcome<World> {
@@ -38,6 +40,7 @@ export function applyOrder(w: World, o: Order, sideOf: SideOf): Outcome<World> {
     case "sail": return orderSail(w, o.base, o.to, sideOf);
     case "sailShip": return orderShipSail(w, o.unit, o.to, sideOf);
     case "cargo": return orderCargo(w, o.o, sideOf);
+    case "cancel": return orderCancel(w, o.o);
     case "build": {
       const r = orderBuildBase({ ...w.deployment, timeS: w.timeS }, o.country, o.at, sideOf);
       return r.ok ? { ok: true, why: r.why, value: { ...w, deployment: r.value } } : r;

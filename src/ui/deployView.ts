@@ -62,6 +62,7 @@ export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string |
       badge,
       ...(known ? mainIcon(d, b) : {}),
       ...(known && b.atSea ? formation(d, b, specUnit) : {}),
+      ...(!known && b.atSea ? seenShipIcon(contact) : {}),
       priority: (b.id === selectedId ? 1e6 : 0) + (b.atSea ? 5000 : 0) + (b.kind === "air" ? 1000 : 0) + used.aircraft + used.ships * 10 + used.airDefence,
     });
   }
@@ -96,6 +97,17 @@ function formation(d: Deployment, b: DBase, specUnit: string | null): Pick<BaseM
     svg: equipmentIcon(lead.equipment), lead: lead.id, leadSelected: lead.id === specUnit,
     ships: rest.map((u) => ({ unit: u.id, name: u.name, svg: equipmentIcon(u.equipment), selected: u.id === specUnit })),
   };
+}
+
+/** An enemy group at sea your side has looked at: the type of its main ship (the carrier first), or null. */
+export function seenLeadShip(c: Contact | undefined): string | null {
+  const ships = (c?.contents ?? []).filter((x) => EQUIPMENT_BY_ID.get(x.equipment)?.kind === "ship");
+  const carrier = ships.find((x) => { const e = EQUIPMENT_BY_ID.get(x.equipment); return e?.kind === "ship" && !!e.aircraft; });
+  return (carrier ?? ships[0])?.equipment ?? null;
+}
+function seenShipIcon(c: Contact | undefined): { svg: string } | Record<string, never> {
+  const type = seenLeadShip(c);
+  return type ? { svg: equipmentIcon(type) } : {};
 }
 
 function isAircraft(id: string): boolean {

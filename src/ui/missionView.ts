@@ -1,5 +1,6 @@
-import { flightIcon, type MissionDot, type RouteLine } from "../render";
-import { missionAt, missionEndS } from "../sim";
+import { EQUIPMENT_BY_ID } from "../data";
+import { flightIcon, type FlightRing, type MissionDot, type RouteLine } from "../render";
+import { flightReach, missionAt, missionEndS, type Mission, type Reach, type Side, type World } from "../sim";
 import { visibleSides } from "./deployView";
 import { enemyTrackDots } from "./intelView";
 import type { useUi } from "./store";
@@ -7,8 +8,8 @@ import type { useUi } from "./store";
 type State = ReturnType<typeof useUi.getState>;
 
 /** Sides whose missions are drawn: yours, or both in the truth replay after a war. */
-export function shownSides(s: State) {
-  return s.war?.phase === "replay" ? new Set(["A", "B"] as const) : visibleSides(s.setup);
+export function shownSides(s: Pick<State, "war" | "setup">): ReadonlySet<Side> {
+  return s.war?.phase === "replay" ? new Set<Side>(["A", "B"]) : visibleSides(s.setup);
 }
 
 /** Routes of the missions the player may see that are still flying, plus the plan being drawn up. */
@@ -60,8 +61,27 @@ export function missionDots(s: State, nowMs: number): MissionDot[] {
       lat: st.position.lat, lon: st.position.lon, side: m.side, kind: m.kind, selected,
       ...(selected ? { label: m.name } : {}),
       svg: flightIcon(m.equipment), next, id: m.id, count: m.count,
+      rings: reachRings(s.world, m, t),
     });
   }
   out.push(...enemyTrackDots(s, t));
   return out;
+}
+
+/** Dashed rings around a flight: how far the weapon it carries, and its jamming or sensors, reach right now. */
+export function reachRings(w: World, m: Mission, t: number): FlightRing[] {
+  return flightReach(w, m, t).map((r) => ({ radiusM: r.rangeKm * 1000, kind: r.kind, label: reachLabel(r) }));
+}
+
+/** "JASSM-ER 926 km", "Jamming 150 km", "Radar 400 km". */
+export function reachLabel(r: Reach): string {
+  const km = `${Math.round(r.rangeKm).toLocaleString("en-US")} km`;
+  if (r.kind === "jam") return `Jamming ${km}`;
+  if (r.kind === "sensor") return `${r.sensor === "air" ? "Radar" : r.sensor === "sigint" ? "Listening" : "Sensors"} ${km}`;
+  return `${shortName(EQUIPMENT_BY_ID.get(r.equipment)?.name ?? r.equipment)} ${km}`;
+}
+
+/** A weapon's name without the notes in brackets or the second name after a slash: "GBU-31 JDAM", "AGM-88 HARM". */
+function shortName(name: string): string {
+  return name.replace(/\s*\(.*?\)/g, "").split(" / ")[0]!.trim();
 }
