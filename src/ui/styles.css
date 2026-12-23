@@ -277,7 +277,7 @@ button.mini.go { border-color: #ffe08a88; color: #ffe08a; }
 .ops-head { width: 100%; border: 0; border-radius: 0; text-align: left; font-size: 12px; color: var(--muted); height: 28px; letter-spacing: 0.05em; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ops-toggle { border: 1px solid var(--line); border-radius: 4px; padding: 1px 10px; color: var(--text); background: #10283a; letter-spacing: 0; }
 .ops-head:hover .ops-toggle { border-color: var(--accent); color: var(--accent); }
-.ops-body { max-height: 190px; overflow: auto; }
+.ops-body { max-height: 190px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .ops table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .ops th { text-align: left; color: var(--muted); font-weight: 600; padding: 3px 10px; position: sticky; top: 0; background: #0a1822; }
 .ops td { padding: 3px 10px; border-top: 1px solid #13293a; white-space: nowrap; }
@@ -637,7 +637,14 @@ button.danger.solid { background: #c8452f; border-color: #c8452f; color: #fff; f
 .strikes-coming { margin-top: 8px; }
 .strikes-coming .units .sub { display: block; }
 .ops td .cancelled { color: #ffb3a6; }
-.ops td.ops-act { width: 1%; padding: 1px 8px; text-align: right; }
+/* The Cancel column stays in view at the right edge when the list is wider than the map. */
+.ops td.ops-act { width: 1%; padding: 1px 8px; text-align: right; position: sticky; right: 0; background: #0a1822; }
+.ops th.ops-act { right: 0; z-index: 1; }
+.ops tr:hover td.ops-act { background: #10283a; }
+.ops tr.sel td.ops-act { background: #2a3a1c; }
+.ops td.ops-next > div { display: flex; max-width: 215px; }
+.ops td.ops-next .place { overflow: hidden; text-overflow: ellipsis; }
+.ops .no-cancel { color: var(--muted); font-size: 11px; white-space: nowrap; cursor: help; }
 .ops-ask { padding: 0 10px; }
 .ops-ask .cancel-ask { margin: 6px 0; max-width: 640px; }
 .ops-body.asking { max-height: 380px; }

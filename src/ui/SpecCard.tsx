@@ -267,7 +267,7 @@ function MissionBlock({ m }: { m: Mission }) {
   const harms = ew ? Object.values(world.missions).filter((x) => x.firedBy === m.id) : [];
   const heard = ew ? world.intel[m.side].log.filter((l) => l.text.includes(`(${m.id}) heard a`)).length : 0;
   const firedBy = m.firedBy ? world.missions[m.firedBy] : undefined;
-  const status = m.cancelled && s.status !== "lost" ? (out ? "Strike cancelled, flying home" : "Strike cancelled")
+  const status = m.cancelled && s.status !== "lost" ? `${m.op ? "Strike cancelled" : "Cancelled"}${out ? ", flying home" : ""}`
     : s.status === "holding" && m.kind === "tanker" ? "On station" : s.status === "holding" && m.cargo ? (s.next < m.targetIndex ? "Loading" : "Unloading") : STATUS[s.status];
   return (
     <div className="spec-block mission">

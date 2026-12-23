@@ -7,7 +7,7 @@ import {
   createGame, orderBuildBase, weaponsFor, orderFlight, orderLaunch, orderPackage, orderSail, orderShipSail, orderUnitMove, orderCargo, moveRoomWarning, planFlight, planLaunch, planPackage,
   orderCancel, orderRetarget, planRetarget, retargetable, requestPhoto, sensorOf, singleAttack, weaponChoices, step, suggestPackage, targetFromBase, targetFromContact, targetFromPoint,
   type Deployment, type DUnit, type Element, type Outcome, type Package, type PackagePlan, type Plan, type SideOf, type StrikeRole,
-  type StrikeTarget, type Task, type World, type CargoOrder,
+  type StrikeTarget, type Task, type World, type CancelOrder, type CargoOrder,
   ENGINE_VERSION, replay, warStatus, type Order, type WarStatus,
 } from "../sim";
 import { EQUIPMENT_BY_ID } from "../data";
@@ -120,7 +120,7 @@ interface UiState {
   /** Contact picked in the reconnaissance panel or on the map. */
   selectedContactId: string | null;
   /** A strike the player asked to cancel, waiting for "Yes, cancel it" (the clock is paused meanwhile). */
-  cancelAsk: { op: string; target: string; resume: boolean; where: "card" | "ops" } | null;
+  cancelAsk: { order: CancelOrder; resume: boolean; where: "card" | "ops" } | null;
   photoDraft: PhotoDraft | null;
   /** With both coalitions under your control: whose intelligence to show. */
   intelView: Side;
@@ -232,10 +232,10 @@ interface UiState {
   launchStrike(): void;
   cancelStrike(): void;
   /** Asks to call off a package's strike on one target: shows what would happen and pauses the clock. */
-  askCancelStrike(op: string, target: string, where?: "card" | "ops"): void;
-  /** Calls it off (after askCancelStrike), or keeps it. */
-  confirmCancelStrike(): void;
-  keepStrike(): void;
+  askCancel(order: CancelOrder, where?: "card" | "ops"): void;
+  /** Calls it off (after askCancel), or keeps it. */
+  confirmCancel(): void;
+  keepMission(): void;
   resetDeployment(): void;
   dismissNotice(): void;
   setMapStyle(s: MapStyle): void;
@@ -496,7 +496,7 @@ export const useUi = create<UiState>()((set, get) => ({
   resetDeployment: () => {
     const w = get().war;
     if (w) { get().startWar(w.campaign.id); return; } // in a war, "reset" starts it again
-    set({ ...withWorld(createGame(1, FORCES)), selectedBaseId: null, notice: null, draft: null, selectedMissionId: null, playing: false });
+    set({ ...withWorld(createGame(1, FORCES)), selectedBaseId: null, notice: null, draft: null, selectedMissionId: null, cancelAsk: null, playing: false });
   },
   setPlaying: (playing) => set({ playing, steppedAt: performance.now() }),
   setSpeed: (speed) => set({ speed, steppedAt: performance.now() }),
@@ -609,22 +609,22 @@ export const useUi = create<UiState>()((set, get) => ({
     set({ draft: null, tool: "select", playing: d?.resume ?? get().playing, steppedAt: performance.now() });
   },
   selectMission: (selectedMissionId) => set({ selectedMissionId }),
-  askCancelStrike: (op, target, where = "card") => {
+  askCancel: (order, where = "card") => {
     const s = get();
     if (warLocked(s)) { set(lockedNotice()); return; }
-    const m = Object.values(s.world.missions).find((x) => x.op === op);
+    const m = "mission" in order ? s.world.missions[order.mission] : Object.values(s.world.missions).find((x) => x.op === order.op);
     const u = m ? s.deployment.units[m.unit] : undefined;
     if (!u || !isControlled(s.setup, u.mapId)) {
-      set({ notice: { kind: "refused", text: "Only your own strikes can be cancelled.", n: Date.now() } });
+      set({ notice: { kind: "refused", text: "Only your own missions can be cancelled.", n: Date.now() } });
       return;
     }
-    set({ cancelAsk: { op, target, where, resume: s.cancelAsk ? s.cancelAsk.resume : s.playing }, playing: false, steppedAt: performance.now(), ...(where === "ops" ? { opsOpen: true } : {}) });
+    set({ cancelAsk: { order, where, resume: s.cancelAsk ? s.cancelAsk.resume : s.playing }, playing: false, steppedAt: performance.now(), ...(where === "ops" ? { opsOpen: true } : {}) });
   },
-  confirmCancelStrike: () => {
+  confirmCancel: () => {
     const s = get();
     const a = s.cancelAsk;
     if (!a) return;
-    const o = { op: a.op, target: a.target };
+    const o = a.order;
     const r = orderCancel(s.world, o);
     if (!r.ok) {
       set({ cancelAsk: null, playing: a.resume, steppedAt: performance.now(), notice: { kind: "refused", text: r.reason, n: Date.now() } });
@@ -633,7 +633,7 @@ export const useUi = create<UiState>()((set, get) => ({
     record({ t: s.world.timeS, kind: "cancel", o });
     set({ ...withWorld(r.value), cancelAsk: null, playing: a.resume, steppedAt: performance.now(), notice: { kind: "ok", text: r.why, n: Date.now() } });
   },
-  keepStrike: () => {
+  keepMission: () => {
     const a = get().cancelAsk;
     set({ cancelAsk: null, playing: a ? a.resume : get().playing, steppedAt: performance.now() });
   },

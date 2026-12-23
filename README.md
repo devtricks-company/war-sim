@@ -24,7 +24,7 @@ npm run dev      # starts the game, open the address it prints (usually http://l
 - **Map tools** at the top right of the map: Distance, Range ring, Build base, Clear marks, Map or
   Satellite, and Clouds. Messages appear at the top left of the map.
 - **Operations list** at the bottom of the map: every flight and missile of yours, with a
-  **Cancel strike** button on strikes that can still be called off. **Hide ▾** folds it down to a
+  **Cancel mission** (or **Cancel strike**) button on each one that can still be called off. **Hide ▾** folds it down to a
   thin bar, **Show ▴** brings it back; it stays the way you leave it.
 - **Dashed rings around aircraft in the air** show how far what they carry reaches, with the name
   and distance written on top. The aircraft stays in the centre and the ring moves with it. White:
@@ -170,6 +170,26 @@ stand-off weapons already in the air cannot be called back and still arrive. A p
 targets keeps striking the others. Code: `src/sim/cancel.ts` (`planCancel`, `orderCancel`,
 `strikesOnTheWay`), `planHome` in `src/sim/missions.ts`, UI `src/ui/CancelStrike.tsx`; order kind
 `"cancel"`, so replays and share links include it.
+
+### Cancelling any mission (engine 0.19.0)
+
+Every mission of yours in the Operations list has a **Cancel mission** button (strikes keep **Cancel
+strike**). The drawer on the left has the same: **Cancel this mission…**. The box first shows what
+will happen, with the clock paused.
+
+- **Reconnaissance, patrol, jamming and plain flights:** on the ground the aircraft stay and are free
+  at once; in the air, or over their point, they turn for home from where they are. What they have
+  seen so far is kept. Their tanker goes home, or waits if they need it to get back. The button on
+  the tanker's row cancels the flight it refuels.
+- **Cargo flights:** weapons not picked up yet stay at the pick-up base and the aircraft fly home
+  empty. With the weapons on board they take them back to the pick-up base, unload, and fly home.
+- **Missiles and attack drones:** can be taken back until the clock passes their launch time. After
+  that the row says "Already fired".
+- Flights on their way home have no button. Tankers flying with fighters to a new base cannot be
+  cancelled ("Moving base").
+
+Code: `planMissionCancel` in `src/sim/cancel.ts`, `planCargoBack` in `src/sim/cargo.ts`; the order is
+the same kind `"cancel"` with `{ mission }`. Tests: `tests/cancel-mission.test.ts`.
 
 ### How hard a weapon hits (engine 0.17.0)
 

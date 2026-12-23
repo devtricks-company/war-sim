@@ -114,7 +114,7 @@ export interface Mission {
   /** The target of its strike package this mission serves (a package can strike several targets). */
   opTarget?: string;
   /**
-   * The strike was cancelled: when, what happened, and whether weapons are still on board, to go
+   * The strike or mission was cancelled: when, what happened, and whether weapons are still on board, to go
    * back to the store when it lands (weapons of flights still on the ground go back at once).
    */
   cancelled?: { s: number; why: string; back: boolean };
@@ -572,7 +572,7 @@ export function retargetable(w: World, id: string): Outcome<Mission> {
   if (m.kind === "missile") return { ok: false, reason: "A missile cannot change target once it is fired." };
   if (m.kind === "tanker") return { ok: false, reason: "Tankers fly to meet other aircraft and keep their route." };
   if (m.task === "cargo") return { ok: false, reason: "Cargo flights keep their route. Send another cargo flight instead." };
-  if (m.cancelled) return { ok: false, reason: "Its strike was cancelled; it is flying home." };
+  if (m.cancelled) return { ok: false, reason: m.op ? "Its strike was cancelled; it is flying home." : "It was cancelled; it is flying home." };
   if (m.op || m.aim) return { ok: false, reason: "Flights of a strike package keep their target. You can cancel the strike instead, or plan a new one." };
   if (m.oneWay) return { ok: false, reason: "This flight is moving to another base and keeps its route." };
   const s = missionAt(m, w.timeS);
@@ -622,7 +622,7 @@ interface FlownPart {
  * now; on the way, a new waypoint (cutLabel) marks where it is. `earlier` relabels the old target
  * ("Earlier watch point") when it was already reached.
  */
-function flownPart(m: Mission, t: number, cutLabel: string, earlier: boolean): FlownPart {
+export function flownPart(m: Mission, t: number, cutLabel: string, earlier: boolean): FlownPart {
   const now = missionAt(m, t);
   const ti = m.targetIndex;
   const fuelOld = m.fuel ?? [];
@@ -779,7 +779,7 @@ export function planRetarget(w: World, o: RetargetOrder): Outcome<Plan> {
 }
 
 /**
- * Calls a flight home now (its strike was cancelled). Still on the ground, it stays there and its
+ * Calls a flight home now (it was cancelled). Still on the ground, it stays there and its
  * aircraft are free at once. In the air, it turns from where it is straight back to the base or
  * ship it took off from, meeting its waiting tanker on the way if it needs the fuel; a tanker it
  * no longer needs goes home. Returns the changed missions; the flight's `why` starts with `note`.
@@ -798,7 +798,7 @@ export function planHome(w: World, id: string, note: string): Outcome<Mission[]>
     const base = m.waypoints[0]!, baseName = m.labels[0]!;
     const stay: Mission = {
       ...m, waypoints: [base, base], arriveS: [t, t], leaveS: [t, t], labels: [baseName, baseName], targetIndex: 1,
-      fuel: [1, 1, 1, 1], minFuel: 1, refuelAt: [], tanker: null, freeS: t,
+      fuel: m.fuel ? [1, 1, 1, 1] : null, minFuel: m.fuel ? 1 : null, refuelAt: [], tanker: null, freeS: t,
       why: `${note} It had not taken off: the aircraft stay at ${baseName} and are free again now.`,
     };
     const back = tk ? tankerHome(tk, t, m.name) : null;

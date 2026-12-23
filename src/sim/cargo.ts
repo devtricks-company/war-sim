@@ -12,10 +12,11 @@
  * delivery. Missiles, drones and interceptors fired from the ground or ships stay in the country
  * stock, as before.
  */
-import { EQUIPMENT_BY_ID, isAirWeapon, loadsFor } from "../data";
+import { EQUIPMENT_BY_ID, isAirWeapon, loadsFor, type Equipment } from "../data";
 import { distanceM } from "./detmath";
 import { accessProblem, type DBase, type DUnit, type Deployment, type LatLon, type Outcome, type SideOf } from "./deployment";
-import { MISSION_RULES, busyCount, launch, makeMission, type Mission, type Plan, type World } from "./missions";
+import { MISSION_RULES, busyCount, flownPart, launch, makeMission, type Mission, type Plan, type World } from "./missions";
+import { clockText } from "./recon";
 
 /** Game rules for cargo flights. Not real-world numbers: tune them freely. */
 export const CARGO_RULES = {
@@ -159,6 +160,14 @@ export function cargoBaseProblem(w: World, u: DUnit, b: DBase | undefined, sideO
 const km = (m: number) => Math.round(m / 1000).toLocaleString("en-GB");
 const hm = (s: number) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ""}`.trim() : `${m} min`; };
 
+/** One leg of a cargo flight: its length, fuel stops on the way, and how long it takes with them. */
+function cargoLeg(e: Extract<Equipment, { kind: "aircraft" }>, a: LatLon, b: LatLon, loaded: boolean): { D: number; stops: number; s: number } {
+  const D = distanceM(a, b);
+  const reach = e.combatRadiusKm.value * 1000 * (loaded ? CARGO_RULES.rangeLoaded : CARGO_RULES.rangeEmpty);
+  const stops = Math.max(0, Math.ceil(D / reach) - 1);
+  return { D, stops, s: D / (e.cruiseSpeedKmh.value / 3.6) + stops * CARGO_RULES.fuelStopH * H };
+}
+
 /** Plans a cargo flight: when it picks up and delivers, or why it cannot. */
 export function planCargo(w: World, o: CargoOrder, sideOf: SideOf): Outcome<Plan> {
   const u = w.deployment.units[o.unit];
@@ -193,14 +202,7 @@ export function planCargo(w: World, o: CargoOrder, sideOf: SideOf): Outcome<Plan
     return { ok: false, reason: `${o.amount} ${weapon.name} weigh ${Math.round((o.amount * kg) / 1000).toLocaleString("en-GB")} t: that needs ${need} ${e.name} (${per} each), not ${o.count}.` };
   }
 
-  const speed = e.cruiseSpeedKmh.value / 3.6;
-  const radius = e.combatRadiusKm.value * 1000;
-  const leg = (a: LatLon, b: LatLon, loaded: boolean) => {
-    const D = distanceM(a, b);
-    const reach = radius * (loaded ? CARGO_RULES.rangeLoaded : CARGO_RULES.rangeEmpty);
-    const stops = Math.max(0, Math.ceil(D / reach) - 1);
-    return { D, stops, s: D / speed + stops * CARGO_RULES.fuelStopH * H };
-  };
+  const leg = (a: LatLon, b: LatLon, loaded: boolean) => cargoLeg(e, a, b, loaded);
   const pos = (b: DBase): LatLon => ({ lat: b.lat, lon: b.lon });
   const t0 = w.timeS + MISSION_RULES.aircraftPrepH * H;
   const wp: LatLon[] = [];
@@ -246,6 +248,48 @@ export function planCargo(w: World, o: CargoOrder, sideOf: SideOf): Outcome<Plan
   return { ok: true, value: { missions: [m], warnings: [], why }, why };
 }
 
+/**
+ * Calls back a cargo flight that is in the air or loading at another base. Still empty, it flies
+ * straight home (`loaded` false: its weapons never left the pick-up base). With the weapons on
+ * board it takes them back to the base they came from, unloads there and then flies home.
+ */
+export function planCargoBack(w: World, id: string, note: string): Outcome<{ mission: Mission; loaded: boolean }> {
+  const m = w.missions[id];
+  const e = m ? EQUIPMENT_BY_ID.get(m.equipment) : undefined;
+  if (!m?.cargo || e?.kind !== "aircraft") return { ok: false, reason: "Not a cargo flight." };
+  const t = w.timeS;
+  if (t >= m.arriveS[m.targetIndex]!) return { ok: false, reason: `${m.name} has already delivered its weapons.` };
+  const from = w.deployment.bases[m.cargo.from];
+  if (!from) return { ok: false, reason: "Unknown base." };
+  const last = m.waypoints.length - 1;
+  const home = m.waypoints[last]!, homeName = m.labels[last]!;
+  // Weapons are on board from the moment it leaves the pick-up base: the stop before the delivery.
+  const loaded = t >= m.leaveS[m.targetIndex - 1]!;
+  const part = flownPart(m, t, "Turns back", false);
+  const wp = [...part.wp], arrive = [...part.arrive], leave = [...part.leave], labels = [...part.labels];
+  let at = part.from, s = t, targetIndex = part.passed - 1;
+  if (loaded) {
+    const pos = { lat: from.lat, lon: from.lon };
+    s += cargoLeg(e, at, pos, true).s;
+    targetIndex = wp.length;
+    wp.push(pos); arrive.push(s); s += CARGO_RULES.unloadH * H; leave.push(s); labels.push(`Unload at ${from.name}`);
+    at = pos;
+  }
+  s += cargoLeg(e, at, home, false).s;
+  wp.push(home); arrive.push(s); leave.push(s); labels.push(homeName);
+  const name = EQUIPMENT_BY_ID.get(m.cargo.weapon)?.name ?? m.cargo.weapon;
+  const why = loaded
+    ? `${note} Takes its ${m.cargo.amount} ${name} back to ${from.name}, unloads them there from ${clockText(arrive[targetIndex]!)}, and is home at ${homeName} at ${clockText(s)}.`
+    : `${note} Flies home empty and lands at ${homeName} at ${clockText(s)}. The ${m.cargo.amount} ${name} stay at ${from.name}.`;
+  const { cargo, ...rest } = m;
+  const mission: Mission = {
+    ...rest, ...(loaded ? { cargo: { ...cargo, to: cargo.from } } : {}),
+    waypoints: wp, arriveS: arrive.map(Math.round), leaveS: leave.map(Math.round), labels, targetIndex,
+    freeS: Math.round(s + MISSION_RULES.turnaroundH * H), why,
+  };
+  return { ok: true, value: { mission, loaded }, why };
+}
+
 /** Orders a cargo flight: the weapons leave the pick-up base's store now and are counted in the cargo. */
 export function orderCargo(w: World, o: CargoOrder, sideOf: SideOf): Outcome<World> {
   const p = planCargo(w, o, sideOf);
@@ -272,8 +316,8 @@ export function cargoTick(w: World, t: number, tickS: number): World {
       const down = (m.downed ?? []).filter((x) => x.s <= at).length;
       delivered = down ? Math.floor((m.cargo.amount * (m.count - down)) / m.count) : m.cargo.amount;
       result = down
-        ? `${m.name}: delivered ${delivered} of ${m.cargo.amount} ${name} to ${toName}; ${down} aircraft were shot down with the rest.`
-        : `${m.name}: delivered ${delivered} ${name} to ${toName}.`;
+        ? `${m.name}: ${m.cancelled ? "brought back" : "delivered"} ${delivered} of ${m.cargo.amount} ${name} to ${toName}; ${down} aircraft were shot down with the rest.`
+        : `${m.name}: ${m.cancelled ? "brought back" : "delivered"} ${delivered} ${name} to ${toName}.`;
     }
     const lostN = m.cargo.amount - delivered;
     const stocks = lostN > 0
