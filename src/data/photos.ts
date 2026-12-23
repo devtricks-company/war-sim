@@ -313,6 +313,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
     "page": "https://commons.wikimedia.org/wiki/File:RSAF_Gulfstream_IAI_G550_CAEW_(cropped).jpg"
   },
+  "gbu-31": {
+    "file": "photos/gbu-31.jpg",
+    "title": "File:GBU-31 xxl.jpg",
+    "author": "",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:GBU-31_xxl.jpg"
+  },
   "gbu-57": {
     "file": "photos/gbu-57.jpg",
     "title": "File:USAF MOP test release crop.jpg",
@@ -800,6 +808,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "Public domain",
     "licenseUrl": null,
     "page": "https://commons.wikimedia.org/wiki/File:TPY-2_(Forward_Based_X-Band_Radar).jpg"
+  },
+  "typhoon": {
+    "file": "photos/typhoon.jpg",
+    "title": "File:Eurofighter Typhoon FGR.4 'ZK356' (35359259191).jpg",
+    "author": "Alan Wilson from Stilton, Peterborough, Cambs, UK",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Eurofighter_Typhoon_FGR.4_%27ZK356%27_(35359259191).jpg"
   },
   "u-2s": {
     "file": "photos/u-2s.jpg",

@@ -363,6 +363,9 @@ export function planFlight(w: World, o: FlightOrder, sideOf: SideOf): Outcome<Pl
 
   // Needs a tanker: refuel on the way out and on the way back at the same point.
   if (isDrone || (e.kind === "aircraft" && !e.airRefuel)) {
+    // Near enough to fly there and back, but not with that many hours over the point.
+    const stayH = Math.floor(((usable - 2 * D) / (speed * MISSION_RULES.loiterBurn) / H) * 4) / 4;
+    if (stayH >= 0.25) return { ok: false, reason: `Not enough fuel for ${hm(loiterS)} over the point: ${km(D)} km away, ${e.name} can stay about ${hm(stayH * H)} and still get home. Choose a shorter time.` };
     return { ok: false, reason: `Too far: ${e.name} can fly about ${km(usable / 2)} km out and back, the point is ${km(D)} km away, and it cannot refuel in the air.` };
   }
   if (loiterM >= usable) return { ok: false, reason: `A ${hm(loiterS)} watch uses more fuel than ${e.name} carries. Choose a shorter time.` };

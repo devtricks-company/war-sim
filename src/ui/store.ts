@@ -14,6 +14,7 @@ import { EQUIPMENT_BY_ID } from "../data";
 import type { LatLon } from "../shared";
 import type { MapStyle } from "../render";
 import { baseSide, seenLeadShip, visibleSides } from "./deployView";
+import { isFriendlyBase } from "./baseView";
 
 /** Interface state. Battle state will live in the simulation and arrive as belief (step 5). */
 export type Tool = "select" | "measure" | "ring" | "move" | "sail" | "build" | "target" | "photo" | "strike";
@@ -138,6 +139,8 @@ interface UiState {
   specMission: string | null;
   /** Something of the enemy's your side has found, shown in the drawer: its type is read from what is known now. */
   specContact: string | null;
+  /** The friendly base shown in the drawer, or behind the equipment opened from it ("Back" returns to it). */
+  specBase: string | null;
   /** Group at sea waiting for a destination while the Sail tool is on. */
   sailingBaseId: string | null;
   /** One ship waiting for a destination while the Sail tool is on: it sails on its own. */
@@ -175,6 +178,10 @@ interface UiState {
   /** Opens the drawer on an enemy group your side has found: its photo and figures once the type is known. */
   openContact(id: string): void;
   closeSpec(): void;
+  /** Opens the drawer with everything at one of your side's bases. */
+  openBase(id: string): void;
+  /** From equipment opened out of the base drawer, back to the base. */
+  backToBase(): void;
   selectBase(id: string | null): void;
   /** A ship clicked on the map: its group is selected and the drawer shows the ship. */
   selectShip(baseId: string, unitId: string): void;
@@ -282,6 +289,7 @@ export const useUi = create<UiState>()((set, get) => ({
   specUnit: null,
   specMission: null,
   specContact: null,
+  specBase: null,
   sailingBaseId: null,
   sailingUnitId: null,
   builder: null,
@@ -353,10 +361,17 @@ export const useUi = create<UiState>()((set, get) => ({
   openSpec: (specId, unitId, missionId) => set((s) => ({
     specId, specUnit: unitId ?? null, specMission: missionId ?? null, specContact: null, selectedMissionId: missionId ?? null,
     selectedContactId: s.reconOpen ? s.selectedContactId : null,
+    // Equipment of the selected base keeps the way back to that base; a flight on the map has none.
+    specBase: !missionId && s.specBase === s.selectedBaseId ? s.specBase : null,
   })),
-  openContact: (id) => set({ specId: null, specUnit: null, specMission: null, specContact: id, selectedContactId: id, selectedMissionId: null }),
+  openContact: (id) => set({ specId: null, specUnit: null, specMission: null, specContact: id, selectedContactId: id, selectedMissionId: null, specBase: null }),
+  openBase: (id) => set((s) => ({
+    specId: null, specUnit: null, specMission: null, specContact: null, specBase: id, selectedMissionId: null,
+    selectedContactId: s.reconOpen ? s.selectedContactId : null,
+  })),
+  backToBase: () => { const b = get().specBase; if (b) get().openBase(b); },
   closeSpec: () => set((s) => ({
-    specId: null, specUnit: null, specMission: null, specContact: null,
+    specId: null, specUnit: null, specMission: null, specContact: null, specBase: null,
     selectedContactId: s.specContact && !s.reconOpen ? null : s.selectedContactId,
     selectedMissionId: s.specMission && s.selectedMissionId === s.specMission ? null : s.selectedMissionId,
   })),
@@ -397,6 +412,9 @@ export const useUi = create<UiState>()((set, get) => ({
     }
     if (id && s.tool === "move" && s.movingUnitId) return get().moveUnitTo(s.movingUnitId, id);
     set({ selectedBaseId: id });
+    // One of your side's bases: the drawer shows everything there. Closing the base closes its drawer.
+    if (id && isFriendlyBase(s.world, s.setup, id)) { get().openBase(id); return; }
+    if (s.specBase) get().closeSpec();
     // An enemy group at sea your side has looked at is drawn as its main ship: that ship's drawer opens too.
     const at = id ? s.deployment.bases[id] : undefined;
     if (at?.atSea && !visibleSides(s.setup).has(baseSide(s.deployment, s.setup, at) ?? intelSideOf(s))) {
@@ -409,7 +427,8 @@ export const useUi = create<UiState>()((set, get) => ({
     // While a tool is waiting for a base (a move, a target), the ship stands for its group.
     if (s.tool !== "select") return get().selectBase(baseId);
     const u = s.deployment.units[unitId];
-    set({ selectedBaseId: baseId, rightOpen: true });
+    // The ship's own drawer, with "Whole group" to go to everything in its group.
+    set({ selectedBaseId: baseId, rightOpen: true, specBase: baseId });
     if (u) get().openSpec(u.equipment, unitId);
   },
   startMove: (unitId, count) => {
@@ -496,7 +515,7 @@ export const useUi = create<UiState>()((set, get) => ({
   resetDeployment: () => {
     const w = get().war;
     if (w) { get().startWar(w.campaign.id); return; } // in a war, "reset" starts it again
-    set({ ...withWorld(createGame(1, FORCES)), selectedBaseId: null, notice: null, draft: null, selectedMissionId: null, cancelAsk: null, playing: false });
+    set({ ...withWorld(createGame(1, FORCES)), selectedBaseId: null, specBase: null, notice: null, draft: null, selectedMissionId: null, cancelAsk: null, playing: false });
   },
   setPlaying: (playing) => set({ playing, steppedAt: performance.now() }),
   setSpeed: (speed) => set({ speed, steppedAt: performance.now() }),
@@ -647,7 +666,7 @@ export const useUi = create<UiState>()((set, get) => ({
     const sides = (m: string) => sideOf(c.setup, m);
     set({
       ...withWorld(start), setup: c.setup, welcome: false, playing: false, speed: c.speed, draft: null, strike: null, photoDraft: null,
-      selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specContact: null, cancelAsk: null, resultsOpen: false, reconOpen: false, notice: null, tool: "select",
+      selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specContact: null, specBase: null, cancelAsk: null, resultsOpen: false, reconOpen: false, notice: null, tool: "select",
       war: { campaign: c, startS: start.timeS, orders: [], phase: "briefing", status: warStatus(start, c, sides, start.timeS), snaps: [start], final: null, replayT: start.timeS, shared: false },
       flyTo: { target: { lat: 29, lon: 48 }, altitude: 1.1, n: Date.now() },
     });

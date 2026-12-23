@@ -5,21 +5,20 @@
  * the Commons picture itself, for articles whose lead picture is not free. Saves public/photos/<id>.jpg (800 px
  * wide) and writes src/data/photos.ts with each picture's author, licence and Commons page.
  *
- * Run: `NODE_USE_ENV_PROXY=1 npm run fetch-photos`. Needs en.wikipedia.org and upload.wikimedia.org.
+ * Run: `npm run fetch-photos` with WIKIMEDIA_CONTACT set (scripts/wikimedia.ts). Name equipment types to fetch
+ * only those: `npm run fetch-photos -- typhoon gbu-31`. Needs en.wikipedia.org and upload.wikimedia.org.
  * Polite to the API: titles go 50 at a time, with waits and retries when it says "too many requests".
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
+import { FREE, USER_AGENT, sleep, thumbUrl } from "./wikimedia.ts";
 
-const ARTICLES: Record<string, string | null> = JSON.parse(readFileSync("scripts/photo-articles.json", "utf8"));
+const ALL: Record<string, string | null> = JSON.parse(readFileSync("scripts/photo-articles.json", "utf8"));
+const only = new Set(process.argv.slice(2));
+const ARTICLES = only.size ? Object.fromEntries(Object.entries(ALL).filter(([id]) => only.has(id))) : ALL;
 const API = "https://en.wikipedia.org/w/api.php";
-const UA = "WarSimBuild/1.0 (game asset build script; one-off download of freely licensed photos)";
 const OUT = "public/photos";
 const WIDTH = 800;
-// Wikimedia serves thumbnails at standard widths; fetch 960 px and shrink to WIDTH here.
-const FETCH_WIDTH = 960;
-// Free licences whose only condition is credit (or share-alike): shown under each photo.
-const FREE = /^(public domain|pd\b|pd-|cc0|cc by(-sa)? [\d.]+|attribution\b|ogl\b)/i;
 
 const LIST = "src/data/photos.ts";
 const PHOTOS_BEFORE: Record<string, unknown> = (() => {
@@ -33,11 +32,9 @@ function writeList(out: Record<string, unknown>) {
   writeFileSync(LIST, ts);
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 async function get(url: string, binary = false): Promise<Response> {
   for (let attempt = 1; ; attempt++) {
-    const res = await fetch(url, { headers: { "User-Agent": UA, "Api-User-Agent": UA } });
+    const res = await fetch(url, { headers: { "User-Agent": USER_AGENT, "Api-User-Agent": USER_AGENT } });
     if (res.ok) return res;
     if ((res.status === 429 || res.status >= 500) && attempt < 10) {
       const wait = Math.max(Number(res.headers.get("retry-after")) || 0, Math.min(300, 15 * 2 ** attempt));
@@ -63,14 +60,6 @@ async function api(params: Record<string, string>): Promise<any> {
   mkdirSync("node_modules/.cache", { recursive: true });
   writeFileSync(CACHE, JSON.stringify(cache));
   return v;
-}
-
-/** A standard-size thumbnail on upload.wikimedia.org (the original when it is already small). */
-function thumbUrl(original: string, width: number): string {
-  original = original.split("?")[0]!;
-  if (width <= FETCH_WIDTH) return original;
-  const m = /^(https:\/\/upload\.wikimedia\.org\/wikipedia\/[^/]+)\/(.+)\/([^/]+)$/.exec(original);
-  return m ? `${m[1]}/thumb/${m[2]}/${m[3]}/${FETCH_WIDTH}px-${m[3]}` : original;
 }
 
 const chunks = <T,>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
@@ -114,7 +103,7 @@ async function main() {
   }
 
   // 3. Download, resize, and write the list. Photos already saved from an earlier run are kept.
-  const out: Record<string, unknown> = {};
+  const out: Record<string, unknown> = only.size ? { ...PHOTOS_BEFORE } : {};
   for (const [id, article] of Object.entries(ARTICLES)) {
     const file = article ? leadOf.get(article.replace(/_/g, " ")) : undefined;
     const meta = file ? info.get(file) : undefined;
@@ -133,7 +122,7 @@ async function main() {
     await sleep(4000);
   }
   writeList(out);
-  console.log(`${Object.keys(out).length} of ${Object.keys(ARTICLES).length} equipment types have a photo.`);
+  console.log(`${Object.keys(out).length} of ${Object.keys(ALL).length} equipment types have a photo.`);
 }
 
 await main();

@@ -44,6 +44,8 @@ npm run dev      # starts the game, open the address it prints (usually http://l
 | `npm run fetch-streets` | Downloads the street map packs for the built-in cities into `public/streets/` |
 | `npm run fetch-cities` | Rebuilds the city list in `src/data/cities.json` from Natural Earth (already included, rarely needed) |
 | `npm run fetch-imagery` | Downloads NASA satellite imagery again into `public/imagery/` (already included, rarely needed) |
+| `npm run new-photos` | Downloads every chosen photo that is not here yet, from Wikimedia (asks for your contact email) |
+| `npm run fetch-base-satellite` | Makes the satellite pictures of the bases again (already included, rarely needed) |
 
 ## Folders
 
@@ -69,6 +71,7 @@ Exact versions, no `^`, so every install is the same. `package-lock.json` pins t
 ## Equipment and countries
 
 - `src/data/equipment/`: about 100 weapon types (aircraft, drones, missiles, rockets, air defence, ships, satellites, radars). Every real-world number stores its source, the date it was read, and a range when sources disagree (the game uses the middle).
+- **External fuel tanks (engine 0.20.0, Jay's choice, 23 Dec 2026):** the armed reconnaissance drones MQ-9A Reaper, Hermes 900, Wing Loong II and Shahed 129 always carry two external fuel tanks and fly 3,000 km in all, so about 1,350 km out and back with the 10% reserve (hours over the point use some of it). Only the MQ-9A is known to carry such tanks; the US Air Force gives 2,593 km for that model, so 3,000 km is a game value. The rule is the same for both sides: it leaves out the Mohajer-6, which cannot stay up long enough to fly 3,000 km, and drones that already flew further. Data: `externalTanks` in `src/data/equipment/drones.ts`; the drawer shows the range with and without the tanks.
 - `src/data/countries/<iso3>.ts`: one file per country: bases with positions, units, stocks, strengths, weaknesses, how the computer plays it, and what has happened in the war so far. The example war's numbers describe 20 Dec 2026, ten months into the 2026 Iran war (until 18 Dec 2026 they described 27 Feb 2026, the day before it). Numbers used up in the war, such as interceptor and missile stocks, are our estimates and marked as such.
 - In the game: **Country forces** in the top bar (the capability sheets), or click a country and choose **Open capability sheet**. Hover a number to see its source; "est." marks our own estimate.
 - `approved` in each country file holds the date Jay approved its sheet, or `null` while waiting.
@@ -431,7 +434,22 @@ The photos are freely licensed pictures from Wikimedia Commons (public domain, C
 OGL): the lead picture of each type's English Wikipedia article (`scripts/photo-articles.json`).
 Each shows its author and licence under it. `npm run fetch-photos` rebuilds `public/photos` and
 `src/data/photos.ts`; Wikimedia limits requests from cloud servers, so run it on your own computer.
-101 of the 109 types have a photo; the rest show their silhouette.
+104 of the 109 types have a photo; the rest show their silhouette.
+
+## Everything at a friendly base
+
+Click a friendly base and a drawer on the left shows all of it: a picture of the place, what the base
+can do now (strike, guard the sky, defend, warn, refuel...), a photo card for every type of aircraft,
+air defence, ship, launcher and stored weapon with its count, what is on its way there, and the parts
+of the base with the hits on each. A card opens the equipment drawer; "Everything at ..." goes back.
+An airfield two countries share shows both countries' equipment. Orders stay in the panel on the right.
+
+Every base on land has a satellite picture, made by `npm run fetch-base-satellite` from NASA's Harmonized
+Landsat Sentinel-2 images (30 m per pixel): four months of passes put together so no clouds are left.
+Air defence sites and groups at sea have no fixed place, so they have none. Photos from the ground are
+chosen in `scripts/base-photos.json`, each with its caption, author and licence (`src/data/base-photos.ts`).
+`npm run new-photos` downloads those that are missing. Wikimedia wants to know who asks, so it first asks
+for a contact email; the address goes only into the requests to Wikimedia and is not saved.
 
 ## Weapons at each base and cargo flights
 

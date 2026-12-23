@@ -61,8 +61,17 @@ export const DroneSchema = z.object({
   signature: Signature,
   maxSpeedKmh: SourcedSchema,
   cruiseSpeedKmh: SourcedSchema,
+  /** Whole distance it can fly on one load of fuel, there and back. With externalTanks: tanks included. */
   rangeKm: SourcedSchema,
   enduranceH: SourcedSchema.optional(),
+  /** External fuel tanks under the wings. In the game they are always fitted. */
+  externalTanks: z.object({
+    count: SourcedSchema,
+    /** Fuel they add in all, kg, where published. */
+    fuelKg: SourcedSchema.optional(),
+    /** Range on internal fuel only, km: the published figure the tanks add to. */
+    rangeWithoutKm: SourcedSchema,
+  }).optional(),
   /** One-way attack drones: warhead, kg. */
   warheadKg: SourcedSchema.optional(),
   sensorRangeKm: SourcedSchema.optional(),

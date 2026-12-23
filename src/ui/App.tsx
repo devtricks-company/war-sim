@@ -1,4 +1,5 @@
 import { SpecCard } from "./SpecCard";
+import { BaseDrawer } from "./BaseDrawer";
 import { Planner } from "./Planner";
 import { PhotoPlanner, ReconPanel } from "./Recon";
 import { StrikePlanner } from "./StrikePlanner";
@@ -72,11 +73,12 @@ export function App() {
 
       {s.leftOpen && <aside className="panel left"><SetupPanel /></aside>}
 
-      <main className={["view", s.specId || (s.specContact && s.world.intel[intelSideOf(s)].contacts[s.specContact]) ? "spec-open" : "", s.draft || s.photoDraft || s.strike || s.reconOpen ? "plan-open" : ""].join(" ")}>
+      <main className={["view", s.specId || s.specBase || (s.specContact && s.world.intel[intelSideOf(s)].contacts[s.specContact]) ? "spec-open" : "", s.draft || s.photoDraft || s.strike || s.reconOpen ? "plan-open" : ""].join(" ")}>
         <GlobeCanvas />
         <Notice />
         <WarScreens />
         <SpecCard />
+        <BaseDrawer />
       <RoomConfirm />
         <Operations />
         <CapabilitySheets />

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, FORCES, ISO3_TO_NUMERIC, PHOTOS, isControlled, loadsFor, type Equipment, type Sourced, type WarSetup } from "../data";
-import { EW_RULES, airPicture, carriesAircraft, gameChanceNote, harmsLeft, missionAt, retargetable, unitsAt, type Contact, type DUnit, type Mission } from "../sim";
+import { EW_RULES, MISSION_RULES, airPicture, carriesAircraft, gameChanceNote, harmsLeft, missionAt, retargetable, unitsAt, type Contact, type DUnit, type Mission } from "../sim";
 import { shipSail } from "./BasePanel";
 import { formatClock, formatDuration } from "./deployView";
 import { equipmentIcon } from "../render";
@@ -10,6 +10,8 @@ import { knownType } from "./intelView";
 import { shownSides } from "./missionView";
 import { intelSideOf, ownTarget, sidesOf, useUi } from "./store";
 import { MissionCancel } from "./CancelStrike";
+import { photoFromBase } from "./baseView";
+import { PhotoCredit } from "./PhotoCredit";
 
 /**
  * Orders for one of your ships, right in its drawer: sail it on its own, sail its whole group, or
@@ -76,7 +78,7 @@ function Value({ v }: { v: unknown }) {
  * the sources. Enemy equipment opens it too, with only what your side knows about it.
  */
 export function SpecCard() {
-  const { specId, specUnit, specMission, specContact, closeSpec, deployment, world, setup, intelView, war } = useUi();
+  const { specId, specUnit, specMission, specContact, specBase, closeSpec, backToBase, deployment, world, setup, intelView, war } = useUi();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeSpec(); };
     window.addEventListener("keydown", onKey);
@@ -97,8 +99,12 @@ export function SpecCard() {
   const photo = PHOTOS[e.id];
   const users = operators(e.id);
   const enemyTrack = !!mission && !shownSides({ setup, war }).has(mission.side);
+  // Opened from a base: the way back to it, and this type photographed there (or in that country's service).
+  const fromBase = specBase && !mission && !contact ? deployment.bases[specBase] : undefined;
+  const there = fromBase ? photoFromBase(world, fromBase.id, e.id, specUnit) : null;
   return (
     <aside className="spec-drawer" role="dialog" aria-label={`${e.name} specification`}>
+      {fromBase && <button className="back-to-base" onClick={backToBase}>‹ {fromBase.atSea ? "Whole group" : "Everything at"} {fromBase.atSea ? "" : fromBase.name}</button>}
       <div className="spec-drawer-head">
         <div className="spec-head">
           <span className="spec-icon" dangerouslySetInnerHTML={{ __html: equipmentIcon(e.id) }} />
@@ -113,13 +119,16 @@ export function SpecCard() {
         {photo ? (
           <figure className="spec-photo">
             <img src={photo.file} alt={e.name} loading="lazy" />
-            <figcaption>
-              Photo: <a href={photo.page} target="_blank" rel="noreferrer">{photo.author || "Wikimedia Commons"}</a>
-              {" · "}{photo.licenseUrl ? <a href={photo.licenseUrl} target="_blank" rel="noreferrer">{photo.license}</a> : photo.license}
-            </figcaption>
+            <figcaption><PhotoCredit p={photo} /></figcaption>
           </figure>
         ) : (
           <div className="spec-photo none"><span dangerouslySetInnerHTML={{ __html: equipmentIcon(e.id) }} /><span className="hint">No photo yet</span></div>
+        )}
+        {there && (
+          <figure className="spec-photo">
+            <img src={there.photo.file} alt={there.caption ?? e.name} loading="lazy" />
+            <figcaption><span className="cap">{there.caption}</span><PhotoCredit p={there.photo} /></figcaption>
+          </figure>
         )}
         {contact && <ContactBlock c={contact} />}
         {mission && (enemyTrack ? <TrackBlock m={mission} /> : <MissionBlock m={mission} />)}
@@ -139,6 +148,20 @@ export function SpecCard() {
             ))}
           </tbody>
         </table>
+        {e.kind === "drone" && e.externalTanks && (
+          <>
+            <h3 className="sub-h">External fuel tanks</h3>
+            <table className="spec-table">
+              <tbody>
+                <tr><td>Tanks under the wings</td><td><Num s={e.externalTanks.count} /></td></tr>
+                {e.externalTanks.fuelKg && <tr><td>Extra fuel, kg</td><td><Num s={e.externalTanks.fuelKg} /></td></tr>}
+                <tr><td>Range with the tanks, km</td><td><Num s={e.rangeKm} /></td></tr>
+                <tr><td>Range without them, km</td><td><Num s={e.externalTanks.rangeWithoutKm} /></td></tr>
+              </tbody>
+            </table>
+            <p className="hint">Always fitted. Range is the whole flight, there and back. With the {Math.round(MISSION_RULES.fuelReserve * 100)}% fuel reserve it reaches a point about {Math.round((e.rangeKm.value * (1 - MISSION_RULES.fuelReserve)) / 2).toLocaleString("en-GB")} km away and gets home; hours over the point use some of that.</p>
+          </>
+        )}
         {"envelopes" in e && (
           <>
             <h3 className="sub-h">Against each threat</h3>

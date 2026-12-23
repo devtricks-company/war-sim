@@ -11,20 +11,19 @@ import { intelSideOf, useUi } from "./store";
 import { opensSpec, useSpecSelected } from "./opensSpec";
 import { TypeIcon } from "./TypeIcon";
 import { StrikesOnTheWay } from "./CancelStrike";
+import { BASE_KIND } from "./BaseDrawer";
 
-const KIND: Record<string, string> = {
-  air: "Air base", naval: "Naval base", missile: "Missile base", "air-defence": "Air defence site", army: "Army base",
-  command: "Command centre", nuclear: "Nuclear site", oil: "Oil and gas site",
-};
 const ROOM: [keyof ReturnType<typeof roomUsed>, string][] = [
   ["aircraft", "Aircraft"], ["launchers", "Launchers"], ["airDefence", "Air defence batteries"], ["ships", "Ships"],
 ];
 
 export function BasePanel() {
-  const { deployment: d, world, setup, selectedBaseId, selectBase, startMove, startSail, startSailShip, movingUnitId, sailingUnitId, flyToPoint, startDraft, startPhoto, intelView, toggleRecon, reconOpen, addStrikeTargetById } = useUi();
+  const { deployment: d, world, setup, selectedBaseId, selectBase, startMove, startSail, startSailShip, movingUnitId, sailingUnitId, flyToPoint, startDraft, startPhoto, intelView, toggleRecon, reconOpen, addStrikeTargetById, openBase, specBase, specId, specContact } = useUi();
   const b = selectedBaseId ? d.bases[selectedBaseId] : undefined;
   if (!b) return null;
   const owner = d.countries[b.country]!;
+  // The drawer on the left already shows everything here by type, with photos.
+  const everything = specBase === b.id && !specId && !specContact;
   const side = baseSide(d, setup, b);
   const known = !!side && visibleSides(setup).has(side);
   const yours = isControlled(setup, owner.mapId);
@@ -48,7 +47,7 @@ export function BasePanel() {
         <button className="x" onClick={() => selectBase(null)} aria-label="Close base">×</button>
       </div>
       <div className="muted">
-        {b.atSea ? "Group at sea" : KIND[b.kind]} · {owner.name}{!b.atSea && host && host !== owner.name ? `, in ${host}` : ""}
+        {b.atSea ? "Group at sea" : BASE_KIND[b.kind]} · {owner.name}{!b.atSea && host && host !== owner.name ? `, in ${host}` : ""}
       </div>
       {b.atSea && !b.built && b.readyAtS > d.timeS && <p className="status-line warn">In port or in repair: can sail in {formatDuration(b.readyAtS - d.timeS)} ({formatClock(b.readyAtS)}).</p>}
       {building && <p className="status-line warn">Being built: ready in {formatDuration(b.readyAtS - d.timeS)} ({formatClock(b.readyAtS)}).</p>}
@@ -82,6 +81,7 @@ export function BasePanel() {
         );
       })() : (
         <>
+          {!everything && <button className="see-all" onClick={() => openBase(b.id)}>Photos, equipment and what it can do</button>}
           <table className="room">
             <tbody>
               {ROOM.filter(([k]) => b.capacity[k] > 0 || used[k] > 0).map(([k, label]) => (
@@ -93,7 +93,7 @@ export function BasePanel() {
               ))}
             </tbody>
           </table>
-          <TypeSummary units={here} />
+          {!everything && <TypeSummary units={here} />}
           <BaseDamageBlock b={dmg} dep={world.deployment} mine={yours || !!(side && side === intelSideOf({ setup, intelView }))} />
           <h3 className="sub-h">Stationed here</h3>
           {here.length === 0 ? <p className="hint">Nothing.</p> : (
