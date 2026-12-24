@@ -1,6 +1,6 @@
 import { r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { NE, TODAY, W } from "./sources";
+import { NE, TODAY, W, SUPPLY_READ } from "./sources";
 
 /**
  * Iraq: the Iran-aligned militias (Islamic Resistance in Iraq, mostly Kataib Hezbollah and allies
@@ -37,6 +37,10 @@ export const IRQ: CountryForces = {
     { equipment: "grad", count: r(1000, 5000, IRI, { estimate: true, note: EST }) },
     { equipment: "fateh-110", count: r(5, 40, PMF, { estimate: true, date: "2026-12-20", note: "Game estimate for Dec 2026: what was there before the war, less what was fired or destroyed" }) },
   ],
+  /** What comes in each day (step 11). */
+  supply: [
+    { equipment: "shahed-136", perDay: r(0.5, 1.5, PMF, { estimate: true, date: SUPPLY_READ, note: "Game estimate: a few come in from Iran by land" }) },
+  ],
   strengths: [
     "Right next to US bases: almost no warning time.",
     "Hide among towns and inside an official state force (the PMF), which makes strikes politically hard.",
@@ -49,6 +53,13 @@ export const IRQ: CountryForces = {
     "Attacks US bases in Iraq, Syria, Jordan and Kuwait when Iran is attacked.",
     "Uses drones and rockets in small, frequent attacks rather than big salvos.",
   ],
+  playbook: {
+    posture: "answer", scouts: 0, hides: true, decoys: 0, saveBelow: 1,
+    waves: { answerH: 1, gapH: 6, share: 0.12, targets: 1, dronesFirstMin: 0, reserve: 0.2 },
+    wants: { air: 2, army: 2, "air-defence": 1.5, command: 1, naval: 1 },
+    against: { USA: 2 }, guards: ["command", "army"],
+  },
+  politics: { stays: false, support: 60, why: "The militias want US forces out, but Iraq's government presses them to stop." },
   sinceThen: [
     "The militias launched drones at US bases during the war, including 23 claimed strikes on Erbil; the PMF reported 20 fighters killed in Jul 2026.",
   ],
@@ -57,6 +68,6 @@ export const IRQ: CountryForces = {
     { title: "Islamic Resistance in Iraq (Wikipedia)", url: IRI, date: "2026-12-16" },
     { title: "Popular Mobilization Forces (Wikipedia)", url: PMF, date: "2026-12-16" },
   ],
-  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
-  approved: null,
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and approved again on 23 Dec 2026. */
+  approved: "2026-12-23",
 };

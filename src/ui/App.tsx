@@ -3,6 +3,7 @@ import { BaseDrawer } from "./BaseDrawer";
 import { Planner } from "./Planner";
 import { PhotoPlanner, ReconPanel } from "./Recon";
 import { StrikePlanner } from "./StrikePlanner";
+import { ResultsDialog } from "./Results";
 import { RoomConfirm } from "./RoomConfirm";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatClock } from "./deployView";
@@ -11,10 +12,12 @@ import type { Deployment } from "../sim";
 import { CapabilitySheets } from "./CapabilitySheet";
 import { DetailsPanel, fmtLL } from "./DetailsPanel";
 import { GlobeCanvas } from "./GlobeCanvas";
+import { SIDE_COLORS } from "./colors";
 import { SetupPanel } from "./SetupPanel";
 import { Operations } from "./Operations";
 import { WarScreens } from "./War";
-import { SPEEDS, intelSideOf, ownTarget, sidesOf, useUi, type Tool } from "./store";
+import { TurnScreens } from "./Turns";
+import { SPEEDS, incomingAt, intelSideOf, sidesOf, useUi, type Tool } from "./store";
 
 const TOOLS: { id: Tool; label: string; key: string }[] = [
   { id: "select", label: "Select", key: "S" },
@@ -35,13 +38,14 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
       const st = useUi.getState();
-      if (st.sheetId) return; // the sheet handles its own keys
+      if (st.sheetId || (st.turns && st.turns.phase !== "plan")) return; // the sheet handles its own keys; the cover hides everything
       if (e.key === "Escape" && st.roomConfirm) { st.cancelRoomMove(); return; }
       if (e.key === "Escape") {
         if (st.tool === "strike") { st.setTool("select"); return; } // first Esc stops picking, the package stays
         if (st.draft) st.cancelDraft(); if (st.photoDraft) st.cancelPhoto(); st.setTool("select"); st.clearMarks();
       }
       if (e.key === " " && !st.draft && !st.photoDraft && !st.strike) { e.preventDefault(); st.setPlaying(!st.playing); return; }
+      if (st.resultsOpen) return; // the Results window covers the map
       const t = TOOLS.find((t) => t.key.toLowerCase() === e.key.toLowerCase());
       if (t) st.setTool(t.id);
     };
@@ -77,6 +81,7 @@ export function App() {
         <GlobeCanvas />
         <Notice />
         <WarScreens />
+        <TurnScreens />
         <SpecCard />
         <BaseDrawer />
       <RoomConfirm />
@@ -104,7 +109,7 @@ export function App() {
 
       {s.rightOpen && <aside className="panel right"><DetailsPanel /></aside>}
       <PlanDrawer />
-
+      <ResultsDialog />
     </div>
   );
 }
@@ -139,21 +144,25 @@ function MainActions() {
   if (!war) return <nav className="main-actions"><button onClick={sheet} aria-pressed={!!s.sheetId} title="Each country's forces: aircraft, missiles, air defence, bases">Country forces</button></nav>;
   const side = intelSideOf(s);
   const found = Object.values(s.world.intel[side].contacts).filter((c) => c.kind === "group" && c.goneS === null && c.destroyedS === null).length;
-  const t = s.world.timeS;
-  const incoming = Object.values(s.world.missions).filter((m) => !m.result && m.arriveS[m.targetIndex]! > t && ownTarget(s.world, m, side, sidesOf(s.setup))).length;
+  const incoming = incomingAt(s.world, side, sidesOf(s.setup)).length;
+  // The Results window covers the rest: another button closes it and shows its own panel, also one that was open underneath.
+  const show = (open: boolean, toggle: () => void) => () => {
+    if (s.resultsOpen) s.toggleResults();
+    if (!s.resultsOpen || !open) toggle();
+  };
   return (
     <nav className="main-actions" aria-label="What to do">
-      <button onClick={s.toggleRecon} aria-pressed={s.reconOpen} title="Find enemy targets with satellites, spy planes and drones">
+      <button onClick={show(s.reconOpen, s.toggleRecon)} aria-pressed={s.reconOpen} title="Find enemy targets with satellites, spy planes and drones">
         <span className="step-num">1</span>Find targets{found ? <span className="badge">{found} found</span> : null}
       </button>
-      <button onClick={s.strike ? s.cancelStrike : s.openStrike} aria-pressed={!!s.strike} title="Pick targets; the game suggests aircraft and weapons">
+      <button onClick={show(!!s.strike, s.strike ? s.cancelStrike : s.openStrike)} aria-pressed={!!s.strike} title="Pick targets; the game suggests aircraft and weapons">
         <span className="step-num">2</span>Strike
       </button>
       <button onClick={s.toggleResults} aria-pressed={s.resultsOpen} className={incoming ? "warn" : ""} title="What happened and why: your strikes, enemy waves, losses">
         <span className="step-num">3</span>Results{incoming ? <span className="badge warn">{incoming} incoming</span> : null}
       </button>
       <span className="divider" />
-      <button onClick={sheet} aria-pressed={!!s.sheetId} title="Each country's forces: aircraft, missiles, air defence, bases">Country forces</button>
+      <button onClick={show(!!s.sheetId, sheet)} aria-pressed={!!s.sheetId} title="Each country's forces: aircraft, missiles, air defence, bases">Country forces</button>
     </nav>
   );
 }
@@ -163,6 +172,18 @@ function TimeControls() {
   const s = useUi();
   const next = nextArrival(s.deployment);
   const busy = !!s.draft || !!s.photoDraft || !!s.strike;
+  if (s.turns) {
+    // Two players: the clock runs only after both have planned.
+    const last = s.turns.who !== (s.war?.choice.player ?? "A");
+    return (
+      <div className="time-controls" role="group" aria-label="Game time">
+        <span className="clock" title="Game time since the start">{formatClock(s.deployment.timeS)}</span>
+        <span className="turn-who" title={`Turn ${s.turns.round}. The clock runs ${s.turns.hours} h after both have planned.`}><span className="dot" style={{ background: SIDE_COLORS[s.turns.who].you }} />{s.setup[s.turns.who].name}</span>
+        <button className="play" onClick={s.endTurn} disabled={busy} title={busy ? "Launch or close the plan you are making first" : last ? `Both have planned then: the clock runs ${s.turns.hours} h` : "Hand the computer to the other player"}>End turn</button>
+        {!s.war && <button onClick={s.stopTurns} title="Back to one player">Stop taking turns</button>}
+      </div>
+    );
+  }
   return (
     <div className="time-controls" role="group" aria-label="Game time">
       <span className="clock" title="Game time since the start">{formatClock(s.deployment.timeS)}</span>

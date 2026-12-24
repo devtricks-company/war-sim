@@ -36,6 +36,8 @@ export const OMN: CountryForces = {
     "Prefers to stay out of the fighting and keep talks with Iran going.",
     "Defends its own territory; allows allied use of bases.",
   ],
+  playbook: { posture: "defend", scouts: 0, hides: false, decoys: 0, saveBelow: 0.7, wants: {}, guards: ["air", "naval"] },
+  politics: { stays: false, support: 45, why: "Prefers to stay out of the fighting and passes messages between the two sides." },
   sinceThen: [
     "Oman joined the coalition against Iran; its southern bases support the US Navy's blockade.",
   ],
@@ -44,6 +46,6 @@ export const OMN: CountryForces = {
     { title: "Royal Air Force of Oman (Wikipedia, inventory from FlightGlobal 2026)", url: RAFO, date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/OM/", date: "2026-12-16" },
   ],
-  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
-  approved: null,
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and approved again on 23 Dec 2026. */
+  approved: "2026-12-23",
 };

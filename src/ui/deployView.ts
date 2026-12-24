@@ -27,7 +27,7 @@ export function baseSide(d: Deployment, setup: WarSetup, b: DBase): Side | undef
  * bases are public, but a base built during the war or a group at sea must be found first, and then
  * shows where it was seen. What is inside shows once a sensor has looked.
  */
-export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string | null, intel?: Readonly<Record<string, Contact>>, specUnit: string | null = null): BaseMarker[] {
+export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string | null, intel?: Readonly<Record<string, Contact>>, specUnit: string | null = null, closed: ReadonlySet<string> = new Set()): BaseMarker[] {
   const seen = visibleSides(setup);
   const out: BaseMarker[] = [];
   const occupied = occupiedBases(d);
@@ -48,7 +48,7 @@ export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string |
     const badge = !known ? (contact?.contents ? (seenAircraft ? `${seenAircraft}?` : "seen") : "") : b.atSea ? (b.capacity.aircraft || used.aircraft ? `${used.aircraft} ac` : "") : used.aircraft ? `${used.aircraft}` : "";
     out.push({
       id: b.id,
-      name: `${b.name} (${owner.name})`,
+      name: `${b.name} (${owner.name})${closed.has(b.id) ? known ? ": closed, being repaired" : ": probably closed, being repaired" : ""}`,
       lat: pos.lat,
       lon: pos.lon,
       icon: b.atSea ? "⛴" : ICON[b.kind],
@@ -58,6 +58,7 @@ export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string |
         b.id === selectedId ? "selected" : "",
         b.readyAtS > d.timeS ? "building" : "",
         b.atSea ? "sea" : "",
+        closed.has(b.id) ? "closed" : "",
       ].join(" "),
       badge,
       ...(known ? mainIcon(d, b) : {}),

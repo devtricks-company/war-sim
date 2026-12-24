@@ -105,11 +105,13 @@ function tankerLine(w: World, changed: Iterable<Mission>): string | null {
 }
 
 /** Cancelling one mission that is not part of a strike package. */
-function planMissionCancel(w: World, id: string): Outcome<CancelPlan> {
+function planMissionCancel(w: World, id: string, note?: string): Outcome<CancelPlan> {
   const m = w.missions[id];
   if (!m) return { ok: false, reason: "Unknown mission." };
   const t = w.timeS;
   const target = opTargetOf(m);
+  // With a note the game itself calls off this one mission; the rest of its strike goes ahead.
+  if (m.op && target && note) return callOff(w, [m], m.name, m.aim?.name ?? "the target", note, m.op);
   if (m.op && target) return planStrikeCancel(w, { op: m.op, target });
   if (m.cancelled) return { ok: false, reason: `${m.name} is already cancelled.` };
   if (m.lost && m.lost.s <= t) return { ok: false, reason: `${m.name} was shot down.` };
@@ -117,9 +119,9 @@ function planMissionCancel(w: World, id: string): Outcome<CancelPlan> {
   if (m.kind === "tanker") {
     if (m.oneWay) return { ok: false, reason: "These tankers fly with aircraft that are moving to another base. A move cannot be cancelled." };
     const served = Object.values(w.missions).find((x) => x.tanker === m.id && !x.cancelled);
-    return served ? planMissionCancel(w, served.id) : { ok: false, reason: `${m.name} is already on its way home.` };
+    return served ? planMissionCancel(w, served.id, note) : { ok: false, reason: `${m.name} is already on its way home.` };
   }
-  const head = `${m.name} cancelled at ${clockText(t)}.`;
+  const head = note ?? `${m.name} cancelled at ${clockText(t)}.`;
   const done = (part: Partial<CancelPlan> & { missions: Mission[]; lines: string[] }): Outcome<CancelPlan> => {
     const why = `${head} ${part.lines.join(" ")}`;
     return { ok: true, why, value: { removed: [], back: [], turned: [], grounded: [], notFired: [], tooLate: [], targetName: m.name, what: m.name, why, ...part } };
@@ -140,7 +142,10 @@ function planMissionCancel(w: World, id: string): Outcome<CancelPlan> {
   const cargoText = m.cargo ? `${m.cargo.amount} ${eqName(m.cargo.weapon)}` : "";
   const fromName = m.cargo ? w.deployment.bases[m.cargo.from]?.name ?? m.cargo.from : "";
   // Weapons a cargo flight has not picked up yet go back into the pick-up base's store at once.
-  const cargoBack: CancelPlan["back"] = m.cargo ? [{ country: m.country, base: m.cargo.from, weapon: m.cargo.weapon, count: m.cargo.amount, inStock: true }] : [];
+  // (interceptors for an ally: into its own country's stock).
+  const cargoBack: CancelPlan["back"] = !m.cargo ? [] : m.cargo.gift
+    ? [{ country: m.country, base: null, weapon: m.cargo.weapon, count: m.cargo.amount }]
+    : [{ country: m.country, base: m.cargo.from, weapon: m.cargo.weapon, count: m.cargo.amount, inStock: true }];
   const n = plural(m.count, "aircraft", "aircraft");
   const it = m.count === 1;
   const stamp = (x: Mission): Mission => ({ ...x, cancelled: { s: t, why: x.why, back: false } });
@@ -181,6 +186,13 @@ function planStrikeCancel(w: World, o: StrikeCancelOrder): Outcome<CancelPlan> {
   const all = strikeMissions(w, o);
   if (all.length === 0) return { ok: false, reason: `${o.op} has no strike on that target.` };
   const targetName = all.find((m) => m.aim && m.aim.targetId === o.target)?.aim?.name ?? all.find((m) => m.aim)?.aim?.name ?? "the target";
+  const what = `${o.op}'s strike on ${targetName}`;
+  return callOff(w, all, what, targetName, `${what} cancelled at ${clockText(t)}.`, o.op);
+}
+
+/** Works out calling off these missions of a strike: all of a strike the player cancels, or one flight that cannot go. */
+function callOff(w: World, all: readonly Mission[], what: string, targetName: string, head: string, op: string): Outcome<CancelPlan> {
+  const t = w.timeS;
   const turned: Mission[] = [], grounded: Mission[] = [], notFired: Mission[] = [], tooLate: Mission[] = [];
   const removed: string[] = [];
   const back: CancelPlan["back"] = [];
@@ -188,8 +200,6 @@ function planStrikeCancel(w: World, o: StrikeCancelOrder): Outcome<CancelPlan> {
   let wk = w;
   const lostBy = (m: Mission, s: number) => !!m.lost && m.lost.s <= s;
   const stamp = (m: Mission, why: string, weaponsOnBoard: boolean): Mission => ({ ...m, cancelled: { s: t, why, back: weaponsOnBoard } });
-  const what = `${o.op}'s strike on ${targetName}`;
-  const head = `${what} cancelled at ${clockText(t)}.`;
 
   for (const m0 of all) {
     const m = changed.get(m0.id) ?? m0;
@@ -237,7 +247,7 @@ function planStrikeCancel(w: World, o: StrikeCancelOrder): Outcome<CancelPlan> {
   if (!turned.length && !grounded.length && !notFired.length) {
     return { ok: false, reason: tooLate.length
       ? `Too late to cancel: ${weaponsText(tooLate)} already in the air, and everything else has struck or is on its way home.`
-      : `Nothing left to cancel: ${o.op} has already struck ${targetName}.` };
+      : `Nothing left to cancel: ${op} has already struck ${targetName}.` };
   }
 
   const lines: string[] = [];
@@ -265,7 +275,19 @@ function weaponsText(ms: Mission[]): string {
 
 /** Cancels a strike or a mission (see planCancel). */
 export function orderCancel(w: World, o: CancelOrder): Outcome<World> {
-  const p = planCancel(w, o);
+  return carryOut(w, planCancel(w, o));
+}
+
+/**
+ * The game calls one mission off, whatever strike it belongs to: its base was closed before it could
+ * take off, or its country left the war. `note` says why. Unchanged when nothing can be called back.
+ */
+export function callHome(w: World, id: string, note: string): World {
+  const r = carryOut(w, planMissionCancel(w, id, note));
+  return r.ok ? r.value : w;
+}
+
+function carryOut(w: World, p: Outcome<CancelPlan>): Outcome<World> {
   if (!p.ok) return p;
   const missions = { ...w.missions };
   for (const m of p.value.missions) missions[m.id] = m;
@@ -276,7 +298,13 @@ export function orderCancel(w: World, o: CancelOrder): Outcome<World> {
     if (!b.inStock) stocks = { ...stocks, [b.country]: { ...stocks[b.country], [b.weapon]: (stocks[b.country]?.[b.weapon] ?? 0) + b.count } };
     if (b.base) depots = changeDepot(depots, b.base, b.country, b.weapon, b.count);
   }
-  return { ok: true, value: { ...w, missions, stocks, depots }, why: p.why };
+  // Missiles a ship did not fire are still in their cells.
+  let cellsUsed = w.cellsUsed;
+  for (const m of p.value.notFired) {
+    const used = cellsUsed?.[m.unit];
+    if (used) cellsUsed = { ...cellsUsed, [m.unit]: Math.max(0, used - m.count) };
+  }
+  return { ok: true, value: { ...w, missions, stocks, depots, ...(cellsUsed ? { cellsUsed } : {}) }, why: p.why };
 }
 
 /** Whether a strike or a mission can still be cancelled now. */

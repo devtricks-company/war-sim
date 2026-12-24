@@ -1,6 +1,6 @@
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { NE, OA, TODAY, W, WAF } from "./sources";
+import { NE, OA, TODAY, W, WAF, MADE, SUPPLY_READ } from "./sources";
 
 /**
  * Qatar on 20 Dec 2026, ten months into the Iran war (until 18 Dec 2026 this file described
@@ -39,6 +39,10 @@ export const QAT: CountryForces = {
     { equipment: "nasams", count: r(30, 100, W("NASAMS"), { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply" }) },
     { equipment: "storm-shadow", count: r(30, 80, W("Storm_Shadow"), { estimate: true, note: "bought with the Rafales" }) },
   ],
+  /** What comes in each day (step 11). */
+  supply: [
+    { equipment: "patriot-pac3", perDay: n(0.3, MADE.qatarPatriot, { estimate: true, date: SUPPLY_READ, note: "Game estimate: this country's part of the 620 built in 2025 for all buyers (about 1.7 a day); about 500 for Qatar were approved in May 2026" }) },
+  ],
   strengths: [
     "108 modern fighters bought in the last ten years.",
     "Al Udeid brings US command, tankers and bombers next door.",
@@ -54,6 +58,8 @@ export const QAT: CountryForces = {
     "Avoids striking Iran; defends and supports the US from its bases.",
     "Keeps diplomatic contact with Iran open.",
   ],
+  playbook: { posture: "defend", scouts: 0, hides: false, decoys: 0, saveBelow: 0.7, wants: {}, guards: ["air", "oil"] },
+  politics: { stays: false, support: 60, why: "Keeps talking to Iran and shares a gas field with it; it hosts the largest US base." },
   sinceThen: [
     "Qatar joined the coalition against Iran. A ballistic missile fell on Al Udeid in early Mar 2026, and Ras Laffan was struck.",
     "Qatar says its F-15QAs shot down two Iranian Su-24s.",
@@ -64,6 +70,6 @@ export const QAT: CountryForces = {
     { title: "MIM-104 Patriot (Wikipedia): operator purchases", url: PATRIOT, date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/QA/", date: "2026-12-16" },
   ],
-  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
-  approved: null,
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and approved again on 23 Dec 2026. */
+  approved: "2026-12-23",
 };

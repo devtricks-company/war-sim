@@ -1,5 +1,5 @@
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, isControlled } from "../data";
-import { busyCount, damageSummary, roomUsed, unitsAt, weaponsFor, type DUnit } from "../sim";
+import { SORTIE_RULES, busyCount, cellsLeft, damageSummary, isTired, roomUsed, shipCells, unitsAt, weaponsFor, type DUnit, type World } from "../sim";
 import { BaseDamageBlock } from "./Damage";
 import { baseSide, formatClock, formatDuration, visibleSides } from "./deployView";
 import { useState } from "react";
@@ -12,13 +12,15 @@ import { opensSpec, useSpecSelected } from "./opensSpec";
 import { TypeIcon } from "./TypeIcon";
 import { StrikesOnTheWay } from "./CancelStrike";
 import { BASE_KIND } from "./BaseDrawer";
+import { WorkingOrder } from "./Repairs";
+import { canHide, coverText } from "./StandingOrders";
 
 const ROOM: [keyof ReturnType<typeof roomUsed>, string][] = [
   ["aircraft", "Aircraft"], ["launchers", "Launchers"], ["airDefence", "Air defence batteries"], ["ships", "Ships"],
 ];
 
 export function BasePanel() {
-  const { deployment: d, world, setup, selectedBaseId, selectBase, startMove, startSail, startSailShip, movingUnitId, sailingUnitId, flyToPoint, startDraft, startPhoto, intelView, toggleRecon, reconOpen, addStrikeTargetById, openBase, specBase, specId, specContact } = useUi();
+  const { deployment: d, world, setup, selectedBaseId, selectBase, startMove, startSail, startSailShip, movingUnitId, sailingUnitId, flyToPoint, startDraft, startPhoto, intelView, toggleRecon, reconOpen, addStrikeTargetById, openBase, specBase, specId, specContact, hideLaunchers } = useUi();
   const b = selectedBaseId ? d.bases[selectedBaseId] : undefined;
   if (!b) return null;
   const owner = d.countries[b.country]!;
@@ -70,6 +72,7 @@ export function BasePanel() {
             ) : (
               <p className="hint">Enemy base. Its position is public, but what is stationed here is unknown until your reconnaissance looks: a satellite photo, a spy plane or a drone.</p>
             )}
+            <WorkingOrder b={b} known={false} side={intelSideOf({ setup, intelView })} />
             <BaseDamageBlock b={dmg} dep={world.deployment} mine={false} />
             <StrikesOnTheWay target={`base:${b.id}`} />
             <div className="row">
@@ -82,6 +85,7 @@ export function BasePanel() {
       })() : (
         <>
           {!everything && <button className="see-all" onClick={() => openBase(b.id)}>Photos, equipment and what it can do</button>}
+          <WorkingOrder b={b} known side={side!} />
           <table className="room">
             <tbody>
               {ROOM.filter(([k]) => b.capacity[k] > 0 || used[k] > 0).map(([k, label]) => (
@@ -100,11 +104,12 @@ export function BasePanel() {
             <ul className="units">
               {here.map((u) => (
                 <UnitRow key={u.id} u={u} yours={yours} moving={movingUnitId === u.id} onMove={(n) => { startMove(u.id, n); backToWar(); }}
-                  busy={busyCount(world, u.id)}
+                  busy={busyCount(world, u.id)} state={unitState(world, u)}
                   sail={u.cls === "ship" && !b.move ? shipSail(u, here.length > 1, b.atSea, b.readyAtS > d.timeS, sailingUnitId === u.id, () => startSailShip(u.id)) : undefined}
                   onMission={u.cls === "aircraft" ? () => startDraft(u.id, "flight") : u.cls === "space" ? () => startPhoto(u.id) : undefined}
                   missionLabel={u.cls === "space" ? "Photo" : "Mission"}
-                  onFire={(u.cls === "launcher" || u.cls === "ship") && weaponsFor(world, u.id).length > 0 ? () => startDraft(u.id, "launch") : undefined} />
+                  onFire={(u.cls === "launcher" || u.cls === "ship") && weaponsFor(world, u.id).length > 0 ? () => startDraft(u.id, "launch") : undefined}
+                  cover={yours && canHide(world, u) ? { text: coverText(world, u.id), on: !!world.cover?.[u.id]?.on, toggle: () => hideLaunchers([u.id], !world.cover?.[u.id]?.on) } : undefined} />
               ))}
             </ul>
           )}
@@ -159,9 +164,18 @@ export function shipSail(u: DUnit, others: boolean, atSea: boolean, notReady: bo
   };
 }
 
-function UnitRow({ u, yours, moving, onMove, busy, onMission, onFire, missionLabel, sail }: {
-  u: DUnit; yours: boolean; moving: boolean; onMove: (count?: number) => void; busy: number; onMission?: (() => void) | undefined; onFire?: (() => void) | undefined; missionLabel: string;
+/** What holds a unit back now: tired crews, or a ship with few missiles left. Null when nothing does. */
+function unitState(w: World, u: DUnit): { text: string; why: string } | null {
+  if (u.cls === "aircraft" && isTired(w, u.id)) return { text: "crews are tired", why: `They flew about once per aircraft in 24 hours, so every flight that lands now rests ${SORTIE_RULES.restH} hours.` };
+  if (u.cls === "ship" && (w.cellsUsed?.[u.id] ?? 0) > 0) return { text: `${cellsLeft(w, u)} of ${shipCells(u)} missiles left`, why: "A ship cannot reload at sea: it takes on new missiles in a friendly port." };
+  return null;
+}
+
+function UnitRow({ u, yours, moving, onMove, busy, state, onMission, onFire, missionLabel, sail, cover }: {
+  u: DUnit; yours: boolean; moving: boolean; onMove: (count?: number) => void; busy: number; state: { text: string; why: string } | null; onMission?: (() => void) | undefined; onFire?: (() => void) | undefined; missionLabel: string;
   sail?: ShipSail | undefined;
+  /** Launchers: hidden or not, and the button to change it. */
+  cover?: { text: string; on: boolean; toggle: () => void } | undefined;
 }) {
   const e = EQUIPMENT_BY_ID.get(u.equipment);
   const openSpec = useUi((st) => st.openSpec);
@@ -178,10 +192,11 @@ function UnitRow({ u, yours, moving, onMove, busy, onMission, onFire, missionLab
     >
       <button className={`unit-icon${specSelected ? " selected" : ""}`} {...opensSpec(() => openSpec(u.equipment, u.id))} title="Show its specification" aria-label={`Specification of ${e?.name ?? u.equipment}`} dangerouslySetInnerHTML={{ __html: equipmentIcon(u.equipment) }} />
       <span className="cnt">{u.count}</span>
-      <span className="nm">{u.name}<span className="sub">{e?.name}{busy ? ` · ${busy} busy` : ""}</span>{e?.kind === "ship" && !!e.aircraft && <span className="sub with-group">Leads this group: its aircraft fly from it.</span>}</span>
+      <span className="nm">{u.name}<span className="sub">{e?.name}{busy ? ` · ${busy} away or resting` : ""}</span>{state && <span className="sub cover-state" title={state.why}>{state.text}</span>}{cover && <span className="sub cover-state">Now {cover.text}</span>}{e?.kind === "ship" && !!e.aircraft && <span className="sub with-group">Leads this group: its aircraft fly from it.</span>}</span>
       <span className="acts">
         {yours && onMission && <button className="mini go" onClick={onMission} disabled={u.count < 1}>{missionLabel}</button>}
         {yours && onFire && <button className="mini go" onClick={onFire}>Fire</button>}
+        {cover && <button className="mini" onClick={cover.toggle} title={cover.on ? "Bring them out: ready to fire at once after one hour, and easier to find" : "Hide them in tunnels and under nets between launches: about half as easy to find, but one hour to come out before firing"}>{cover.on ? "Bring out" : "Hide"}</button>}
         {yours && sail && <button className="mini" onClick={sail.onClick} disabled={sail.disabled} title={sail.title}>{sail.label}</button>}
         {canMove && u.count > 1 && <input className="count-in" type="number" min={1} max={u.count} value={Math.min(n, u.count)} onChange={(ev) => setN(Number(ev.target.value))} title="How many to move" aria-label="How many to move" />}
         {canMove && <button className="mini" onClick={() => onMove(count < u.count ? count : undefined)}>{moving ? "Pick a base" : "Move"}</button>}

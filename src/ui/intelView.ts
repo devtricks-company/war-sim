@@ -1,7 +1,7 @@
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, sideOf } from "../data";
 import { equipmentIcon, flightIcon, type BaseMarker, type IntelRing, type MissionDot } from "../render";
 import { airPicture, enemyTargets, sensorOf, stillThere, type Contact, type LatLon, type World } from "../sim";
-import { formatDuration } from "./deployView";
+import { formatDuration, visibleSides } from "./deployView";
 import { intelSideOf, sidesOf, type useUi } from "./store";
 
 type State = ReturnType<typeof useUi.getState>;
@@ -53,7 +53,7 @@ export function contactMarkers(s: State): BaseMarker[] {
       const known = s.world.intel[side].contacts[g.id];
       const found = !!known && known.goneS === null && Math.hypot(known.lat - g.pos.lat, known.lon - g.pos.lon) < 0.02;
       out.push({
-        id: `truth:${g.id}`, name: `Really here: ${g.name}${found ? " · you knew" : " · you did not know"}`,
+        id: `truth:${g.id}`, name: `Really here: ${g.name}${g.decoy ? " (dummies)" : ""}${found ? " · you knew" : " · you did not know"}`,
         lat: g.pos.lat, lon: g.pos.lon, icon: g.cls === "air-defence" ? "◎" : "▲",
         cls: ["contact", "truth", found ? "found" : "missed"].join(" "), badge: String(g.count), priority: 400,
       });
@@ -100,7 +100,7 @@ export function intelRings(s: State): IntelRing[] {
 /** Enemy aircraft and missiles your flying radars and ground radars see now, as red silhouettes; a click opens their drawer. */
 export function enemyTrackDots(s: State, t: number): MissionDot[] {
   const side = intelSideOf(s);
-  if (s.setup.control.mode === "both" || s.war?.phase === "replay") return []; // both sides are drawn in full already
+  if (visibleSides(s.setup).size === 2 || s.war?.phase === "replay") return []; // both sides are drawn in full already
   return airPicture(s.world, side, sidesOf(s.setup), t).map((a) => {
     const selected = a.id === s.selectedMissionId;
     return {

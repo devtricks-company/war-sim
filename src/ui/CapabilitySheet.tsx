@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import {
-  EQUIPMENT_BY_ID, FORCES, FORCES_BY_MAP_ID, GROUP_TITLES, groupOf, sheetTotals, sideOf,
+  EQUIPMENT_BY_ID, FORCES, FORCES_BY_ISO, FORCES_BY_MAP_ID, GROUP_TITLES, groupOf, playbookLines, sheetTotals, sideOf,
   type CountryForces, type SheetGroup, type Sourced, type Total,
 } from "../data";
 import { useUi } from "./store";
@@ -116,6 +116,24 @@ function Sheet({ c }: { c: CountryForces }) {
           <ul>{c.weaknesses.map((s) => <li key={s}>{s}</li>)}</ul>
           <h2>How the computer plays it</h2>
           <ul>{c.doctrine.map((s) => <li key={s}>{s}</li>)}</ul>
+          <p className="hint">In the game the computer does this with it (game settings, not measured facts):</p>
+          <ul className="playbook">{playbookLines(c.playbook, (iso) => FORCES_BY_ISO.get(iso)?.name ?? iso).map((s) => <li key={s}>{s}</li>)}</ul>
+          <h2>What comes in</h2>
+          {(c.supply ?? []).length === 0 ? <p className="hint">Nothing new reaches it during a war of a few days.</p> : (
+            <table className="stocks supply">
+              <caption>New missiles, drones and interceptors a day. During a war they arrive every morning.</caption>
+              <tbody>
+                {c.supply!.map((s) => (
+                  <tr key={s.equipment}>
+                    <td className="n">{s.perDay.value < 0.8 && !s.perDay.range ? <>1 in <Num s={{ ...s.perDay, value: Math.round(2 / s.perDay.value) / 2 }} /> days</> : <Num s={s.perDay} />}</td>
+                    <td title={EQUIPMENT_BY_ID.get(s.equipment)?.summary}>{EQUIPMENT_BY_ID.get(s.equipment)?.name}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <h2>How long it stays in the war</h2>
+          <p className="stay"><b>{c.politics.stays ? "It never leaves." : `Support for the war at the start: ${c.politics.support} of 100. Hits on its soil lower it, and at 0 it leaves.`}</b> {c.politics.why}</p>
           {c.sinceThen.length > 0 && (
             <>
               <h2>The war so far</h2>

@@ -4,10 +4,17 @@
  * A war has attack goals (destroy launchers, hit missile bases) and limits (bases of yours badly hit,
  * aircraft lost). Meeting every attack goal wins at once; breaking a limit loses at once; when time
  * runs out without the goals met, the war is lost. The score shows how close it was.
+ *
+ * Goals are counted with the sides from the start of the war: a base of a country that has left still counts.
+ *
+ * The goals belong to one side, the attacker. Seen from the other side the same war is turned round: it
+ * wins when the time runs out or when it breaks one of the attacker's limits, and loses when every
+ * attack goal is met (step 10). One side's victory is always the other side's defeat.
  */
 import type { Campaign, GoalDef } from "../data";
 import type { Side, SideOf } from "./deployment";
 import type { World } from "./missions";
+import { canLeave, leftOf } from "./politics";
 
 export interface GoalState {
   kind: GoalDef["kind"];
@@ -17,6 +24,8 @@ export interface GoalState {
   /** 0 to 1: how far an attack goal is; for a limit, how much of it is used up. */
   progress: number;
   limit: boolean;
+  /** A goal of the enemy's, to be stopped: `progress` is how far the enemy is. */
+  enemy?: true;
   met: boolean;
   broken: boolean;
 }
@@ -82,8 +91,35 @@ function basesHit(w: World, side: Side, sideOf: SideOf, share: number, kinds: st
   return n;
 }
 
-export function warStatus(w: World, c: Campaign, sideOf: SideOf, startS: number): WarStatus {
-  const me = c.player;
+/** Where the war stands for one side: the campaign's player unless another is given. */
+export function warStatus(w: World, c: Campaign, sideOf: SideOf, startS: number, viewer: Side = c.player): WarStatus {
+  const a = attackerStatus(w, c, sideOf, startS);
+  return viewer === c.attacker ? a : defenderView(w, c, sideOf, a);
+}
+
+/** The war as the other side sees it: the enemy's goals to stop, and its limits to break. */
+function defenderView(w: World, c: Campaign, sideOf: SideOf, a: WarStatus): WarStatus {
+  const total = launcherCount(w, other(c.attacker), sideOf).total;
+  const goals: GoalState[] = c.goals.map((g, i) => {
+    const st = a.goals[i]!;
+    switch (g.kind) {
+      case "launchers": return { ...st, limit: true, enemy: true, met: !st.met, text: `The enemy wants to destroy ${g.count} of your ${total} missile and drone launchers` };
+      case "bases": return { ...st, limit: true, enemy: true, met: !st.met, text: `The enemy wants to hit ${pct(g.share)} of the aim points at ${g.count} of your ${g.baseKinds.join(" or ")} bases` };
+      case "defend": { const n = parseInt(st.now, 10); return { kind: g.kind, limit: false, met: st.broken, broken: false, text: `Hit ${g.count + 1} enemy bases badly (${pct(g.share)} or more of their aim points)`, now: `${n} of ${g.count + 1}`, progress: Math.min(1, n / (g.count + 1)) }; }
+      case "aircraft": { const n = parseInt(st.now, 10); return { kind: g.kind, limit: false, met: st.broken, broken: false, text: `Destroy ${g.max + 1} enemy aircraft, in the air or on the ground`, now: `${n} of ${g.max + 1}`, progress: Math.min(1, n / (g.max + 1)) }; }
+      case "coalition": { const n = parseInt(st.now, 10); return { kind: g.kind, limit: false, met: st.broken, broken: false, text: `Make ${g.max + 1} countries leave the enemy's coalition`, now: `${n} of ${g.max + 1}`, progress: Math.min(1, n / (g.max + 1)) }; }
+    }
+  });
+  const outcome: WarOutcome = a.outcome === "playing" ? "playing" : a.outcome === "victory" ? "defeat" : "victory";
+  const forced = goals.find((g) => !g.limit && g.met);
+  const reason = outcome === "defeat" ? "The enemy met every goal it had."
+    : outcome === "victory" ? (forced ? `The enemy had to stop. ${forced.text}: ${forced.now}.` : "You held out until the time ran out, and the enemy did not meet its goals.")
+    : "";
+  return { ...a, goals, outcome, reason, score: 100 - a.score };
+}
+
+function attackerStatus(w: World, c: Campaign, sideOf: SideOf, startS: number): WarStatus {
+  const me = c.attacker;
   const enemy = other(me);
   const goals: GoalState[] = c.goals.map((g) => {
     switch (g.kind) {
@@ -102,6 +138,11 @@ export function warStatus(w: World, c: Campaign, sideOf: SideOf, startS: number)
       case "aircraft": {
         const n = aircraftLost(w, me);
         return { kind: g.kind, limit: true, text: `Lose no more than ${g.max} aircraft`, now: `${n} of ${g.max}`, progress: Math.min(1, n / g.max), met: n <= g.max, broken: n > g.max };
+      }
+      case "coalition": {
+        const n = leftOf(w, me).length;
+        const could = Object.entries(w.deployment.countries).filter(([iso, x]) => sideOf(x.mapId) === me && canLeave(iso)).length;
+        return { kind: g.kind, limit: true, text: `No more than ${g.max} of your ${could} partners leave the war`, now: `${n} of ${g.max}`, progress: Math.min(1, n / g.max), met: n <= g.max, broken: n > g.max };
       }
     }
   });

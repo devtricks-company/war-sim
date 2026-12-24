@@ -1,6 +1,6 @@
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { NE, OA, TODAY, W, WAF } from "./sources";
+import { NE, OA, TODAY, W, WAF, MADE, SUPPLY_READ } from "./sources";
 
 /**
  * United Arab Emirates on 20 Dec 2026, ten months into the Iran war (until 18 Dec 2026 this file described
@@ -47,6 +47,10 @@ export const ARE: CountryForces = {
     { equipment: "km-sam", count: r(0, 100, W("KM-SAM"), { estimate: true }) },
     { equipment: "pantsir-s1", count: r(250, 450, W("Pantsir_missile_system"), { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply" }) },
   ],
+  /** What comes in each day (step 11). */
+  supply: [
+    { equipment: "patriot-pac3", perDay: n(0.2, MADE.pac3, { estimate: true, date: SUPPLY_READ, note: "Game estimate: this country's part of the 620 built in 2025 for all buyers (about 1.7 a day)" }) },
+  ],
   strengths: [
     "Modern US and French fighters and its own airborne radar (GlobalEye).",
     "THAAD and Patriot cover the main cities; the US adds more at Al Dhafra.",
@@ -62,6 +66,11 @@ export const ARE: CountryForces = {
     "Prefers to defend rather than strike Iran directly; strikes only alongside the US.",
     "Uses THAAD for ballistic missiles aimed at cities, Patriot for the rest, Pantsir for drones.",
   ],
+  playbook: {
+    posture: "defend", joins: true, scouts: 0, hides: false, decoys: 0, saveBelow: 0.7,
+    wants: {}, guards: ["air", "oil", "naval"],
+  },
+  politics: { stays: false, support: 80, why: "Struck itself and close to the US, but its trade and cities depend on calm." },
   sinceThen: [
     "The UAE joined the coalition against Iran. Iranian missiles and drones were fired at Al Dhafra, Abu Dhabi and Dubai; a THAAD radar was hit on 1-2 Mar 2026.",
     "By 29 Mar 2026 the UAE had used about 75% of its Patriot missiles (analysis quoted by Wikipedia).",
@@ -73,6 +82,6 @@ export const ARE: CountryForces = {
     { title: "THAAD (Wikipedia): operators", url: W("Terminal_High_Altitude_Area_Defense"), date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/AE/", date: "2026-12-16" },
   ],
-  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
-  approved: null,
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and approved again on 23 Dec 2026. */
+  approved: "2026-12-23",
 };

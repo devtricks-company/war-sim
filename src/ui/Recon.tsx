@@ -10,6 +10,7 @@ import { opensSpec } from "./opensSpec";
 import { TypeIcon } from "./TypeIcon";
 import { intelSideOf, sidesOf, useUi } from "./store";
 import { StrikesOnTheWay } from "./CancelStrike";
+import { SideSwitch } from "./SideSwitch";
 
 /** One line on what each way of finding targets is good and bad at. */
 const TRADE: Record<SensorKind, string> = {
@@ -35,7 +36,8 @@ export function ReconPanel() {
   const contacts = Object.values(intel.contacts).sort((a, b) => b.seenS - a.seenS);
   const groups = contacts.filter((c) => c.kind === "group");
   const bases = contacts.filter((c) => c.kind === "base");
-  const destroyed = contacts.filter((c) => c.destroyedS !== null).length;
+  const destroyed = contacts.filter((c) => c.destroyedS !== null && !c.decoy).length;
+  const dummies = contacts.filter((c) => c.decoy).length;
   const waiting = intel.requests.filter((r) => r.state === "waiting");
   const selected = s.selectedContactId ? intel.contacts[s.selectedContactId] : undefined;
   const coalition = s.setup[side].name;
@@ -47,13 +49,7 @@ export function ReconPanel() {
         <button className="x" onClick={s.toggleRecon} aria-label="Close reconnaissance">×</button>
       </div>
       <div className="muted">What {coalition} knows. Enemy launchers and air defence hide and move; find them before you strike.</div>
-      {s.setup.control.mode === "both" && (
-        <div className="seg small" role="radiogroup" aria-label="Whose intelligence">
-          {(["A", "B"] as const).map((x) => (
-            <button key={x} role="radio" aria-checked={side === x} onClick={() => s.setIntelView(x)}>{s.setup[x].name}</button>
-          ))}
-        </div>
-      )}
+      <SideSwitch />
 
       {selected && <ContactCard c={selected} />}
 
@@ -79,7 +75,7 @@ export function ReconPanel() {
         </>
       )}
 
-      <h3 className="sub-h">Found: {groups.length} hidden group{groups.length === 1 ? "" : "s"}, {bases.length} base{bases.length === 1 ? "" : "s"} looked into{destroyed ? `, ${destroyed} destroyed` : ""}</h3>
+      <h3 className="sub-h">Found: {groups.length} hidden group{groups.length === 1 ? "" : "s"}, {bases.length} base{bases.length === 1 ? "" : "s"} looked into{destroyed ? `, ${destroyed} destroyed` : ""}{dummies ? `, ${dummies} were dummies` : ""}</h3>
       {contacts.length === 0 ? <p className="hint">Nothing yet. Enemy bases whose places are public are on the map, but what is inside them, and where the launchers and air defence hide, is unknown.</p> : (
         <ul className="intel-list">
           {contacts.slice(0, 60).map((c) => (
@@ -87,7 +83,7 @@ export function ReconPanel() {
               onClick={() => { s.selectContact(c.id); s.flyToPoint(c.lat, c.lon, 0.08); }}>
               {c.kind === "base" ? <span className={`lvl lvl-${c.level}`}>B</span> : <ContactIcon c={c} />}
               <span className="nm">{c.name}
-                <span className="sub">{c.destroyedS !== null ? `Destroyed ${clockText(c.destroyedS)} · off the map` : <>{levelText(c)} · seen {ago(s.world, c.seenS)} by {c.by}{c.kind === "group" ? ` · ${c.goneS !== null ? "has moved" : `${Math.round(stillThere(c, s.world.timeS) * 100)}% still there`}` : ""}</>}</span>
+                <span className="sub">{c.decoy ? `Not real: seen through ${clockText(c.destroyedS ?? c.seenS)} · off the map` : c.destroyedS !== null ? `Destroyed ${clockText(c.destroyedS)} · off the map` : <>{levelText(c)} · seen {ago(s.world, c.seenS)} by {c.by}{c.kind === "group" ? ` · ${c.goneS !== null ? "has moved" : `${Math.round(stillThere(c, s.world.timeS) * 100)}% still there`}` : ""}</>}</span>
               </span>
             </li>
           ))}
@@ -171,12 +167,13 @@ export function ContactFacts({ c }: { c: Contact }) {
     <>
       <div className="muted">{world.deployment.countries[c.country]?.name} · {levelText(c)} · {pointText(c)}{c.errorKm >= 1 ? ` (within ${Math.round(c.errorKm)} km)` : ""}</div>
       <p>First seen {clockText(c.firstS)}. Last seen {clockText(c.seenS)} ({ago(world, c.seenS)}) by {c.by}.</p>
-      {c.destroyedS !== null && <p className="plan-warn">Destroyed: your crews reported at {clockText(c.destroyedS)} that nothing is left{c.kind === "base" ? " of this group of ships" : ""}. It is no longer drawn on the map.</p>}
+      {c.decoy && <p className="plan-warn">Dummies: these launchers were not real. They are no longer drawn on the map.</p>}
+      {c.destroyedS !== null && !c.decoy && <p className="plan-warn">Destroyed: your crews reported at {clockText(c.destroyedS)} that nothing is left{c.kind === "base" ? " of this group of ships" : ""}. It is no longer drawn on the map.</p>}
       {c.kind === "group" && c.destroyedS === null && (
         <p className={c.goneS !== null || still < 0.5 ? "plan-warn" : ""}>
           {c.goneS !== null
             ? `Gone: a look at ${clockText(c.goneS)} found the place empty. Find it again before you strike.`
-            : `Chance it is still there: ${Math.round(still * 100)}%. ${c.cls === "air-defence" ? "Air defence batteries" : "Launcher groups"} move about every ${c.cls === "air-defence" ? 12 : 8} hours.`}
+            : `Chance it is still there: ${Math.round(still * 100)}%. ${c.cls === "air-defence" ? "Air defence batteries" : "Launcher groups"} move about every ${c.cls === "air-defence" ? 12 : 8} hours${c.cls === "air-defence" ? "" : ", and after they fire"}.`}
         </p>
       )}
       {c.struck && <p className="struck-line">Last strike: {c.struck}</p>}

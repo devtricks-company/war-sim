@@ -1,6 +1,6 @@
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { NE, OA, TODAY, W, WAF } from "./sources";
+import { NE, OA, TODAY, W, WAF, MADE, SUPPLY_READ } from "./sources";
 
 /**
  * Kuwait on 20 Dec 2026, ten months into the Iran war (until 18 Dec 2026 this file described
@@ -34,6 +34,10 @@ export const KWT: CountryForces = {
     { equipment: "patriot-pac3", count: r(80, 200, PATRIOT, { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply; about 75% used by Mar 2026" }) },
     { equipment: "patriot-pac2", count: r(20, 80, PATRIOT, { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply" }) },
   ],
+  /** What comes in each day (step 11). */
+  supply: [
+    { equipment: "patriot-pac3", perDay: n(0.2, MADE.pac3, { estimate: true, date: SUPPLY_READ, note: "Game estimate: this country's part of the 620 built in 2025 for all buyers (about 1.7 a day)" }) },
+  ],
   strengths: [
     "Fourteen Patriot systems for a very small country: dense cover.",
     "Large US Army presence and supplies at Camp Arifjan.",
@@ -47,16 +51,19 @@ export const KWT: CountryForces = {
     "Protects first: Kuwait City, the oil sites and the US bases.",
     "Defends only; does not strike Iran or Iraq on its own.",
   ],
+  playbook: { posture: "defend", scouts: 0, hides: false, decoys: 0, saveBelow: 0.7, wants: {}, guards: ["air", "army", "oil"] },
+  politics: { stays: false, support: 65, why: "Owes its freedom to the US, but closed its bases and airspace to a US operation earlier in this war." },
   sinceThen: [
     "Kuwait joined the coalition against Iran. The US embassy and Kuwait airport were hit in Mar 2026; Ali Al Salem is still attacked in Dec 2026.",
     "By 29 Mar 2026 Kuwait had used about 75% of its Patriot missiles.",
   ],
   sources: [
+    { title: "Middle East Eye: Gulf states cut US access to airspace and bases (used for the politics setting)", url: "https://www.middleeasteye.net/news/gulf-states-derailed-trumps-project-freedom-cutting-us-access-airspace-bases", date: SUPPLY_READ },
     { title: "2026 Iran war (Wikipedia, what happened from 28 Feb to Dec 2026)", url: W("2026_Iran_war"), date: TODAY },
     { title: "Kuwait Air Force (Wikipedia, inventory from FlightGlobal 2026)", url: KAF, date: "2026-12-16" },
     { title: "MIM-104 Patriot (Wikipedia): operators", url: PATRIOT, date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/KW/", date: "2026-12-16" },
   ],
-  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
-  approved: null,
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and approved again on 23 Dec 2026. */
+  approved: "2026-12-23",
 };

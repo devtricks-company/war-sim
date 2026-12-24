@@ -51,6 +51,13 @@ export const LBN: CountryForces = {
     "Fires at northern Israel when Iran is attacked, mostly rockets with some drones.",
     "Saves precision missiles for Israeli air bases and Haifa.",
   ],
+  playbook: {
+    posture: "answer", scouts: 0, hides: true, decoys: 0, saveBelow: 1,
+    waves: { answerH: 1, gapH: 8, share: 0.1, targets: 2, dronesFirstMin: 10, reserve: 0.3 },
+    wants: { air: 3, naval: 2, "air-defence": 2, army: 1, command: 1 },
+    against: { ISR: 2 }, guards: ["missile", "command"],
+  },
+  politics: { stays: false, support: 75, why: "Hezbollah is weakened, and Lebanon's government wants it out of the war." },
   sinceThen: [
     "A new Israel-Hezbollah war ran alongside the Iran war; 1,000 to 2,500 Hezbollah fighters were killed (estimates differ). A renewed ceasefire was announced on 19 Jun 2026.",
   ],
@@ -58,6 +65,6 @@ export const LBN: CountryForces = {
     { title: "2026 Iran war (Wikipedia, what happened from 28 Feb to Dec 2026)", url: W("2026_Iran_war"), date: TODAY },
     { title: "Hezbollah armed strength (Wikipedia)", url: HAS, date: "2026-12-16" },
   ],
-  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
-  approved: null,
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and approved again on 23 Dec 2026. */
+  approved: "2026-12-23",
 };

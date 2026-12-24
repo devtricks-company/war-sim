@@ -162,6 +162,7 @@ export const AIRCRAFT: Equipment[] = [
   {
     id: "tornado-ids", kind: "aircraft", name: "Panavia Tornado IDS", origin: "GBR", role: "strike", carrier: false, signature: "conventional",
     summary: "Older low-level strike aircraft flown by Saudi Arabia.",
+    groundAttackOnly: true,
     sources: [W("Panavia_Tornado")],
     maxSpeedKmh: n(2400, W("Panavia_Tornado"), { note: "Mach 2.2 at 9,000 m" }),
     cruiseSpeedKmh: n(900, W("Panavia_Tornado"), { estimate: true }),
@@ -198,6 +199,7 @@ export const AIRCRAFT: Equipment[] = [
   {
     id: "su-24mk", kind: "aircraft", name: "Su-24MK Fencer", origin: "RUS", role: "strike", carrier: false, signature: "large",
     summary: "Soviet-era strike bomber, Iran's main long-range attack aircraft.",
+    groundAttackOnly: true,
     sources: [W("Sukhoi_Su-24")],
     maxSpeedKmh: n(1654, W("Sukhoi_Su-24"), { note: "at altitude" }),
     cruiseSpeedKmh: n(900, W("Sukhoi_Su-24"), { estimate: true }),
@@ -216,6 +218,7 @@ export const AIRCRAFT: Equipment[] = [
   {
     id: "su-25", kind: "aircraft", name: "Su-25 Frogfoot", origin: "RUS", role: "strike", carrier: false, signature: "conventional",
     summary: "Armoured ground attack aircraft, flown by Iraq and Iran.",
+    groundAttackOnly: true,
     sources: [W("Sukhoi_Su-25")],
     maxSpeedKmh: n(975, W("Sukhoi_Su-25")),
     cruiseSpeedKmh: n(750, W("Sukhoi_Su-25"), { estimate: true }),

@@ -18,7 +18,7 @@ npm run dev      # starts the game, open the address it prints (usually http://l
   **3 Results** (with how many targets you found and how many enemy weapons are incoming), then
   **Country forces** (the capability sheets). On the right: the game clock, **▶ Play**, the speed
   and **Skip ahead**. ☰ shows or hides the left panel, ⓘ the right one.
-- **Left panel**: in a war, "What to do next", your goals and the two sides; in free play, the war setup.
+- **Left panel**: in a war, "What to do next", your goals, supplies and repairs, your standing orders and the two sides; in free play, the war setup.
 - **Right panel**: whatever you clicked on the map (a base, ship, aircraft or country) and the
   planners. It only shows the parts that are in use.
 - **Map tools** at the top right of the map: Distance, Range ring, Build base, Clear marks, Map or
@@ -236,16 +236,86 @@ catalogue figures.
   chance (`fighterChance`), and 90% of missiles and drones work all the way (`reliability`).
 
 - Missiles and drones that reach a target meet the defending side's air defence, layer by layer:
-  fighters first (against slow drones and cruise missiles, if there was time to scramble), then
+  fighters first (against slow drones and cruise missiles, if they can get there in time), then
   long, medium and short range systems, then point defence. Each threat meets one system per layer.
+- **Fighters must see the missile, take off and fly there before it hits** (`scramble()` in
+  `src/sim/defence.ts`). Cruise missiles and drones fly low, so ground radars see them only about 40 km away
+  (the curve of the Earth hides them), 3 minutes before a Tomahawk hits. A radar plane (E-3, E-2D, GlobalEye,
+  Eitam) based within its own reach of the target sees them up to 400 km away. Take-off needs 10 minutes
+  (`alertMin`), then the fighters fly at their cruise speed. Iran has no radar plane, so its fighters do not
+  stop cruise missiles. Fighters at a closed base stay down, and aircraft made only for attacking the ground
+  (Su-24MK, Su-25, Tornado IDS: `groundAttackOnly`) never go up.
 - Each battery or ship has limited ready rounds, reloads after a while, uses up its country's stock,
   and can only engage so many threats at once, so big salvos get more through.
 - Strike aircraft can be shot down on the way; a jamming aircraft nearby halves the chance.
-- The computer answers strikes (`src/sim/opponent.ts`, `OPPONENT_RULES`): an hour or more after it is
-  struck, it fires a wave of missiles and drones at your military bases and ships, timed to arrive
-  together, then waits a few hours. It never targets cities.
-- **3 Results** in the top bar lists incoming waves, every strike and enemy salvo that landed, and your losses.
-  "Why?" shows every shot with its numbers.
+- The computer answers strikes with waves of missiles and drones at military bases and ships, never
+  at cities. How each country does it is in the next section.
+- **3 Results** in the top bar opens a window over the map: incoming waves and every strike and enemy salvo that
+  landed on the left, the damage report and your losses on the right. "Why?" shows every shot with its numbers.
+  Close it with ×, Esc, a click beside it, or **3 Results** again. The clock keeps running, and the top bar
+  stays free so you can pause it.
+
+**Interceptors on the map** (`src/ui/interceptView.ts`). When missiles or drones come at a base your side
+defends, you see the defence: interceptors climb from the battery, ship or fighters that fire, with a trail and
+the system's name and number of interceptors, and meet the missiles on their way in. An orange flash is a missile
+shot down (it leaves the map there), a grey ring an interceptor that missed, a red flash a missile that landed.
+
+- The counts are the engine's own: `defend()` keeps who fired at which missile in `Mission.intercepts`, the same
+  shots that "Why?" lists. Drawing them changes no result.
+- The engine decides an attack just after it arrives, so the map steps a copy of the world a few minutes ahead
+  to know what to draw, and throws the copy away.
+- Two things are drawn bigger than life so they can be seen. Each fight plays for at least about 3 real seconds,
+  so on fast clock speeds it runs a little behind the clock. And on a wide map the interceptors meet the missiles
+  farther out than they really would; zoom in and they meet them inside the system's real reach.
+- Attacks you skip over with **Skip ahead** are not played. The enemy's interceptors against your missiles are
+  not shown during a war, because they would give away where its batteries hide; the truth replay shows both sides.
+
+## The computer opponent, and who commands what
+
+Since engine 0.21.0 (step 10) the computer plays single countries, not a side. `World.ai` lists the
+countries it plays; a person can command any mix of the others.
+
+**How a country fights** is data: the `playbook` in its country file (`src/data/countries/playbook.ts`
+explains every field). These are game settings, not measured facts, and the capability sheet shows them
+as sentences under "How the computer plays it". The engine only reads the playbook and names no country.
+
+- **Waves** (`src/sim/opponent-waves.ts`): a country that answers fires an hour or more after its side was
+  struck, then waits. It can send drones first to use up interceptors, and keeps a reserve.
+- **Air strikes and scouts** (`src/sim/opponent-air.ts`): a country that attacks keeps drones and spy planes
+  over the places where launchers hide, strikes the groups it has found, and hits a missile base now and
+  then. It does not send a flight whose chance of being shot down, from what it knows, is too high.
+- **Targets by value** (`wantedBases` in `src/sim/opponent.ts`): how much it wants that kind of base and that
+  country, aircraft seen there, launches seen from there, damage already done, and how much of its fire got
+  through before. Never cities, oil or nuclear sites. Ships at sea only while it knows where they are.
+- **No cheating**: it uses only what its own side has found, and the same orders and rules as a person.
+
+**Standing orders** (`src/sim/cover.ts`, `COVER_RULES`), for the computer and for you, in the left panel (all your
+countries), on a country's card, or per launcher unit in a base's panel:
+
+- **Launchers: Hide.** They stay in tunnels and under nets between launches, about half as easy to find. They
+  need an hour to come out before they fire (the game starts that hour when you give the order to fire), and
+  those that fired move to a new place afterwards.
+- **Interceptors: Save them.** Long-range systems leave drones and rockets to fighters and short-range systems
+  when those can take them, and the last 25% are kept for the country's most important bases.
+- **Dummy launchers** are set out by countries whose playbook says so (Iran and Yemen in the example war). They look
+  real until a closer look sees through them (35% each time a new flight or photo finds them) or a strike hits
+  them. Iran's military said in June 2025 that it used decoy launchers (defence-blog.com, 15 Jun 2025,
+  unconfirmed), and Houthi mock-ups were documented in Yemen (armamentresearch.com, 7 Jan 2019). How many
+  there are, and every other number here, is a game value.
+
+**Who commands what.** The start screen asks: the US-led side, the Iran-led side, only some countries of one side
+(the computer plays your allies), or two players. During a war, **Choose** under Sides takes over or hands over a
+country of your side. The side that must be found and struck wins by holding out until the time ends, by hitting 13
+enemy bases badly, or by destroying 26 aircraft. When a person commands it, the attacker may have 12 of its bases
+badly hit instead of 6, because a person fires much more than the computer (`campaignFor` in
+`src/data/campaigns.ts`).
+
+**Two players, one computer.** Each plans in secret; the screen is covered while you change places. After both have
+pressed **End turn** the clock runs 1, 3, 6 or 12 hours (you choose), and each player first reads what happened to
+their side. It also works in free play (**Two players, taking turns** in the setup panel).
+
+Changes of command and standing orders are recorded orders (`control`, `hide`, `fire`), so replays and shared links
+include them. Links made before this step still open, but were made with an older engine, so they can end differently.
 
 ## Electronic warfare (EA-18G Growler)
 
@@ -298,7 +368,7 @@ in `src/sim/strike.ts`, `src/ui/Damage.tsx`, engine 0.13.0).
   parts struck. Each landed strike shows its own hits, share before and after, parts, and what was
   destroyed. A base's panel shows the damage to it.
 - Aircraft destroyed on the ground count towards the "lose no more than 25 aircraft" limit.
-- Damage does not yet stop a base working: closed runways and repairs come in roadmap step 11.
+- Damage also stops a base working until it is repaired: see the next section.
 
 ### Destroyed equipment leaves the map (engine 0.17.1)
 
@@ -312,6 +382,76 @@ in `src/sim/strike.ts`, `src/ui/Damage.tsx`, engine 0.13.0).
 - Your own bases are never drawn as a unit that has been destroyed (a radar, a ship put out of action);
   the base shows its next unit, or its letter if nothing is left.
 
+## A war over several days: repairs, supplies and partners
+
+Since engine 0.22.0 (step 11). The start screen offers a war of three days (`gulf-1`, the same goals as before) or
+seven days (`gulf-7`). The rules below hold in both, and in free play.
+
+**Damage and repairs** (`src/sim/repair.ts`, `REPAIR_RULES`). Every hit on a part of a base that matters gives its
+engineers hours of work; a hit by a drone gives less than one by a 900 kg bomb.
+
+| Part hit | Work for one hit | Until it is done |
+| --- | --- | --- |
+| Runway | 4 h | more than one hit's work left: no take-offs; else 1 h longer to get ready |
+| Tunnels of a missile base | 10 h | the same for its launchers |
+| Piers | 12 h | ships cannot take on missiles there |
+| Fuel store, hangars, workshops | 12 h | twice as long between flights |
+| Launch pads | 8 h | reloading takes twice as long |
+| Command post | 8 h | 1 h longer to get ready |
+
+- Work on one part never adds up to more than four hits, so a base is never closed for much more than a day.
+- **Repair this base first**: each country can name one base, where work goes twice as fast.
+- Early-warning radars work again after 48 h, batteries whose radar was hit by an anti-radar missile after 36 h.
+  What a bomb destroyed stays destroyed.
+- For an enemy base the panel shows an estimate from your own strikes ("Probably closed until ..."), never the truth.
+- The share of aim points hit is a record of the war: it is not repaired, and the goals count it.
+- The hours are game values. For comparison: US engineers repaired 120 craters in 6.5 hours in a test, and a usual
+  repair takes about 4 hours ([migflug.com](https://migflug.com/afterburner/rapid-airfield-damage-repair-radr-explained-how-air-forces-fix-bombed-runway/));
+  50 of 69 struck tunnel entrances of Iranian missile bases were open again within about seven weeks
+  ([gulfnews.com](https://gulfnews.com/world/mena/underground-arsenal-iran-digs-out-missile-bases-buried-by-us-israel-strikes-1.500558720)),
+  much slower than in the game.
+
+**How often aircraft fly** (`src/sim/sorties.ts`). Two hours on the ground between flights, as before. Once a unit has
+flown about one flight per aircraft in 24 hours, each aircraft that lands rests 8 hours. So a unit can fly hard for
+a day and is slower after that. Drones only need the two hours.
+
+**Supplies** (`src/sim/supply.ts`).
+
+- Each country file lists what comes in a day (`supply`), delivered at 06:00. The figures rest on published
+  production, shared out by us, so nearly all are marked "est.": 620 Patriot PAC-3 a year for all buyers
+  ([theaviationist.com](https://theaviationist.com/2026/01/06/lockheed-martin-pac-3-mse-production-2000-year/)), 96 THAAD a year ([militarytimes.com](https://www.militarytimes.com/industry/techwatch/2026/06/25/lockheed-martin-wins-over-35-billion-contract-to-quadruple-thaad-production/)), about 50 ballistic missiles
+  a month in Iran ([israelhayom.com](https://www.israelhayom.com/2026/11/11/iran-still-builds-50-ballistic-missiles-monthly), 11 Nov 2026). The exact page and date are with each number on the
+  capability sheet.
+- Ships carry a limited number of missiles against land and fill up only in a friendly port (24 h). In reality
+  that takes far longer: US ships leave the area for about two weeks
+  ([twz.com](https://www.twz.com/news-features/navy-warships-have-to-leave-the-red-sea-fight-for-weeks-to-reload-their-missiles-navy-secretary-says)).
+- Transport aircraft can take interceptors to an ally that uses the same system (`src/sim/cargo.ts`). They leave the
+  giver's stock when the flight is ordered and join the ally's when it lands.
+
+**Partners** (`src/sim/politics.ts`, `POLITICS_RULES`). Every country except the US, Israel and Iran has a level of support
+for the war (`politics` in its file, with the reason). Each hit on its soil lowers it, also on an ally's base it
+hosts. Striking oil or nuclear sites lowers it for all partners of the side that strikes. After 12 quiet hours it
+slowly recovers. At 0 the country leaves: its forces stop, nobody may attack it, and allies on its soil can start
+nothing there and have to move. If you commanded only that country, you take over the rest of the coalition. All
+these numbers are game values, not predictions about real countries. In the seven-day war the attacker loses when
+more than two partners leave.
+
+**The computer** (`src/sim/opponent-supply.ts`) follows the same rules: it repairs first what it needs most, moves its
+aircraft out of a country that left, sends interceptors to an ally that is running out, strikes a base it thinks is
+closed less often, and likes to hit countries that waver.
+
+**On the screen.** *Supplies and repairs* in the left panel sums it up in three lines; click it for the full list:
+damaged bases with **Repair first**, stocks with how long they last and the next delivery, missiles left on ships,
+and how firm each partner is. A base that is closed has a line through its icon on the map, and its panel lists the
+damaged parts and times.
+
+**Balance** (computer against computer, 16 different wars; scripts in the project folder `war-sim-lab`): the attacker
+wins 12 of 16 three-day wars and 8 of 16 seven-day wars, which end between day 5 and day 7.
+
+**Simplified:** an airfield that two countries share (such as Ali Al Salem) is repaired by each country for its own
+part; fuel and spare parts are not counted; repairs never run out of material; a country that left does not return;
+nothing is said about what its people or parliament do.
+
 ## The playable war
 
 Open the game and press **Play the war** (`src/data/campaigns.ts`, `src/sim/campaign.ts`, `src/ui/War.tsx`).
@@ -319,7 +459,7 @@ Open the game and press **Play the war** (`src/data/campaigns.ts`, `src/sim/camp
 - A briefing, the goals and a short "how to play". During the war the panel on the left shows
   "What to do next", the goals with their progress, the time left and the score.
 - Win by meeting every goal (destroy launchers, hit missile bases). Lose by breaking a limit (too many
-  of your bases badly hit, too many aircraft lost) or when three game days pass. The score shows how
+  of your bases badly hit, too many aircraft lost, in the long war too many partners gone) or when the time runs out. The score shows how
   close it was.
 - After the war: the truth replay (both sides in full, with where every hidden enemy group really
   was, next to what you believed), and **Share this war as a link**. The link holds the war's orders

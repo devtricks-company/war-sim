@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { SourcedSchema } from "../sourced";
+import { PlaybookSchema } from "./playbook";
 
 /**
  * A country's forces in the theatre (its order of battle), as data. Units are groups: a squadron,
@@ -45,6 +46,26 @@ export const StockSchema = z.object({
   count: SourcedSchema,
 });
 
+/** What reaches a country each day during the war: new production, orders and aid (step 11). */
+export const SupplySchema = z.object({
+  /** Catalogue id, as in the stocks. */
+  equipment: z.string(),
+  /** How many per day. Less than one: one every few days. */
+  perDay: SourcedSchema,
+});
+
+/**
+ * How long a country stays in the war (step 11). Game settings, not measurements: `why` says what they
+ * rest on. The rules are in src/sim/politics.ts.
+ */
+export const PoliticsSchema = z.object({
+  /** It leads its coalition or fights for itself: it never leaves. */
+  stays: z.boolean(),
+  /** Support for the war at the start, 1 to 100. Hits on its soil lower it; at 0 the country leaves. */
+  support: z.number().min(1).max(100),
+  why: z.string().min(1),
+});
+
 export const CountrySchema = z.object({
   /** ISO alpha-3, also the file name. */
   id: z.string().length(3),
@@ -59,10 +80,15 @@ export const CountrySchema = z.object({
   bases: z.array(BaseSchema),
   units: z.array(UnitSchema),
   stocks: z.array(StockSchema),
+  /** What comes in each day; empty when nothing is known to. */
+  supply: z.array(SupplySchema).default([]),
   strengths: z.array(z.string()).min(1),
   weaknesses: z.array(z.string()).min(1),
   /** How the computer plays this country: what it protects first, how it answers, what it saves. */
   doctrine: z.array(z.string()).min(1),
+  /** The same as settings the engine follows when the computer plays this country (step 10). */
+  playbook: PlaybookSchema,
+  politics: PoliticsSchema,
   /** What has happened in the war up to `asOf`, already counted in the numbers (until 20 Dec 2026 this was what changed after the eve of the war). */
   sinceThen: z.array(z.string()),
   sources: z.array(z.object({ title: z.string(), url: z.string().url(), date: z.string() })).min(1),

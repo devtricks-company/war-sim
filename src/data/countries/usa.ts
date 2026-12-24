@@ -1,6 +1,6 @@
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { NE, OA, TODAY, W } from "./sources";
+import { NE, OA, TODAY, W, MADE, SUPPLY_READ } from "./sources";
 
 /**
  * United States forces as they stand on 20 Dec 2026, ten months into the 2026 Iran war, with the US
@@ -276,6 +276,13 @@ export const USA: CountryForces = {
     { equipment: "prsm", count: r(50, 200, W("Precision_Strike_Missile"), { estimate: true }) },
     { equipment: "atacms", count: r(500, 1500, W("MGM-140_ATACMS"), { estimate: true }) },
   ],
+  /** What comes in each day (step 11). */
+  supply: [
+    { equipment: "patriot-pac3", perDay: n(0.6, MADE.pac3, { estimate: true, date: SUPPLY_READ, note: "Game estimate: this country's part of the 620 built in 2025 for all buyers (about 1.7 a day)" }) },
+    { equipment: "thaad", perDay: r(0.1, 0.26, MADE.thaad, { estimate: true, date: SUPPLY_READ, note: "96 a year are built, for the US and other buyers; 400 a year are planned" }) },
+    { equipment: "sm-6", perDay: r(0.34, 0.68, MADE.rtx, { estimate: true, date: SUPPLY_READ, note: "Worked out from the plan: more than 500 a year, two to four times what is built now" }) },
+    { equipment: "tomahawk", perDay: r(0.7, 1.4, MADE.rtx, { estimate: true, date: SUPPLY_READ, note: "Worked out from the plan: more than 1,000 a year, two to four times what is built now" }) },
+  ],
   strengths: [
     "Stealth aircraft (F-35, B-2, and F-22s at home) that Iran's battered air defence cannot reliably see.",
     "About 200 tankers in Europe and the Middle East: aircraft can reach anywhere in Iran.",
@@ -296,6 +303,13 @@ export const USA: CountryForces = {
     "Uses B-2s with GBU-57s only for the deepest sites.",
     "Rations SM-3 and THAAD for long-range ballistic missiles; Patriot and SM-6 for the rest.",
   ],
+  playbook: {
+    posture: "attack", scouts: 4, hides: false, decoys: 0, saveBelow: 0.5,
+    air: { gapH: 8, baseGapH: 18, groups: 1, maxRisk: 0.35 },
+    wants: { missile: 3, "air-defence": 2, air: 1.5, naval: 1, command: 1, army: 1, ships: 1.5 },
+    against: { IRN: 1.5 }, guards: ["air", "naval"],
+  },
+  politics: { stays: true, support: 100, why: "Leads the coalition." },
   sinceThen: [
     "The war began on 28 Feb 2026. After about two months of strikes the Navy moved to a blockade of Iran's ports, which is still its main task in Dec 2026.",
     "About 100 US aircraft were lost or damaged by May 2026; most losses were drones (around 50 MQ-9s).",
@@ -321,6 +335,6 @@ export const USA: CountryForces = {
     { title: "THAAD (Wikipedia)", url: W("Terminal_High_Altitude_Area_Defense"), date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/", date: "2026-12-16" },
   ],
-  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
-  approved: null,
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and approved again on 23 Dec 2026. */
+  approved: "2026-12-23",
 };

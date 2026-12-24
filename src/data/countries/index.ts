@@ -14,6 +14,7 @@ import { IRQ } from "./irq";
 import { LBN } from "./lbn";
 
 export * from "./schema";
+export * from "./playbook";
 export * from "./summary";
 export * from "./iso";
 
@@ -24,3 +25,6 @@ export const FORCES: readonly CheckedForces[] = [USA, ISR, ARE, QAT, BHR, OMN, K
 
 /** Country forces by map id (ISO numeric), the id the map and the war setup use. */
 export const FORCES_BY_MAP_ID: ReadonlyMap<string, CheckedForces> = new Map(FORCES.map((c) => [c.mapId, c]));
+
+/** Country forces by ISO alpha-3, the id the simulation uses. */
+export const FORCES_BY_ISO: ReadonlyMap<string, CheckedForces> = new Map(FORCES.map((c) => [c.id, c]));

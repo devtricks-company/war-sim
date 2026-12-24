@@ -1,6 +1,6 @@
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { CSIS, NE, OA, TODAY, W, WAF } from "./sources";
+import { CSIS, NE, OA, TODAY, W, WAF, MADE, SUPPLY_READ } from "./sources";
 
 /**
  * Iran on 20 Dec 2026, ten months into the war and under a US naval blockade. Until 18 Dec 2026
@@ -20,6 +20,7 @@ const SPLIT = "Game estimate: the reported total left in Nov 2026 split by type,
 const LEFT = "https://www.israelhayom.com/2026/11/15/iran-rebuilds-missile-arsenal-intelligence-estimates-up-to-2500-missiles";
 const ALMA = "https://israel-alma.org/irans-missile-arsenal-erosion-rebuilding-renewed-erosion-and-a-further-attempt-to-rebuild/";
 const LOSSES = "https://www.globalmilitary.net/conflicts/iran-2026/";
+const TOMCATS = "https://www.npr.org/2026/03/24/nx-s1-5752380/f14-tomcats-iran-us-israel-airstrikes-top-gun";
 const LAUNCH = "Game estimate: about 400 launchers before the war; 190+ claimed destroyed, some rebuilt; this group's share";
 const BEAT = "Game estimate: long-range air defence was a main target of the 2026 strikes";
 
@@ -57,7 +58,7 @@ export const IRN: CountryForces = {
     { id: "kharg", name: "Kharg Island oil terminal", lat: 29.245, lon: 50.31, kind: "oil", source: W("Kharg_Island") },
   ],
   units: [
-    { id: "f14", name: "F-14A squadrons", equipment: "f-14a", base: "isfahan", count: r(17, 22, IRIAF, { date: DEC, note: `${WAF}: up to 25 flyable before the war; 3 documented losses in 2026` }) },
+    { id: "f14", name: "F-14A squadrons", equipment: "f-14a", base: "isfahan", count: r(2, 8, TOMCATS, { estimate: true, date: "2026-12-24", note: "about 10 flyable before the war (Tom Cooper, NPR); 2 to 8 destroyed at Isfahan in March 2026, but some of the 8 seen were decoys. Nobody has a confirmed count" }) },
     { id: "mig29", name: "MiG-29 squadrons", equipment: "mig-29", base: "mehrabad", count: r(16, 24, IRIAF, { estimate: true, date: DEC, note: `${WAF}: 24 before the war; Mehrabad was struck, losses not documented` }) },
     { id: "f4-bushehr", name: "F-4D/E squadrons, Bushehr", equipment: "f-4e", base: "bushehr", count: n(21, IRIAF, { estimate: true, note: "63 F-4 in total (WAF), shared between Bushehr, Bandar Abbas and Hamadan" }) },
     { id: "f4-bandar", name: "F-4 squadron, Bandar Abbas", equipment: "f-4e", base: "bandar-abbas", count: n(20, IRIAF, { estimate: true, date: DEC, note: "share of 63 before the war; 1 documented loss" }) },
@@ -105,6 +106,15 @@ export const IRN: CountryForces = {
     { equipment: "bavar-373", count: r(20, 80, W("Bavar-373"), { estimate: true, date: DEC, note: "interceptors" }) },
     { equipment: "khordad-3", count: r(50, 150, W("3rd_Khordad"), { estimate: true, date: DEC, note: "interceptors" }) },
   ],
+  /** What comes in each day (step 11). */
+  supply: [
+    { equipment: "fateh-110", perDay: n(0.7, MADE.iranMissiles, { estimate: true, date: SUPPLY_READ, note: "About 50 ballistic missiles a month in all, half the pre-war rate; the split by type is a game estimate" }) },
+    { equipment: "zolfaghar", perDay: n(0.3, MADE.iranMissiles, { estimate: true, date: SUPPLY_READ, note: "About 50 ballistic missiles a month in all, half the pre-war rate; the split by type is a game estimate" }) },
+    { equipment: "kheibar-shekan", perDay: n(0.3, MADE.iranMissiles, { estimate: true, date: SUPPLY_READ, note: "About 50 ballistic missiles a month in all, half the pre-war rate; the split by type is a game estimate" }) },
+    { equipment: "emad", perDay: n(0.2, MADE.iranMissiles, { estimate: true, date: SUPPLY_READ, note: "About 50 ballistic missiles a month in all, half the pre-war rate; the split by type is a game estimate" }) },
+    { equipment: "ghadr", perDay: n(0.17, MADE.iranMissiles, { estimate: true, date: SUPPLY_READ, note: "About 50 ballistic missiles a month in all, half the pre-war rate; the split by type is a game estimate" }) },
+    { equipment: "shahed-136", perDay: r(10, 30, MADE.shahed, { estimate: true, date: SUPPLY_READ, note: "Game estimate: hundreds a month. No rate is published for now; capacity was put at up to 10,000 a month in March 2026" }) },
+  ],
   strengths: [
     "Perhaps 1,500-2,500 medium-range missiles left (US and Israeli estimates, Nov 2026) and thousands of short-range ones, and it keeps building more.",
     "Cheap one-way drones in the thousands, which use up expensive interceptors.",
@@ -127,6 +137,17 @@ export const IRN: CountryForces = {
     "Keeps part of the missile force hidden in reserve, and asks partners to strike at the same time.",
     "Keeps its fighters close to home for defence; does not seek air battles over the Gulf.",
   ],
+  /**
+   * Decoys: Iran said in Jun 2025 that some launchers Israel hit were dummies (defence-blog.com, 15 Jun 2025).
+   * Nobody publishes how many it has: the number here is a game value.
+   */
+  playbook: {
+    posture: "answer", scouts: 2, hides: true, decoys: 4, saveBelow: 1,
+    waves: { answerH: 1, gapH: 6, share: 0.2, targets: 3, dronesFirstMin: 15, reserve: 0.25 },
+    wants: { air: 3, "air-defence": 2, naval: 2, ships: 2.5, command: 1, army: 1 },
+    against: { USA: 1.5, ISR: 1.4 }, guards: ["command", "nuclear", "missile"],
+  },
+  politics: { stays: true, support: 100, why: "Leads the coalition and fights at home." },
   sinceThen: [
     "From 28 Feb 2026 US and Israeli strikes hit missile bases, launchers, air defence and the navy; the US and Israel claim 190+ launchers and 155 vessels destroyed or damaged.",
     "Iran fired about 650 ballistic missiles at Israel and many more missiles and drones at Gulf bases; most were intercepted.",
@@ -139,10 +160,12 @@ export const IRN: CountryForces = {
     { title: "Israel Hayom, 15 Nov 2026: US intelligence estimates 1,500-2,500 missiles left", url: LEFT, date: DEC },
     { title: "Alma Center, 12 Nov 2026: Iran's missile arsenal, erosion and rebuilding", url: ALMA, date: DEC },
     { title: "Global Military, 2026 Iran war losses tracker (to 4 Dec 2026)", url: LOSSES, date: DEC },
+    { title: "NPR, 24 Mar 2026: Iran's last F-14s", url: TOMCATS, date: "2026-12-24" },
+    { title: "The War Zone, March 2026: F-14s destroyed at Isfahan", url: "https://www.twz.com/air/iranian-f-14-tomcats-meet-their-doom-in-israeli-airstrikes", date: "2026-12-24" },
     { title: "Ballistic missile program of Iran (Wikipedia)", url: BMP, date: "2026-12-16" },
     { title: "CSIS Missile Threat: Iran", url: "https://missilethreat.csis.org/country/iran/", date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/IR/", date: "2026-12-16" },
   ],
-  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
-  approved: null,
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and approved again on 23 Dec 2026. Jay asked for fewer F-14s on 24 Dec 2026. */
+  approved: "2026-12-23",
 };

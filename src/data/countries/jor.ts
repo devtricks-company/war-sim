@@ -37,6 +37,8 @@ export const JOR: CountryForces = {
     "Shoots down whatever crosses its airspace; does not strike Iran.",
     "Protects first: Amman and the air bases.",
   ],
+  playbook: { posture: "defend", scouts: 0, hides: false, decoys: 0, saveBelow: 0.7, wants: {}, guards: ["air"] },
+  politics: { stays: false, support: 60, why: "Depends on US aid, but many of its people oppose the war." },
   sinceThen: [
     "Jordan joined the coalition against Iran. Iranian missiles were fired at Jordan and a THAAD radar there was hit on 1-2 Mar 2026; Muwaffaq Salti is a main US base in the war.",
   ],
@@ -45,6 +47,6 @@ export const JOR: CountryForces = {
     { title: "Royal Jordanian Air Force (Wikipedia, inventory from FlightGlobal 2026)", url: RJAF, date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/JO/", date: "2026-12-16" },
   ],
-  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
-  approved: null,
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and approved again on 23 Dec 2026. */
+  approved: "2026-12-23",
 };

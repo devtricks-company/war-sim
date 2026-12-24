@@ -1,0 +1,194 @@
+/**
+ * The computer's scouts and air strikes. Step 10.
+ *
+ * Scouts: a country keeps some drones and spy planes out over the places it knows least about, stays
+ * as far back as their sensors allow, and asks its satellites for photos. A country that attacks looks
+ * for hidden launchers around missile bases; others look into the bases they want to hit.
+ *
+ * Air strikes: a country that attacks strikes launcher groups its side has just found, before they
+ * move, and now and then the base it wants most. It builds the same strike packages as the planner
+ * suggests to a player, with its own units and those of computer-run allies that join, and leaves out
+ * a target when a flight would run too high a risk of being shot down by the air defence it knows of.
+ */
+import { EQUIPMENT_BY_ID, FORCES_BY_ISO, type Playbook } from "../data";
+import { distanceM, intermediate } from "./detmath";
+import { threatOf } from "./defence";
+import type { DUnit, LatLon, Side, SideOf } from "./deployment";
+import { busyCount, launch, planFlight, type Mission, type World } from "./missions";
+import { mindOf, other, remember, wantedBases } from "./opponent";
+import { addNote, clockText, knownDanger, missionEndS, requestPhoto, sensorOf, stillThere, type Contact } from "./recon";
+import { orderPackage, planPackage, suggestPackage, targetFromBase, targetFromContact, type StrikeTarget, type UnitFilter } from "./strike";
+
+export const AIR_RULES = {
+  /** Hours a scout watches one place. */
+  watchH: 4,
+  /** It does not look at a place again within this many hours. */
+  lookAgainH: 6,
+  /** Two scouts of a side do not watch places closer than this, km. */
+  apartKm: 60,
+  /** Launchers hide this far around their base: a scout stays close enough to see all of it, km. */
+  seeRoundKm: 45,
+  /** Places it considers each time, and the risk a scout may run when the playbook gives none. */
+  tryPlaces: 4,
+  scoutRisk: 0.4,
+  /** A launcher group is struck only if the chance that it is still there on arrival is at least this. */
+  freshShare: 0.6,
+  /** Hours it expects a strike to take from order to target when it judges that. */
+  strikeH: 2,
+  /** How much it wants to destroy one launcher, by what it fires: the long-ranged ones matter most. */
+  launcherValue: { ballistic: 1, hypersonic: 1.2, cruise: 1, drone: 0.7, rocket: 0.15 } as Record<string, number>,
+  /** A base with this share of its aim points hit is left alone. */
+  enoughHit: 0.9,
+} as const;
+
+const H = 3600;
+const KM = 1000;
+
+const flying = (m: Mission, t: number) => !m.cancelled && t < missionEndS(m);
+
+interface Place { id: string; name: string; pos: LatLon; value: number }
+
+/** Places worth a look, most wanted first: rough launcher contacts, then bases, those not seen for longest first. */
+function placesToLook(w: World, iso: string, side: Side, p: Playbook, sideOf: SideOf, t: number): Place[] {
+  const looked = mindOf(w, iso).looked ?? {};
+  const out: Place[] = [];
+  const stale = (id: string) => { const l = looked[id]; return l === undefined ? 1 : t - l < AIR_RULES.lookAgainH * H ? 0 : Math.min(1, (t - l) / (24 * H)); };
+  for (const c of Object.values(w.intel[side].contacts)) {
+    if (c.kind !== "group" || c.cls !== "launcher" || c.goneS !== null || c.destroyedS !== null || c.errorKm <= 1 || stillThere(c, t) < 0.5) continue;
+    out.push({ id: c.id, name: c.name, pos: { lat: c.lat, lon: c.lon }, value: 5 * stale(c.id) });
+  }
+  if (p.posture === "attack") {
+    // Launchers hide around the bases they belong to: missile bases, and wherever launches were seen.
+    for (const b of Object.values(w.deployment.bases)) {
+      const c = w.deployment.countries[b.country];
+      if (!c || b.atSea || b.built || sideOf(c.mapId) !== other(side)) continue;
+      const source = t - (w.sources?.[side][b.id] ?? -Infinity) < 24 * H;
+      if (b.kind !== "missile" && !source) continue;
+      out.push({ id: `base:${b.id}`, name: b.name, pos: { lat: b.lat, lon: b.lon }, value: 2 * (source ? 1.5 : 1) * (p.against[b.country] ?? 1) * stale(`base:${b.id}`) });
+    }
+  } else {
+    for (const x of wantedBases(w, iso, side, p, sideOf, t)) out.push({ id: `base:${x.base.id}`, name: x.base.name, pos: x.pos, value: x.value * stale(`base:${x.base.id}`) });
+  }
+  return out.filter((x) => x.value > 0).sort((a, b) => b.value - a.value || a.id.localeCompare(b.id));
+}
+
+/** Sends a scout, and asks a satellite for a photo, if there is something worth looking at. */
+export function scoutTick(w0: World, iso: string, side: Side, p: Playbook, sideOf: SideOf, t: number): World {
+  let w = { ...w0, timeS: t };
+  const mine = Object.values(w.deployment.units).filter((u) => u.country === iso && !u.move && u.count > 0).sort((a, b) => a.id.localeCompare(b.id));
+  const sats = mine.filter((u) => u.cls === "space" && EQUIPMENT_BY_ID.get(u.equipment)?.kind === "satellite" && !w.intel[side].requests.some((r) => r.unit === u.id && r.state === "waiting"));
+  const watching = Object.values(w.missions).filter((m) => m.side === side && m.task === "recon" && flying(m, t));
+  const out = watching.filter((m) => m.country === iso).length;
+  const drones = out < p.scouts ? mine.filter((u) => ["imaging", "sigint"].includes(sensorOf(EQUIPMENT_BY_ID.get(u.equipment))?.kind ?? "") && u.count - busyCount(w, u.id, t) > 0) : [];
+  if (!sats.length && !drones.length) return w0;
+  const places = placesToLook(w, iso, side, p, sideOf, t);
+  if (!places.length) return w0;
+  let looked = { ...mindOf(w, iso).looked };
+
+  let sent = false;
+  if (drones.length) {
+    const listening = watching.some((m) => sensorOf(EQUIPMENT_BY_ID.get(m.equipment))?.kind === "sigint");
+    for (const place of places.slice(0, AIR_RULES.tryPlaces)) {
+      if (watching.some((m) => distanceM(m.waypoints[m.targetIndex]!, place.pos) < AIR_RULES.apartKm * KM)) continue;
+      const plan = scoutPlan(w, side, drones.filter((u) => !(listening && sensorOf(EQUIPMENT_BY_ID.get(u.equipment))?.kind === "sigint")), place, p, sideOf);
+      if (!plan) continue;
+      w = launch(w, plan);
+      looked[place.id] = t;
+      sent = true;
+      break;
+    }
+  }
+  for (const u of sats) {
+    const place = places.find((x) => looked[x.id] !== t);
+    const r = place ? requestPhoto(w, u.id, place.pos, sideOf) : null;
+    if (!place || !r?.ok) continue;
+    w = r.value;
+    looked = { ...looked, [`${place.id}`]: t };
+    sent = true;
+  }
+  return sent ? { ...remember(w, iso, { looked }), timeS: w0.timeS } : w0;
+}
+
+/** The best scout for a place: far-seeing and soon there. It stays back as far as its sensor lets it see the whole place. */
+function scoutPlan(w: World, side: Side, units: DUnit[], place: Place, p: Playbook, sideOf: SideOf) {
+  const options = units.flatMap((u) => {
+    const e = EQUIPMENT_BY_ID.get(u.equipment)!;
+    const s = sensorOf(e)!;
+    const b = w.deployment.bases[u.base];
+    if (!b || (e.kind !== "aircraft" && e.kind !== "drone")) return [];
+    const D = distanceM(b, place.pos);
+    const back = Math.max(0, s.rangeKm - AIR_RULES.seeRoundKm) * KM;
+    const at = back > 0 && D > 0 ? intermediate(place.pos, b, Math.min(0.95, back / D)) : place.pos;
+    return [{ u, at, score: Math.min(s.rangeKm, 100) / (1 + distanceM(b, at) / KM / e.cruiseSpeedKmh.value) }];
+  }).sort((a, b) => b.score - a.score || a.u.id.localeCompare(b.u.id));
+  for (const { u, at } of options) {
+    const r = planFlight(w, { unit: u.id, count: 1, task: "recon", target: at, loiterH: AIR_RULES.watchH }, sideOf);
+    if (!r.ok || knownDanger(w, side, r.value.missions[0]!).risk > (p.air?.maxRisk ?? AIR_RULES.scoutRisk)) continue;
+    return r.value;
+  }
+  return null;
+}
+
+/** Targets of the side that a strike or salvo is already on its way to. */
+function underAttack(w: World, side: Side, t: number): Set<string> {
+  const out = new Set<string>();
+  for (const m of Object.values(w.missions)) if (m.side === side && m.aim && m.result === null && flying(m, t)) out.add(m.aim.targetId);
+  return out;
+}
+
+/** Plans and orders an air strike if the country is due and its side knows something worth striking. */
+export function airTick(w0: World, iso: string, side: Side, p: Playbook, sideOf: SideOf, t: number): World {
+  const air = p.air;
+  if (!air || p.posture !== "attack") return w0;
+  const mind = mindOf(w0, iso);
+  if (mind.strikeS !== undefined && t - mind.strikeS < air.gapH * H) return w0;
+  const w = { ...w0, timeS: t };
+  const busy = underAttack(w, side, t);
+  const canUse: UnitFilter = (u) => u.country === iso || (w.ai.includes(u.country) && !!FORCES_BY_ISO.get(u.country)?.playbook.joins);
+
+  /** Whether a package against this one target can be flown, at a risk the country accepts. */
+  const works = (x: StrikeTarget): boolean => {
+    const pkg = suggestPackage(w, side, sideOf, canUse, [x]);
+    if (!pkg.elements.some((e) => e.role === "strike" || e.role === "standoff")) return false;
+    const plan = planPackage(w, side, pkg, sideOf);
+    if (!plan.ok) return false;
+    if (x.kind === "group" && stillThere(w.intel[side].contacts[x.id]!, plan.value.tot) < AIR_RULES.freshShare) return false;
+    return plan.value.missions.every((m) => m.role !== "strike" || m.kind !== "flight" || knownDanger(w, side, m).risk <= air.maxRisk);
+  };
+
+  const groupValue = (c: Contact) => (c.count ?? 6) * (AIR_RULES.launcherValue[threatOf(EQUIPMENT_BY_ID.get(c.equipment ?? "")) ?? "ballistic"] ?? 1) * (p.against[c.country] ?? 1) * stillThere(c, t);
+  const groups = Object.values(w.intel[side].contacts)
+    .filter((c) => c.kind === "group" && c.cls === "launcher" && c.goneS === null && c.destroyedS === null && c.errorKm <= 1 && !busy.has(c.id) && stillThere(c, t + AIR_RULES.strikeH * H) >= AIR_RULES.freshShare)
+    .sort((a, b) => groupValue(b) - groupValue(a) || a.id.localeCompare(b.id));
+  const targets: StrikeTarget[] = [];
+  for (const c of groups.slice(0, air.groups * 2)) {
+    if (targets.length >= air.groups) break;
+    const x = targetFromContact(c);
+    if (works(x)) targets.push(x);
+  }
+  let base = false;
+  if (mind.baseS === undefined || t - mind.baseS >= air.baseGapH * H) {
+    const wanted = wantedBases(w, iso, side, p, sideOf, t).filter((x) => !busy.has(`base:${x.base.id}`) && (w.damage[x.base.id] ?? 0) < AIR_RULES.enoughHit);
+    for (const x of wanted.slice(0, 3)) {
+      const target = targetFromBase(w, side, x.base.id);
+      if (!target || !works(target)) continue;
+      targets.push(target);
+      base = true;
+      break;
+    }
+  }
+  // All together; with fewer targets if there are not enough aircraft or tankers for all.
+  while (targets.length) {
+    const r = orderPackage(w, side, suggestPackage(w, side, sideOf, canUse, targets), sideOf);
+    if (r.ok) {
+      const next = Object.values(r.value.missions).filter((m) => !w.missions[m.id] && m.aim);
+      const op = next[0]?.op ?? "Strike";
+      const tot = Math.max(...next.filter((m) => !m.aim!.released).map((m) => m.arriveS[m.targetIndex]!));
+      const said = addNote(r.value, side, t, `${op} ordered by ${w.deployment.countries[iso]!.name}: ${targets.map((x) => x.name).join(", ")}, on target about ${clockText(tot)}.`);
+      return { ...remember(said, iso, { strikeS: t, ...(base ? { baseS: t } : {}) }), timeS: w0.timeS };
+    }
+    const dropped = targets.pop()!;
+    if (dropped.kind === "base") base = false;
+  }
+  return w0;
+}

@@ -1,165 +1,193 @@
 /**
- * The first computer opponent. Step 8.
+ * The computer opponent. Step 8, and step 10: every country fights its own way.
  *
- * A side the computer plays answers strikes: an hour or more after it is struck, it fires a wave of
- * missiles and one-way drones from its launchers at the other side's military bases and ships, timed
- * to arrive together. It never targets cities. It waits a few hours between waves. A smarter opponent
- * (hiding, saving missiles, decoys) is step 10.
+ * The computer plays countries, not sides: any country on either side that no player commands. How it
+ * plays each one comes from the country file (its playbook), so this code names no country. Every half
+ * hour each country it plays:
  *
- * All numbers are game rules in OPPONENT_RULES.
+ * 1. gives its standing orders: hide the launchers, save interceptors when stocks run low, repair the
+ *    base it needs most first, help allies that run out (opponent-supply.ts);
+ * 2. fires a wave of missiles and drones if it is due (opponent-waves.ts);
+ * 3. sends scouts, and plans an air strike on what its side has found (opponent-air.ts).
+ *
+ * It follows the same rules as a player and gives the same orders. It uses only what its own side
+ * knows: public bases, contacts, launches seen on radar, and what its own strikes did. Its targets are
+ * military bases and ships only, never cities.
  */
-import { EQUIPMENT_BY_ID } from "../data";
-import { distanceM } from "./detmath";
-import { occupiedBases, type DBase, type LatLon, type Side, type SideOf } from "./deployment";
-import { busyCount, launch, planLaunch, weaponsFor, type Mission, type World } from "./missions";
-import { RECON_RULES, basePosition, clockText } from "./recon";
-import { threatOf } from "./defence";
+import { EQUIPMENT_BY_ID, FORCES_BY_ISO, type Playbook } from "../data";
+import { orderFireMode, orderHide, fireModeOf, startStock, COVER_RULES } from "./cover";
+import type { DBase, LatLon, Outcome, Side, SideOf } from "./deployment";
+import type { World } from "./missions";
+import { RECON_RULES } from "./recon";
+import { roll } from "./random";
+import { airTick, scoutTick } from "./opponent-air";
+import { waveTick } from "./opponent-waves";
+import { upkeepTick } from "./opponent-supply";
+import { canLeave, supportOf } from "./politics";
+import { believedState } from "./repair";
 
 export const OPPONENT_RULES = {
-  /** It answers this long after being struck, at the earliest. */
-  answerDelayH: 1,
-  /** Shortest time between two waves. */
-  waveGapH: 6,
-  /** Share of each launcher unit's free launchers used in one wave. */
-  salvoShare: 0.25,
-  /** Targets in one wave, at most. */
-  maxTargets: 3,
-  /** Base kinds it attacks. Cities, oil and nuclear sites are never targets. */
-  targetKinds: ["air", "naval", "missile", "air-defence", "army", "command"] as readonly string[],
-  /** How much it wants each target: bases that sent the strikes against it count most. */
-  value: { sentStrike: 3, air: 2, atSea: 2, other: 1 },
-  /** How often it thinks, minutes. */
+  /** How often each country thinks, minutes. Countries take turns, one every five minutes. */
   thinkEveryMin: 30,
+  /** A base seen sending aircraft or missiles this recently is wanted this many times more. */
+  sourceH: 12,
+  sourceValue: 2,
+  /** A base where many aircraft were seen is wanted up to twice as much: at this many aircraft. */
+  fullOfAircraft: 40,
+  /** How much less a base is wanted when all its aim points are hit already. */
+  damagedLess: 0.8,
+  /** The same for a base it thinks has been repaired since, and for one that is still closed. */
+  repairedLess: 0.4,
+  closedValue: 0.7,
+  /** A base in a country that may leave the war is wanted up to this much more, the lower that country's support. */
+  waveringMore: 0.8,
+  /** A base whose host country left: nothing takes off from there any more. */
+  hostLeftValue: 0.4,
+  /** Where its missiles are shot down it looks for other targets: weight of the share that got through, and what it expects before it has tried (as this many weapons, half through). */
+  throughWeight: 0.6,
+  expectWeapons: 6,
+  /** Its choice between targets of about the same value varies by this much. */
+  vary: 0.3,
+  /** It fires at ships only where they were seen this recently, hours. */
+  shipFreshH: 6,
 } as const;
 
 const H = 3600;
-const KM = 1000;
-const other = (s: Side): Side => (s === "A" ? "B" : "A");
+export const other = (s: Side): Side => (s === "A" ? "B" : "A");
 
-interface Aimpoint { base: DBase; pos: LatLon; score: number }
+/** What the computer remembers for a country between its turns. */
+export interface Mind {
+  /** When it last fired a wave, sent an air strike, and struck a fixed base from the air. */
+  waveS?: number;
+  strikeS?: number;
+  baseS?: number;
+  /** When it last sent a scout or satellite to each place (base id). */
+  looked?: Readonly<Record<string, number>>;
+  /** When it last sent interceptors to an ally. */
+  giftS?: number;
+}
 
-/** Military bases and ships of the enemy, most wanted first. */
-function targetsFor(w: World, side: Side, sideOf: SideOf, t: number): Aimpoint[] {
-  const enemy = other(side);
-  const sent = new Set<string>();
-  for (const m of Object.values(w.missions)) {
-    if (m.side === enemy && m.op && m.kind !== "tanker" && t - m.orderedS < 24 * H) {
-      const b = w.deployment.units[m.unit]?.base;
-      if (b) sent.add(b);
-    }
+export const mindOf = (w: World, iso: string): Mind => w.minds?.[iso] ?? {};
+export const remember = (w: World, iso: string, m: Partial<Mind>): World => ({ ...w, minds: { ...w.minds, [iso]: { ...mindOf(w, iso), ...m } } });
+
+/** Every country of the coalitions that is in the war, by ISO code, in a fixed order. */
+export function countriesInWar(w: World, sideOf: SideOf, side?: Side): string[] {
+  return Object.entries(w.deployment.countries)
+    .filter(([, c]) => { const s = sideOf(c.mapId); return side ? s === side : s !== undefined; })
+    .map(([iso]) => iso).sort();
+}
+
+export interface ControlOrder { ai: string[] }
+
+/** Changes which countries the computer plays, at any moment of the war. */
+export function orderControl(w: World, o: ControlOrder, sideOf: SideOf): Outcome<World> {
+  const inWar = new Set(countriesInWar(w, sideOf));
+  const ai = [...new Set(o.ai)].filter((iso) => inWar.has(iso)).sort();
+  const names = ai.map((iso) => w.deployment.countries[iso]!.name);
+  return { ok: true, value: { ...w, ai }, why: names.length ? `The computer plays ${names.join(", ")}.` : "The computer plays no country." };
+}
+
+/** The computer's turn: each country it plays thinks at its own five-minute tick of every half hour. */
+export function opponentTick(w: World, t: number, sideOf: SideOf): World {
+  if (!w.ai.length) return w;
+  const slots = (OPPONENT_RULES.thinkEveryMin * 60) / RECON_RULES.tickS;
+  const slot = Math.round(t / RECON_RULES.tickS) % slots;
+  let world = w;
+  Object.keys(w.deployment.countries).sort().forEach((iso, i) => {
+    if (i % slots !== slot || !w.ai.includes(iso)) return;
+    const side = sideOf(w.deployment.countries[iso]!.mapId);
+    const p = FORCES_BY_ISO.get(iso)?.playbook;
+    if (!side || !p) return;
+    world = standingOrders(world, iso, p, sideOf);
+    world = upkeepTick(world, iso, side, sideOf, t);
+    world = waveTick(world, iso, side, p, sideOf, t);
+    world = scoutTick(world, iso, side, p, sideOf, t);
+    world = airTick(world, iso, side, p, sideOf, t);
+  });
+  return world;
+}
+
+/** Share of its starting long-range interceptors a country has left (1 when it had none). */
+export function interceptorShare(w: World, iso: string): number {
+  let left = 0, start = 0;
+  for (const [id, n] of Object.entries(w.stocks[iso] ?? {})) {
+    const e = EQUIPMENT_BY_ID.get(id);
+    if (e?.kind !== "air-defence" || !COVER_RULES.holdLayers.includes(e.layer)) continue;
+    left += n;
+    start += startStock(iso, id);
   }
-  const out: Aimpoint[] = [];
-  const occupied = occupiedBases(w.deployment);
+  return start > 0 ? left / start : 1;
+}
+
+/** Hides launchers if the country does that, and starts or stops saving interceptors. */
+function standingOrders(w: World, iso: string, p: Playbook, sideOf: SideOf): World {
+  let world = w;
+  if (p.hides) {
+    const units = Object.values(w.deployment.units)
+      .filter((u) => u.country === iso && u.cls === "launcher" && !u.move && u.count > 0 && !w.cover?.[u.id]?.on && !w.deployment.bases[u.base]?.atSea).map((u) => u.id).sort();
+    const r = units.length ? orderHide(world, { units, hide: true }, sideOf) : null;
+    if (r?.ok) world = r.value;
+  }
+  const mode = interceptorShare(w, iso) <= p.saveBelow ? "save" : "all";
+  if (mode !== fireModeOf(w, iso)) {
+    const r = orderFireMode(world, { country: iso, mode });
+    if (r.ok) world = r.value;
+  }
+  return world;
+}
+
+export interface Wanted { base: DBase; pos: LatLon; value: number; why: string }
+
+/** Share of a side's missiles that got through at each enemy base so far, with a cautious guess where it has fired little. */
+function throughShare(w: World, side: Side, baseId: string): number {
+  let fired: number = OPPONENT_RULES.expectWeapons, through = OPPONENT_RULES.expectWeapons / 2;
+  for (const m of Object.values(w.missions)) {
+    if (m.side !== side || m.kind !== "missile" || !m.report || m.aim?.targetId !== `base:${baseId}`) continue;
+    fired += m.aim.weapons;
+    through += m.report.arrived;
+  }
+  return through / fired;
+}
+
+/**
+ * The enemy's military bases and ships a country wants to hit, most wanted first, from what its side
+ * knows: how much it wants that kind of base and that country, aircraft seen there, launches seen from
+ * there, damage its side has already done, and how much of its fire got through before.
+ */
+export function wantedBases(w: World, iso: string, side: Side, p: Playbook, sideOf: SideOf, t: number): Wanted[] {
+  const R = OPPONENT_RULES;
+  const out: Wanted[] = [];
   for (const b of Object.values(w.deployment.bases)) {
     const c = w.deployment.countries[b.country];
-    if (!c || sideOf(c.mapId) !== enemy) continue;
-    if (!b.atSea && !OPPONENT_RULES.targetKinds.includes(b.kind)) continue;
-    if (b.atSea && !occupied.has(b.id)) continue;
-    const v = OPPONENT_RULES.value;
-    const score = (sent.has(b.id) ? v.sentStrike : 0) + (b.atSea ? v.atSea : b.kind === "air" ? v.air : v.other);
-    out.push({ base: b, pos: basePosition(b, t), score });
-  }
-  return out.sort((a, b) => b.score - a.score || a.base.id.localeCompare(b.base.id));
-}
-
-function struckSince(w: World, side: Side, since: number, until: number): boolean {
-  return w.intel[side].log.some((l) => l.s > since && l.s <= until && / was struck/.test(l.text));
-}
-
-/** The computer's turn: fire a wave if it was struck and has waited long enough. */
-export function opponentTick(w: World, t: number, sideOf: SideOf): World {
-  if (!w.ai.length || t % (OPPONENT_RULES.thinkEveryMin * 60) !== 0) return w;
-  let world = w;
-  for (const side of w.ai) {
-    const last = world.waves[side].lastS;
-    if (last !== null && t - last < OPPONENT_RULES.waveGapH * H) continue;
-    if (!struckSince(world, side, last ?? -1, t - OPPONENT_RULES.answerDelayH * H)) continue;
-    world = fireWave(world, side, sideOf, t);
-  }
-  return world;
-}
-
-/** Plans and fires one wave now. Exported for tests and for "the enemy answers" in the UI. */
-export function fireWave(w: World, side: Side, sideOf: SideOf, t: number): World {
-  const all = targetsFor(w, side, sideOf, t);
-  if (!all.length) return w;
-  const chosen = all.slice(0, OPPONENT_RULES.maxTargets);
-  const n = w.waves[side].n + 1;
-  const op = `Wave ${n}`;
-  // 1. Which unit fires what at which target.
-  const orders: { unit: string; weapon: string; count: number; target: Aimpoint }[] = [];
-  const units = Object.values(w.deployment.units)
-    .filter((u) => u.cls === "launcher" && !u.move && sideOf(u.mapId) === side && u.count > 0)
-    .sort((a, b) => a.id.localeCompare(b.id));
-  const stockLeft: Record<string, number> = {};
-  for (const u of units) {
-    const free = u.count - busyCount(w, u.id, t);
-    if (free < 1) continue;
-    const from = w.deployment.bases[u.base];
-    if (!from) continue;
-    for (const e of weaponsFor(w, u.id)) {
-      if (e.kind !== "missile" && e.kind !== "drone") continue;
-      const range = e.rangeKm.value * KM;
-      const fits = (a: Aimpoint) => distanceM(from, a.pos) <= range
-        && (e.kind === "drone" || (a.base.atSea ? e.target === "ship" : e.target === "land" || e.target === "bunker"));
-      // Spread the wave over the chosen targets, in turn.
-      const fitting = chosen.filter(fits);
-      const target = fitting.length ? fitting[orders.length % fitting.length] : all.find(fits);
-      if (!target) continue;
-      const key = `${u.country}:${e.id}`;
-      const left = stockLeft[key] ?? w.stocks[u.country]?.[e.id] ?? 0;
-      const count = Math.min(left, Math.max(1, Math.floor(free * OPPONENT_RULES.salvoShare)));
-      if (count < 1) continue;
-      stockLeft[key] = left - count;
-      orders.push({ unit: u.id, weapon: e.id, count, target });
-      break;
+    if (!c || sideOf(c.mapId) !== other(side)) continue;
+    const want = p.wants[(b.atSea ? "ships" : b.kind) as keyof Playbook["wants"]] ?? 0;
+    if (want <= 0) continue;
+    const contact = w.intel[side].contacts[`base:${b.id}`];
+    if (b.atSea) { if (!contact || contact.goneS !== null || contact.destroyedS !== null || t - contact.seenS > R.shipFreshH * H) continue; }
+    else if (b.built && !contact) continue;
+    const why: string[] = [];
+    let value = want * (p.against[b.country] ?? 1);
+    const aircraft = (contact?.contents ?? []).filter((x) => EQUIPMENT_BY_ID.get(x.equipment)?.kind === "aircraft").reduce((n, x) => n + x.count, 0);
+    if (aircraft > 0) { value *= 1 + Math.min(1, aircraft / R.fullOfAircraft); why.push(`${aircraft} aircraft seen there`); }
+    if (t - (w.sources?.[side][b.id] ?? -Infinity) <= R.sourceH * H) { value *= R.sourceValue; why.push("launches seen from there"); }
+    const damage = Math.min(1, w.damage[b.id] ?? 0);
+    if (damage > 0) {
+      const state = believedState(w, side, b.id, t);
+      value *= (1 - (state.parts.length ? R.damagedLess : R.repairedLess) * damage) * (state.closedUntilS !== null ? R.closedValue : 1);
+      why.push(state.closedUntilS !== null ? "closed for now" : state.parts.length ? `${Math.round(damage * 100)}% hit already` : "hit before, but repaired since");
     }
+    const host = b.atSea ? undefined : Object.keys(w.deployment.countries).find((k) => w.deployment.countries[k]!.mapId === b.hostMapId);
+    if (host && w.left?.[host]) { value *= R.hostLeftValue; why.push(`${w.deployment.countries[host]!.name} left the war`); }
+    else if (host && canLeave(host) && sideOf(b.hostMapId) === other(side)) {
+      const support = supportOf(w, host);
+      value *= 1 + R.waveringMore * (1 - support / 100);
+      if (support < 60) why.push(`${w.deployment.countries[host]!.name} may leave the war`);
+    }
+    const share = throughShare(w, side, b.id);
+    value *= 1 - R.throughWeight + R.throughWeight * share;
+    if (share < 0.35) why.push("strong air defence");
+    value *= 1 - R.vary / 2 + R.vary * roll(w.seed, "want", iso, b.id, Math.floor(t / (6 * H)));
+    out.push({ base: b, pos: contact && (b.built || b.atSea) ? { lat: contact.lat, lon: contact.lon } : { lat: b.lat, lon: b.lon }, value, why: why.join(", ") });
   }
-  if (!orders.length) return w;
-  // 2. Time them all to arrive together.
-  const wt = { ...w, timeS: t };
-  let tot = t;
-  for (const o of orders) {
-    const r = planLaunch(wt, { unit: o.unit, weapon: o.weapon, count: o.count, target: o.target.pos }, sideOf);
-    if (r.ok) tot = Math.max(tot, r.value.missions[0]!.arriveS[1]!);
-  }
-  tot = Math.ceil(tot / RECON_RULES.tickS) * RECON_RULES.tickS;
-  let world = wt;
-  const fired: Mission[] = [];
-  for (const o of orders) {
-    const r = planLaunch(world, { unit: o.unit, weapon: o.weapon, count: o.count, target: o.target.pos, tot }, sideOf);
-    if (!r.ok) continue;
-    const m0 = r.value.missions[0]!;
-    const e = EQUIPMENT_BY_ID.get(o.weapon);
-    const m: Mission = {
-      ...m0, op, role: "standoff",
-      name: `${op} · ${o.count} × ${e?.name ?? o.weapon} at ${o.target.base.name}`,
-      aim: { targetId: `base:${o.target.base.id}`, name: o.target.base.name, pos: o.target.pos, weapon: o.weapon, weapons: o.count },
-    };
-    world = launch(world, { missions: [m], warnings: [], why: m.why });
-    fired.push(m);
-  }
-  if (!fired.length) return w;
-  // 3. Both sides hear of it: the defender's early warning sees the launches.
-  const byThreat = new Map<string, number>();
-  for (const m of fired) {
-    const k = threatOf(EQUIPMENT_BY_ID.get(m.equipment)) ?? "other";
-    byThreat.set(k, (byThreat.get(k) ?? 0) + m.count);
-  }
-  const label: Record<string, string> = { ballistic: "ballistic missiles", hypersonic: "hypersonic missiles", cruise: "cruise missiles", drone: "drones", rocket: "rockets" };
-  const order = Object.keys(label);
-  const what = [...byThreat].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([k, c]) => `${c} ${label[k] ?? k}`).join(", ");
-  const where = [...new Set(fired.map((m) => m.aim!.name))].join(", ");
-  const enemy = other(side);
-  const log = (s: Side, text: string) => ({ ...world.intel[s], log: [...world.intel[s].log, { s: t, text }].slice(-RECON_RULES.logLength) });
-  world = {
-    ...world, timeS: w.timeS,
-    waves: { ...world.waves, [side]: { n, lastS: t } },
-    intel: {
-      ...world.intel,
-      [side]: log(side, `${op} fired: ${what} at ${where}, all arriving at ${clockText(tot)}.`),
-    },
-  };
-  world = { ...world, intel: { ...world.intel, [enemy]: log(enemy, `Incoming ${op.toLowerCase()}: ${what} toward ${where}, arriving about ${clockText(tot)}.`) } };
-  return world;
+  return out.sort((a, b) => b.value - a.value || a.base.id.localeCompare(b.base.id));
 }

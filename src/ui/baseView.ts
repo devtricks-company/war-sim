@@ -1,5 +1,5 @@
 import { EQUIPMENT_BY_ID, PHOTOS, basePhotos, photoAtBase, photoOfCountry, loadsFor, sideOf, type BasePhoto, type Equipment, type Photo, type WarSetup } from "../data";
-import { BASE_PARTS, DEFENCE_RULES, busyCount, damageSummary, depotList, unitsAt, weaponsFor, type DBase, type DUnit, type World } from "../sim";
+import { BASE_PARTS, DEFENCE_RULES, busyCount, canScramble, damageSummary, depotList, unitsAt, weaponsFor, type DBase, type DUnit, type World } from "../sim";
 import { inverse } from "../shared";
 import { baseSide, visibleSides } from "./deployView";
 
@@ -185,7 +185,7 @@ export function capabilities(w: World, bases: readonly DBase[]): Capability[] {
   }
 
   // Fighters: patrols, and scrambles against slow threats (the game's own rule for how many are on alert).
-  const fighters = units.filter((x) => x.e.kind === "aircraft" && (x.e.role === "fighter" || x.e.role === "strike"));
+  const fighters = units.filter((x) => canScramble(x.e));
   if (fighters.length > 0) {
     const reach = Math.max(...fighters.map((x) => (x.e.kind === "aircraft" ? x.e.combatRadiusKm.value : 0)));
     const alert = fighters.reduce((s, x) => s + Math.floor(x.u.count * DEFENCE_RULES.fighterAlertShare), 0);

@@ -2,8 +2,8 @@
  * Air defence against missiles and drones. Step 8.
  *
  * When missiles or one-way drones reach their target, the defending side's air defence that covers
- * the target fires at them, layer by layer: fighters first (against slow threats, if there was time
- * to scramble), then long-range systems, then medium and short range, then point defence. Each
+ * the target fires at them, layer by layer: fighters first (against slow threats, if the missile was
+ * seen early enough for them to take off and fly there), then long-range systems, then medium and short range, then point defence. Each
  * system has a limited number of ready rounds per battery, reloads after a while, uses up its
  * country's stock, and can only engage so many threats at once.
  *
@@ -19,6 +19,9 @@ import type { Mission, World } from "./missions";
 import { basePosition, clockText, enemyTargets, isCloudy } from "./recon";
 import { roll } from "./random";
 import { EW_RULES, jammerOver } from "./ew";
+import { COVER_RULES, fireModeOf, startStock } from "./cover";
+import { closedFor } from "./repair";
+import { FORCES_BY_ISO } from "../data";
 
 export const DEFENCE_RULES = {
   /**
@@ -43,11 +46,18 @@ export const DEFENCE_RULES = {
   noWarning: 0.75,
   /** Point defence that also aims by camera works less well under cloud. */
   cloud: 0.8,
-  /** Fighters: share of free fighters that scramble, shots each, chance per shot, and the flight time they need. */
+  /** Fighters: share of the unit on alert, shots each, and chance per shot. */
   fighterAlertShare: 0.25,
   fighterShots: 2,
   fighterChance: { drone: 0.6, cruise: 0.5 } as Partial<Record<ThreatClass, number>>,
-  scrambleMin: 30,
+  /** Minutes from the alarm to take-off. NATO alert fighters have at most 15; a game value for a country at war. */
+  alertMin: 10,
+  /**
+   * How far off a missile or drone flying low is seen, km. A ground radar is stopped by the curve of the
+   * Earth: about 40 km for something 50 m up. A radar plane looks down from above: the E-3 sees low flyers
+   * beyond 375 km. Fighters can only meet what was seen early enough for them to take off and fly there.
+   */
+  lowSeenKm: { ground: 40, radarPlane: 400 },
   /** Hours before scrambled fighters can do it again. */
   fighterResetH: 3,
   /** Farthest a system defends another place from, by layer, km (long-range interceptors defend their own region). */
@@ -80,8 +90,35 @@ interface Defender {
   chance: number;
   shots: number;
   note: string;
+  /** Catalogue id of the system, or of the fighter. */
+  equipment: string;
+  /** Where it fires from, and how far from there it can meet a threat. */
+  pos: LatLon;
+  reachKm: number;
   /** Jammed by the attacker's jamming aircraft: wastes interceptors on false targets. */
   jammed?: boolean;
+}
+
+/** What one battery, ship or group of fighters fired at one salvo, so the map can draw the interceptors in flight. */
+export interface InterceptGroup {
+  key: string;
+  /** Catalogue id of the system, or of the fighter that fired. */
+  equipment: string;
+  country: string;
+  layer: Layer;
+  /** Where the interceptors left from (for fighters: their base). */
+  from: LatLon;
+  reachKm: number;
+  /** One entry per missile or drone fired at: which one of the salvo (0 = first), interceptors fired at it, and whether they destroyed it. */
+  shots: { threat: number; fired: number; hit: boolean }[];
+}
+
+/** How the defending side's fire at one salvo went, missile by missile. */
+export interface Intercepts {
+  /** Missiles or drones in the salvo, and which of them failed in flight on their own. */
+  weapons: number;
+  failed: number[];
+  groups: InterceptGroup[];
 }
 
 export function threatOf(e: Equipment | undefined): ThreatClass | null {
@@ -96,8 +133,8 @@ function hasWarning(w: World, side: Side, sideOf: SideOf): boolean {
 }
 
 /** Every system of the defending side that can fire at this threat class over this point, outermost first. */
-function defendersAt(w: World, defSide: Side, sideOf: SideOf, p: LatLon, threat: ThreatClass, flightS: number, at: number): Defender[] {
-  const out: Defender[] = [];
+function defendersAt(w: World, defSide: Side, sideOf: SideOf, p: LatLon, threat: ThreatClass, fighters: Defender[], at: number): Defender[] {
+  const out: Defender[] = [...fighters];
   const warn = hasWarning(w, defSide, sideOf);
   const cloudy = isCloudy(w.seed, p.lat, p.lon, at);
   const add = (key: string, e: Equipment, batteries: number, country: string, pos: LatLon, where: string) => {
@@ -120,6 +157,7 @@ function defendersAt(w: World, defSide: Side, sideOf: SideOf, p: LatLon, threat:
       rounds: Math.round(batteries * e.launchersPerBattery.value * e.interceptorsPerLauncher.value),
       channels: Math.max(1, Math.round(batteries * (e.targetsAtOnce?.value ?? DEFENCE_RULES.channelsPerBattery))), resetS: e.reloadMin.value * 60,
       chance, shots, note: notes.join(" "),
+      equipment: e.id, pos, reachKm: Math.min(env.rangeKm.value, DEFENCE_RULES.coverKm[e.layer]!),
     });
   };
   // Ground batteries, where they really are (they hide around their bases).
@@ -141,31 +179,66 @@ function defendersAt(w: World, defSide: Side, sideOf: SideOf, p: LatLon, threat:
       if (ad) add(`${u.id}:${id}`, ad, u.count, u.country, basePosition(b, at), `on ${u.name}`);
     }
   }
-  // Fighters, against slow threats, if there is time to scramble.
-  const fc = DEFENCE_RULES.fighterChance[threat];
-  if (fc && flightS >= DEFENCE_RULES.scrambleMin * 60) {
-    for (const u of fightersOf(w, defSide, sideOf)) {
-      const e = EQUIPMENT_BY_ID.get(u.equipment);
-      const b = w.deployment.bases[u.base];
-      if (e?.kind !== "aircraft" || !b || distanceM(basePosition(b, at), p) > Math.min(e.combatRadiusKm.value, DEFENCE_RULES.coverKm.fighter!) * KM) continue;
-      const n = Math.floor(u.count * DEFENCE_RULES.fighterAlertShare);
-      if (n < 1) continue;
-      out.push({
-        key: `fighter:${u.id}`, name: `${n} × ${e.name}`, where: `from ${b.name}`, layer: "fighter", country: u.country, stockId: null,
-        rounds: n * DEFENCE_RULES.fighterShots, channels: n * DEFENCE_RULES.fighterShots, resetS: DEFENCE_RULES.fighterResetH * 3600,
-        chance: fc, shots: 1, note: `${pct(fc)} game chance per shot; ${pct(DEFENCE_RULES.fighterAlertShare)} of the unit on alert`,
-      });
-    }
-  }
   const order = (l: Layer) => DEFENCE_RULES.layers.indexOf(l);
   return out.sort((a, b) => order(a.layer) - order(b.layer) || a.key.localeCompare(b.key));
 }
 
-function fightersOf(w: World, side: Side, sideOf: SideOf): DUnit[] {
-  return Object.values(w.deployment.units).filter((u) => {
+/** Aircraft that go up against missiles and drones: fighters, not aircraft made only for attacking the ground. */
+export const canScramble = (e: Equipment | undefined): boolean =>
+  e?.kind === "aircraft" && (e.role === "fighter" || e.role === "strike") && !e.groundAttackOnly;
+
+/** Units of a side whose aircraft can take off now. */
+function flying(w: World, side: Side, sideOf: SideOf, at: number): DUnit[] {
+  return Object.values(w.deployment.units).filter((u) => u.cls === "aircraft" && u.count > 0 && !u.move && sideOf(u.mapId) === side && closedFor(w, u.base, "aircraft", at) === null);
+}
+
+/** How far from this point the side sees something that flies low, km: farther with a radar plane based near enough. */
+function lowSeenKm(w: World, units: DUnit[], p: LatLon, at: number): number {
+  const seen = units.map((u) => {
     const e = EQUIPMENT_BY_ID.get(u.equipment);
-    return e?.kind === "aircraft" && (e.role === "fighter" || e.role === "strike") && sideOf(u.mapId) === side && !u.move;
+    const b = w.deployment.bases[u.base];
+    if (e?.kind !== "aircraft" || e.role !== "awacs" || !e.sensorRangeKm || !b || distanceM(basePosition(b, at), p) > e.combatRadiusKm.value * KM) return 0;
+    return Math.min(e.sensorRangeKm.value, DEFENCE_RULES.lowSeenKm.radarPlane);
   });
+  return Math.max(DEFENCE_RULES.lowSeenKm.ground, ...seen);
+}
+
+/**
+ * Fighters that can meet a slow threat: it is seen, they take off, they fly there, all before it arrives.
+ * `late` says why none could, when there are fighters that cover the place.
+ */
+function scramble(w: World, defSide: Side, sideOf: SideOf, p: LatLon, e: Equipment, threat: ThreatClass, flightS: number, at: number): { fighters: Defender[]; late: string | null } {
+  const fc = DEFENCE_RULES.fighterChance[threat];
+  const speed = e.kind === "missile" ? e.speedKmh.value : e.kind === "drone" ? e.cruiseSpeedKmh.value : 0;
+  if (!fc || !speed) return { fighters: [], late: null };
+  const units = flying(w, defSide, sideOf, at);
+  const seenKm = lowSeenKm(w, units, p, at);
+  const warnS = Math.min(flightS, seenKm / speed * 3600);
+  const fighters: Defender[] = [];
+  let tooLate = false;
+  for (const u of units) {
+    const f = EQUIPMENT_BY_ID.get(u.equipment);
+    const b = w.deployment.bases[u.base];
+    if (f?.kind !== "aircraft" || !canScramble(f) || !b) continue;
+    const pos = basePosition(b, at);
+    const reachKm = Math.min(f.combatRadiusKm.value, DEFENCE_RULES.coverKm.fighter!);
+    const km = distanceM(pos, p) / KM;
+    const n = Math.floor(u.count * DEFENCE_RULES.fighterAlertShare);
+    if (n < 1 || km > reachKm) continue;
+    if (DEFENCE_RULES.alertMin * 60 + km / f.cruiseSpeedKmh.value * 3600 > warnS) { tooLate = true; continue; }
+    fighters.push({
+      key: `fighter:${u.id}`, name: `${n} × ${f.name}`, where: `from ${b.name}`, layer: "fighter", country: u.country, stockId: null,
+      rounds: n * DEFENCE_RULES.fighterShots, channels: n * DEFENCE_RULES.fighterShots, resetS: DEFENCE_RULES.fighterResetH * 3600,
+      chance: fc, shots: 1, note: `${pct(fc)} game chance per shot; ${pct(DEFENCE_RULES.fighterAlertShare)} of the unit on alert`,
+      equipment: u.equipment, pos, reachKm,
+    });
+  }
+  if (fighters.length || !tooLate) return { fighters, late: null };
+  const min = Math.max(1, Math.round(warnS / 60));
+  const what = e.kind === "drone" ? "drones" : "missiles";
+  const why = seenKm > DEFENCE_RULES.lowSeenKm.ground ? `the ${what} were seen only ${min} min before they arrived`
+    : `with no radar plane near, low-flying ${what} are seen only about ${seenKm} km away, here ${min} min before they arrived`;
+  return { fighters, late: `Fighters could not get there in time: ${why}.` };
 }
 
 export interface DefenceResult {
@@ -175,6 +248,7 @@ export interface DefenceResult {
   /** One line per step, for "Why?". */
   lines: string[];
   summary: string;
+  intercepts: Intercepts;
 }
 
 /**
@@ -186,9 +260,10 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
   const threat = threatOf(e);
   const n = m.aim?.weapons ?? m.count;
   const defSide = other(m.side);
-  if (!threat || n < 1 || !m.aim) return { world: w, through: n, lines: [], summary: "" };
+  if (!threat || n < 1 || !m.aim) return { world: w, through: n, lines: [], summary: "", intercepts: { weapons: n, failed: [], groups: [] } };
   const flightS = at - m.leaveS[0]!;
-  let defenders = defendersAt(w, defSide, sideOf, m.aim.pos, threat, flightS, at);
+  const { fighters, late } = scramble(w, defSide, sideOf, m.aim.pos, e!, threat, flightS, at);
+  let defenders = defendersAt(w, defSide, sideOf, m.aim.pos, threat, fighters, at);
   const antiRadar = e?.kind === "missile" && e.target === "radar";
   if (antiRadar) defenders = defenders.filter((d) => DEFENCE_RULES.antiRadarLayers.includes(d.layer));
   // The attacker's jamming aircraft over the target: radars jammed, data links cut, fighters not guided in.
@@ -219,8 +294,23 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
   };
   const tally = new Map<string, { fired: number; kills: number; d: Defender }>();
   let failed = 0, through = 0, saturated = 0, wasted = 0;
+  const intercepts: Intercepts = { weapons: n, failed: [], groups: [] };
+  const groups = new Map<string, InterceptGroup>();
+  // Countries saving interceptors leave cheap threats to cheap defenders, and keep the last ones for the bases they protect first.
+  const held = new Map<string, "cheap" | "last">();
+  const cheapThreat = threat === "drone" || threat === "rocket";
+  const targetBase = m.aim.targetId.startsWith("base:") ? w.deployment.bases[m.aim.targetId.slice(5)] : undefined;
+  const channelFree = (d: Defender) => (busy.get(d.key) ?? 0) < d.channels;
+  const holdsFire = (d: Defender): "cheap" | "last" | null => {
+    if (!d.stockId || fireModeOf(w, d.country) !== "save") return null;
+    if (cheapThreat && COVER_RULES.holdLayers.includes(d.layer)
+      && defenders.some((x) => COVER_RULES.cheapLayers.includes(x.layer) && ready(x) > 0 && channelFree(x))) return "cheap";
+    const left = stocks[d.country]?.[d.stockId];
+    const guarded = !!targetBase && targetBase.country === d.country && (targetBase.atSea || !!FORCES_BY_ISO.get(d.country)?.playbook.guards.some((k) => k === targetBase.kind));
+    return left !== undefined && left <= startStock(d.country, d.stockId) * COVER_RULES.keepShare && (cheapThreat || !guarded) ? "last" : null;
+  };
   for (let i = 0; i < n; i++) {
-    if (roll(w.seed, "rel", m.id, i) >= DEFENCE_RULES.reliability) { failed++; continue; }
+    if (roll(w.seed, "rel", m.id, i) >= DEFENCE_RULES.reliability) { failed++; intercepts.failed.push(i); continue; }
     let dead = false, skipped = false;
     const layersUsed = new Set<Layer>();
     for (const d of defenders) {
@@ -228,6 +318,8 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
       if ((busy.get(d.key) ?? 0) >= d.channels) { skipped = true; continue; }
       const k = Math.min(d.shots, ready(d));
       if (k < 1) continue;
+      const hold = holdsFire(d);
+      if (hold) { held.set(d.name, hold); continue; }
       layersUsed.add(d.layer);
       // A jammed battery also fires at false targets the jamming makes.
       const extra = d.jammed ? Math.min(EW_RULES.falseTargets, ready(d) - k) : 0;
@@ -238,6 +330,13 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
       for (let s = 0; s < k && !dead; s++) if (roll(w.seed, "int", m.id, i, d.key, s) < d.chance) dead = true;
       if (dead) t.kills++;
       tally.set(d.key, t);
+      let g = groups.get(d.key);
+      if (!g) {
+        g = { key: d.key, equipment: d.equipment, country: d.country, layer: d.layer, from: { lat: d.pos.lat, lon: d.pos.lon }, reachKm: d.reachKm, shots: [] };
+        groups.set(d.key, g);
+        intercepts.groups.push(g);
+      }
+      g.shots.push({ threat: i, fired: k + extra, hit: dead });
       if (dead) break;
     }
     if (!dead) { through++; if (skipped) saturated++; }
@@ -247,6 +346,7 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
   if (failed) lines.push(`${failed} failed in flight (${pct(DEFENCE_RULES.reliability)} game chance each works).`);
   if (!defenders.length) lines.push(`No air defence of the defending side covers ${m.aim.name} against this kind of threat.`);
   if (antiRadar) lines.push("Only short-range and point defence fire at anti-radar missiles: they are small and fast, and dive on the radar that would guide the shot.");
+  if (late && !antiRadar) lines.push(late);
   const merged = new Map<string, { fired: number; kills: number; d: Defender }>();
   for (const v of tally.values()) {
     const k = `${v.d.name}|${v.d.where}`;
@@ -255,6 +355,9 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
   }
   for (const { fired, kills, d } of merged.values()) {
     lines.push(`${d.name} ${d.where}: ${fired} shot${fired === 1 ? "" : "s"}, ${kills} destroyed (${d.note}${d.shots > 1 ? `, ${d.shots} per threat` : ""}).`);
+  }
+  for (const [name, why] of held) {
+    lines.push(why === "cheap" ? `${name} held fire to save interceptors: shorter-range systems or fighters could take these.` : `${name} held fire: its last interceptors are kept for missiles aimed at the bases its country protects first.`);
   }
   const empty = defenders.filter((d) => !tally.has(d.key) && ready(d) < 1);
   if (empty.length) lines.push(`Out of ready rounds or stock: ${[...new Set(empty.map((d) => d.name))].join(", ")}.`);
@@ -267,7 +370,7 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
   const killed = n - failed - through;
   lines.push(`${through} of ${n} got through.`);
   const summary = `${n} fired: ${failed ? `${failed} failed, ` : ""}${killed} shot down, ${through} got through`;
-  return { world: { ...w, defence: use, stocks }, through, lines, summary };
+  return { world: { ...w, defence: use, stocks }, through, lines, summary, intercepts };
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;

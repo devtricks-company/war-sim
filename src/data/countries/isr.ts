@@ -1,6 +1,6 @@
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { OA, NE, TODAY, W, WAF } from "./sources";
+import { OA, NE, TODAY, W, WAF, MADE, SUPPLY_READ } from "./sources";
 
 /**
  * Israel on 20 Dec 2026, ten months into the Iran war (until 18 Dec 2026 this file described 27 Feb
@@ -66,6 +66,13 @@ export const ISR: CountryForces = {
     { equipment: "lora", count: r(20, 60, W("LORA_(missile)"), { estimate: true }) },
     { equipment: "gbu-31", count: r(2000, 6000, W("GBU-31"), { estimate: true, note: "US deliveries since 2023 are in the thousands" }) },
   ],
+  /** What comes in each day (step 11). */
+  supply: [
+    { equipment: "iron-dome", perDay: r(5, 15, W("Iron_Dome"), { estimate: true, date: SUPPLY_READ, note: "Game estimate: no production rate is published" }) },
+    { equipment: "arrow-3", perDay: r(0.1, 0.3, MADE.arrow, { estimate: true, date: SUPPLY_READ, note: "Game estimate: production is being raised, no numbers are published" }) },
+    { equipment: "arrow-2", perDay: r(0.1, 0.3, MADE.arrow, { estimate: true, date: SUPPLY_READ, note: "Game estimate: production is being raised, no numbers are published" }) },
+    { equipment: "gbu-31", perDay: r(20, 60, W("GBU-31"), { estimate: true, date: SUPPLY_READ, note: "Game estimate: US deliveries since 2023 are in the thousands" }) },
+  ],
   strengths: [
     "F-35Is and F-15Is with real experience striking Iran (October 2024, June 2025).",
     "Four layers of missile defence, the most complete in the world, joined to US radars and ships.",
@@ -84,6 +91,13 @@ export const ISR: CountryForces = {
     "Uses Arrow 3 against long-range missiles early, saving Arrow 2 and David's Sling for what gets through.",
     "Lets Iron Dome ignore rockets heading for open ground.",
   ],
+  playbook: {
+    posture: "attack", scouts: 3, hides: false, decoys: 0, saveBelow: 0.5,
+    air: { gapH: 10, baseGapH: 24, groups: 1, maxRisk: 0.35 },
+    wants: { missile: 3, "air-defence": 2, air: 1.5, army: 1.5, command: 1, naval: 1 },
+    against: { LBN: 1.4, IRN: 1.3 }, guards: ["air", "command", "nuclear"],
+  },
+  politics: { stays: true, support: 100, why: "Fights for its own safety and does not depend on the coalition." },
   sinceThen: [
     "From 28 Feb 2026 Israel struck Iran together with the US; Iran fired about 650 ballistic missiles at Israel.",
     "About 24 Israeli aircraft were lost or damaged, mostly drones (21 drone losses documented by 4 Dec 2026).",
@@ -97,6 +111,6 @@ export const ISR: CountryForces = {
     { title: "2026 Iran war (Wikipedia)", url: WAR, date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/IL/", date: "2026-12-16" },
   ],
-  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
-  approved: null,
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and approved again on 23 Dec 2026. */
+  approved: "2026-12-23",
 };

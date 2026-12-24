@@ -1,6 +1,6 @@
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { NE, OA, TODAY, W, WAF } from "./sources";
+import { NE, OA, TODAY, W, WAF, MADE, SUPPLY_READ } from "./sources";
 
 /**
  * Bahrain on 20 Dec 2026, ten months into the Iran war (until 18 Dec 2026 this file described
@@ -32,6 +32,10 @@ export const BHR: CountryForces = {
     { equipment: "hawk", count: r(20, 60, W("MIM-23_Hawk"), { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply" }) },
     { equipment: "patriot-pac3", count: r(0, 15, W("MIM-104_Patriot"), { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply; up to 87% used by Mar 2026" }) },
   ],
+  /** What comes in each day (step 11). */
+  supply: [
+    { equipment: "patriot-pac3", perDay: n(0.1, MADE.pac3, { estimate: true, date: SUPPLY_READ, note: "Game estimate: this country's part of the 620 built in 2025 for all buyers (about 1.7 a day)" }) },
+  ],
   strengths: ["New F-16 Block 70s.", "US Fifth Fleet headquarters and its ships next door."],
   weaknesses: [
     "Very little air defence of its own.",
@@ -41,6 +45,8 @@ export const BHR: CountryForces = {
     "Protects first: Manama, the Fifth Fleet base and the refinery.",
     "Defends only, under the cover of US and Saudi forces.",
   ],
+  playbook: { posture: "defend", scouts: 0, hides: false, decoys: 0, saveBelow: 1, wants: {}, guards: ["naval", "air", "oil"] },
+  politics: { stays: false, support: 75, why: "Depends on the US fleet and Saudi Arabia for its safety, but is small and very close to Iran." },
   sinceThen: [
     "Bahrain joined the coalition against Iran. By 29 Mar 2026 it had used up to 87% of its Patriot missiles.",
     "Iranian attacks on Bahrain go on: a Patriot radar there was destroyed on 21 Nov 2026.",
@@ -50,6 +56,6 @@ export const BHR: CountryForces = {
     { title: "Royal Bahraini Air Force (Wikipedia, inventory from FlightGlobal 2026)", url: RBAF, date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/BH/", date: "2026-12-16" },
   ],
-  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
-  approved: null,
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and approved again on 23 Dec 2026. */
+  approved: "2026-12-23",
 };

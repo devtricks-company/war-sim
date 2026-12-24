@@ -21,7 +21,12 @@ It uses only equipment that exists in the catalogue. Add missing equipment first
 3. **Every number has `source`, `sourceDate` and a `range` when sources disagree.** Use the middle.
    Never exaggerate or understate. Recent public reporting can be months out of date; say so.
 4. **Doctrine notes** for the computer opponent: what it protects first, how it answers attacks,
-   which weapons it saves.
+   which weapons it saves. Then turn them into the `playbook` (fields explained in
+   `src/data/countries/playbook.ts`): posture, waves, air strikes, scouts, hiding, dummies, when it
+   saves interceptors, which kinds of base it wants. These are game settings: say so to Jay. Never
+   give a value to cities, oil or nuclear sites. Play a few wars against it before you call it done.
+   Also fill in `supply` (what comes in a day, with sources) and `politics` (does it stay to the end,
+   its support for the war at the start, and why): both show on the sheet.
 5. **Validate**: run `npx vitest run`. The schema test checks unknown equipment ids, bases outside
    the country without a host agreement, and missing sources.
 6. **Capability sheet**: produce a short readable summary (forces by type, bases, stocks, main

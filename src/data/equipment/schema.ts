@@ -35,6 +35,8 @@ export const AircraftSchema = z.object({
   cruiseSpeedKmh: SourcedSchema,
   /** Radius for a typical mission without tanker support. For support aircraft: range / 2. */
   combatRadiusKm: SourcedSchema,
+  /** Made only for attacking the ground: does not go up against missiles, drones or aircraft. */
+  groundAttackOnly: z.literal(true).optional(),
   /** Can take fuel in the air. */
   airRefuel: z.boolean(),
   /** For transports: most cargo it can carry, kg. */

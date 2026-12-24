@@ -1,6 +1,6 @@
 import { r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { NE, OA, TODAY, W } from "./sources";
+import { NE, OA, TODAY, W, SUPPLY_READ } from "./sources";
 
 /**
  * Yemen: the Houthi movement (Ansar Allah), which holds Sanaa and the Red Sea coast. Read 16 Dec 2026;
@@ -46,6 +46,10 @@ export const YEM: CountryForces = {
     { equipment: "shahed-136", count: r(70, 350, WILSON, { estimate: true, date: "2026-12-20", note: "Game estimate for Dec 2026: what was there before the war, less what was fired or destroyed; Waid, the Houthi Shahed-136" }) },
     { equipment: "noor", count: r(50, 200, WILSON, { estimate: true, note: EST }) },
   ],
+  /** What comes in each day (step 11). */
+  supply: [
+    { equipment: "samad-3", perDay: r(0.5, 2, WILSON, { estimate: true, date: SUPPLY_READ, note: "Game estimate: drones put together in Yemen from smuggled parts" }) },
+  ],
   strengths: [
     "Mobile launchers hidden in mountains: years of Saudi, US and Israeli strikes did not stop the firing.",
     "Reaches Israel (about 2,000 km) and all of Saudi Arabia.",
@@ -61,6 +65,14 @@ export const YEM: CountryForces = {
     "Spreads launches over time rather than firing big salvos.",
     "Hits Saudi oil sites if Saudi Arabia joins the war.",
   ],
+  /** Decoys: Houthi mock-ups of missiles were filmed in the Yemen war (Armament Research Services, 7 Jan 2019). One group is a game value. */
+  playbook: {
+    posture: "answer", scouts: 0, hides: true, decoys: 1, saveBelow: 1,
+    waves: { answerH: 2, gapH: 8, share: 0.15, targets: 1, dronesFirstMin: 0, reserve: 0.3 },
+    wants: { ships: 3, air: 2, naval: 1.5, "air-defence": 1, command: 1, army: 0.5 },
+    against: { ISR: 1.8, USA: 1.3 }, guards: ["missile", "naval", "command"],
+  },
+  politics: { stays: false, support: 95, why: "The Houthis keep going whatever the losses." },
   sinceThen: [
     "The Houthis have fired missiles and drones at Israel since 28 Mar 2026, attacked Saudi airports in Oct 2026, and started a new crisis in the Bab al-Mandab in Sep 2026.",
   ],
@@ -70,6 +82,6 @@ export const YEM: CountryForces = {
     { title: "USIP Iran Primer: Houthi explainer, military arsenal", url: USIP, date: "2026-12-16" },
     { title: "Wilson Center: Houthi arsenal", url: WILSON, date: "2026-12-16" },
   ],
-  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
-  approved: null,
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and approved again on 23 Dec 2026. */
+  approved: "2026-12-23",
 };

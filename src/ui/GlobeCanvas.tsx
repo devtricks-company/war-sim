@@ -1,3 +1,4 @@
+import { closedBases } from "./Repairs";
 import { useEffect, useRef } from "react";
 import { COUNTRY_BY_ID } from "../data";
 import { mountGlobe } from "../render";
@@ -5,6 +6,7 @@ import { countryFills, labelClasses } from "./colors";
 import { baseMarkers, movementMarkers } from "./deployView";
 import { launchDemoMissions } from "./demo";
 import { contactMarkers, intelRings, theatreBox } from "./intelView";
+import { interceptPlayer } from "./interceptView";
 import { missionDots, missionRoutes, shownSides } from "./missionView";
 import { intelSideOf, useUi } from "./store";
 import { cloudCells, RECON_RULES } from "../sim";
@@ -13,6 +15,7 @@ export function GlobeCanvas() {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ref.current) return;
+    const intercepts = interceptPlayer();
     const view = mountGlobe(ref.current, {
       onHover: (p, c) => useUi.getState().hoverEarth(p, c?.id ?? null),
       onClick: (p, c) => useUi.getState().clickEarth(p, c?.id ?? null),
@@ -30,7 +33,14 @@ export function GlobeCanvas() {
         const u = useUi.getState().deployment.units[id];
         if (u) useUi.getState().openSpec(u.equipment, id);
       },
-      onFrame: () => view.setMissionDots(missionDots(useUi.getState(), performance.now())),
+      onFrame: () => {
+        const s = useUi.getState(), now = performance.now();
+        // Attacks your air defence is fighting off are drawn with the interceptors, and the rest as always.
+        const x = intercepts(s, now, view.kmPerPixel());
+        const rest = missionDots(s, now);
+        view.setMissionDots(x.replaced.size ? [...rest.filter((d) => !d.id || !x.replaced.has(d.id)), ...x.dots] : rest);
+        view.setIntercepts(x.drawing);
+      },
       onBaseDrop: (id, data) => {
         if (data.startsWith("unit:")) useUi.getState().moveUnitTo(data.slice(5), id);
       },
@@ -70,8 +80,8 @@ export function GlobeCanvas() {
       const lastIntel = last ? last.world.intel[intelSideOf(last)] : null;
       const minute = Math.floor(s.world.timeS / 600) !== (last ? Math.floor(last.world.timeS / 600) : -1);
       if (!last || s.deployment !== last.deployment || s.setup !== last.setup || s.selectedBaseId !== last.selectedBaseId
-        || intel !== lastIntel || s.selectedContactId !== last.selectedContactId || minute || s.intelView !== last.intelView || s.specUnit !== last.specUnit || s.specContact !== last.specContact) {
-        view.setBases([...baseMarkers(s.deployment, s.setup, s.selectedBaseId, intel.contacts, s.specUnit), ...contactMarkers(s)]);
+        || intel !== lastIntel || s.selectedContactId !== last.selectedContactId || minute || s.intelView !== last.intelView || s.specUnit !== last.specUnit || s.specContact !== last.specContact || s.world.repairs !== last.world.repairs || s.world.repairFirst !== last.world.repairFirst) {
+        view.setBases([...baseMarkers(s.deployment, s.setup, s.selectedBaseId, intel.contacts, s.specUnit, closedBases(s)), ...contactMarkers(s)]);
       }
       if (!last || intel !== lastIntel || s.draft !== last.draft || s.photoDraft !== last.photoDraft || s.strike !== last.strike || minute || s.world.missions !== last.world.missions || s.intelView !== last.intelView) {
         view.setIntelRings(intelRings(s));

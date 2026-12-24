@@ -256,7 +256,9 @@ function TrackBlock({ m }: { m: Mission }) {
   const s = missionAt(m, t).status;
   const over = s === "arrived" || s === "landed" || s === "lost";
   const toTarget = m.arriveS[m.targetIndex]! - t;
-  const atUs = ownTarget(world, m, side, sidesOf(setup));
+  // Where a missile is heading shows on radar; where a strike aircraft is heading does not.
+  const wave = !!m.op?.startsWith("Wave ");
+  const atUs = ownTarget(world, m, side, sidesOf(setup)) && (wave || !!m.result || (m.kind === "missile" && !!track));
   return (
     <div className="spec-block enemy">
       <h3 className="sub-h">On your radar</h3>

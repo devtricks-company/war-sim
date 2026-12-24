@@ -17,13 +17,19 @@ import {
   type DBase, type Deployment, type DUnit, type UnitMove, type LatLon, type Outcome, type Side, type SideOf,
 } from "./deployment";
 import { ENGINE_VERSION } from "./engine";
-import { EMPTY_INTEL, RECON_RULES, clockText, intelTick, missionEndS, type SideIntel } from "./recon";
+import { EMPTY_INTEL, RECON_RULES, clockText, intelTick, missionEndS, watchLaunches, type SideIntel } from "./recon";
 import { strikeTick } from "./strike";
 import { ewTick } from "./ew";
-import type { DefenceUse } from "./defence";
+import type { DefenceUse, Intercepts } from "./defence";
 import { opponentTick } from "./opponent";
 import { cargoTick, changeDepot, initialDepots, type Cargo, type Depots } from "./cargo";
 import { cancelTick } from "./cancel";
+import { COVER_RULES, earliestFireS, type Cover, type FireMode } from "./cover";
+import type { Mind } from "./opponent";
+import { REPAIR_RULES, baseState, closedReason, repairTick, type OutOfAction, type Repairs } from "./repair";
+import { landingTick } from "./sorties";
+import { cellsLeft, shipCells, supplyTick } from "./supply";
+import { hostProblem, politicsTick, sidesNow, type Left, type Support } from "./politics";
 
 export const MISSION_RULES = {
   /** Hours on the ground to arm, fuel and brief before take-off. */
@@ -103,12 +109,16 @@ export interface Mission {
   parent: string | null;
   /** How the defending air defence fired at it, step by step ("Why?"), once it arrived (step 8). */
   defence: string[] | null;
+  /** The interceptors fired at it, missile by missile, for the map (defence.ts). Only when any were fired. */
+  intercepts?: Intercepts;
   /** Weapons a cargo flight carries, from which base to which. */
   cargo?: Cargo;
   /** Aircraft of the flight shot down on the way, one entry each (step 8). */
   downed?: { s: number; why: string }[];
   /** What its weapons did at the target, item by item, once they arrived. */
   report?: DamageReport;
+  /** For a salvo from a launcher unit: the share of its launchers that fire. */
+  unitShare?: number;
   /** For anti-radar missiles a jamming aircraft fired back on its own: that aircraft's mission. */
   firedBy?: string;
   /** The target of its strike package this mission serves (a package can strike several targets). */
@@ -118,6 +128,8 @@ export interface Mission {
    * back to the store when it lands (weapons of flights still on the ground go back at once).
    */
   cancelled?: { s: number; why: string; back: boolean };
+  /** Why its aircraft stay on the ground longer than usual after landing (step 11). */
+  resting?: string;
 }
 
 /**
@@ -134,8 +146,8 @@ export interface DamageReport {
   hits: number;
   /** Parts of the base hit, with hits on each (bases only). */
   parts: { name: string; hits: number }[];
-  /** Equipment destroyed or put out of action. */
-  destroyed: { unit: string; country: string; equipment: string; count: number; what: DamageWhat }[];
+  /** Equipment destroyed or put out of action; with `backS`, only until it is repaired. */
+  destroyed: { unit: string; country: string; equipment: string; count: number; what: DamageWhat; backS?: number }[];
   /** Ships hit but still working, with hits so far and the hits that put them out of action. */
   damaged: { unit: string; country: string; equipment: string; hits: number; outAt: number }[];
   /** Weapons destroyed in the base's store. */
@@ -182,13 +194,38 @@ export interface World {
   readonly damage: Readonly<Record<string, number>>;
   /** Air defence rounds used since each system's last reload (step 8). */
   readonly defence: Readonly<Record<string, DefenceUse>>;
-  /** Sides the computer plays, and its waves so far (step 8). */
-  readonly ai: readonly Side[];
+  /** Countries the computer plays (ISO3), on either side (step 10). */
+  readonly ai: readonly string[];
+  /** Waves each side's computer-run countries have fired so far (step 8). */
   readonly waves: Readonly<Record<Side, { n: number; lastS: number | null }>>;
   /** Hits each ship has taken (a ship is put out of action after STRIKE_RULES.shipHitsOut). */
   readonly shipHits?: Readonly<Record<string, number>>;
   /** Air defence sites that switched their radars off to escape anti-radar missiles, until when (by hidden group id). */
   readonly quiet?: Readonly<Record<string, number>>;
+  /** Launcher units with a standing order to hide between launches, by unit id (step 10). */
+  readonly cover?: Readonly<Record<string, Cover>>;
+  /** How each country's air defence uses its interceptors ("all" when not set). */
+  readonly fireMode?: Readonly<Record<string, FireMode>>;
+  /** Dummy launcher groups that were struck, by group id: gone. */
+  readonly decoysHit?: Readonly<Record<string, true>>;
+  /** What the computer remembers for each country it plays (ISO3). */
+  readonly minds?: Readonly<Record<string, Mind>>;
+  /** Enemy bases each side's radars saw aircraft or missiles leave, and when last. */
+  readonly sources?: Readonly<Record<Side, Readonly<Record<string, number>>>>;
+  /** Damaged parts of bases and when each is repaired, by base id (step 11, repair.ts). */
+  readonly repairs?: Readonly<Record<string, Repairs>>;
+  /** The base each country repairs first, by ISO3. */
+  readonly repairFirst?: Readonly<Record<string, string>>;
+  /** Radars and batteries knocked out until they are repaired. */
+  readonly outOfAction?: readonly OutOfAction[];
+  /** Land-attack and anti-ship missiles each ship has fired since it was last full, by unit id (supply.ts). */
+  readonly cellsUsed?: Readonly<Record<string, number>>;
+  /** Every country's stocks at times over the last day, for the use per day. */
+  readonly stockLog?: readonly { s: number; stocks: World["stocks"] }[];
+  /** Support for the war in each country that was hit, by ISO3 (politics.ts). */
+  readonly support?: Readonly<Record<string, Support>>;
+  /** Countries that left the war. */
+  readonly left?: Readonly<Record<string, Left>>;
 }
 
 export function createGame(seed: number, countries: readonly CheckedForces[]): World {
@@ -199,7 +236,7 @@ export function createGame(seed: number, countries: readonly CheckedForces[]): W
     for (const s of c.stocks) stocks[c.id]![s.equipment] = Math.round(s.count.value);
   }
   const deployment = initialDeployment(countries);
-  return { engineVersion: ENGINE_VERSION, seed, timeS: 0, deployment, missions: {}, stocks, depots: initialDepots(deployment, stocks), nextId: 1, intel: { A: EMPTY_INTEL, B: EMPTY_INTEL }, losses: {}, damage: {}, defence: {}, ai: [], waves: { A: { n: 0, lastS: null }, B: { n: 0, lastS: null } }, shipHits: {}, quiet: {} };
+  return { engineVersion: ENGINE_VERSION, seed, timeS: 0, deployment, missions: {}, stocks, depots: initialDepots(deployment, stocks), nextId: 1, intel: { A: EMPTY_INTEL, B: EMPTY_INTEL }, losses: {}, damage: {}, defence: {}, ai: [], waves: { A: { n: 0, lastS: null }, B: { n: 0, lastS: null } }, shipHits: {}, quiet: {}, stockLog: [{ s: 0, stocks }] };
 }
 
 const NO_SIDES: SideOf = () => undefined;
@@ -216,10 +253,17 @@ export function step(w: World, seconds: number, sideOf: SideOf = NO_SIDES): Worl
   let world = w;
   for (let t = Math.floor(w.timeS / tick) * tick + tick; t <= end; t += tick) {
     world = { ...world, timeS: t, deployment: advance(world.deployment, t - world.deployment.timeS) };
-    world = intelTick(world, t, sideOf);
-    world = ewTick(world, t, sideOf);
-    world = strikeTick(world, t, sideOf);
-    world = opponentTick(world, t, sideOf);
+    // A country that left the war is neutral from then on.
+    const sides = sidesNow(world, sideOf);
+    world = repairTick(world, t, sides);
+    world = supplyTick(world, t, sides);
+    world = intelTick(world, t, sides);
+    world = watchLaunches(world, t, sides);
+    world = ewTick(world, t, sides);
+    world = landingTick(world, t, tick);
+    world = strikeTick(world, t, sides);
+    world = politicsTick(world, t, sides);
+    world = opponentTick(world, t, sidesNow(world, sideOf));
     world = cargoTick(world, t, tick);
     world = cancelTick(world, t, tick);
   }
@@ -316,8 +360,12 @@ function checkUnit(w: World, unitId: string, count: number, sideOf: SideOf): Out
   if (!b) return { ok: false, reason: "The unit has no base." };
   if (b.move) return { ok: false, reason: `${b.name} is sailing. Aircraft cannot launch until it arrives.` };
   if (!Number.isInteger(count) || count < 1) return { ok: false, reason: "Choose at least one." };
+  const host = hostProblem(w, u, b, side);
+  if (host) return { ok: false, reason: host };
+  const closed = u.cls === "ship" ? null : closedReason(w, b.id, u.cls);
+  if (closed) return { ok: false, reason: closed };
   const free = u.count - busyCount(w, unitId);
-  if (count > free) return { ok: false, reason: `${u.name} has ${free} of ${u.count} ready now; the rest are away or being prepared.` };
+  if (count > free) return { ok: false, reason: `${u.name} has ${free} of ${u.count} ready now; the rest are away, resting or being prepared.` };
   return { ok: true, value: { u, side }, why: "" };
 }
 
@@ -343,7 +391,9 @@ export function planFlight(w: World, o: FlightOrder, sideOf: SideOf): Outcome<Pl
   if (isDrone && e.enduranceH && (2 * D) / speed + loiterS > e.enduranceH.value * H) {
     return { ok: false, reason: `${e.name} can stay up about ${Math.round(e.enduranceH.value)} h; this needs ${hm((2 * D) / speed + loiterS)}. Choose a closer point or a shorter watch.` };
   }
-  const prepS = (isDrone ? MISSION_RULES.dronePrepH : MISSION_RULES.aircraftPrepH) * H;
+  const slow = baseState(w, base.id).slowStart;
+  const prepS = ((isDrone ? MISSION_RULES.dronePrepH : MISSION_RULES.aircraftPrepH) + (slow ? REPAIR_RULES.slowStartH : 0)) * H;
+  if (slow) warnings.push(`${base.name} is damaged: getting ready takes ${REPAIR_RULES.slowStartH} h longer.`);
 
   // Without a tanker?
   if (2 * D + loiterM <= usable) {
@@ -427,7 +477,7 @@ function findTanker(w: World, side: Side, at: LatLon, need: number, sideOf: Side
     if (sideOf(u.mapId) !== side) continue;
     if (u.count - busyCount(w, u.id) < need) continue;
     const b = w.deployment.bases[u.base];
-    if (!b || b.move) continue;
+    if (!b || b.move || closedReason(w, b.id, "aircraft") || hostProblem(w, u, b, side)) continue;
     const d = distanceM(b, at);
     if (d > e.combatRadiusKm.value * 1000) continue;
     if (!best || d < best.d || (d === best.d && u.id < best.u.id)) best = { u, d };
@@ -476,10 +526,13 @@ export function planLaunch(w: World, o: LaunchOrder, sideOf: SideOf): Outcome<Pl
   const left = w.stocks[u.country]?.[o.weapon] ?? 0;
   if (o.count > left) return { ok: false, reason: `Only ${left} ${weapon.name} left.` };
   const own = EQUIPMENT_BY_ID.get(u.equipment)!;
-  const perLauncher = own.kind === "ship" ? Math.max(1, Math.round(own.missileCells.value)) : 1;
-  const free = (u.count - busyCount(w, u.id)) * perLauncher;
+  const ship = own.kind === "ship";
+  const perLauncher = ship ? shipCells(u) : 1;
+  const free = ship ? cellsLeft(w, u) : u.count - busyCount(w, u.id);
   if (o.count > free) {
-    return { ok: false, reason: `${u.name} can fire ${free} now (${perLauncher === 1 ? "one per launcher" : `${perLauncher} cells per ship`}); the rest are reloading.` };
+    return { ok: false, reason: ship
+      ? `${u.name} has ${free} of ${perLauncher} missiles for land and ship targets left. It takes on more only in a friendly port.`
+      : `${u.name} can fire ${free} now (one per launcher); the rest are reloading.` };
   }
   const base = unitBase(w, u)!;
   const from = { lat: base.lat, lon: base.lon };
@@ -488,17 +541,21 @@ export function planLaunch(w: World, o: LaunchOrder, sideOf: SideOf): Outcome<Pl
   if (D > range) return { ok: false, reason: `Out of range: ${weapon.name} reaches about ${km(range)} km; the point is ${km(D)} km away.` };
   const speed = (weapon.kind === "missile" ? weapon.speedKmh.value : weapon.cruiseSpeedKmh.value) / 3.6;
   const flight = D / speed;
-  const t0 = Math.max(w.timeS, o.tot !== undefined ? o.tot - flight : -Infinity);
+  // Launchers under cover need time to come out first, and more at a damaged base.
+  const state = ship ? null : baseState(w, base.id);
+  const ready = earliestFireS(w, u.id) + (state?.slowStart ? REPAIR_RULES.slowStartH * H : 0);
+  const t0 = Math.max(ready, o.tot !== undefined ? o.tot - flight : -Infinity);
   const launchers = Math.ceil(o.count / perLauncher);
   const m = makeMission(w, {
     kind: "missile", task: "launch", side, u, count: o.count, equipment: o.weapon,
     wp: [from, o.target], arrive: [t0, t0 + flight], leave: [t0, t0 + flight],
     labels: [base.name, "Target"], targetIndex: 1, minFuel: null, fuel: null, refuelAt: [], tanker: null, oneWay: true,
-    why: `${o.count} ${weapon.name}, ${km(D)} km at about ${Math.round(speed * 3.6).toLocaleString("en-GB")} km/h: ${hm(flight)} in the air.`,
+    why: `${o.count} ${weapon.name}, ${km(D)} km at about ${Math.round(speed * 3.6).toLocaleString("en-GB")} km/h: ${hm(flight)} in the air.${earliestFireS(w, u.id) > w.timeS ? ` The launchers were under cover: they come out first (up to ${COVER_RULES.readyH} h).` : ""}${state?.slowStart ? ` ${base.name} is damaged: it takes ${REPAIR_RULES.slowStartH} h longer.` : ""}`,
   });
   // The launchers (not the missiles) are what is busy while reloading.
-  m.freeS = Math.round(t0 + MISSION_RULES.launcherReloadH * H);
+  m.freeS = Math.round(t0 + MISSION_RULES.launcherReloadH * (state?.slowTurn ? REPAIR_RULES.slowTurnFactor : 1) * H);
   m.busyUnits = launchers;
+  if (u.cls === "launcher") m.unitShare = launchers / Math.max(1, u.count);
   return { ok: true, value: { missions: [m], warnings: [], why: m.why }, why: m.why };
 }
 
@@ -531,10 +588,14 @@ export function launch(w: World, plan: Plan): World {
   const stocks = { ...w.stocks };
   let depots = w.depots;
   let nextId = w.nextId;
+  let cellsUsed = w.cellsUsed;
   for (const m of plan.missions) {
     missions[m.id] = m;
     nextId = Math.max(nextId, Number(m.id.slice(1)) + 1);
-    if (m.kind === "missile" && !m.parent) stocks[m.country] = { ...stocks[m.country], [m.equipment]: (stocks[m.country]?.[m.equipment] ?? 0) - m.count };
+    if (m.kind === "missile" && !m.parent) {
+      stocks[m.country] = { ...stocks[m.country], [m.equipment]: (stocks[m.country]?.[m.equipment] ?? 0) - m.count };
+      if (w.deployment.units[m.unit]?.cls === "ship" && !m.firedBy) cellsUsed = { ...cellsUsed, [m.unit]: (cellsUsed?.[m.unit] ?? 0) + m.count };
+    }
     else if (m.aim && m.aim.weapon && !m.parent) {
       stocks[m.country] = { ...stocks[m.country], [m.aim.weapon]: (stocks[m.country]?.[m.aim.weapon] ?? 0) - m.aim.weapons };
       // Aircraft take bombs and air-launched missiles from their own base's store.
@@ -542,7 +603,7 @@ export function launch(w: World, plan: Plan): World {
       if (m.kind === "flight" && u && isAirWeapon(m.aim.weapon)) depots = changeDepot(depots, u.base, m.country, m.aim.weapon, -m.aim.weapons);
     }
   }
-  return { ...w, missions, stocks, depots, nextId };
+  return { ...w, missions, stocks, depots, nextId, ...(cellsUsed ? { cellsUsed } : {}) };
 }
 
 export function orderFlight(w: World, o: FlightOrder, sideOf: SideOf): Outcome<World> {
@@ -893,12 +954,16 @@ export function orderRetarget(w: World, o: RetargetOrder): Outcome<World> {
 export function orderUnitMove(w: World, unitId: string, toBaseId: string, sideOf: SideOf, count?: number, overRoom = false): Outcome<World> {
   const u = w.deployment.units[unitId];
   if (!u) return { ok: false, reason: "Unknown unit." };
+  if (u.cls === "aircraft") {
+    const closed = closedReason(w, u.base, "aircraft");
+    if (closed) return { ok: false, reason: closed };
+  }
   const busy = busyCount(w, unitId);
   const want = Math.min(count ?? u.count, u.count);
   if (want > u.count - busy) {
     return { ok: false, reason: busy >= u.count || count === undefined
-      ? `${busy} of ${u.name} are away on missions or reloading. Wait until they are back, or move only the ${u.count - busy} that are free.`
-      : `Only ${u.count - busy} of ${u.name} are free; ${busy} are away on missions or reloading.` };
+      ? `${busy} of ${u.name} are away on missions, resting or reloading. Wait until they are ready, or move only the ${u.count - busy} that are free.`
+      : `Only ${u.count - busy} of ${u.name} are free; ${busy} are away on missions, resting or reloading.` };
   }
   const r = deployMove({ ...w.deployment, timeS: w.timeS }, unitId, toBaseId, sideOf, want < u.count ? want : undefined, true);
   if (!r.ok) return r;
@@ -955,7 +1020,7 @@ export function ferryTankers(w: World, u: DUnit, sideOf: SideOf): Outcome<{ worl
     if (e?.kind !== "aircraft" || e.role !== "tanker" || tk.move || sideOf(tk.mapId) !== side) continue;
     if (tk.count - busyCount(w, tk.id) < f.tankers) continue;
     const b = w.deployment.bases[tk.base];
-    if (!b || b.move || b.atSea) continue;
+    if (!b || b.move || b.atSea || closedReason(w, b.id, "aircraft")) continue;
     const speed = Math.min(DEPLOY_RULES.ferryMaxKmh, e.cruiseSpeedKmh.value) / 3.6;
     const at = w.timeS + MISSION_RULES.aircraftPrepH * H + distanceM(b, mv.fromPos) / speed;
     if (!best || at < best.at || (at === best.at && tk.id < best.tk.id)) best = { tk, at, base: b, speed };

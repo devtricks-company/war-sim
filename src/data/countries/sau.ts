@@ -1,6 +1,6 @@
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { NE, OA, TODAY, W, WAF } from "./sources";
+import { NE, OA, TODAY, W, WAF, MADE, SUPPLY_READ } from "./sources";
 
 /**
  * Saudi Arabia on 20 Dec 2026, ten months into the Iran war (until 18 Dec 2026 this file described
@@ -51,6 +51,10 @@ export const SAU: CountryForces = {
     { equipment: "patriot-pac2", count: r(150, 400, RSADF, { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply" }) },
     { equipment: "storm-shadow", count: r(50, 150, W("Storm_Shadow"), { estimate: true }) },
   ],
+  /** What comes in each day (step 11). */
+  supply: [
+    { equipment: "patriot-pac3", perDay: n(0.3, MADE.pac3, { estimate: true, date: SUPPLY_READ, note: "Game estimate: this country's part of the 620 built in 2025 for all buyers (about 1.7 a day)" }) },
+  ],
   strengths: [
     "About 230 F-15s plus Typhoons: the largest fighter force in the Gulf.",
     "Patriot crews with years of real experience against Houthi missiles and drones.",
@@ -67,11 +71,17 @@ export const SAU: CountryForces = {
     "Keeps a strong defence facing Yemen as well as Iran.",
     "Strikes Iran only together with the US; prefers to defend and intercept.",
   ],
+  playbook: {
+    posture: "defend", joins: true, scouts: 0, hides: false, decoys: 0, saveBelow: 0.7,
+    wants: {}, guards: ["oil", "air", "command"],
+  },
+  politics: { stays: false, support: 75, why: "Strong and Iran's rival, but closed its bases and airspace to a US operation earlier in this war." },
   sinceThen: [
     "Saudi Arabia joined the coalition against Iran. Prince Sultan Air Base and Ras Tanura were struck, and a THAAD radar was hit on 1-2 Mar 2026.",
     "The Houthis attacked Saudi airports in Oct 2026. One F-15SA and a Wing Loong II were lost in the war.",
   ],
   sources: [
+    { title: "Middle East Eye: Gulf states cut US access to airspace and bases (used for the politics setting)", url: "https://www.middleeasteye.net/news/gulf-states-derailed-trumps-project-freedom-cutting-us-access-airspace-bases", date: SUPPLY_READ },
     { title: "2026 Iran war (Wikipedia, what happened from 28 Feb to Dec 2026)", url: W("2026_Iran_war"), date: TODAY },
     { title: "Iran war 2026 losses (Global Military)", url: "https://www.globalmilitary.net/conflicts/iran-2026/", date: TODAY },
     { title: "Royal Saudi Air Force (Wikipedia, inventory from FlightGlobal 2026)", url: RSAF, date: "2026-12-16" },
@@ -79,6 +89,6 @@ export const SAU: CountryForces = {
     { title: "THAAD (Wikipedia): operators", url: W("Terminal_High_Altitude_Area_Defense"), date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/SA/", date: "2026-12-16" },
   ],
-  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
-  approved: null,
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and approved again on 23 Dec 2026. */
+  approved: "2026-12-23",
 };

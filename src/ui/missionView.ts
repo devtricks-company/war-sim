@@ -1,4 +1,4 @@
-import { EQUIPMENT_BY_ID } from "../data";
+import { EQUIPMENT_BY_ID, sideOf } from "../data";
 import { flightIcon, type FlightRing, type MissionDot, type RouteLine } from "../render";
 import { flightReach, missionAt, missionEndS, type Mission, type Reach, type Side, type World } from "../sim";
 import { visibleSides } from "./deployView";
@@ -40,16 +40,20 @@ export function missionRoutes(s: State): RouteLine[] {
   } else if (s.draft?.target) {
     const u = s.world.deployment.units[s.draft.unit];
     const b = u ? s.world.deployment.bases[u.base] : undefined;
-    if (b) out.push({ id: "draft", points: [b, s.draft.target], side: "A", kind: "draft", selected: true });
+    if (u && b) out.push({ id: "draft", points: [b, s.draft.target], side: sideOf(s.setup, u.mapId) ?? "A", kind: "draft", selected: true });
   }
   return out;
+}
+
+/** The game time shown on the map: between simulation steps it is carried forward. */
+export function shownTime(s: Pick<State, "playing" | "steppedAt" | "speed" | "world">, nowMs: number): number {
+  return s.world.timeS + (s.playing ? Math.min(1, (nowMs - s.steppedAt) / 1000) * s.speed : 0);
 }
 
 /** Where every visible mission is right now. Between simulation steps the time is carried forward so motion is smooth. */
 export function missionDots(s: State, nowMs: number): MissionDot[] {
   const seen: ReadonlySet<string> = shownSides(s);
-  const ahead = s.playing ? Math.min(1, (nowMs - s.steppedAt) / 1000) * s.speed : 0;
-  const t = s.world.timeS + ahead;
+  const t = shownTime(s, nowMs);
   const out: MissionDot[] = [];
   for (const m of Object.values(s.world.missions)) {
     if (!seen.has(m.side)) continue;
@@ -82,6 +86,6 @@ export function reachLabel(r: Reach): string {
 }
 
 /** A weapon's name without the notes in brackets or the second name after a slash: "GBU-31 JDAM", "AGM-88 HARM". */
-function shortName(name: string): string {
+export function shortName(name: string): string {
   return name.replace(/\s*\(.*?\)/g, "").split(" / ")[0]!.trim();
 }

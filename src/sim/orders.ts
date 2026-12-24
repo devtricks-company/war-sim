@@ -14,6 +14,10 @@ import { requestPhoto } from "./recon";
 import { orderPackage, type Package } from "./strike";
 import { orderCargo, type CargoOrder } from "./cargo";
 import { orderCancel, type CancelOrder } from "./cancel";
+import { orderFireMode, orderHide, type FireModeOrder, type HideOrder } from "./cover";
+import { orderControl, type ControlOrder } from "./opponent";
+import { orderRepair, type RepairOrder } from "./repair";
+import { sidesNow } from "./politics";
 
 export type Order =
   | { t: number; kind: "flight"; o: FlightOrder }
@@ -26,10 +30,15 @@ export type Order =
   | { t: number; kind: "sailShip"; unit: string; to: LatLon }
   | { t: number; kind: "build"; country: string; at: LatLon }
   | { t: number; kind: "cargo"; o: CargoOrder }
-  | { t: number; kind: "cancel"; o: CancelOrder };
+  | { t: number; kind: "cancel"; o: CancelOrder }
+  | { t: number; kind: "hide"; o: HideOrder }
+  | { t: number; kind: "fire"; o: FireModeOrder }
+  | { t: number; kind: "control"; o: ControlOrder }
+  | { t: number; kind: "repair"; o: RepairOrder };
 
 /** Carries out one order on a world at its current time. */
-export function applyOrder(w: World, o: Order, sideOf: SideOf): Outcome<World> {
+export function applyOrder(w: World, o: Order, sidesAtStart: SideOf): Outcome<World> {
+  const sideOf = sidesNow(w, sidesAtStart);
   switch (o.kind) {
     case "flight": return orderFlight(w, o.o, sideOf);
     case "launch": return orderLaunch(w, o.o, sideOf);
@@ -41,6 +50,10 @@ export function applyOrder(w: World, o: Order, sideOf: SideOf): Outcome<World> {
     case "sailShip": return orderShipSail(w, o.unit, o.to, sideOf);
     case "cargo": return orderCargo(w, o.o, sideOf);
     case "cancel": return orderCancel(w, o.o);
+    case "hide": return orderHide(w, o.o, sideOf);
+    case "fire": return orderFireMode(w, o.o);
+    case "control": return orderControl(w, o.o, sideOf);
+    case "repair": return orderRepair(w, o.o);
     case "build": {
       const r = orderBuildBase({ ...w.deployment, timeS: w.timeS }, o.country, o.at, sideOf);
       return r.ok ? { ok: true, why: r.why, value: { ...w, deployment: r.value } } : r;

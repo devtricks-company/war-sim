@@ -664,7 +664,7 @@ export function equipmentIcon(id: string): string {
 
 /** The drawing for something in flight: a missile in the air instead of its launcher truck. */
 export function flightIcon(id: string): string {
-  return id === "__ballistic" ? svgOf("ballistic") : svgOf(flightKeyFor(id));
+  return id === "__ballistic" ? svgOf("ballistic") : id === "__interceptor" ? svgOf("interceptor") : svgOf(flightKeyFor(id));
 }
 
 /** Whether the drawing has a nose to point along its course (aircraft, missiles and ships do; satellites don't). */

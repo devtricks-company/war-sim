@@ -1,4 +1,5 @@
 export * from "./engine";
+export { distanceM } from "./detmath";
 export * from "./deployment";
 export * from "./missions";
 export * from "./recon";
@@ -13,3 +14,11 @@ export * from "./ew";
 export * from "./searoute";
 export * from "./reach";
 export * from "./cancel";
+export * from "./cover";
+export * from "./opponent-waves";
+export * from "./opponent-air";
+export * from "./repair";
+export * from "./sorties";
+export * from "./supply";
+export * from "./politics";
+export * from "./opponent-supply";

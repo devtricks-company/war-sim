@@ -3,21 +3,25 @@ import { formatKm, formatNm } from "../render";
 import { inverse } from "../shared";
 import { BasePanel } from "./BasePanel";
 import { CountryBases } from "./CountryBases";
-import { ResultsPanel } from "./Results";
-import { useUi } from "./store";
+import { SuppliesPanel, moodLine } from "./Supplies";
+import { StandingOrders } from "./StandingOrders";
+import { intelSideOf, useUi } from "./store";
 
 export function DetailsPanel() {
   const { openSheet, setup, selectedId, assignCountry, toggleCountryControl, flyToCountry, measure, rings, removeRing, tool,
-    selectedBaseId, strike, draft, photoDraft, reconOpen, resultsOpen } = useUi();
+    selectedBaseId, strike, draft, photoDraft, reconOpen, suppliesOpen, war, turns, intelView, world } = useUi();
   const country = selectedId ? COUNTRY_BY_ID.get(selectedId) : undefined;
   const side = selectedId ? sideOf(setup, selectedId) : undefined;
-  const busy = !!(selectedBaseId || strike || draft || photoDraft || reconOpen || resultsOpen);
+  const busy = !!(selectedBaseId || strike || draft || photoDraft || reconOpen || suppliesOpen);
+  const locked = war?.phase === "ended" || war?.phase === "replay";
+  // In a war you may take over or hand over countries of your own side only.
+  const mySide = !locked && side === intelSideOf({ setup, intelView });
   const measuring = tool === "measure" || !!measure;
   const ringing = tool === "ring" || rings.length > 0;
 
   return (
     <>
-      <ResultsPanel />
+      <SuppliesPanel />
       <BasePanel />
       {!country && !busy && !measuring && !ringing && (
         <p className="empty">Click a base, ship, aircraft or country on the map to see it here.</p>
@@ -29,19 +33,23 @@ export function DetailsPanel() {
           <div className="muted">
             {side ? `${setup[side].name}, ${isControlled(setup, country.id) ? "controlled by you" : "controlled by the computer"}` : "Neutral. Its airspace is closed to both sides."}
           </div>
-          <div className="seg small">
-            <button aria-checked={side === "A"} role="radio" className="brush-A" onClick={() => assignCountry(country.id, "A")}>A</button>
-            <button aria-checked={side === "B"} role="radio" className="brush-B" onClick={() => assignCountry(country.id, "B")}>B</button>
-            <button aria-checked={!side} role="radio" onClick={() => assignCountry(country.id, "neutral")}>Neutral</button>
-          </div>
+          {moodLine(world, country.id, !!side)}
+          {!war && !turns && (
+            <div className="seg small">
+              <button aria-checked={side === "A"} role="radio" className="brush-A" onClick={() => assignCountry(country.id, "A")}>A</button>
+              <button aria-checked={side === "B"} role="radio" className="brush-B" onClick={() => assignCountry(country.id, "B")}>B</button>
+              <button aria-checked={!side} role="radio" onClick={() => assignCountry(country.id, "neutral")}>Neutral</button>
+            </div>
+          )}
           <div className="row">
-            {side && (
+            {side && (!war && !turns || mySide) && (
               <button onClick={() => toggleCountryControl(country.id)}>
                 {isControlled(setup, country.id) ? "Give to computer" : "Take control"}
               </button>
             )}
             <button onClick={() => flyToCountry(country.id)}>Fly here</button>
           </div>
+          {!locked && isControlled(setup, country.id) && <StandingOrders mapIds={[country.id]} />}
           <ForcesCard id={country.id} onOpen={() => openSheet(country.id)} />
           <CountryBases mapId={country.id} />
         </div>

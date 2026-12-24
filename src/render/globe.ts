@@ -70,8 +70,39 @@ export interface MissionDot {
   readonly next?: LatLon;
   /** How many aircraft, missiles or drones fly together: one silhouette each, in formation. */
   readonly count?: number;
+  /** An interceptor missile fired by air defence. */
+  readonly interceptor?: true;
   /** Dashed rings centred on it: how far the weapons and equipment it carries reach. They move with it. */
   readonly rings?: readonly FlightRing[];
+}
+
+/** The trail behind an interceptor missile, from its launcher to where it is now. */
+export interface Trail {
+  readonly points: readonly LatLon[];
+  readonly side: "A" | "B";
+  /** 1 while it flies, then down to 0 as the trail disappears. */
+  readonly fade: number;
+}
+
+/** A flash on the map: a missile shot down, an interceptor that missed, or a missile that landed. */
+export interface Burst {
+  readonly lat: number;
+  readonly lon: number;
+  readonly kind: "hit" | "miss" | "impact";
+  /** 0 when it goes off, 1 when it is gone. */
+  readonly age: number;
+  /** Moved this far on screen, in pixels, so flashes at one place do not cover each other. */
+  readonly dx: number;
+  readonly dy: number;
+}
+
+/** The name of an air defence system that is firing, at its place. */
+export interface LaunchLabel { readonly lat: number; readonly lon: number; readonly side: "A" | "B"; readonly text: string }
+
+export interface InterceptDrawing {
+  readonly trails: readonly Trail[];
+  readonly bursts: readonly Burst[];
+  readonly labels: readonly LaunchLabel[];
 }
 
 /** How far one thing an aircraft carries reaches: a weapon, its jamming, or its sensors. */
@@ -171,6 +202,10 @@ export interface GlobeView {
   /** Cheap: call every frame. */
   setMissionDots(dots: readonly MissionDot[]): void;
   setIntelRings(rings: readonly IntelRing[]): void;
+  /** Kilometres of ground in one pixel, in the middle of the map. */
+  kmPerPixel(): number;
+  /** Air defence firing now. Called every frame. */
+  setIntercepts(d: InterceptDrawing): void;
   /** Cloudy squares of the given size in degrees, centred on each point. Empty hides the clouds. */
   setClouds(cells: readonly LatLon[], sizeDeg: number): void;
   dispose(): void;
@@ -267,6 +302,18 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   const reachShapes = new Map<number, THREE.BufferGeometry>();
   let reachLabels: { at: THREE.Vector3; center: THREE.Vector3; text: string; cls: string }[] = [];
   const reachLabelEls: HTMLSpanElement[] = [];
+  /** Trails of interceptor missiles: one buffer, filled again every frame while any fly. */
+  const trailPos = new Float32Array(MAX_TRAIL_POINTS * 3), trailCol = new Float32Array(MAX_TRAIL_POINTS * 4);
+  const trailGeom = new THREE.BufferGeometry();
+  trailGeom.setAttribute("position", new THREE.BufferAttribute(trailPos, 3).setUsage(THREE.DynamicDrawUsage));
+  trailGeom.setAttribute("color", new THREE.BufferAttribute(trailCol, 4).setUsage(THREE.DynamicDrawUsage));
+  trailGeom.setDrawRange(0, 0);
+  const trailLines = new THREE.LineSegments(trailGeom, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }));
+  trailLines.frustumCulled = false;
+  overlayGroup.add(trailLines);
+  let bursts: { at: THREE.Vector3; b: Burst }[] = [];
+  let launchLabels: { at: THREE.Vector3; l: LaunchLabel }[] = [];
+  const burstEls: HTMLSpanElement[] = [], launchEls: HTMLSpanElement[] = [];
   const cloudGroup = new THREE.Group();
   scene.add(cloudGroup);
   const cloudMat = new THREE.MeshBasicMaterial({ map: cloudTexture(), transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide });
@@ -670,6 +717,45 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         shown++;
       }
       for (let i = shown; i < reachLabelEls.length; i++) reachLabelEls[i]!.style.display = "none";
+
+      // Air defence: flashes, and the name of each system that is firing (skipped where another name already is).
+      const spot = (els: HTMLSpanElement[], i: number) => {
+        let el = els[i];
+        if (!el) { el = document.createElement("span"); labelLayer.appendChild(el); els.push(el); }
+        el.style.display = "";
+        return el;
+      };
+      let nb = 0, nl = 0;
+      for (const { at, b } of bursts) {
+        if (at.dot(cam) < 1.0) continue;
+        projected.copy(at).project(camera);
+        const x = ((projected.x + 1) / 2) * w + b.dx, y = ((1 - projected.y) / 2) * h + b.dy;
+        if (x < -30 || x > w + 30 || y < -30 || y > h + 30) continue;
+        const el = spot(burstEls, nb++);
+        if (el.className !== `burst ${b.kind}`) el.className = `burst ${b.kind}`;
+        const grow = 0.45 + 0.75 * Math.sqrt(b.age);
+        el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${grow.toFixed(2)})`;
+        el.style.opacity = Math.max(0, 1 - b.age * b.age).toFixed(2);
+      }
+      for (let i = nb; i < burstEls.length; i++) burstEls[i]!.style.display = "none";
+      const named: [number, number, number, number][] = [];
+      for (const { at, l } of launchLabels) {
+        if (at.dot(cam) < 1.0) continue;
+        projected.copy(at).project(camera);
+        const x = ((projected.x + 1) / 2) * w, y = ((1 - projected.y) / 2) * h;
+        const bw = l.text.length * 6.4 + 12, bh = 16;
+        // Below the launcher, or lower still when that place is taken.
+        const box = (row: number): [number, number, number, number] => [x - bw / 2, y + 14 + row * bh, x + bw / 2, y + 14 + (row + 1) * bh];
+        const row = [0, 1, 2, 3].find((r) => { const q = box(r); return !named.some((p) => q[0] < p[2] && q[2] > p[0] && q[1] < p[3] && q[3] > p[1]); });
+        if (row === undefined || x < 0 || x > w || y < 0 || y > h) continue;
+        named.push(box(row));
+        const el = spot(launchEls, nl++);
+        if (el.textContent !== l.text) el.textContent = l.text;
+        const cls = `launch-label side-${l.side.toLowerCase()}`;
+        if (el.className !== cls) el.className = cls;
+        el.style.transform = `translate(${x.toFixed(1)}px, ${(y + 14 + row * bh).toFixed(1)}px) translate(-50%, 0)`;
+      }
+      for (let i = nl; i < launchEls.length; i++) launchEls[i]!.style.display = "none";
     }
     if (dotLabelAt) {
       const cam = camera.position;
@@ -741,7 +827,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
     },
     setOverlays(o) {
       for (const child of [...overlayGroup.children]) {
-        if (child === moveGroup || child === routeGroup || child === intelGroup || child === reachGroup) continue;
+        if (child === moveGroup || child === routeGroup || child === intelGroup || child === reachGroup || child === trailLines) continue;
         overlayGroup.remove(child);
         (child as THREE.Line).geometry.dispose();
       }
@@ -803,10 +889,12 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       dirty = true;
     },
     setMissionDots(list) {
-      const n = Math.min(MAX_DOTS, list.length);
+      let n = 0;
       let label: MissionDot | null = null;
-      for (let i = 0; i < n; i++) {
-        const d = list[i]!;
+      for (const d of list) {
+        if (n >= MAX_DOTS) break;
+        if (d.interceptor) continue; // its trail shows where it is; a dot would hide the small silhouette
+        const i = n++;
         const v = latLonToVec(d.lat, d.lon, 1.0025);
         dotPos[i * 3] = v.x; dotPos[i * 3 + 1] = v.y; dotPos[i * 3 + 2] = v.z;
         const c = d.selected ? DOT_SELECTED : d.kind === "missile" ? (d.side === "A" ? DOT_MISSILE_A : DOT_MISSILE_B) : d.kind === "tanker" ? DOT_TANKER : d.side === "A" ? DOT_A : DOT_B;
@@ -824,7 +912,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
           at: latLonToVec(d.lat, d.lon, 1.0025),
           ahead: d.next ? latLonToVec(d.next.lat, d.next.lon, 1.0025) : null,
           svg: formationIcon(d.svg, d.count ?? 1, d.kind === "missile" ? "missile" : "aircraft"),
-          cls: `flight-icon side-${d.side.toLowerCase()}${d.kind === "missile" ? " missile" : ""}${d.selected ? " selected" : ""}${d.id ? " clickable" : ""}`,
+          cls: `flight-icon side-${d.side.toLowerCase()}${d.kind === "missile" ? " missile" : ""}${d.interceptor ? " interceptor" : ""}${d.selected ? " selected" : ""}${d.id ? " clickable" : ""}`,
           id: d.id ?? "",
         });
       }
@@ -870,6 +958,35 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         dotLabelAt = null;
         dotLabel.style.display = "none";
       }
+    },
+    kmPerPixel() {
+      return ((camera.position.length() - 1) * 2 * Math.tan((camera.fov * Math.PI) / 360) * EARTH_KM) / Math.max(1, container.clientHeight);
+    },
+    setIntercepts(d) {
+      let n = 0;
+      for (const tr of d.trails) {
+        const last = tr.points.length - 1;
+        if (last < 1 || n + last * 2 > MAX_TRAIL_POINTS) continue;
+        const c = TRAIL_COLORS[tr.side];
+        let a = latLonToVec(tr.points[0]!.lat, tr.points[0]!.lon, 1.0015);
+        for (let i = 1; i <= last; i++) {
+          const b = latLonToVec(tr.points[i]!.lat, tr.points[i]!.lon, 1.0015);
+          // Faint at the launcher, bright behind the missile.
+          for (const [v, k] of [[a, i - 1], [b, i]] as const) {
+            trailPos.set([v.x, v.y, v.z], n * 3);
+            trailCol.set([c.r, c.g, c.b, tr.fade * (0.25 + 0.75 * (k / last))], n * 4);
+            n++;
+          }
+          a = b;
+        }
+      }
+      if (n > 0 || trailGeom.drawRange.count > 0) {
+        trailGeom.setDrawRange(0, n);
+        trailGeom.attributes["position"]!.needsUpdate = true;
+        trailGeom.attributes["color"]!.needsUpdate = true;
+      }
+      bursts = d.bursts.map((b) => ({ at: latLonToVec(b.lat, b.lon, 1.0025), b }));
+      launchLabels = d.labels.map((l) => ({ at: latLonToVec(l.lat, l.lon, 1.0025), l }));
     },
     setIntelRings(rings) {
       for (const child of [...intelGroup.children]) {
@@ -1032,6 +1149,9 @@ const DOT_MISSILE_A = new THREE.Color(0xd8ecff), DOT_MISSILE_B = new THREE.Color
 
 /** Reach rings: weapons in the side's icon colour, jamming green, sensors cyan; the selected flight's brighter, its weapon ring yellow. */
 const MAX_REACH_RINGS = 400;
+const MAX_TRAIL_POINTS = 24_000;
+/** Interceptors: brighter than anything else a side has in the air. */
+const TRAIL_COLORS = { A: new THREE.Color(0x7ff6ff), B: new THREE.Color(0xffe14d) } as const;
 const EARTH_KM = 6371;
 const OVERLAY_R = 1.0015;
 const UP = new THREE.Vector3(0, 1, 0);
