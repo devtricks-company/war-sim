@@ -73,6 +73,7 @@ export const YEM: CountryForces = {
     against: { ISR: 1.8, USA: 1.3 }, guards: ["missile", "naval", "command"],
   },
   politics: { stays: false, support: 95, why: "The Houthis keep going whatever the losses." },
+  network: { joins: null, aircraftLink: false, how: "The Houthis fight with their own sensors. Their picture of ships at sea is thought to come from Iran (2024), but not over a live link.", source: "https://lowyinstitute.org/the-interpreter/iran-s-shadow-hand-houthi-red-sea-attacks" },
   sinceThen: [
     "The Houthis have fired missiles and drones at Israel since 28 Mar 2026, attacked Saudi airports in Oct 2026, and started a new crisis in the Bab al-Mandab in Sep 2026.",
   ],

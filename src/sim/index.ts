@@ -22,3 +22,4 @@ export * from "./sorties";
 export * from "./supply";
 export * from "./politics";
 export * from "./opponent-supply";
+export * from "./network";

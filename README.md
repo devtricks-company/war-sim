@@ -255,6 +255,27 @@ catalogue figures.
   Close it with ×, Esc, a click beside it, or **3 Results** again. The clock keeps running, and the top bar
   stays free so you can pause it.
 
+**Network-centric warfare** (`src/sim/network.ts`, Jay asked on 24 Dec 2026). Countries that join the same
+network share a live picture over data links: what their radar planes, early-warning radars, satellites and drones
+see reaches every battery, ship and aircraft of the network at once. Each country file says which network it
+joins (`network`), how it is linked, and the source; its capability sheet has a **Network** section.
+
+- **US-led coalition network:** the US, Israel, Saudi Arabia, the UAE, Qatar, Bahrain, Kuwait and Jordan (Link 16,
+  CEC, the regional air defence cell at Al Udeid since January 2026). **Iran's air defence network:** Iran only, and
+  only partly joined up; no radar planes. Oman, the Houthis, Hezbollah and the Iraqi militias fight with their own
+  sensors.
+- **Low-flying cruise missiles and drones:** ground radars see them only about 40 km away (the curve of the Earth).
+  Air defence farther from the target fires at them only on the track of a radar plane of its network
+  (E-3, E-2D, GlobalEye, Eitam); "Why?" says which batteries could not see them. Fighters get there in time
+  only with such a radar plane too. Ballistic missiles fly high and are seen anyway.
+- **Early warning:** long-range air defence sees ballistic missiles early only with an early-warning radar of its
+  own network (AN/TPY-2, Green Pine).
+- **Weapons sent a new place in flight:** when a launcher group or battery moves before a strike arrives, and a
+  satellite, drone or spy plane of the shooter's network sees it at the new place at least 5 minutes before
+  (`NETWORK_RULES`), Tomahawks (two-way satellite link) and aircraft with Link 16 are sent there, up to 40 km.
+  The result says so. Other weapons miss a group that has moved.
+- **Jamming** over the target cuts the links: no radar plane picture there.
+
 **Interceptors on the map** (`src/ui/interceptView.ts`). When missiles or drones come at a base your side
 defends, you see the defence: interceptors climb from the battery, ship or fighters that fire, with a trail and
 the system's name and number of interceptors, and meet the missiles on their way in. An orange flash is a missile

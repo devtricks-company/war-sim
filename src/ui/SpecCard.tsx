@@ -49,7 +49,7 @@ const FIELDS: [string, string][] = [
   ["enduranceH", "Endurance, hours"], ["airRefuel", "Refuels in the air"], ["fuelOffloadKg", "Fuel it can give, kg"], ["payloadKg", "Cargo it carries, kg"],
   ["sensorRangeKm", "Sees out to, km"], ["radarRangeKm", "Radar range, km"], ["maxAltitudeKm", "Highest intercept, km"],
   ["warheadKg", "Warhead, kg"], ["weightKg", "Weight, kg"], ["cepM", "Accuracy (half land within), m"], ["guidance", "Guidance"],
-  ["jammable", "Can be jammed"], ["manoeuvring", "Manoeuvres to dodge"],
+  ["jammable", "Can be jammed"], ["manoeuvring", "Manoeuvres to dodge"], ["inFlightUpdate", "New target in flight"],
   ["launchersPerBattery", "Launchers per battery"], ["interceptorsPerLauncher", "Interceptors per launcher"],
   ["reloadMin", "Reload, minutes"], ["interceptorCostUsd", "Cost per interceptor, US$"],
   ["missileCells", "Missile cells"], ["aircraft", "Aircraft on board"],
@@ -68,6 +68,10 @@ function Value({ v }: { v: unknown }) {
   if (isSourced(v)) return <Num s={v} />;
   if (typeof v === "boolean") return <>{v ? "Yes" : "No"}</>;
   if (typeof v === "string") return <>{words(v)}</>;
+  if (typeof v === "object" && v !== null && "how" in v && "source" in v) {
+    const x = v as { how: string; source: string };
+    return <a href={x.source} target="_blank" rel="noreferrer">{x.how}</a>;
+  }
   return null;
 }
 

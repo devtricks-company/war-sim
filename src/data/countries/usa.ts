@@ -310,6 +310,7 @@ export const USA: CountryForces = {
     against: { IRN: 1.5 }, guards: ["air", "naval"],
   },
   politics: { stays: true, support: 100, why: "Leads the coalition." },
+  network: { joins: "US-led coalition network", aircraftLink: true, how: "Link 16 on its aircraft, ships and air defence. CEC lets Aegis ships fire on what other ships and E-2D radar planes see, without seeing it themselves. Since 12 Jan 2026 it runs the regional air defence cell at Al Udeid.", source: "https://en.wikipedia.org/wiki/Cooperative_Engagement_Capability" },
   sinceThen: [
     "The war began on 28 Feb 2026. After about two months of strikes the Navy moved to a blockade of Iran's ports, which is still its main task in Dec 2026.",
     "About 100 US aircraft were lost or damaged by May 2026; most losses were drones (around 50 MQ-9s).",

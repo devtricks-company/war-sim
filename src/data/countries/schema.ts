@@ -66,6 +66,23 @@ export const PoliticsSchema = z.object({
   why: z.string().min(1),
 });
 
+/**
+ * Network-centric warfare (Jay asked 24 Dec 2026): the network a country shares its live picture in.
+ * Countries that join the same network share what their radar planes, early-warning radars, satellites
+ * and drones see, and fire on each other's tracks. The rules are in src/sim/network.ts.
+ */
+export const NetworkSchema = z.object({
+  /** The network it joins (countries with the same name share), or null when it fights with its own sensors only. */
+  joins: z.string().min(1).nullable(),
+  /** Its combat aircraft carry a data link (Link 16) that brings them new target positions on the way. */
+  aircraftLink: z.boolean(),
+  /** How it is linked, in plain words. */
+  how: z.string().min(1),
+  source: z.string().url(),
+  /** No public source says it outright: our judgement, and `how` says on what. */
+  estimate: z.literal(true).optional(),
+});
+
 export const CountrySchema = z.object({
   /** ISO alpha-3, also the file name. */
   id: z.string().length(3),
@@ -89,6 +106,7 @@ export const CountrySchema = z.object({
   /** The same as settings the engine follows when the computer plays this country (step 10). */
   playbook: PlaybookSchema,
   politics: PoliticsSchema,
+  network: NetworkSchema,
   /** What has happened in the war up to `asOf`, already counted in the numbers (until 20 Dec 2026 this was what changed after the eve of the war). */
   sinceThen: z.array(z.string()),
   sources: z.array(z.object({ title: z.string(), url: z.string().url(), date: z.string() })).min(1),

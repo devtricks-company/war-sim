@@ -108,6 +108,8 @@ export interface Contact {
   seenS: number;
   /** Sensor that last saw it. */
   by: string;
+  /** Country of that sensor, when it was one of ours that looks (aircraft, drone, satellite): its network can send the place to weapons in flight. */
+  byCountry?: string;
   level: Level;
   /** For bases: what was there when last looked at. */
   contents: { name: string; equipment: string; count: number }[] | null;
@@ -508,6 +510,7 @@ interface Sighting {
   pos: LatLon;
   errorKm: number;
   by: string;
+  byCountry?: string;
 }
 
 const eqName = (id: string | null) => (id ? EQUIPMENT_BY_ID.get(id)?.name ?? id : "");
@@ -529,7 +532,7 @@ function see(book: Book, w: World, tg: Target, s: Sighting, t: number): "new" | 
     equipment: level === "suspected" ? old?.equipment ?? null : tg.equipment,
     count: level === "identified" ? tg.count : old?.count ?? null,
     lat: sharper ? s.pos.lat : old!.lat, lon: sharper ? s.pos.lon : old!.lon, errorKm: sharper ? s.errorKm : old!.errorKm,
-    firstS: old?.firstS ?? t, seenS: t, by: s.by, level,
+    firstS: old?.firstS ?? t, seenS: t, by: s.by, ...(s.byCountry ? { byCountry: s.byCountry } : {}), level,
     contents: tg.kind === "base" && s.level === "identified" ? baseContents(w, tg.baseId) : old?.contents ?? null,
     goneS: null, cls: tg.cls, struck: old?.struck ?? null, destroyedS: null,
   };
@@ -606,7 +609,7 @@ function look(book: Book, w: World, m: Mission, t: number, targets: Target[]) {
     if (before?.decoy || roll(w.seed, "look", m.id, tg.id, t) >= p) continue;
     // Under cover: this flight either can make it out in this hiding place, or it cannot, however long it looks.
     if (tg.covered && roll(w.seed, "cover", m.id, tg.id, tg.pos.lat.toFixed(3), tg.pos.lon.toFixed(3)) >= COVER_RULES.find) continue;
-    see(book, w, tg, { level: "identified", pos: tg.pos, errorKm: 0.2, by }, t);
+    see(book, w, tg, { level: "identified", pos: tg.pos, errorKm: 0.2, by, byCountry: m.country }, t);
     if (seenThrough(book, w, tg, m.id, t, `${by} (${m.id})`)) continue;
     const news = describeNews(w, tg, before, book.contacts[tg.id]!);
     if (news) book.note(t, `${by} (${m.id}) ${news}`);
@@ -662,7 +665,7 @@ function passes(book: Book, w: World, side: Side, sideOf: SideOf, t: number, tar
         const coarse = cls === "coarse" && tg.kind === "group";
         const res = see(book, w, tg, coarse
           ? { level: "suspected", pos: blur(w.seed, tg.pos, RECON_RULES.coarseErrorKm, r.id, tg.id), errorKm: RECON_RULES.coarseErrorKm, by: e.name }
-          : { level: "identified", pos: tg.pos, errorKm: 0.2, by: e.name }, t);
+          : { level: "identified", pos: tg.pos, errorKm: 0.2, by: e.name, byCountry: u.country }, t);
         const c = book.contacts[tg.id]!;
         if (!coarse && seenThrough(book, w, tg, r.id, t, null)) { found.push("dummy launchers, not real ones"); continue; }
         found.push(tg.kind === "base" ? `${c.name} (${c.contents?.length ? c.contents.map((x) => `${x.count} × ${eqName(x.equipment)}`).join(", ") : "nothing in the open"})` : `${c.name}${res === "new" ? ", new" : ""}`);

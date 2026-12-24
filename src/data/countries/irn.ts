@@ -148,6 +148,7 @@ export const IRN: CountryForces = {
     against: { USA: 1.5, ISR: 1.4 }, guards: ["command", "nuclear", "missile"],
   },
   politics: { stays: true, support: 100, why: "Leads the coalition and fights at home." },
+  network: { joins: "Iran's air defence network", aircraftLink: false, how: "The Khatam al-Anbiya air defence command links radars and batteries, but only partly: in May 2025 its command centre showed radars on separate screens, not one picture. It has no radar planes, and its 1970s fighters have no data link.", source: "https://www.armscontrolwonk.com/archive/1220441/irans-not-so-integrated-air-defenses-at-natanz/" },
   sinceThen: [
     "From 28 Feb 2026 US and Israeli strikes hit missile bases, launchers, air defence and the navy; the US and Israel claim 190+ launchers and 155 vessels destroyed or damaged.",
     "Iran fired about 650 ballistic missiles at Israel and many more missiles and drones at Gulf bases; most were intercepted.",

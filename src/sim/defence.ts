@@ -21,6 +21,7 @@ import { roll } from "./random";
 import { EW_RULES, jammerOver } from "./ew";
 import { COVER_RULES, fireModeOf, startStock } from "./cover";
 import { closedFor } from "./repair";
+import { NETWORK_RULES, fliesLow, networkName, radarPlaneOver, warningRadar, type Watcher } from "./network";
 import { FORCES_BY_ISO } from "../data";
 
 export const DEFENCE_RULES = {
@@ -52,12 +53,6 @@ export const DEFENCE_RULES = {
   fighterChance: { drone: 0.6, cruise: 0.5 } as Partial<Record<ThreatClass, number>>,
   /** Minutes from the alarm to take-off. NATO alert fighters have at most 15; a game value for a country at war. */
   alertMin: 10,
-  /**
-   * How far off a missile or drone flying low is seen, km. A ground radar is stopped by the curve of the
-   * Earth: about 40 km for something 50 m up. A radar plane looks down from above: the E-3 sees low flyers
-   * beyond 375 km. Fighters can only meet what was seen early enough for them to take off and fly there.
-   */
-  lowSeenKm: { ground: 40, radarPlane: 400 },
   /** Hours before scrambled fighters can do it again. */
   fighterResetH: 3,
   /** Farthest a system defends another place from, by layer, km (long-range interceptors defend their own region). */
@@ -127,36 +122,63 @@ export function threatOf(e: Equipment | undefined): ThreatClass | null {
   return null;
 }
 
-/** Whether the defending side has an early-warning radar left. */
-function hasWarning(w: World, side: Side, sideOf: SideOf): boolean {
-  return Object.values(w.deployment.units).some((u) => u.count > 0 && sideOf(u.mapId) === side && EQUIPMENT_BY_ID.get(u.equipment)?.kind === "radar");
+/**
+ * What the defenders' networks see of this attack (src/sim/network.ts). Low flyers are seen about 40 km
+ * out by ground radars; farther only with a radar plane of the defender's network watching, and not
+ * where jamming cuts the links. `blind` collects the systems that could have reached but saw nothing.
+ */
+interface Picture {
+  low: boolean;
+  jammed: boolean;
+  watcher: (country: string) => Watcher | null;
+  blind: string[];
+}
+
+function picture(w: World, p: LatLon, at: number, low: boolean, jammed: boolean): Picture {
+  const seen = new Map<string, Watcher | null>();
+  const open = (u: DUnit) => closedFor(w, u.base, "aircraft", at) === null;
+  return {
+    low, jammed, blind: [],
+    watcher: (country) => {
+      const k = networkName(country) ?? country;
+      if (!seen.has(k)) seen.set(k, radarPlaneOver(w, country, p, at, open));
+      return seen.get(k)!;
+    },
+  };
 }
 
 /** Every system of the defending side that can fire at this threat class over this point, outermost first. */
-function defendersAt(w: World, defSide: Side, sideOf: SideOf, p: LatLon, threat: ThreatClass, fighters: Defender[], at: number): Defender[] {
+function defendersAt(w: World, defSide: Side, sideOf: SideOf, p: LatLon, threat: ThreatClass, fighters: Defender[], at: number, pic: Picture): Defender[] {
   const out: Defender[] = [...fighters];
-  const warn = hasWarning(w, defSide, sideOf);
   const cloudy = isCloudy(w.seed, p.lat, p.lon, at);
   const add = (key: string, e: Equipment, batteries: number, country: string, pos: LatLon, where: string) => {
     if (e.kind !== "air-defence" || batteries < 1) return;
     const env = e.envelopes.find((v) => v.threat === threat);
-    if (!env || distanceM(pos, p) > Math.min(env.rangeKm.value, DEFENCE_RULES.coverKm[e.layer]!) * KM) return;
+    const km = distanceM(pos, p) / KM;
+    if (!env || km > Math.min(env.rangeKm.value, DEFENCE_RULES.coverKm[e.layer]!)) return;
+    // Low flyers farther than its own radar sees: only on the track of a radar plane of its network.
+    let track: Watcher | null = null;
+    if (pic.low && km > NETWORK_RULES.lowSeenKm.ground) {
+      track = pic.jammed ? null : pic.watcher(country);
+      if (!track) { pic.blind.push(`${e.name} ${where}`); return; }
+    }
     const shots = DEFENCE_RULES.shotsPerThreat[threat];
     const fixed = DEFENCE_RULES.systemSuccess[e.id] ?? DEFENCE_RULES.countrySuccess[country];
     // Each system's own chance per interceptor against this kind of threat (the catalogue's figure).
     let chance = fixed ?? env.pk.value;
     const notes = [fixed !== undefined ? `${pct(fixed)} game chance to destroy each threat it fires at` : `${pct(chance)} chance per shot, its own figure`];
-    if (!warn && (threat === "ballistic" || threat === "hypersonic") && (e.layer === "exo" || e.layer === "upper")) {
+    if (!warningRadar(w, country) && (threat === "ballistic" || threat === "hypersonic") && (e.layer === "exo" || e.layer === "upper")) {
       chance *= DEFENCE_RULES.noWarning; notes.push(`× ${pct(DEFENCE_RULES.noWarning)} with no early-warning radar`);
     }
     if (cloudy && e.layer === "point") { chance *= DEFENCE_RULES.cloud; notes.push(`× ${pct(DEFENCE_RULES.cloud)} under cloud`); }
+    if (track) notes.push(`; fired on the ${track.name}'s track over the network`);
     // A fixed chance is per threat: each of its shots gets the chance that makes all of them together reach it.
     if (fixed !== undefined && shots > 1) chance = 1 - (1 - chance) ** (1 / shots);
     out.push({
       key, name: e.name, where, layer: e.layer, country, stockId: e.id,
       rounds: Math.round(batteries * e.launchersPerBattery.value * e.interceptorsPerLauncher.value),
       channels: Math.max(1, Math.round(batteries * (e.targetsAtOnce?.value ?? DEFENCE_RULES.channelsPerBattery))), resetS: e.reloadMin.value * 60,
-      chance, shots, note: notes.join(" "),
+      chance, shots, note: notes.join(" ").replace(" ;", ";"),
       equipment: e.id, pos, reachKm: Math.min(env.rangeKm.value, DEFENCE_RULES.coverKm[e.layer]!),
     });
   };
@@ -193,29 +215,17 @@ function flying(w: World, side: Side, sideOf: SideOf, at: number): DUnit[] {
 }
 
 /** How far from this point the side sees something that flies low, km: farther with a radar plane based near enough. */
-function lowSeenKm(w: World, units: DUnit[], p: LatLon, at: number): number {
-  const seen = units.map((u) => {
-    const e = EQUIPMENT_BY_ID.get(u.equipment);
-    const b = w.deployment.bases[u.base];
-    if (e?.kind !== "aircraft" || e.role !== "awacs" || !e.sensorRangeKm || !b || distanceM(basePosition(b, at), p) > e.combatRadiusKm.value * KM) return 0;
-    return Math.min(e.sensorRangeKm.value, DEFENCE_RULES.lowSeenKm.radarPlane);
-  });
-  return Math.max(DEFENCE_RULES.lowSeenKm.ground, ...seen);
-}
-
 /**
  * Fighters that can meet a slow threat: it is seen, they take off, they fly there, all before it arrives.
  * `late` says why none could, when there are fighters that cover the place.
  */
-function scramble(w: World, defSide: Side, sideOf: SideOf, p: LatLon, e: Equipment, threat: ThreatClass, flightS: number, at: number): { fighters: Defender[]; late: string | null } {
+function scramble(w: World, defSide: Side, sideOf: SideOf, p: LatLon, e: Equipment, threat: ThreatClass, flightS: number, at: number, pic: Picture): { fighters: Defender[]; late: string | null } {
   const fc = DEFENCE_RULES.fighterChance[threat];
   const speed = e.kind === "missile" ? e.speedKmh.value : e.kind === "drone" ? e.cruiseSpeedKmh.value : 0;
   if (!fc || !speed) return { fighters: [], late: null };
   const units = flying(w, defSide, sideOf, at);
-  const seenKm = lowSeenKm(w, units, p, at);
-  const warnS = Math.min(flightS, seenKm / speed * 3600);
   const fighters: Defender[] = [];
-  let tooLate = false;
+  let late: { seenKm: number; warnS: number; by: Watcher | null } | null = null;
   for (const u of units) {
     const f = EQUIPMENT_BY_ID.get(u.equipment);
     const b = w.deployment.bases[u.base];
@@ -225,7 +235,11 @@ function scramble(w: World, defSide: Side, sideOf: SideOf, p: LatLon, e: Equipme
     const km = distanceM(pos, p) / KM;
     const n = Math.floor(u.count * DEFENCE_RULES.fighterAlertShare);
     if (n < 1 || km > reachKm) continue;
-    if (DEFENCE_RULES.alertMin * 60 + km / f.cruiseSpeedKmh.value * 3600 > warnS) { tooLate = true; continue; }
+    // Seen as far as a radar plane of its network sees, or only as far as ground radars see a low flyer.
+    const by = pic.watcher(u.country);
+    const seenKm = by?.seenKm ?? NETWORK_RULES.lowSeenKm.ground;
+    const warnS = Math.min(flightS, seenKm / speed * 3600);
+    if (DEFENCE_RULES.alertMin * 60 + km / f.cruiseSpeedKmh.value * 3600 > warnS) { late ??= { seenKm, warnS, by }; continue; }
     fighters.push({
       key: `fighter:${u.id}`, name: `${n} × ${f.name}`, where: `from ${b.name}`, layer: "fighter", country: u.country, stockId: null,
       rounds: n * DEFENCE_RULES.fighterShots, channels: n * DEFENCE_RULES.fighterShots, resetS: DEFENCE_RULES.fighterResetH * 3600,
@@ -233,11 +247,11 @@ function scramble(w: World, defSide: Side, sideOf: SideOf, p: LatLon, e: Equipme
       equipment: u.equipment, pos, reachKm,
     });
   }
-  if (fighters.length || !tooLate) return { fighters, late: null };
-  const min = Math.max(1, Math.round(warnS / 60));
+  if (fighters.length || !late) return { fighters, late: null };
+  const min = Math.max(1, Math.round(late.warnS / 60));
   const what = e.kind === "drone" ? "drones" : "missiles";
-  const why = seenKm > DEFENCE_RULES.lowSeenKm.ground ? `the ${what} were seen only ${min} min before they arrived`
-    : `with no radar plane near, low-flying ${what} are seen only about ${seenKm} km away, here ${min} min before they arrived`;
+  const why = late.by ? `the ${what} were seen only ${min} min before they arrived`
+    : `with no radar plane of their network near, low-flying ${what} are seen only about ${late.seenKm} km away, here ${min} min before they arrived`;
   return { fighters, late: `Fighters could not get there in time: ${why}.` };
 }
 
@@ -262,12 +276,13 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
   const defSide = other(m.side);
   if (!threat || n < 1 || !m.aim) return { world: w, through: n, lines: [], summary: "", intercepts: { weapons: n, failed: [], groups: [] } };
   const flightS = at - m.leaveS[0]!;
-  const { fighters, late } = scramble(w, defSide, sideOf, m.aim.pos, e!, threat, flightS, at);
-  let defenders = defendersAt(w, defSide, sideOf, m.aim.pos, threat, fighters, at);
-  const antiRadar = e?.kind === "missile" && e.target === "radar";
-  if (antiRadar) defenders = defenders.filter((d) => DEFENCE_RULES.antiRadarLayers.includes(d.layer));
   // The attacker's jamming aircraft over the target: radars jammed, data links cut, fighters not guided in.
   const jam = jammerOver(w, m.side, m.aim.pos, at);
+  const pic = picture(w, m.aim.pos, at, fliesLow(e!.id), !!jam);
+  const { fighters, late } = scramble(w, defSide, sideOf, m.aim.pos, e!, threat, flightS, at, pic);
+  let defenders = defendersAt(w, defSide, sideOf, m.aim.pos, threat, fighters, at, pic);
+  const antiRadar = e?.kind === "missile" && e.target === "radar";
+  if (antiRadar) defenders = defenders.filter((d) => DEFENCE_RULES.antiRadarLayers.includes(d.layer));
   const noFighters = !!jam && defenders.some((d) => d.layer === "fighter");
   if (jam) {
     defenders = defenders.filter((d) => d.layer !== "fighter").map((d) => ({
@@ -347,6 +362,12 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
   if (!defenders.length) lines.push(`No air defence of the defending side covers ${m.aim.name} against this kind of threat.`);
   if (antiRadar) lines.push("Only short-range and point defence fire at anti-radar missiles: they are small and fast, and dive on the radar that would guide the shot.");
   if (late && !antiRadar) lines.push(late);
+  if (pic.blind.length && !antiRadar) {
+    const names = [...new Set(pic.blind)];
+    const list = names.length > 4 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.join(", ");
+    const what = e?.kind === "drone" ? "drones" : "missiles";
+    lines.push(`Could not see them: ${list}. ${names.length > 1 ? "They are" : "It is"} more than ${NETWORK_RULES.lowSeenKm.ground} km away, and ground radars see low-flying ${what} only that far; ${jam ? "the jamming cut the radar planes' picture over the network" : `no radar plane of ${names.length > 1 ? "their" : "its"} network watched here`}.`);
+  }
   const merged = new Map<string, { fired: number; kills: number; d: Defender }>();
   for (const v of tally.values()) {
     const k = `${v.d.name}|${v.d.where}`;

@@ -256,6 +256,7 @@ export const MISSILES: Equipment[] = [
     cepM: n(10, W("Tomahawk_(missile)")),
     guidance: "Inertial, satellite navigation, terrain and scene matching",
     jammable: false, manoeuvring: false,
+    inFlightUpdate: { how: "Block IV and V have a two-way satellite data link: a strike controller can send the missile to a new place while it flies, and it can loiter.", source: W("Tomahawk_(missile)") },
   },
   {
     id: "jassm-er", kind: "missile", name: "AGM-158B JASSM-ER", origin: "USA", threat: "cruise", launch: "air", target: "land",

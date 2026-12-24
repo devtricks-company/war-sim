@@ -28,6 +28,7 @@ import { callHome } from "./cancel";
 import { REPAIR_RULES, addRepair, baseState, closedFor, repairSize } from "./repair";
 import { afterHits, ownerThatLeft } from "./politics";
 import { cellsLeft, shipCells } from "./supply";
+import { redirectFor } from "./network";
 
 export const STRIKE_RULES = {
   /** Weapons needed to cover a base, by kind: runways and shelters, piers, launch pads, buildings. */
@@ -764,12 +765,16 @@ function resolve(w: World, m: Mission, at: number, sideOf: SideOf, weapons: numb
   const target = enemyTargets(w, m.side, sideOf, at).find((x) => x.id === aim.targetId);
   let located = 1;
   let where = "";
+  let sent = "";
   if (!target) {
     const gone = ownerThatLeft(w, aim.targetId);
     where = gone ? `${gone} had left the war, so they were not used` : aim.targetId.startsWith("point:") ? "nothing of the enemy's was there" : "the target was already destroyed or gone";
     located = 0;
   } else if (target.kind === "group") {
-    const d = distanceM(target.pos, aim.pos) / KM;
+    // The group moved, and a sensor of the network saw it at its new place: sent there in flight.
+    const r = target.decoy ? null : redirectFor(m, w.intel[m.side].contacts[aim.targetId], at);
+    if (r) sent = ` The group had moved ${Math.round(r.km)} km; ${r.by} saw it there at ${clockText(r.seenS)}, and the new place was sent ${r.how}.`;
+    const d = distanceM(target.pos, r?.pos ?? aim.pos) / KM;
     if (antiRadar && target.emits && d <= STRIKE_RULES.antiRadarKm) located = 1;
     else if (d <= STRIKE_RULES.hitKm) located = 1;
     else if (d <= STRIKE_RULES.nearKm) { located = STRIKE_RULES.nearShare; where = `the group was ${d.toFixed(1)} km from the aim point`; }
@@ -896,7 +901,7 @@ function resolve(w: World, m: Mission, at: number, sideOf: SideOf, weapons: numb
   const through = defended ? ` Air defence: ${defended}.` : "";
   const result = weapons < 1
     ? `${head}: none got through.${through}`
-    : `${head}: ${hits} hit${hits === 1 ? "" : "s"}${effect ? `, ${effect}` : ""}.${where && hits < weapons ? ` Missed because ${where}.` : ""}${through} (${located < 1 ? `${chance}% per weapon that arrives` : perf.why}.)`;
+    : `${head}: ${hits} hit${hits === 1 ? "" : "s"}${effect ? `, ${effect}` : ""}.${sent}${where && hits < weapons ? ` Missed because ${where}.` : ""}${through} (${located < 1 ? `${chance}% per weapon that arrives` : perf.why}.)`;
   const missions = { ...w.missions, [m.id]: { ...m, result, report } };
   if (m.parent && w.missions[m.parent]) missions[m.parent] = { ...missions[m.parent]!, result, report };
   const own = w.intel[m.side];

@@ -60,6 +60,7 @@ export const IRQ: CountryForces = {
     against: { USA: 2 }, guards: ["command", "army"],
   },
   politics: { stays: false, support: 60, why: "The militias want US forces out, but Iraq's government presses them to stop." },
+  network: { joins: null, aircraftLink: false, how: "The militias fight with their own sensors; no shared live picture with Iran is known.", source: "https://lowyinstitute.org/the-interpreter/iran-s-shadow-hand-houthi-red-sea-attacks", estimate: true },
   sinceThen: [
     "The militias launched drones at US bases during the war, including 23 claimed strikes on Erbil; the PMF reported 20 fighters killed in Jul 2026.",
   ],

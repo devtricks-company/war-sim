@@ -113,7 +113,7 @@ describe("air defence against missiles and drones", () => {
       expect(arrive(m) - m.leaveS[0]!).toBeGreaterThan(H); // a long flight, but nobody in Iran sees it
       const r = defend(w, m, arrive(m), sides, new Map());
       expect(byFighters(r.lines)).toEqual([]); // the F-14s at Isfahan are 430 km away
-      expect(r.lines.some((l) => /^Fighters could not get there in time: with no radar plane near, low-flying missiles are seen only about 40 km away, here 3 min before they arrived\.$/.test(l))).toBe(true);
+      expect(r.lines.some((l) => /^Fighters could not get there in time: with no radar plane of their network near, low-flying missiles are seen only about 40 km away, here 3 min before they arrived\.$/.test(l))).toBe(true);
     }
   });
 
@@ -125,7 +125,7 @@ describe("air defence against missiles and drones", () => {
     const units = Object.fromEntries(Object.entries(w.deployment.units).map(([id, u]) => [id, EQUIPMENT_BY_ID.get(u.equipment)?.kind === "aircraft" && /^(e-3|e-2d|globaleye|g550-eitam)$/.test(u.equipment) ? { ...u, count: 0 } : u]));
     const blind = at("IRN:cruise", "paveh", { ...w, deployment: { ...w.deployment, units } });
     expect(byFighters(blind.lines)).toEqual([]);
-    expect(blind.lines.some((l) => /with no radar plane near/.test(l))).toBe(true);
+    expect(blind.lines.some((l) => /with no radar plane of their network near/.test(l))).toBe(true);
   });
 
   it("fighters at a closed base stay on the ground, and ground attack aircraft never go up", () => {

@@ -60,6 +60,7 @@ export const QAT: CountryForces = {
   ],
   playbook: { posture: "defend", scouts: 0, hides: false, decoys: 0, saveBelow: 0.7, wants: {}, guards: ["air", "oil"] },
   politics: { stays: false, support: 60, why: "Keeps talking to Iran and shares a gas field with it; it hosts the largest US base." },
+  network: { joins: "US-led coalition network", aircraftLink: true, how: "A combined air defence command post with the US since 2025; the regional air defence cell sits at Al Udeid since 12 Jan 2026.", source: "https://www.meforum.org/mef-reports/the-magazine-war-regional-missile-defense-against-iran" },
   sinceThen: [
     "Qatar joined the coalition against Iran. A ballistic missile fell on Al Udeid in early Mar 2026, and Ras Laffan was struck.",
     "Qatar says its F-15QAs shot down two Iranian Su-24s.",

@@ -53,6 +53,7 @@ export const KWT: CountryForces = {
   ],
   playbook: { posture: "defend", scouts: 0, hides: false, decoys: 0, saveBelow: 0.7, wants: {}, guards: ["air", "army", "oil"] },
   politics: { stays: false, support: 65, why: "Owes its freedom to the US, but closed its bases and airspace to a US operation earlier in this war." },
+  network: { joins: "US-led coalition network", aircraftLink: true, how: "US officers sit in its air defence centre since 2026. The link is loose: on 1 Mar 2026 its Patriots shot down three US F-15Es.", source: "https://jinsa.org/wp-content/uploads/2026/03/The-Eroding-Shield-3.26.pdf" },
   sinceThen: [
     "Kuwait joined the coalition against Iran. The US embassy and Kuwait airport were hit in Mar 2026; Ali Al Salem is still attacked in Dec 2026.",
     "By 29 Mar 2026 Kuwait had used about 75% of its Patriot missiles.",

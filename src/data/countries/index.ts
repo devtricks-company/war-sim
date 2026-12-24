@@ -17,6 +17,7 @@ export * from "./schema";
 export * from "./playbook";
 export * from "./summary";
 export * from "./iso";
+export * from "./network";
 
 /** Every country file, checked against the schema when the game loads. */
 export const FORCES: readonly CheckedForces[] = [USA, ISR, ARE, QAT, BHR, OMN, KWT, SAU, JOR, IRN, YEM, IRQ, LBN].map(

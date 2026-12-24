@@ -39,6 +39,7 @@ export const JOR: CountryForces = {
   ],
   playbook: { posture: "defend", scouts: 0, hides: false, decoys: 0, saveBelow: 0.7, wants: {}, guards: ["air"] },
   politics: { stays: false, support: 60, why: "Depends on US aid, but many of its people oppose the war." },
+  network: { joins: "US-led coalition network", aircraftLink: true, how: "Shares warning and cueing with the US and Israel; it shot down Iranian drones over its land in April 2024.", source: "https://www.meforum.org/mef-reports/the-magazine-war-regional-missile-defense-against-iran" },
   sinceThen: [
     "Jordan joined the coalition against Iran. Iranian missiles were fired at Jordan and a THAAD radar there was hit on 1-2 Mar 2026; Muwaffaq Salti is a main US base in the war.",
   ],

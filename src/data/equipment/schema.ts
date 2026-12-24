@@ -99,6 +99,8 @@ export const MissileSchema = z.object({
   jammable: z.boolean(),
   /** Manoeuvres in flight to dodge interceptors. */
   manoeuvring: z.boolean(),
+  /** Can be sent a new target in flight over a two-way data link: how, and where that is published. */
+  inFlightUpdate: z.object({ how: z.string().min(1), source: z.string().url() }).optional(),
 });
 
 /** Engagement envelope of an air defence system against one threat class. */
