@@ -15,6 +15,8 @@ export const BaseSchema = z.object({
   host: z.string().length(3).optional(),
   /** A group at sea (a carrier strike group) rather than a fixed place. It moves with its ships. */
   atSea: z.boolean().optional(),
+  /** A group at sea that is in port or in repair: days from the start of the war before it can sail. */
+  readyInDays: z.number().min(0).optional(),
   /** Where the position comes from. */
   source: z.string().min(1),
   note: z.string().optional(),
@@ -27,6 +29,11 @@ export const UnitSchema = z.object({
   equipment: z.string(),
   /** Aircraft, launchers, batteries or ships in the unit. */
   count: SourcedSchema,
+  /**
+   * Ships only: the name of each ship, when known. In the game every ship is its own unit, so a
+   * unit of three destroyers becomes three ships; without names they are numbered "(1 of 3)".
+   */
+  names: z.array(z.string().min(1)).optional(),
   /** Base id, in this country file. */
   base: z.string(),
   note: z.string().optional(),
@@ -56,7 +63,7 @@ export const CountrySchema = z.object({
   weaknesses: z.array(z.string()).min(1),
   /** How the computer plays this country: what it protects first, how it answers, what it saves. */
   doctrine: z.array(z.string()).min(1),
-  /** What changed after `asOf`, so the player knows how the picture has moved. */
+  /** What has happened in the war up to `asOf`, already counted in the numbers (until 20 Dec 2026 this was what changed after the eve of the war). */
   sinceThen: z.array(z.string()),
   sources: z.array(z.object({ title: z.string(), url: z.string().url(), date: z.string() })).min(1),
   /** Whether it has transport aircraft to fly ground units (batteries, launchers) to other countries. */

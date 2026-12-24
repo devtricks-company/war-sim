@@ -1,13 +1,19 @@
-import { useEffect } from "react";
+import { SpecCard } from "./SpecCard";
+import { BaseDrawer } from "./BaseDrawer";
+import { Planner } from "./Planner";
+import { PhotoPlanner, ReconPanel } from "./Recon";
+import { StrikePlanner } from "./StrikePlanner";
+import { RoomConfirm } from "./RoomConfirm";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatClock } from "./deployView";
 import { COUNTRY_BY_ID, FORCES, FORCES_BY_MAP_ID, isControlled } from "../data";
 import type { Deployment } from "../sim";
-import { ENGINE_VERSION } from "../sim";
 import { CapabilitySheets } from "./CapabilitySheet";
 import { DetailsPanel, fmtLL } from "./DetailsPanel";
 import { GlobeCanvas } from "./GlobeCanvas";
 import { SetupPanel } from "./SetupPanel";
 import { Operations } from "./Operations";
+import { WarScreens } from "./War";
 import { SPEEDS, intelSideOf, ownTarget, sidesOf, useUi, type Tool } from "./store";
 
 const TOOLS: { id: Tool; label: string; key: string }[] = [
@@ -16,22 +22,21 @@ const TOOLS: { id: Tool; label: string; key: string }[] = [
   { id: "ring", label: "Range ring", key: "R" },
 ];
 
-const SPEED_LABEL: Record<number, string> = { 1: "1×", 10: "10×", 60: "1 min/s", 600: "10 min/s", 3600: "1 h/s" };
-const SPEED_HELP: Record<number, string> = {
-  1: "Real time", 10: "Ten times real time", 60: "One game minute per second", 600: "Ten game minutes per second", 3600: "One game hour per second",
+/** Speeds in plain words: how much game time passes in one real second. */
+const SPEED_LABEL: Record<number, string> = {
+  1: "Real time", 10: "10× real time", 60: "1 minute a second", 600: "10 minutes a second", 3600: "1 hour a second",
 };
 
 export function App() {
   const s = useUi();
   const cls = ["app", s.leftOpen ? "" : "no-left", s.rightOpen ? "" : "no-right"].join(" ");
-  const all = [...s.setup.A.countries, ...s.setup.B.countries];
-  const yours = all.filter((id) => isControlled(s.setup, id)).length;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
       const st = useUi.getState();
       if (st.sheetId) return; // the sheet handles its own keys
+      if (e.key === "Escape" && st.roomConfirm) { st.cancelRoomMove(); return; }
       if (e.key === "Escape") {
         if (st.tool === "strike") { st.setTool("select"); return; } // first Esc stops picking, the package stays
         if (st.draft) st.cancelDraft(); if (st.photoDraft) st.cancelPhoto(); st.setTool("select"); st.clearMarks();
@@ -58,56 +63,30 @@ export function App() {
   return (
     <div className={cls}>
       <header className="topbar">
-        <button className="icon" onClick={s.toggleLeft} aria-pressed={s.leftOpen} title="Setup panel">☰</button>
+        <button className="icon" onClick={s.toggleLeft} aria-pressed={s.leftOpen} title="Goals and setup panel">☰</button>
         <span className="title">WAR SIM</span>
-        <span className="tag">working title</span>
-        <div className="seg tools" role="radiogroup" aria-label="Map tool">
-          {TOOLS.map((t) => (
-            <button key={t.id} role="radio" aria-checked={s.tool === t.id} onClick={() => s.setTool(t.id)} title={`${t.label} (${t.key})`}>
-              {t.label}
-            </button>
-          ))}
-        </div>
-        {s.tool === "ring" && (
-          <label className="radius">
-            Radius
-            <input
-              type="number" min={1} max={20000} step={50} value={s.ringRadiusKm}
-              onChange={(e) => s.setRingRadiusKm(Math.max(1, Math.min(20000, Number(e.target.value) || 1)))}
-            />
-            km
-          </label>
-        )}
-        <div className="seg" role="radiogroup" aria-label="Map style">
-          {(["map", "satellite"] as const).map((m) => (
-            <button key={m} role="radio" aria-checked={s.mapStyle === m} onClick={() => s.setMapStyle(m)}>
-              {m === "map" ? "Map" : "Satellite"}
-            </button>
-          ))}
-        </div>
-        <button onClick={s.clearMarks} disabled={!s.measure && s.rings.length === 0}>Clear marks</button>
-        <BuildControl />
-        <ReconButton />
-        <ResultsButton />
-        {s.setup.A.countries.length > 0 && s.setup.B.countries.length > 0 && (
-          <button onClick={s.strike ? s.cancelStrike : s.openStrike} aria-pressed={!!s.strike} title="Plan a strike package against one or more targets">Strike</button>
-        )}
-        <button onClick={() => s.openSheet(s.sheetId ? null : (s.selectedId && FORCES_BY_MAP_ID.has(s.selectedId) ? s.selectedId : FORCES[0]!.mapId))} aria-pressed={!!s.sheetId}>
-          Capability sheets
-        </button>
+        <MainActions />
         <span className="spacer" />
-        <span className="clock" title="Game time since the start of deployment">{formatClock(s.deployment.timeS)}</span>
+        <TimeControls />
         <button className="icon" onClick={s.toggleRight} aria-pressed={s.rightOpen} title="Details panel">ⓘ</button>
       </header>
 
       {s.leftOpen && <aside className="panel left"><SetupPanel /></aside>}
 
-      <main className="view">
+      <main className={["view", s.specId || s.specBase || (s.specContact && s.world.intel[intelSideOf(s)].contacts[s.specContact]) ? "spec-open" : "", s.draft || s.photoDraft || s.strike || s.reconOpen ? "plan-open" : ""].join(" ")}>
         <GlobeCanvas />
         <Notice />
+        <WarScreens />
+        <SpecCard />
+        <BaseDrawer />
+      <RoomConfirm />
         <Operations />
         <CapabilitySheets />
-        <div className="map-help">Drag to turn · scroll to zoom · Esc cancels a tool</div>
+        <MapTools />
+        <div className="map-help">
+          Drag to turn · scroll to zoom · Esc cancels a tool
+          {s.hover.point && <span className="cursor"> · {fmtLL(s.hover.point)} · {s.hover.countryId ? COUNTRY_BY_ID.get(s.hover.countryId)?.name : "Sea"}</span>}
+        </div>
         <div className="map-credit">
           {s.photos.credit && <div>{s.photos.credit}</div>}
           {s.mapStyle === "satellite" && s.photos.status === "bad-key" && <div className="warn">Close-up photos are off: the Esri key was refused. Check VITE_ESRI_KEY in .env.local.</div>}
@@ -124,39 +103,144 @@ export function App() {
       </main>
 
       {s.rightOpen && <aside className="panel right"><DetailsPanel /></aside>}
+      <PlanDrawer />
 
-      <footer className="timeline">
-        <button className="play" onClick={() => s.setPlaying(!s.playing)} title={s.playing ? "Pause (space)" : "Play (space)"} aria-pressed={s.playing} disabled={!!s.draft || !!s.photoDraft || !!s.strike}>
-          {s.playing ? "❚❚" : "▶"}
-        </button>
-        <div className="seg speeds" role="radiogroup" aria-label="Speed">
-          {SPEEDS.map((x) => (
-            <button key={x} role="radio" aria-checked={s.speed === x} onClick={() => s.setSpeed(x)} title={SPEED_HELP[x]}>{SPEED_LABEL[x]}</button>
+    </div>
+  );
+}
+
+/**
+ * Find targets, a new mission, a satellite photo or a strike package opens in its own drawer on the right,
+ * over the details. The map stays clickable, to pick the target. A planner started from Find targets
+ * takes the drawer; when it is launched or closed, Find targets comes back.
+ */
+function PlanDrawer() {
+  const { draft, photoDraft, strike, reconOpen } = useUi();
+  const planning = !!(draft || photoDraft || strike);
+  if (!planning && !reconOpen) return null;
+  return (
+    <aside className="plan-drawer" role="dialog" aria-label={strike ? "Strike package" : photoDraft ? "Satellite photo" : draft?.mode === "retarget" ? "New target" : draft ? "New mission" : "Find targets"}>
+      {planning ? (
+        <>
+          <StrikePlanner />
+          <PhotoPlanner />
+          <Planner />
+        </>
+      ) : <ReconPanel />}
+    </aside>
+  );
+}
+
+/** The three things you do in a war, in the order you do them, and each country's forces. */
+function MainActions() {
+  const s = useUi();
+  const war = s.setup.A.countries.length > 0 && s.setup.B.countries.length > 0;
+  const sheet = () => s.openSheet(s.sheetId ? null : (s.selectedId && FORCES_BY_MAP_ID.has(s.selectedId) ? s.selectedId : FORCES[0]!.mapId));
+  if (!war) return <nav className="main-actions"><button onClick={sheet} aria-pressed={!!s.sheetId} title="Each country's forces: aircraft, missiles, air defence, bases">Country forces</button></nav>;
+  const side = intelSideOf(s);
+  const found = Object.values(s.world.intel[side].contacts).filter((c) => c.kind === "group" && c.goneS === null && c.destroyedS === null).length;
+  const t = s.world.timeS;
+  const incoming = Object.values(s.world.missions).filter((m) => !m.result && m.arriveS[m.targetIndex]! > t && ownTarget(s.world, m, side, sidesOf(s.setup))).length;
+  return (
+    <nav className="main-actions" aria-label="What to do">
+      <button onClick={s.toggleRecon} aria-pressed={s.reconOpen} title="Find enemy targets with satellites, spy planes and drones">
+        <span className="step-num">1</span>Find targets{found ? <span className="badge">{found} found</span> : null}
+      </button>
+      <button onClick={s.strike ? s.cancelStrike : s.openStrike} aria-pressed={!!s.strike} title="Pick targets; the game suggests aircraft and weapons">
+        <span className="step-num">2</span>Strike
+      </button>
+      <button onClick={s.toggleResults} aria-pressed={s.resultsOpen} className={incoming ? "warn" : ""} title="What happened and why: your strikes, enemy waves, losses">
+        <span className="step-num">3</span>Results{incoming ? <span className="badge warn">{incoming} incoming</span> : null}
+      </button>
+      <span className="divider" />
+      <button onClick={sheet} aria-pressed={!!s.sheetId} title="Each country's forces: aircraft, missiles, air defence, bases">Country forces</button>
+    </nav>
+  );
+}
+
+/** The game clock: time, play or pause, speed, and jumps ahead. */
+function TimeControls() {
+  const s = useUi();
+  const next = nextArrival(s.deployment);
+  const busy = !!s.draft || !!s.photoDraft || !!s.strike;
+  return (
+    <div className="time-controls" role="group" aria-label="Game time">
+      <span className="clock" title="Game time since the start">{formatClock(s.deployment.timeS)}</span>
+      <button className={`play ${s.playing ? "on" : ""}`} onClick={() => s.setPlaying(!s.playing)} title={busy ? "The clock waits while you plan" : s.playing ? "Pause (space)" : "Play (space)"} aria-pressed={s.playing} disabled={busy}>
+        {s.playing ? "❚❚ Pause" : "▶ Play"}
+      </button>
+      <select className="speed" value={s.speed} onChange={(e) => s.setSpeed(Number(e.target.value))} aria-label="Speed" title="How fast the clock runs">
+        {SPEEDS.map((x) => <option key={x} value={x}>{SPEED_LABEL[x]}</option>)}
+      </select>
+      <Menu label="Skip ahead ▾" title="Move the clock forward. Units on the move arrive when their time comes.">
+        {(close) => (
+          <>
+            {([["1 hour", 3600], ["6 hours", 6 * 3600], ["1 day", 86400]] as const).map(([label, sec]) => (
+              <button key={label} onClick={() => { s.advanceTime(sec); close(); }}>{label}</button>
+            ))}
+            <button disabled={next === null} onClick={() => { if (next !== null) s.advanceTime(next - s.deployment.timeS); close(); }}>To the next arrival</button>
+          </>
+        )}
+      </Menu>
+    </div>
+  );
+}
+
+/** A button that opens a short list of choices below it. */
+function Menu({ label, title, children }: { label: string; title?: string; children: (close: () => void) => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("pointerdown", away);
+    window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("pointerdown", away); window.removeEventListener("keydown", esc); };
+  }, [open]);
+  return (
+    <div className="menu" ref={ref}>
+      <button onClick={() => setOpen(!open)} aria-expanded={open} title={title}>{label}</button>
+      {open && <div className="menu-list" role="menu">{children(() => setOpen(false))}</div>}
+    </div>
+  );
+}
+
+/** Map tools in the corner of the map: measure, range rings, build a base, and how the map looks. */
+function MapTools() {
+  const s = useUi();
+  const toggle = (t: Tool) => s.setTool(s.tool === t ? "select" : t);
+  if (s.sheetId) return null;
+  return (
+    <div className="map-tools">
+      <div className="map-tools-row">
+        <button aria-pressed={s.tool === "measure"} onClick={() => toggle("measure")} title="Measure a distance: click two points (D)">📏 Distance</button>
+        <button aria-pressed={s.tool === "ring"} onClick={() => toggle("ring")} title="Draw a range ring: set the radius, then click the centre (R)">◎ Range ring</button>
+        <BuildControl />
+        {(s.measure || s.rings.length > 0) && <button onClick={s.clearMarks} title="Remove distances and range rings">✕ Clear marks</button>}
+      </div>
+      {s.tool === "ring" && (
+        <label className="radius">
+          Radius
+          <input
+            type="number" min={1} max={20000} step={50} value={s.ringRadiusKm}
+            onChange={(e) => s.setRingRadiusKm(Math.max(1, Math.min(20000, Number(e.target.value) || 1)))}
+          />
+          km
+        </label>
+      )}
+      <div className="map-tools-row">
+        <div className="seg" role="radiogroup" aria-label="Map style">
+          {(["map", "satellite"] as const).map((m) => (
+            <button key={m} role="radio" aria-checked={s.mapStyle === m} onClick={() => s.setMapStyle(m)}>
+              {m === "map" ? "Map" : "Satellite"}
+            </button>
           ))}
         </div>
-        <span className="time-step" role="group" aria-label="Move time forward">
-          {([["+1 h", 3600], ["+6 h", 6 * 3600], ["+1 day", 86400]] as const).map(([label, sec]) => (
-            <button key={label} onClick={() => s.advanceTime(sec)} title="Move the clock forward. Units on the move arrive when their time comes.">{label}</button>
-          ))}
-          <button onClick={() => { const t = nextArrival(s.deployment); if (t !== null) s.advanceTime(t - s.deployment.timeS); }} disabled={nextArrival(s.deployment) === null}>
-            Next arrival
-          </button>
-          <button onClick={s.resetDeployment} title="Put every unit back where it was before the war">Reset deployment</button>
-        </span>
         <label className="clouds-toggle" title="Clouds on the map. Optical satellites cannot see through them.">
           <input type="checkbox" checked={s.showClouds} onChange={s.toggleClouds} /> Clouds
         </label>
-        <span className="status">
-          {all.length === 0
-            ? "No war set up yet"
-            : `${s.setup.A.countries.length} against ${s.setup.B.countries.length} countries · you control ${yours}, the computer ${all.length - yours}`}
-        </span>
-        <span className="spacer" />
-        <span className="cursor">
-          {s.hover.point ? `${fmtLL(s.hover.point)} · ${s.hover.countryId ? COUNTRY_BY_ID.get(s.hover.countryId)?.name : "Sea"}` : ""}
-        </span>
-        <span className="version">engine {ENGINE_VERSION}</span>
-      </footer>
+      </div>
     </div>
   );
 }
@@ -166,7 +250,7 @@ function nextArrival(d: Deployment): number | null {
   for (const u of Object.values(d.units)) if (u.move && (t === null || u.move.arriveS < t)) t = u.move.arriveS;
   for (const b of Object.values(d.bases)) {
     if (b.move && (t === null || b.move.arriveS < t)) t = b.move.arriveS;
-    if (b.built && b.readyAtS > d.timeS && (t === null || b.readyAtS < t)) t = b.readyAtS;
+    if (b.readyAtS > d.timeS && (t === null || b.readyAtS < t)) t = b.readyAtS;
   }
   return t;
 }
@@ -177,7 +261,7 @@ function BuildControl() {
   const mine = Object.entries(deployment.countries).filter(([, c]) => isControlled(setup, c.mapId));
   if (mine.length === 0) return null;
   if (tool !== "build") {
-    return <button onClick={() => startBuild(mine[0]![0])} title="Build a forward air base (B)">Build base</button>;
+    return <button onClick={() => startBuild(mine[0]![0])} title="Build a forward air base: pick the country, then click on land">🏗 Build base</button>;
   }
   return (
     <span className="build-ctl">
@@ -186,33 +270,6 @@ function BuildControl() {
       </select>
       <button aria-pressed onClick={() => startBuild(null)}>Cancel</button>
     </span>
-  );
-}
-
-/** Opens the reconnaissance panel, with how many enemy groups your side has found. */
-function ReconButton() {
-  const s = useUi();
-  if (s.setup.A.countries.length === 0 || s.setup.B.countries.length === 0) return null;
-  const intel = s.world.intel[intelSideOf(s)];
-  const found = Object.values(intel.contacts).filter((c) => c.kind === "group" && c.goneS === null).length;
-  return (
-    <button onClick={s.toggleRecon} aria-pressed={s.reconOpen} title="Find enemy targets: satellites, spy planes, drones">
-      Reconnaissance{found ? ` · ${found} found` : ""}
-    </button>
-  );
-}
-
-/** Opens the results panel: strikes, enemy waves and losses, with "Why?". */
-function ResultsButton() {
-  const s = useUi();
-  if (s.setup.A.countries.length === 0 || s.setup.B.countries.length === 0) return null;
-  const side = intelSideOf(s);
-  const t = s.world.timeS;
-  const incoming = Object.values(s.world.missions).filter((m) => !m.result && m.arriveS[m.targetIndex]! > t && ownTarget(s.world, m, side, sidesOf(s.setup))).length;
-  return (
-    <button onClick={s.toggleResults} aria-pressed={s.resultsOpen} className={incoming ? "warn" : ""} title="Strike results, enemy waves and losses, with Why?">
-      Results{incoming ? ` · ${incoming} incoming` : ""}
-    </button>
   );
 }
 

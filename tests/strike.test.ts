@@ -78,7 +78,7 @@ describe("done when: three bases and a carrier against two regions", () => {
     const targets: StrikeTarget[] = [targetFromBase(after, "A", "IRN:kermanshah")!, targetFromBase(after, "A", "IRN:bushehr")!];
     expect(distanceM(targets[0]!.pos, targets[1]!.pos)).toBeGreaterThan(500_000);
     const sugg = suggestPackage(after, "A", sides, all, targets);
-    const op2: Package = { ...sugg, elements: [...sugg.elements, { id: "E99", target: 1, role: "strike", unit: "USA:cvw-lincoln-f18", count: 4, weapon: "gbu-31", site: null }] };
+    const op2: Package = { ...sugg, elements: [...sugg.elements, { id: "E99", target: 1, role: "strike", unit: "USA:cvw-roosevelt-f18", count: 4, weapon: "gbu-31", site: null }] };
     const plan2 = ok(planPackage(after, "A", op2, sides));
     const before = after.stocks.USA!["gbu-31"]!;
     after = ok(orderPackage(after, "A", op2, sides));

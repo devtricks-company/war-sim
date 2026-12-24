@@ -1,10 +1,11 @@
 import { r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { NE, PRE_WAR, W } from "./sources";
+import { NE, TODAY, W } from "./sources";
 
 /**
  * Iraq: the Iran-aligned militias (Islamic Resistance in Iraq, mostly Kataib Hezbollah and allies
- * inside the Popular Mobilization Forces). Not the Iraqi state, which stays out. Read 16 Dec 2026.
+ * inside the Popular Mobilization Forces). Not the Iraqi state, which stays out. Read 16 Dec 2026;
+ * numbers describe 20 Dec 2026, ten months into the Iran war.
  */
 const IRI = W("Islamic_Resistance_in_Iraq");
 const PMF = W("Popular_Mobilization_Forces");
@@ -15,7 +16,7 @@ export const IRQ: CountryForces = {
   mapId: "368",
   name: "Iraq (Iran-aligned militias)",
   forces: "Islamic Resistance in Iraq (Kataib Hezbollah and allied PMF groups); not the Iraqi government",
-  asOf: PRE_WAR,
+  asOf: TODAY,
   airlift: false,
   summary:
     "Iran-backed militias armed with drones, rockets and some short-range missiles. Their reach is " +
@@ -32,9 +33,9 @@ export const IRQ: CountryForces = {
     { id: "srbm", name: "Short-range missile launchers", equipment: "fateh-110", base: "al-qaim", count: r(2, 10, PMF, { estimate: true, note: `${EST}; Iran is reported to have supplied Fateh-type missiles` }) },
   ],
   stocks: [
-    { equipment: "shahed-136", count: r(100, 500, IRI, { estimate: true, note: EST }) },
+    { equipment: "shahed-136", count: r(50, 400, IRI, { estimate: true, date: "2026-12-20", note: "Game estimate for Dec 2026: what was there before the war, less what was fired or destroyed" }) },
     { equipment: "grad", count: r(1000, 5000, IRI, { estimate: true, note: EST }) },
-    { equipment: "fateh-110", count: r(10, 50, PMF, { estimate: true, note: EST }) },
+    { equipment: "fateh-110", count: r(5, 40, PMF, { estimate: true, date: "2026-12-20", note: "Game estimate for Dec 2026: what was there before the war, less what was fired or destroyed" }) },
   ],
   strengths: [
     "Right next to US bases: almost no warning time.",
@@ -48,10 +49,14 @@ export const IRQ: CountryForces = {
     "Attacks US bases in Iraq, Syria, Jordan and Kuwait when Iran is attacked.",
     "Uses drones and rockets in small, frequent attacks rather than big salvos.",
   ],
-  sinceThen: ["The militias launched drones at US bases during the 2026 war."],
+  sinceThen: [
+    "The militias launched drones at US bases during the war, including 23 claimed strikes on Erbil; the PMF reported 20 fighters killed in Jul 2026.",
+  ],
   sources: [
+    { title: "2026 Iran war (Wikipedia, what happened from 28 Feb to Dec 2026)", url: W("2026_Iran_war"), date: TODAY },
     { title: "Islamic Resistance in Iraq (Wikipedia)", url: IRI, date: "2026-12-16" },
     { title: "Popular Mobilization Forces (Wikipedia)", url: PMF, date: "2026-12-16" },
   ],
-  approved: "2026-12-16",
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
+  approved: null,
 };

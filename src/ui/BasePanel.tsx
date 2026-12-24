@@ -1,22 +1,29 @@
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, isControlled } from "../data";
-import { busyCount, roomUsed, unitsAt, weaponsFor, type DUnit } from "../sim";
+import { busyCount, damageSummary, roomUsed, unitsAt, weaponsFor, type DUnit } from "../sim";
+import { BaseDamageBlock } from "./Damage";
 import { baseSide, formatClock, formatDuration, visibleSides } from "./deployView";
-import { ago } from "./intelView";
+import { useState } from "react";
+import { equipmentIcon } from "../render";
+import { BringForces } from "./BringForces";
+import { CargoPlanner, WeaponsHere } from "./CargoPanel";
+import { ago, theatreBox } from "./intelView";
 import { intelSideOf, useUi } from "./store";
+import { opensSpec, useSpecSelected } from "./opensSpec";
+import { TypeIcon } from "./TypeIcon";
+import { StrikesOnTheWay } from "./CancelStrike";
+import { BASE_KIND } from "./BaseDrawer";
 
-const KIND: Record<string, string> = {
-  air: "Air base", naval: "Naval base", missile: "Missile base", "air-defence": "Air defence site", army: "Army base",
-  command: "Command centre", nuclear: "Nuclear site", oil: "Oil and gas site",
-};
 const ROOM: [keyof ReturnType<typeof roomUsed>, string][] = [
   ["aircraft", "Aircraft"], ["launchers", "Launchers"], ["airDefence", "Air defence batteries"], ["ships", "Ships"],
 ];
 
 export function BasePanel() {
-  const { deployment: d, world, setup, selectedBaseId, selectBase, startMove, startSail, movingUnitId, flyToPoint, startDraft, startPhoto, intelView, toggleRecon, reconOpen, addStrikeTargetById } = useUi();
+  const { deployment: d, world, setup, selectedBaseId, selectBase, startMove, startSail, startSailShip, movingUnitId, sailingUnitId, flyToPoint, startDraft, startPhoto, intelView, toggleRecon, reconOpen, addStrikeTargetById, openBase, specBase, specId, specContact } = useUi();
   const b = selectedBaseId ? d.bases[selectedBaseId] : undefined;
   if (!b) return null;
   const owner = d.countries[b.country]!;
+  // The drawer on the left already shows everything here by type, with photos.
+  const everything = specBase === b.id && !specId && !specContact;
   const side = baseSide(d, setup, b);
   const known = !!side && visibleSides(setup).has(side);
   const yours = isControlled(setup, owner.mapId);
@@ -24,6 +31,14 @@ export function BasePanel() {
   const { here, inbound } = unitsAt(d, b.id);
   const host = COUNTRY_BY_ID.get(b.hostMapId)?.name;
   const building = b.built && b.readyAtS > d.timeS;
+  // Damage so far, from the strikes of the side that fights this base's owner.
+  const hitBy = side === "A" ? "B" : side === "B" ? "A" : null;
+  const dmg = hitBy && (world.damage[b.id] ?? 0) > 0 ? damageSummary(world, hitBy).bases.find((x) => x.baseId === b.id) : undefined;
+  // A unit far from the war (at home, in Europe or the Pacific): fly the map back to the war so the player can pick a base there.
+  const backToWar = () => {
+    const box = theatreBox(useUi.getState());
+    if (box && (b.lat < box.s || b.lat > box.n || b.lon < box.w || b.lon > box.e)) flyToPoint((box.s + box.n) / 2, (box.w + box.e) / 2, 1.15);
+  };
 
   return (
     <div className="card base-card">
@@ -32,8 +47,9 @@ export function BasePanel() {
         <button className="x" onClick={() => selectBase(null)} aria-label="Close base">×</button>
       </div>
       <div className="muted">
-        {b.atSea ? "Group at sea" : KIND[b.kind]} · {owner.name}{!b.atSea && host && host !== owner.name ? `, in ${host}` : ""}
+        {b.atSea ? "Group at sea" : BASE_KIND[b.kind]} · {owner.name}{!b.atSea && host && host !== owner.name ? `, in ${host}` : ""}
       </div>
+      {b.atSea && !b.built && b.readyAtS > d.timeS && <p className="status-line warn">In port or in repair: can sail in {formatDuration(b.readyAtS - d.timeS)} ({formatClock(b.readyAtS)}).</p>}
       {building && <p className="status-line warn">Being built: ready in {formatDuration(b.readyAtS - d.timeS)} ({formatClock(b.readyAtS)}).</p>}
       {b.move && <p className="status-line" title={b.move.why}>Sailing: arrives in {formatDuration(b.move.arriveS - d.timeS)} ({formatClock(b.move.arriveS)}).</p>}
 
@@ -46,7 +62,7 @@ export function BasePanel() {
                 <h3 className="sub-h">Seen {ago(world, c.seenS)} by {c.by}</h3>
                 {c.contents.length === 0 ? <p className="hint">Nothing in the open.{b.kind === "missile" ? " Its launchers have left to hide in the country around it." : ""}</p> : (
                   <ul className="units">
-                    {c.contents.map((x) => <li key={x.name}><span className="cnt">{x.count}</span><span className="nm">{x.name}<span className="sub">{EQUIPMENT_BY_ID.get(x.equipment)?.name}</span></span></li>)}
+                    {c.contents.map((x) => <li key={x.name}><TypeIcon eq={x.equipment} /><span className="cnt">{x.count}</span><span className="nm">{x.name}<span className="sub">{EQUIPMENT_BY_ID.get(x.equipment)?.name}</span></span></li>)}
                   </ul>
                 )}
                 <p className="hint">This is what was there then. Units may have come or gone since.</p>
@@ -54,16 +70,18 @@ export function BasePanel() {
             ) : (
               <p className="hint">Enemy base. Its position is public, but what is stationed here is unknown until your reconnaissance looks: a satellite photo, a spy plane or a drone.</p>
             )}
-            {(world.damage[b.id] ?? 0) > 0 && <p className="struck-line">Struck: about {Math.round((world.damage[b.id] ?? 0) * 100)}% of its aim points hit (crew reports).</p>}
+            <BaseDamageBlock b={dmg} dep={world.deployment} mine={false} />
+            <StrikesOnTheWay target={`base:${b.id}`} />
             <div className="row">
               <button className="primary" onClick={() => addStrikeTargetById(`base:${b.id}`)}>Strike this base</button>
-              {!reconOpen && <button onClick={toggleRecon}>Reconnaissance…</button>}
+              {!reconOpen && <button onClick={toggleRecon}>Find targets…</button>}
               <button onClick={() => flyToPoint(b.lat, b.lon, 0.08)}>Zoom in</button>
             </div>
           </>
         );
       })() : (
         <>
+          {!everything && <button className="see-all" onClick={() => openBase(b.id)}>Photos, equipment and what it can do</button>}
           <table className="room">
             <tbody>
               {ROOM.filter(([k]) => b.capacity[k] > 0 || used[k] > 0).map(([k, label]) => (
@@ -75,12 +93,15 @@ export function BasePanel() {
               ))}
             </tbody>
           </table>
+          {!everything && <TypeSummary units={here} />}
+          <BaseDamageBlock b={dmg} dep={world.deployment} mine={yours || !!(side && side === intelSideOf({ setup, intelView }))} />
           <h3 className="sub-h">Stationed here</h3>
           {here.length === 0 ? <p className="hint">Nothing.</p> : (
             <ul className="units">
               {here.map((u) => (
-                <UnitRow key={u.id} u={u} yours={yours} moving={movingUnitId === u.id} onMove={() => startMove(u.id)}
+                <UnitRow key={u.id} u={u} yours={yours} moving={movingUnitId === u.id} onMove={(n) => { startMove(u.id, n); backToWar(); }}
                   busy={busyCount(world, u.id)}
+                  sail={u.cls === "ship" && !b.move ? shipSail(u, here.length > 1, b.atSea, b.readyAtS > d.timeS, sailingUnitId === u.id, () => startSailShip(u.id)) : undefined}
                   onMission={u.cls === "aircraft" ? () => startDraft(u.id, "flight") : u.cls === "space" ? () => startPhoto(u.id) : undefined}
                   missionLabel={u.cls === "space" ? "Photo" : "Mission"}
                   onFire={(u.cls === "launcher" || u.cls === "ship") && weaponsFor(world, u.id).length > 0 ? () => startDraft(u.id, "launch") : undefined} />
@@ -102,11 +123,19 @@ export function BasePanel() {
           )}
           {yours && (
             <div className="row">
-              {b.atSea && !b.move && <button className="primary" onClick={() => startSail(b.id)}>Sail group…</button>}
+              {b.atSea && !b.move && <button className="primary" disabled={b.readyAtS > d.timeS} title={b.readyAtS > d.timeS ? "Not ready to sail yet" : undefined} onClick={() => startSail(b.id)}>Sail group…</button>}
               <button onClick={() => flyToPoint(b.lat, b.lon, 0.004)}>Zoom in</button>
             </div>
           )}
-          {yours && here.length > 0 && <p className="hint">Drag a unit onto a base on the map, or press Move and click the base.</p>}
+          {!b.atSea || !b.move ? <BringForces baseId={b.id} /> : null}
+          {(b.kind === "air" || b.atSea) && <WeaponsHere baseId={b.id} />}
+          {!b.atSea && b.kind === "air" && (
+            <div className="row cargo-row">
+              <CargoPlanner baseId={b.id} mode="to" />
+              {yours && <CargoPlanner baseId={b.id} mode="from" />}
+            </div>
+          )}
+          {yours && here.length > 0 && <p className="hint">Drag a unit onto a base on the map, or set how many and press Move, then click the base.{here.some((u) => u.cls === "ship") ? " Every ship can also sail on its own: press its Sail button, then click the sea." : ""}</p>}
           {!yours && <p className="hint">The computer controls {owner.name}.</p>}
         </>
       )}
@@ -114,11 +143,32 @@ export function BasePanel() {
   );
 }
 
-function UnitRow({ u, yours, moving, onMove, busy, onMission, onFire, missionLabel }: {
-  u: DUnit; yours: boolean; moving: boolean; onMove: () => void; busy: number; onMission?: (() => void) | undefined; onFire?: (() => void) | undefined; missionLabel: string;
+/** The Sail button of one ship: what it says and what it does, or why it cannot sail yet. */
+export interface ShipSail { label: string; title: string; disabled: boolean; onClick: () => void }
+export function shipSail(u: DUnit, others: boolean, atSea: boolean, notReady: boolean, active: boolean, onClick: () => void): ShipSail {
+  const e = EQUIPMENT_BY_ID.get(u.equipment);
+  const carrier = e?.kind === "ship" && !!e.aircraft;
+  return {
+    label: active ? "Click the sea" : atSea && others && !carrier ? "Sail alone…" : "Sail…",
+    title: notReady ? "Not ready to sail yet"
+      : carrier && others ? "Sails with its aircraft. The other ships stay here; to take them along, press Sail group."
+      : atSea && others ? "Leaves the group and sails on its own to a point you click at sea."
+      : atSea ? "Sails to a point you click at sea." : "Leaves port and sails on its own to a point you click at sea.",
+    disabled: notReady,
+    onClick,
+  };
+}
+
+function UnitRow({ u, yours, moving, onMove, busy, onMission, onFire, missionLabel, sail }: {
+  u: DUnit; yours: boolean; moving: boolean; onMove: (count?: number) => void; busy: number; onMission?: (() => void) | undefined; onFire?: (() => void) | undefined; missionLabel: string;
+  sail?: ShipSail | undefined;
 }) {
   const e = EQUIPMENT_BY_ID.get(u.equipment);
-  const canMove = yours && u.cls !== "space" && !(e?.kind === "ship" && e.role === "carrier");
+  const openSpec = useUi((st) => st.openSpec);
+  const specSelected = useSpecSelected(u.equipment, u.id);
+  const canMove = yours && u.cls !== "space" && !(e?.kind === "ship" && !!e.aircraft);
+  const [n, setN] = useState(u.count);
+  const count = Math.max(1, Math.min(u.count, Math.round(n) || 1));
   return (
     <li
       draggable={canMove}
@@ -126,13 +176,39 @@ function UnitRow({ u, yours, moving, onMove, busy, onMission, onFire, missionLab
       className={(canMove ? "draggable" : "") + (moving ? " moving" : "")}
       title={e?.summary}
     >
+      <button className={`unit-icon${specSelected ? " selected" : ""}`} {...opensSpec(() => openSpec(u.equipment, u.id))} title="Show its specification" aria-label={`Specification of ${e?.name ?? u.equipment}`} dangerouslySetInnerHTML={{ __html: equipmentIcon(u.equipment) }} />
       <span className="cnt">{u.count}</span>
-      <span className="nm">{u.name}<span className="sub">{e?.name}{busy ? ` · ${busy} busy` : ""}</span></span>
+      <span className="nm">{u.name}<span className="sub">{e?.name}{busy ? ` · ${busy} busy` : ""}</span>{e?.kind === "ship" && !!e.aircraft && <span className="sub with-group">Leads this group: its aircraft fly from it.</span>}</span>
       <span className="acts">
         {yours && onMission && <button className="mini go" onClick={onMission} disabled={u.count < 1}>{missionLabel}</button>}
         {yours && onFire && <button className="mini go" onClick={onFire}>Fire</button>}
-        {canMove && <button className="mini" onClick={onMove}>{moving ? "Pick a base" : "Move"}</button>}
+        {yours && sail && <button className="mini" onClick={sail.onClick} disabled={sail.disabled} title={sail.title}>{sail.label}</button>}
+        {canMove && u.count > 1 && <input className="count-in" type="number" min={1} max={u.count} value={Math.min(n, u.count)} onChange={(ev) => setN(Number(ev.target.value))} title="How many to move" aria-label="How many to move" />}
+        {canMove && <button className="mini" onClick={() => onMove(count < u.count ? count : undefined)}>{moving ? "Pick a base" : "Move"}</button>}
       </span>
     </li>
   );
 }
+
+/** What is at a base by type: "F-15E 24 · KC-135R 70", each with its silhouette (click for the specification). */
+function TypeSummary({ units }: { units: DUnit[] }) {
+  const byType = new Map<string, number>();
+  for (const u of units) if (u.cls !== "space") byType.set(u.equipment, (byType.get(u.equipment) ?? 0) + u.count);
+  if (byType.size === 0) return null;
+  const rows = [...byType].sort((a, b) => b[1] - a[1]);
+  return (
+    <>
+      <h3 className="sub-h">By type</h3>
+      <ul className="type-summary one-col">
+        {rows.map(([eq, n]) => (
+          <li key={eq}>
+            <TypeIcon eq={eq} />
+            <span className="nm">{EQUIPMENT_BY_ID.get(eq)?.name ?? eq}</span>
+            <span className="cnt">{n}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+

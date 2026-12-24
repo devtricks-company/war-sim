@@ -28,7 +28,7 @@ const base = {
 export const AircraftSchema = z.object({
   ...base,
   kind: z.literal("aircraft"),
-  role: z.enum(["fighter", "strike", "bomber", "tanker", "awacs", "sigint", "maritime", "electronic-attack", "isr"]),
+  role: z.enum(["fighter", "strike", "bomber", "tanker", "awacs", "sigint", "maritime", "electronic-attack", "isr", "transport"]),
   carrier: z.boolean(),
   signature: Signature,
   maxSpeedKmh: SourcedSchema,
@@ -37,10 +37,21 @@ export const AircraftSchema = z.object({
   combatRadiusKm: SourcedSchema,
   /** Can take fuel in the air. */
   airRefuel: z.boolean(),
+  /** For transports: most cargo it can carry, kg. */
+  payloadKg: SourcedSchema.optional(),
   /** For tankers: fuel it can give, kg. */
   fuelOffloadKg: SourcedSchema.optional(),
-  /** For AWACS, signals and ISR aircraft: how far it sees, km. */
+  /** For AWACS, signals and ISR aircraft: how far it sees, km. For jamming aircraft: how far its receivers hear radars. */
   sensorRangeKm: SourcedSchema.optional(),
+  /** For jamming aircraft: how far its jamming reaches, how closely it fixes a radar, and what it carries. */
+  electronicWarfare: z.object({
+    /** Enemy radars and radios within this distance of the aircraft are jammed, km. */
+    jamKm: SourcedSchema,
+    /** Its receivers fix a radar's position to within this distance, km. */
+    fixKm: SourcedSchema,
+    /** Its electronic warfare equipment and crew, one plain line each. */
+    kit: z.array(z.string().min(1)).min(1),
+  }).optional(),
 });
 
 export const DroneSchema = z.object({
@@ -50,8 +61,17 @@ export const DroneSchema = z.object({
   signature: Signature,
   maxSpeedKmh: SourcedSchema,
   cruiseSpeedKmh: SourcedSchema,
+  /** Whole distance it can fly on one load of fuel, there and back. With externalTanks: tanks included. */
   rangeKm: SourcedSchema,
   enduranceH: SourcedSchema.optional(),
+  /** External fuel tanks under the wings. In the game they are always fitted. */
+  externalTanks: z.object({
+    count: SourcedSchema,
+    /** Fuel they add in all, kg, where published. */
+    fuelKg: SourcedSchema.optional(),
+    /** Range on internal fuel only, km: the published figure the tanks add to. */
+    rangeWithoutKm: SourcedSchema,
+  }).optional(),
   /** One-way attack drones: warhead, kg. */
   warheadKg: SourcedSchema.optional(),
   sensorRangeKm: SourcedSchema.optional(),
@@ -68,6 +88,8 @@ export const MissileSchema = z.object({
   /** Speed near the target, km/h (ballistic: re-entry speed). */
   speedKmh: SourcedSchema,
   warheadKg: SourcedSchema,
+  /** Weight of one round, for air-delivered weapons that cargo planes carry between bases. */
+  weightKg: SourcedSchema.optional(),
   /** Circular error probable: half of the shots land within this distance, m. */
   cepM: SourcedSchema.optional(),
   guidance: z.string().min(1),
@@ -97,6 +119,8 @@ export const AirDefenceSchema = z.object({
   launchersPerBattery: SourcedSchema,
   interceptorsPerLauncher: SourcedSchema,
   reloadMin: SourcedSchema,
+  /** Threats one battery (or one ship) can engage at the same time, where published. */
+  targetsAtOnce: SourcedSchema.optional(),
   /** Cost of one interceptor, USD. Shapes how much the computer is willing to fire. */
   interceptorCostUsd: SourcedSchema.optional(),
 });

@@ -1,8 +1,12 @@
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { OA, NE, PRE_WAR, W, WAF } from "./sources";
+import { OA, NE, TODAY, W, WAF } from "./sources";
 
-/** Israel, as it stood on 27 Feb 2026. Read 16 Dec 2026. */
+/**
+ * Israel on 20 Dec 2026, ten months into the Iran war (until 18 Dec 2026 this file described 27 Feb
+ * 2026). Fighter numbers barely changed; drones and interceptors were used up. Interceptor stocks
+ * are never published, so they are our estimates and marked as such.
+ */
 const IAF = W("Israeli_Air_Force");
 const WAR = W("2026_Iran_war");
 
@@ -11,7 +15,7 @@ export const ISR: CountryForces = {
   mapId: "376",
   name: "Israel",
   forces: "Israel Defense Forces (Israeli Air Force, Israeli Navy, Air Defence Command)",
-  asOf: PRE_WAR,
+  asOf: TODAY,
   summary:
     "The strongest air force in the region, with F-35Is and long-range strike experience over Iran, " +
     "and the most complete missile defence in the world: Arrow 3 in space, Arrow 2 and David's Sling " +
@@ -39,8 +43,8 @@ export const ISR: CountryForces = {
     { id: "f16-ramat", name: "F-16C/D Barak squadrons", equipment: "f-16", base: "ramat-david", count: n(124, IAF, { note: "remaining F-16C/D of the WAF total of 222" }) },
     { id: "tankers", name: "Boeing 707 Re'em tankers", equipment: "kc-135r", base: "nevatim", count: n(7, IAF, { note: `${WAF}. Modelled as KC-135R: same airframe family` }) },
     { id: "aew", name: "G550 Eitam early warning", equipment: "g550-eitam", base: "nevatim", count: n(2, IAF, { note: WAF }) },
-    { id: "heron", name: "Heron TP (Eitan) drones", equipment: "heron-tp", base: "palmachim", count: r(10, 20, W("IAI_Eitan"), { estimate: true }) },
-    { id: "hermes", name: "Hermes 900 drones", equipment: "hermes-900", base: "palmachim", count: r(10, 20, W("Elbit_Hermes_900"), { estimate: true }) },
+    { id: "heron", name: "Heron TP (Eitan) drones", equipment: "heron-tp", base: "palmachim", count: r(7, 17, W("IAI_Eitan"), { estimate: true, date: "2026-12-20", note: "3 Eitan losses documented in 2026" }) },
+    { id: "hermes", name: "Hermes 900 drones", equipment: "hermes-900", base: "palmachim", count: r(5, 14, W("Elbit_Hermes_900"), { estimate: true, date: "2026-12-20", note: "8 Hermes 900 losses documented in 2026; replacements arrive" }) },
     { id: "arrow3", name: "Arrow 3 batteries", equipment: "arrow-3", base: "ad-centre", count: r(2, 3, W("Arrow_3"), { estimate: true }) },
     { id: "arrow2", name: "Arrow 2 batteries", equipment: "arrow-2", base: "ad-south", count: r(2, 3, W("Arrow_(missile)"), { estimate: true }) },
     { id: "davids-sling", name: "David's Sling batteries", equipment: "davids-sling", base: "ad-centre", count: r(2, 4, W("David's_Sling"), { estimate: true }) },
@@ -54,10 +58,10 @@ export const ISR: CountryForces = {
     { id: "lora", name: "LORA missile launchers", equipment: "lora", base: "ad-south", count: r(2, 6, W("LORA_(missile)"), { estimate: true }) },
   ],
   stocks: [
-    { equipment: "arrow-3", count: r(50, 150, WAR, { estimate: true, note: "no public number; heavily used in 2024 and June 2025" }) },
-    { equipment: "arrow-2", count: r(50, 150, WAR, { estimate: true, note: "no public number" }) },
-    { equipment: "davids-sling", count: r(100, 250, W("David's_Sling"), { estimate: true }) },
-    { equipment: "iron-dome", count: r(1000, 2000, W("Iron_Dome"), { estimate: true, note: "20 launchers per battery hold 400 Tamir; reserves unknown" }) },
+    { equipment: "arrow-3", count: r(20, 80, WAR, { estimate: true, date: "2026-12-20", note: `${"Game estimate after ten months of war: what was there before, less what was used, plus resupply"}; no public number` }) },
+    { equipment: "arrow-2", count: r(20, 80, WAR, { estimate: true, date: "2026-12-20", note: `${"Game estimate after ten months of war: what was there before, less what was used, plus resupply"}; no public number` }) },
+    { equipment: "davids-sling", count: r(50, 150, W("David's_Sling"), { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply" }) },
+    { equipment: "iron-dome", count: r(800, 1800, W("Iron_Dome"), { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply" }) },
     { equipment: "rampage", count: r(100, 400, W("Rampage_(missile)"), { estimate: true }) },
     { equipment: "lora", count: r(20, 60, W("LORA_(missile)"), { estimate: true }) },
     { equipment: "gbu-31", count: r(2000, 6000, W("GBU-31"), { estimate: true, note: "US deliveries since 2023 are in the thousands" }) },
@@ -81,9 +85,10 @@ export const ISR: CountryForces = {
     "Lets Iron Dome ignore rockets heading for open ground.",
   ],
   sinceThen: [
-    "From 28 Feb 2026 Israel struck Iran together with the US; Iranian salvos hit Israel repeatedly.",
-    "Interceptor stocks fell sharply; numbers are not public.",
-    "A new war with Hezbollah in Lebanon ran alongside the Iran war.",
+    "From 28 Feb 2026 Israel struck Iran together with the US; Iran fired about 650 ballistic missiles at Israel.",
+    "About 24 Israeli aircraft were lost or damaged, mostly drones (21 drone losses documented by 4 Dec 2026).",
+    "A new war with Hezbollah ran alongside; a renewed ceasefire in Lebanon was announced on 19 Jun 2026.",
+    "The Houthis have fired at Israel since 28 Mar 2026.",
   ],
   sources: [
     { title: "Israeli Air Force (Wikipedia, inventory from FlightGlobal 2026)", url: IAF, date: "2026-12-16" },
@@ -92,5 +97,6 @@ export const ISR: CountryForces = {
     { title: "2026 Iran war (Wikipedia)", url: WAR, date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/IL/", date: "2026-12-16" },
   ],
-  approved: "2026-12-16",
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
+  approved: null,
 };

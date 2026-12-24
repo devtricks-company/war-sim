@@ -1,0 +1,262 @@
+import { EQUIPMENT_BY_ID, PHOTOS, basePhotos, photoAtBase, photoOfCountry, loadsFor, sideOf, type BasePhoto, type Equipment, type Photo, type WarSetup } from "../data";
+import { BASE_PARTS, DEFENCE_RULES, busyCount, damageSummary, depotList, unitsAt, weaponsFor, type DBase, type DUnit, type World } from "../sim";
+import { inverse } from "../shared";
+import { baseSide, visibleSides } from "./deployView";
+
+/**
+ * Everything at one of your side's bases, for the base drawer: the units and stored weapons as photo
+ * cards, and what the base can do with them. Only reads the world; the drawer never opens on an enemy base.
+ */
+
+/** Bases of two countries on the same airfield (Al Udeid is both US and Qatari) are this close, metres. */
+const SAME_PLACE_M = 8_000;
+
+/** The bases of your side at this place: the one that was clicked first, then any ally sharing the same airfield. */
+export function basesHere(w: World, setup: WarSetup, baseId: string): DBase[] {
+  const d = w.deployment;
+  const b = d.bases[baseId];
+  if (!b) return [];
+  if (b.atSea) return [b];
+  const side = baseSide(d, setup, b);
+  return [b, ...Object.values(d.bases).filter((x) => x.id !== b.id && !x.atSea && baseSide(d, setup, x) === side && inverse(b, x).distanceM < SAME_PLACE_M)];
+}
+
+/** Whether the player may see everything at this base: it is on a side they command. */
+export function isFriendlyBase(w: World, setup: WarSetup, baseId: string): boolean {
+  const b = w.deployment.bases[baseId];
+  const side = b && baseSide(w.deployment, setup, b);
+  return !!side && visibleSides(setup).has(side);
+}
+
+export const GROUPS = ["Combat aircraft", "Support aircraft", "Drones", "Air defence and radars", "Missile and drone launchers", "Ships", "Satellites", "Weapons stored here"] as const;
+export type Group = (typeof GROUPS)[number];
+
+export interface Item {
+  key: string;
+  group: Group;
+  equipment: string;
+  name: string;
+  country: string;
+  count: number;
+  /** Of the count, how many are out on a mission. */
+  busy: number;
+  /** The unit to open in the equipment drawer, when there is just one. */
+  unit: string | null;
+  /** Names of the units that make up the count. */
+  units: string[];
+  /** One short line: the figure that matters most for this kind of equipment. */
+  fact: string;
+  photo: ItemPhoto | null;
+}
+
+export interface ItemPhoto {
+  photo: Photo;
+  /** Where the picture was taken: at this very base, of this country's own equipment, or just the same type. */
+  of: "base" | "country" | "type";
+  caption: string | null;
+}
+
+const km = (n: number) => `${Math.round(n).toLocaleString("en-GB")} km`;
+const n0 = (n: number) => Math.round(n).toLocaleString("en-GB");
+const plural = (n: number, one: string, many = `${one}s`) => `${n0(n)} ${n === 1 ? one : many}`;
+
+function groupOf(e: Equipment): Group {
+  switch (e.kind) {
+    case "aircraft": return e.role === "fighter" || e.role === "strike" || e.role === "bomber" ? "Combat aircraft" : "Support aircraft";
+    case "drone": return e.role === "one-way-attack" ? "Missile and drone launchers" : "Drones";
+    case "missile": return "Missile and drone launchers";
+    case "air-defence":
+    case "radar": return "Air defence and radars";
+    case "ship": return "Ships";
+    case "satellite": return "Satellites";
+  }
+}
+
+const ROLE: Record<string, string> = {
+  fighter: "Fighter", strike: "Strike fighter", bomber: "Bomber", tanker: "Tanker", awacs: "Radar plane", sigint: "Listening plane",
+  maritime: "Sea patrol", "electronic-attack": "Jamming", isr: "Spy plane", transport: "Cargo plane",
+};
+
+/** The figure that matters most: reach for fighters, fuel for tankers, range for air defence. */
+export function keyFact(e: Equipment): string {
+  switch (e.kind) {
+    case "aircraft": {
+      const role = ROLE[e.role] ?? e.role;
+      if (e.fuelOffloadKg) return `${role} · gives ${n0(e.fuelOffloadKg.value / 1000)} t of fuel`;
+      if (e.payloadKg) return `${role} · carries ${n0(e.payloadKg.value / 1000)} t`;
+      if (e.sensorRangeKm && e.role !== "fighter" && e.role !== "strike") return `${role} · sees ${km(e.sensorRangeKm.value)}`;
+      return `${role} · reaches ${km(e.combatRadiusKm.value)}`;
+    }
+    case "drone": return `${e.role === "one-way-attack" ? "Attack drone" : e.role === "isr" ? "Spy drone" : "Armed drone"} · range ${km(e.rangeKm.value)}${e.externalTanks ? " with extra tanks" : ""}`;
+    case "missile": return `Range ${km(e.rangeKm.value)} · ${n0(e.warheadKg.value)} kg warhead`;
+    case "air-defence": return `Reaches ${km(Math.max(...e.envelopes.map((v) => v.rangeKm.value)))}`;
+    case "ship": return e.aircraft ? `Carries about ${n0(e.aircraft.value)} aircraft` : `${n0(e.missileCells.value)} missile cells`;
+    case "satellite": return e.sensor === "radar" ? "Sees through cloud" : "Sees by day, in clear sky";
+    case "radar": return `Warns out to ${km(e.rangeKm.value)}`;
+  }
+}
+
+function photoFor(b: DBase, country: string, equipment: string): ItemPhoto | null {
+  const here = photoAtBase(b.id, equipment);
+  if (here) return { photo: here, of: "base", caption: here.caption };
+  const theirs = photoOfCountry(country, equipment);
+  if (theirs) return { photo: theirs, of: "country", caption: theirs.caption };
+  const type = PHOTOS[equipment];
+  return type ? { photo: type, of: "type", caption: null } : null;
+}
+
+/** The picture an equipment drawer opened from a base can add: this type at that base, or in that country's colours. */
+export function photoFromBase(w: World, baseId: string, equipment: string, unitId: string | null): ItemPhoto | null {
+  const b = w.deployment.bases[baseId];
+  if (!b) return null;
+  const p = photoFor(b, (unitId ? w.deployment.units[unitId]?.country : undefined) ?? b.country, equipment);
+  return p && p.of !== "type" ? p : null;
+}
+
+/** Everything at these bases as cards, in the order of GROUPS, the most numerous first. Ships each get their own card. */
+export function inventory(w: World, bases: readonly DBase[]): Item[] {
+  const items = new Map<string, Item>();
+  for (const b of bases) {
+    for (const u of unitsAt(w.deployment, b.id).here) {
+      const e = EQUIPMENT_BY_ID.get(u.equipment);
+      if (!e || u.count < 1) continue;
+      const key = e.kind === "ship" ? u.id : `${u.country}:${u.equipment}`;
+      const have = items.get(key);
+      if (have) {
+        have.count += u.count; have.busy += busyCount(w, u.id); have.units.push(u.name); have.unit = null;
+        continue;
+      }
+      items.set(key, {
+        key, group: groupOf(e), equipment: e.id, name: e.kind === "ship" ? u.name : e.name, country: u.country, count: u.count, busy: busyCount(w, u.id),
+        unit: u.id, units: [u.name], fact: e.kind === "ship" ? `${e.name} · ${keyFact(e).toLowerCase()}` : keyFact(e), photo: photoFor(b, u.country, e.id),
+      });
+    }
+    for (const x of depotList(w, b.id)) {
+      const e = EQUIPMENT_BY_ID.get(x.weapon);
+      if (!e) continue;
+      const key = `store:${x.country}:${x.weapon}`;
+      const have = items.get(key);
+      if (have) { have.count += x.count; continue; }
+      items.set(key, { key, group: "Weapons stored here", equipment: e.id, name: e.name, country: x.country, count: x.count, busy: 0, unit: null, units: [], fact: keyFact(e), photo: photoFor(b, x.country, e.id) });
+    }
+  }
+  // The clicked base's own country first where two share the airfield.
+  const own = (x: Item) => (x.country === bases[0]?.country ? 0 : 1);
+  return [...items.values()].sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || own(a) - own(b) || b.count - a.count || (a.key < b.key ? -1 : 1));
+}
+
+export type CapabilityId = "strike" | "guard" | "fire" | "defend" | "warn" | "see" | "listen" | "jam" | "refuel" | "airlift" | "space";
+export interface Capability {
+  id: CapabilityId;
+  title: string;
+  /** The headline: what and how far. */
+  text: string;
+  /** What does it. */
+  by: string;
+}
+
+const THREAT: Record<string, string> = { ballistic: "ballistic missiles", hypersonic: "hypersonic missiles", cruise: "cruise missiles", drone: "drones", aircraft: "aircraft", rocket: "rockets" };
+
+/** What the units at these bases can do now, worked out from the same figures the game plays with. */
+export function capabilities(w: World, bases: readonly DBase[]): Capability[] {
+  const units: { u: DUnit; e: Equipment }[] = [];
+  for (const b of bases) for (const u of unitsAt(w.deployment, b.id).here) {
+    const e = EQUIPMENT_BY_ID.get(u.equipment);
+    if (e && u.count > 0) units.push({ u, e });
+  }
+  const out: Capability[] = [];
+  const names = (xs: { u: DUnit; e: Equipment }[]) => {
+    const by = new Map<string, number>();
+    for (const x of xs) by.set(x.e.name, (by.get(x.e.name) ?? 0) + x.u.count);
+    return [...by].sort((a, b) => b[1] - a[1]).map(([name, n]) => `${n0(n)} × ${name}`).join(", ");
+  };
+
+  // Strike: aircraft with a weapon this base holds, as far as they fly plus as far as the weapon does.
+  const strikers = units.flatMap(({ u, e }) => {
+    if (e.kind !== "aircraft") return [];
+    const ready = loadsFor(e.id).filter((l) => (w.depots[u.base]?.[u.country]?.[l.weapon] ?? 0) > 0);
+    if (ready.length === 0) return [];
+    const reach = Math.max(...ready.map((l) => { const m = EQUIPMENT_BY_ID.get(l.weapon); return e.combatRadiusKm.value + (m?.kind === "missile" ? m.rangeKm.value : 0); }));
+    return [{ u, e, reach }];
+  });
+  if (strikers.length > 0) {
+    const n = strikers.reduce((s, x) => s + x.u.count, 0);
+    out.push({ id: "strike", title: "Strike from the air", text: `${plural(n, "aircraft", "aircraft")} can hit targets up to ${km(Math.max(...strikers.map((x) => x.reach)))} away without a tanker`, by: names(strikers) });
+  }
+
+  // Fighters: patrols, and scrambles against slow threats (the game's own rule for how many are on alert).
+  const fighters = units.filter((x) => x.e.kind === "aircraft" && (x.e.role === "fighter" || x.e.role === "strike"));
+  if (fighters.length > 0) {
+    const reach = Math.max(...fighters.map((x) => (x.e.kind === "aircraft" ? x.e.combatRadiusKm.value : 0)));
+    const alert = fighters.reduce((s, x) => s + Math.floor(x.u.count * DEFENCE_RULES.fighterAlertShare), 0);
+    out.push({
+      id: "guard", title: "Patrol the sky", text: `Fighters patrol up to ${km(reach)} away without a tanker${alert > 0 ? `; ${n0(alert)} stand ready to take off against drones and cruise missiles` : ""}`, by: names(fighters),
+    });
+  }
+
+  // Missiles and one-way drones fired from launchers and ships.
+  // Carriers and assault ships strike with their aircraft; their few cells hold air defence missiles.
+  const shooters = units.filter(({ u, e }) => (u.cls === "launcher" || (e.kind === "ship" && !e.aircraft && e.role !== "amphibious")) && weaponsFor(w, u.id).length > 0);
+  if (shooters.length > 0) {
+    const weapons = new Map<string, number>();
+    for (const { u } of shooters) for (const x of weaponsFor(w, u.id)) weapons.set(x.name, x.kind === "missile" || x.kind === "drone" ? x.rangeKm.value : 0);
+    const far = [...weapons].sort((a, b) => b[1] - a[1]);
+    out.push({ id: "fire", title: "Fire missiles", text: `${far.map(([name, r]) => `${name} (${km(r)})`).join(", ")}`, by: names(shooters) });
+  }
+
+  // Air defence: batteries on the ground, and what ships carry.
+  const batteries: { e: Extract<Equipment, { kind: "air-defence" }>; n: number; unit: { u: DUnit; e: Equipment } }[] = [];
+  for (const x of units) {
+    if (x.e.kind === "air-defence") batteries.push({ e: x.e, n: x.u.count, unit: x });
+    if (x.e.kind === "ship") for (const id of x.e.airDefence) { const a = EQUIPMENT_BY_ID.get(id); if (a?.kind === "air-defence") batteries.push({ e: a, n: x.u.count, unit: x }); }
+  }
+  if (batteries.length > 0) {
+    const reach = new Map<string, number>();
+    for (const b of batteries) for (const v of b.e.envelopes) reach.set(v.threat, Math.max(reach.get(v.threat) ?? 0, v.rangeKm.value));
+    const ready = batteries.reduce((s, b) => s + b.n * b.e.launchersPerBattery.value * b.e.interceptorsPerLauncher.value, 0);
+    const atOnce = batteries.reduce((s, b) => s + b.n * (b.e.targetsAtOnce?.value ?? DEFENCE_RULES.channelsPerBattery), 0);
+    const list = [...reach].sort((a, b) => b[1] - a[1]).map(([t, r]) => `${THREAT[t] ?? t} (${km(r)})`);
+    out.push({
+      id: "defend", title: "Shoot down attacks", text: `Stops ${list.join(", ")}. Up to ${n0(atOnce)} targets at once, about ${n0(ready)} interceptors on the launchers`,
+      by: names([...new Map(batteries.map((b) => [b.unit.u.id, b.unit])).values()]),
+    });
+  }
+
+  const some = (test: (e: Equipment) => number | null) => units.flatMap((x) => { const r = test(x.e); return r === null ? [] : [{ ...x, r }]; });
+  const max = (xs: { r: number }[]) => Math.max(...xs.map((x) => x.r));
+
+  const warn = some((e) => (e.kind === "radar" ? e.rangeKm.value : e.kind === "aircraft" && e.role === "awacs" ? e.sensorRangeKm?.value ?? null : null));
+  if (warn.length > 0) out.push({ id: "warn", title: "Watch the sky", text: `Radar sees aircraft or missiles out to ${km(max(warn))}`, by: names(warn) });
+
+  const see = some((e) => ((e.kind === "drone" && e.role !== "one-way-attack") || (e.kind === "aircraft" && e.role === "isr") ? e.sensorRangeKm?.value ?? null : null));
+  if (see.length > 0) out.push({ id: "see", title: "Find targets", text: `Cameras and radar find targets on the ground up to ${km(max(see))} from the aircraft`, by: names(see) });
+
+  const listen = some((e) => (e.kind === "aircraft" && (e.role === "sigint" || e.role === "electronic-attack") ? e.sensorRangeKm?.value ?? null : null));
+  if (listen.length > 0) out.push({ id: "listen", title: "Listen for radars", text: `Hears enemy radars up to ${km(max(listen))} away`, by: names(listen) });
+
+  const jam = some((e) => (e.kind === "aircraft" ? e.electronicWarfare?.jamKm.value ?? null : null));
+  if (jam.length > 0) out.push({ id: "jam", title: "Jam enemy radars", text: `Blocks radars and radios within ${km(max(jam))} of the aircraft`, by: names(jam) });
+
+  const fuel = some((e) => (e.kind === "aircraft" ? e.fuelOffloadKg?.value ?? null : null));
+  if (fuel.length > 0) out.push({ id: "refuel", title: "Refuel in the air", text: `Tankers can give up to ${n0(fuel.reduce((s, x) => s + (x.r * x.u.count) / 1000, 0))} tonnes of fuel in one round of flights`, by: names(fuel) });
+
+  const lift = some((e) => (e.kind === "aircraft" ? e.payloadKg?.value ?? null : null));
+  if (lift.length > 0) out.push({ id: "airlift", title: "Move cargo by air", text: `Can carry up to ${n0(lift.reduce((s, x) => s + (x.r * x.u.count) / 1000, 0))} tonnes in one round of flights`, by: names(lift) });
+
+  const space = units.filter((x) => x.e.kind === "satellite");
+  if (space.length > 0) out.push({ id: "space", title: "Photograph from space", text: "Satellites pass over and take photos you ask for", by: names(space) });
+  return out;
+}
+
+/** The parts a base is made of (runway, shelters, fuel store...) and how often each was hit. None for a group at sea. */
+export function facilities(w: World, setup: WarSetup, b: DBase): { name: string; hits: number }[] {
+  if (b.atSea) return [];
+  const side = sideOf(setup, w.deployment.countries[b.country]?.mapId ?? "");
+  const hit = side ? damageSummary(w, side === "A" ? "B" : "A").bases.find((x) => x.baseId === b.id)?.parts ?? [] : [];
+  return (BASE_PARTS[b.kind] ?? []).map(([name]) => ({ name, hits: hit.find((p) => p.name === name)?.hits ?? 0 }));
+}
+
+/** Pictures of the place itself. */
+export function placePhotos(b: DBase): readonly BasePhoto[] {
+  return b.built ? [] : basePhotos(b.id);
+}

@@ -1,11 +1,11 @@
 import { r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { NE, PRE_WAR, W } from "./sources";
+import { NE, TODAY, W } from "./sources";
 
 /**
  * Lebanon: Hezbollah's armed wing. Not the Lebanese Armed Forces, which stay out. Read 16 Dec 2026.
  * Before 2024 estimates of its rockets ran from 40,000 to 150,000; the 2024 war with Israel
- * destroyed a large part. Pre-2026 numbers below are our estimates of what was left.
+ * destroyed a large part, and the 2026 war more. Numbers below are our estimates for 20 Dec 2026.
  */
 const HAS = W("Hezbollah_armed_strength");
 const EST = "Game estimate of what was left after the 2024 war";
@@ -15,7 +15,7 @@ export const LBN: CountryForces = {
   mapId: "422",
   name: "Lebanon (Hezbollah)",
   forces: "Hezbollah military wing; not the Lebanese Armed Forces",
-  asOf: PRE_WAR,
+  asOf: TODAY,
   airlift: false,
   summary:
     "Once the best-armed non-state force in the world, with tens of thousands of rockets aimed at " +
@@ -33,10 +33,10 @@ export const LBN: CountryForces = {
     { id: "drones", name: "Drone units", equipment: "shahed-136", base: "bekaa", count: r(5, 20, HAS, { estimate: true, note: `${EST}; launch teams` }) },
   ],
   stocks: [
-    { equipment: "grad", count: r(10000, 30000, HAS, { estimate: true, note: `${EST}; 40,000-150,000 before 2024` }) },
-    { equipment: "fajr-5", count: r(500, 2000, HAS, { estimate: true, note: EST }) },
-    { equipment: "fateh-110", count: r(50, 200, HAS, { estimate: true, note: EST }) },
-    { equipment: "shahed-136", count: r(100, 500, HAS, { estimate: true, note: EST }) },
+    { equipment: "grad", count: r(5000, 20000, HAS, { estimate: true, date: "2026-12-20", note: "Game estimate for Dec 2026: what was there before the war, less what was fired or destroyed; 40,000-150,000 before 2024" }) },
+    { equipment: "fajr-5", count: r(200, 1000, HAS, { estimate: true, date: "2026-12-20", note: "Game estimate for Dec 2026: what was there before the war, less what was fired or destroyed" }) },
+    { equipment: "fateh-110", count: r(20, 100, HAS, { estimate: true, date: "2026-12-20", note: "Game estimate for Dec 2026: what was there before the war, less what was fired or destroyed" }) },
+    { equipment: "shahed-136", count: r(50, 300, HAS, { estimate: true, date: "2026-12-20", note: "Game estimate for Dec 2026: what was there before the war, less what was fired or destroyed" }) },
   ],
   strengths: [
     "Thousands of short-range rockets: enough to saturate Iron Dome near the border.",
@@ -51,9 +51,13 @@ export const LBN: CountryForces = {
     "Fires at northern Israel when Iran is attacked, mostly rockets with some drones.",
     "Saves precision missiles for Israeli air bases and Haifa.",
   ],
-  sinceThen: ["A new Israel-Hezbollah war in Lebanon ran alongside the 2026 Iran war."],
+  sinceThen: [
+    "A new Israel-Hezbollah war ran alongside the Iran war; 1,000 to 2,500 Hezbollah fighters were killed (estimates differ). A renewed ceasefire was announced on 19 Jun 2026.",
+  ],
   sources: [
+    { title: "2026 Iran war (Wikipedia, what happened from 28 Feb to Dec 2026)", url: W("2026_Iran_war"), date: TODAY },
     { title: "Hezbollah armed strength (Wikipedia)", url: HAS, date: "2026-12-16" },
   ],
-  approved: "2026-12-16",
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
+  approved: null,
 };

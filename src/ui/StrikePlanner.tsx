@@ -1,19 +1,33 @@
 import { useMemo } from "react";
 import { EQUIPMENT_BY_ID, loadsFor } from "../data";
 import {
-  aimPointsFor, candidates, clockText, stillThere, weaponsForTarget,
-  type Element, type StrikeRole, type StrikeTarget,
+  STRIKE_RULES, aimPointsFor, attackOptions, candidates, clockText, stillThere, weaponChoices, weaponsForTarget,
+  type AttackKind, type AttackOption, type DUnit, type Element, type StrikeRole, type StrikeTarget,
 } from "../sim";
 import { formatDuration } from "./deployView";
 import { canUseOf, intelSideOf, sidesOf, useUi } from "./store";
 
-const ROLE: Record<StrikeRole, string> = { strike: "Strike", escort: "Escort", sead: "Suppress", standoff: "Ship missiles" };
+const ROLE: Record<StrikeRole, string> = { strike: "Strike", escort: "Escort", sead: "Suppress", standoff: "Missiles" };
 const ROLE_HELP: Record<StrikeRole, string> = {
   strike: "Strike aircraft with their weapons",
   escort: "Fighters that protect the strike aircraft from enemy fighters",
   sead: "Aircraft with anti-radar missiles against known air defence",
-  standoff: "Missiles fired from ships, from far away",
+  standoff: "Missiles or attack drones fired from ships or launchers, from far away",
 };
+const GROUP: Record<AttackKind, string> = { aircraft: "Aircraft with bombs or missiles", ship: "Ships with missiles", launcher: "Missile launchers", drone: "Attack drones" };
+
+/** Name of an element's job: ship missiles, missiles from launchers and drones are told apart. */
+function roleName(el: Element, u: DUnit | undefined): string {
+  if (el.role !== "standoff") return ROLE[el.role];
+  if (u?.cls === "ship") return "Ship missiles";
+  return EQUIPMENT_BY_ID.get(el.weapon ?? "")?.kind === "drone" ? "Drones" : "Missiles";
+}
+
+/** How many to add at first: a flight of up to four aircraft, or a salvo of up to eight missiles. */
+function firstCount(o: AttackOption): number {
+  return o.kind === "aircraft" ? Math.max(1, Math.min(STRIKE_RULES.maxPerFlight, o.free, Math.floor(o.stock / o.per)))
+    : Math.max(1, Math.min(STRIKE_RULES.maxShipSalvo, o.free * o.per, o.stock));
+}
 
 /** The strike planner: targets, the suggested package, one time on target, warnings, launch. */
 export function StrikePlanner() {
@@ -28,7 +42,8 @@ export function StrikePlanner() {
     return st.pkg.targets.map((t) => ({
       strike: candidates(s.world, side, sides, canUse, t, "strike"),
       escort: candidates(s.world, side, sides, canUse, t, "escort"),
-      standoff: candidates(s.world, side, sides, canUse, t, "standoff"),
+      // Everything that can attack this target, with each of its weapons: the "Add to the attack" list.
+      attack: attackOptions(s.world, side, sides, canUse, t),
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [st?.pkg.targets, s.world, s.setup]);
@@ -63,31 +78,41 @@ export function StrikePlanner() {
       {st.pkg.targets.map((t, ti) => {
         const els = st.pkg.elements.filter((e) => e.target === ti);
         const opt = options[ti];
-        const usedUnits = new Set(st.pkg.elements.map((e) => e.unit));
-        const addable = (opt?.strike ?? []).filter((c) => !usedUnits.has(c.unit.id));
+        const groups = (["aircraft", "ship", "launcher", "drone"] as const)
+          .map((k) => ({ k, list: (opt?.attack ?? []).filter((o) => o.kind === k) }))
+          .filter((g) => g.list.length > 0);
+        const planned = els.reduce((n, el) => n + (plan?.elements.find((x) => x.id === el.id)?.weapons ?? 0), 0);
         return (
           <div key={t.id} className="pkg-target">
-            <div className="asset-title">{ti + 1}. {t.name}</div>
+            <div className="asset-title">{ti + 1}. {t.name}<span className="sub"> · {planned} of about {aimPointsFor(t)} weapons it needs</span></div>
             {els.length === 0 && <p className="plan-refused">No flights for this target. Add one below.</p>}
             <table className="pkg">
               <tbody>
                 {els.map((el) => {
                   const u = s.world.deployment.units[el.unit];
                   const base = u ? s.world.deployment.bases[u.base] : undefined;
-                  const swap = el.role === "strike" ? opt?.strike : el.role === "escort" ? opt?.escort : el.role === "standoff" ? opt?.standoff : undefined;
-                  const weapons = u ? weaponsForTarget(s.world, u, el.role === "sead" ? "radar-only" : t.baseKind === "nuclear" ? "bunker" : t.cls === "air-defence" ? "radar" : "land", false) : [];
+                  // Other units that could do the same job: aircraft for aircraft, ships for ships, launchers for launchers.
+                  const sameKind = (o: AttackOption) => (u?.cls === "ship" ? o.kind === "ship" : o.kind === "launcher" || o.kind === "drone");
+                  const swap = el.role === "strike" ? opt?.strike : el.role === "escort" ? opt?.escort
+                    : el.role === "standoff" ? uniqueUnits((opt?.attack ?? []).filter(sameKind)) : undefined;
+                  const weapons = !u ? [] : el.role === "sead" ? weaponsForTarget(s.world, u, "radar-only", false).map((x) => ({ ...x, stock: 0 })) : weaponChoices(s.world, u, t);
                   const per = el.role === "standoff" ? 1 : loadsFor(u?.equipment ?? "").find((l) => l.weapon === el.weapon)?.perAircraft.value ?? 0;
                   const m = mission(el);
                   return (
                     <tr key={el.id}>
-                      <td><span className={`role r-${el.role}`} title={ROLE_HELP[el.role]}>{ROLE[el.role]}</span></td>
                       <td className="grow">
+                        <span className={`role r-${el.role}`} title={ROLE_HELP[el.role]}>{roleName(el, u)}</span>
                         {swap && swap.length > 1 ? (
                           <select value={el.unit} aria-label="Unit"
-                            onChange={(ev) => { const c = swap.find((x) => x.unit.id === ev.target.value); if (c) s.editElement(el.id, { unit: c.unit.id, weapon: c.weapon, count: Math.min(el.count, c.unit.count) }); }}>
+                            onChange={(ev) => { const c = swap.find((x) => x.unit.id === ev.target.value); if (c) s.editElement(el.id, { unit: c.unit.id, weapon: c.weapon, count: el.role === "standoff" ? el.count : Math.min(el.count, c.unit.count) }); }}>
                             {swap.map((c) => <option key={c.unit.id} value={c.unit.id}>{c.unit.name} · {s.world.deployment.bases[c.unit.base]?.name}</option>)}
                           </select>
                         ) : <span>{u?.name}</span>}
+                        {el.weapon && weapons.length > 1 ? (
+                          <select className="wpn" value={el.weapon} aria-label="Weapon" onChange={(ev) => s.editElement(el.id, { weapon: ev.target.value })}>
+                            {weapons.map((x) => <option key={x.id} value={x.id}>{el.role === "standoff" ? "" : `${x.per} × `}{EQUIPMENT_BY_ID.get(x.id)?.name}{el.role === "standoff" ? "" : " each"}{x.stock ? ` (${x.stock} left)` : ""}</option>)}
+                          </select>
+                        ) : el.weapon ? <span className="sub wpn-text">{per > 1 ? `${per} × ` : ""}{EQUIPMENT_BY_ID.get(el.weapon)?.name}{per > 1 ? " each" : ""}</span> : <span className="sub wpn-text">Guns and air-to-air missiles</span>}
                         <span className="sub">{base?.name}{el.site ? ` · against ${el.site.name}` : ""}{m ? ` · takes off ${clockText(m.leaveS[0]!)}` : ""}</span>
                       </td>
                       <td>
@@ -97,13 +122,6 @@ export function StrikePlanner() {
                           <button className="mini" onClick={() => s.editElement(el.id, { count: el.count + 1 })} aria-label="More">+</button>
                         </span>
                       </td>
-                      <td>
-                        {el.weapon && weapons.length > 1 && el.role !== "standoff" ? (
-                          <select value={el.weapon} aria-label="Weapon" onChange={(ev) => s.editElement(el.id, { weapon: ev.target.value })}>
-                            {weapons.map((x) => <option key={x.id} value={x.id}>{x.per} × {EQUIPMENT_BY_ID.get(x.id)?.name}</option>)}
-                          </select>
-                        ) : el.weapon ? <span className="muted">{per > 1 ? `${per} × ` : ""}{EQUIPMENT_BY_ID.get(el.weapon)?.name}</span> : <span className="muted">guns and air-to-air</span>}
-                      </td>
                       <td><button className="mini" onClick={() => s.removeElement(el.id)} aria-label="Remove flight">×</button></td>
                     </tr>
                   );
@@ -111,16 +129,18 @@ export function StrikePlanner() {
               </tbody>
             </table>
             <div className="row">
-              {addable.length > 0 && (
-                <select value="" aria-label="Add a strike flight" onChange={(ev) => {
-                  const c = addable.find((x) => x.unit.id === ev.target.value);
-                  if (c) s.addElement(ti, "strike", c.unit, c.weapon, Math.min(4, c.unit.count));
+              {groups.length > 0 && (
+                <select className="add-attack" value="" aria-label="Add to the attack" onChange={(ev) => {
+                  const o = opt?.attack.find((x) => `${x.unit.id}|${x.weapon}` === ev.target.value);
+                  if (o) s.addElement(ti, o.role, o.unit, o.weapon, firstCount(o));
                 }}>
-                  <option value="">+ Add a strike flight…</option>
-                  {addable.slice(0, 25).map((c) => (
-                    <option key={c.unit.id} value={c.unit.id}>
-                      {c.unit.name} · {s.world.deployment.bases[c.unit.base]?.name} · {EQUIPMENT_BY_ID.get(c.weapon ?? "")?.name} · there in {formatDuration(c.arrive - s.world.timeS)}
-                    </option>
+                  <option value="">+ Add to the attack: choose aircraft, ships, missiles or drones…</option>
+                  {groups.map((g) => (
+                    <optgroup key={g.k} label={GROUP[g.k]}>
+                      {g.list.slice(0, 60).map((o) => (
+                        <option key={`${o.unit.id}|${o.weapon}`} value={`${o.unit.id}|${o.weapon}`}>{optionText(o, s.world)}</option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
               )}
@@ -166,4 +186,24 @@ function targetLine(t: StrikeTarget, world: ReturnType<typeof useUi.getState>["w
   const c = world.intel[side].contacts[t.id];
   const age = c ? ` · seen ${formatDuration(world.timeS - c.seenS)} ago${t.kind === "group" ? `, ${Math.round(stillThere(c, world.timeS) * 100)}% still there` : ""}` : "";
   return `${what} · needs about ${need} weapons${age}`;
+}
+
+/** One line of the "Add to the attack" list: what, from where, with what, how many ready and when it gets there. */
+function optionText(o: AttackOption, world: ReturnType<typeof useUi.getState>["world"]): string {
+  const where = world.deployment.bases[o.unit.base]?.name ?? "";
+  const wpn = EQUIPMENT_BY_ID.get(o.weapon)?.name ?? o.weapon;
+  const when = `there in ${formatDuration(o.arrive - world.timeS)}`;
+  if (o.kind === "aircraft") {
+    const e = EQUIPMENT_BY_ID.get(o.unit.equipment)?.name ?? o.unit.name;
+    return `${e} · ${where} · ${o.per} × ${wpn} each · ${o.free} ready · ${when}`;
+  }
+  return `${o.unit.name} · ${where} · ${wpn} · ${o.stock} left · ${when}`;
+}
+
+/** The first option of each unit, keeping the order (for the swap menu). */
+function uniqueUnits(list: AttackOption[]): { unit: DUnit; weapon: string | null }[] {
+  const seen = new Set<string>();
+  const out: { unit: DUnit; weapon: string | null }[] = [];
+  for (const o of list) if (!seen.has(o.unit.id)) { seen.add(o.unit.id); out.push({ unit: o.unit, weapon: o.weapon }); }
+  return out;
 }

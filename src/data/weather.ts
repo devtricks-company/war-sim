@@ -1,15 +1,16 @@
 import { n, type Sourced } from "./sourced";
 
 /**
- * Weather for reconnaissance: how often the sky is cloudy, by latitude, in late February (the
- * month the example war starts). Optical satellites cannot see through cloud. Read 17 Dec 2026.
+ * Weather for reconnaissance: how often the sky is cloudy, by latitude, in winter (the example
+ * war starts in late December; until 20 Dec 2026 it started in late February, also winter).
+ * Optical satellites cannot see through cloud. Read 17 Dec 2026.
  *
  * Public figures are coarse: Iran's long-term mean cloud fraction is about 27%, and winter is the
  * cloudiest season, more so in the north and over the Zagros and Alborz mountains than on the
  * Gulf coast. The bands below are our estimates around those figures.
  */
 const IRAN_CLOUD = "https://gdij.usb.ac.ir/article_9062_20015df68770e2441d58524847da4226.pdf?lang=en";
-const NOTE = "Iran's long-term mean cloud fraction is 27.4%; January and February are cloudier, the north more than the south";
+const NOTE = "Iran's long-term mean cloud fraction is 27.4%; winter (December to February) is cloudier, the north more than the south";
 
 export interface CloudBand {
   /** The band covers latitudes from here (inclusive) up to the next band. */

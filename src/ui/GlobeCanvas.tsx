@@ -5,7 +5,7 @@ import { countryFills, labelClasses } from "./colors";
 import { baseMarkers, movementMarkers } from "./deployView";
 import { launchDemoMissions } from "./demo";
 import { contactMarkers, intelRings, theatreBox } from "./intelView";
-import { missionDots, missionRoutes } from "./missionView";
+import { missionDots, missionRoutes, shownSides } from "./missionView";
 import { intelSideOf, useUi } from "./store";
 import { cloudCells, RECON_RULES } from "../sim";
 
@@ -17,6 +17,19 @@ export function GlobeCanvas() {
       onHover: (p, c) => useUi.getState().hoverEarth(p, c?.id ?? null),
       onClick: (p, c) => useUi.getState().clickEarth(p, c?.id ?? null),
       onBaseClick: (id) => useUi.getState().selectBase(id),
+      // A carrier or other ship at sea: its group opens on the right and the ship's drawer on the left.
+      onShipClick: (baseId, unitId) => useUi.getState().selectShip(baseId, unitId),
+      onMissionClick: (id) => {
+        // Select it in Operations (if the player keeps the list shown) and open its drawer: photo, specification and what it is doing.
+        useUi.setState({ selectedMissionId: id });
+        const m = useUi.getState().world.missions[id];
+        // An enemy flight or missile on your radar: the drawer says what the radar sees, not which unit sent it.
+        if (m) useUi.getState().openSpec(m.equipment, shownSides(useUi.getState()).has(m.side) ? m.unit : undefined, id);
+      },
+      onUnitClick: (id) => {
+        const u = useUi.getState().deployment.units[id];
+        if (u) useUi.getState().openSpec(u.equipment, id);
+      },
       onFrame: () => view.setMissionDots(missionDots(useUi.getState(), performance.now())),
       onBaseDrop: (id, data) => {
         if (data.startsWith("unit:")) useUi.getState().moveUnitTo(data.slice(5), id);
@@ -57,8 +70,8 @@ export function GlobeCanvas() {
       const lastIntel = last ? last.world.intel[intelSideOf(last)] : null;
       const minute = Math.floor(s.world.timeS / 600) !== (last ? Math.floor(last.world.timeS / 600) : -1);
       if (!last || s.deployment !== last.deployment || s.setup !== last.setup || s.selectedBaseId !== last.selectedBaseId
-        || intel !== lastIntel || s.selectedContactId !== last.selectedContactId || minute || s.intelView !== last.intelView) {
-        view.setBases([...baseMarkers(s.deployment, s.setup, s.selectedBaseId, intel.contacts), ...contactMarkers(s)]);
+        || intel !== lastIntel || s.selectedContactId !== last.selectedContactId || minute || s.intelView !== last.intelView || s.specUnit !== last.specUnit || s.specContact !== last.specContact) {
+        view.setBases([...baseMarkers(s.deployment, s.setup, s.selectedBaseId, intel.contacts, s.specUnit), ...contactMarkers(s)]);
       }
       if (!last || intel !== lastIntel || s.draft !== last.draft || s.photoDraft !== last.photoDraft || s.strike !== last.strike || minute || s.world.missions !== last.world.missions || s.intelView !== last.intelView) {
         view.setIntelRings(intelRings(s));
@@ -68,7 +81,9 @@ export function GlobeCanvas() {
         const box = theatreBox(s);
         view.setClouds(s.showClouds && box ? cloudCells(s.world.seed, s.world.timeS, box) : [], 1);
       }
-      if (!last || s.deployment !== last.deployment || s.setup !== last.setup) view.setMovements(movementMarkers(s.deployment, s.setup));
+      if (!last || s.deployment !== last.deployment || s.setup !== last.setup || s.specUnit !== last.specUnit) {
+        view.setMovements(movementMarkers(s.deployment, s.setup, s.specUnit));
+      }
       if (!last || s.world.missions !== last.world.missions || s.draft !== last.draft || s.strike !== last.strike || s.selectedMissionId !== last.selectedMissionId || s.setup !== last.setup
         || Math.floor(s.world.timeS / 60) !== Math.floor(last.world.timeS / 60)) {
         view.setRoutes(missionRoutes(s));

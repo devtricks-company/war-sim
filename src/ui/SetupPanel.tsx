@@ -1,5 +1,7 @@
 import { COUNTRY_BY_ID, isControlled, type Side } from "../data";
 import { SIDE_COLORS } from "./colors";
+import { ENGINE_VERSION } from "../sim";
+import { WarGoals } from "./War";
 import { useUi, type Brush } from "./store";
 
 const BRUSHES: { id: Brush; label: string }[] = [
@@ -10,9 +12,31 @@ const BRUSHES: { id: Brush; label: string }[] = [
 ];
 
 export function SetupPanel() {
-  const { setup, brush, setBrush, loadExample, clearSetup, setControl } = useUi();
+  const { setup, brush, setBrush, loadExample, clearSetup, setControl, war, freePlay, startWar, resetDeployment } = useUi();
   const mode = setup.control.mode;
   const empty = setup.A.countries.length + setup.B.countries.length === 0;
+  if (war) {
+    // In a war the sides are fixed; changing them would make a different war.
+    return (
+      <>
+        <div className="war-name">{war.campaign.name}</div>
+        <WarGoals />
+        <h2>Sides</h2>
+        {(["A", "B"] as const).map((side) => (
+          <div key={side} className="side-line" title={setup[side].countries.map((id) => COUNTRY_BY_ID.get(id)?.name ?? id).join(", ")}>
+            <span className="dot" style={{ background: SIDE_COLORS[side].you }} />
+            <b>{setup[side].name}</b>
+            <span className="who">{side === war.campaign.player ? "You" : "The computer"} · {setup[side].countries.length} countries</span>
+          </div>
+        ))}
+        <div className="row wrap panel-foot">
+          <button onClick={() => startWar(war.campaign.id)}>Start again</button>
+          <button onClick={freePlay}>Leave for free play</button>
+        </div>
+        <div className="version">engine {ENGINE_VERSION}</div>
+      </>
+    );
+  }
 
   return (
     <>
@@ -47,6 +71,12 @@ export function SetupPanel() {
 
       <Coalition side="A" />
       <Coalition side="B" />
+      {!empty && (
+        <div className="row panel-foot">
+          <button onClick={resetDeployment} title="Put every unit back where it was at the start">Reset deployment</button>
+        </div>
+      )}
+      <div className="version">engine {ENGINE_VERSION}</div>
     </>
   );
 }

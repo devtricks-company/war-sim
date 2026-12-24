@@ -7,9 +7,10 @@
  * system has a limited number of ready rounds per battery, reloads after a while, uses up its
  * country's stock, and can only engage so many threats at once.
  *
- * The chances here are simple, rounded GAME values, the same for every country. They are not tuned to
- * match any real attack. The catalogue says only which threats a system can engage, how far it reaches,
- * its rounds and its reload time.
+ * Each system fires with its own figures from the catalogue: its chance per interceptor against each
+ * kind of threat, its reach, its rounds, its reload time and (where published) how many threats it
+ * can engage at once. Patriot and THAAD (systemSuccess), and every US and Israeli system
+ * (countrySuccess), instead have a fixed chance per threat, chosen on 20 Dec 2026.
  */
 import { EQUIPMENT_BY_ID, type Equipment, type ThreatClass } from "../data";
 import { distanceM } from "./detmath";
@@ -17,13 +18,24 @@ import type { DUnit, LatLon, Side, SideOf } from "./deployment";
 import type { Mission, World } from "./missions";
 import { basePosition, clockText, enemyTargets, isCloudy } from "./recon";
 import { roll } from "./random";
+import { EW_RULES, jammerOver } from "./ew";
 
 export const DEFENCE_RULES = {
-  /** Game chance that one interceptor destroys one threat. Same for every system and country. */
-  chance: { ballistic: 0.5, hypersonic: 0.3, cruise: 0.6, drone: 0.7, aircraft: 0.5, rocket: 0.6 } as Record<ThreatClass, number>,
+  /**
+   * Systems with a fixed chance to destroy each threat they fire at, whatever the threat and however
+   * many interceptors they fire at it (split evenly across those shots). Chosen on 20 Dec 2026:
+   * Patriot and THAAD succeed 90% of the time. A game value, not a measured one.
+   */
+  systemSuccess: { thaad: 0.9, "patriot-pac3": 0.9, "patriot-pac2": 0.9 } as Record<string, number>,
+  /**
+   * Countries whose every air defence system (ground and on ships) has the same fixed chance per threat,
+   * like systemSuccess. Chosen on 20 Dec 2026: all US and Israeli air defence succeeds 90% of the time.
+   * Fighters keep fighterChance. A game value, not a measured one.
+   */
+  countrySuccess: { USA: 0.9, ISR: 0.9 } as Record<string, number>,
   /** Interceptors fired at one threat. */
   shotsPerThreat: { ballistic: 2, hypersonic: 2, cruise: 1, drone: 1, aircraft: 1, rocket: 1 } as Record<ThreatClass, number>,
-  /** Threats one battery (or one ship) can engage in one five-minute tick: more at once get through. */
+  /** Threats one battery (or one ship) can engage in one five-minute tick when the catalogue has no published figure (targetsAtOnce): more at once get through. */
   channelsPerBattery: 6,
   /** Game chance a missile or drone works all the way to the target. */
   reliability: 0.9,
@@ -38,12 +50,11 @@ export const DEFENCE_RULES = {
   scrambleMin: 30,
   /** Hours before scrambled fighters can do it again. */
   fighterResetH: 3,
-  /** A defender's jamming of an attacking aircraft package: surface-to-air chance multiplied by this. */
-  jammed: 0.5,
-  jamKm: 150,
   /** Farthest a system defends another place from, by layer, km (long-range interceptors defend their own region). */
   coverKm: { fighter: 600, exo: 600, upper: 250, medium: 150, short: 70, point: 20 } as Record<string, number>,
   layers: ["fighter", "exo", "upper", "medium", "short", "point"] as const,
+  /** Anti-radar missiles are small and fast, and dive on the radar that would guide the shot: only these layers fire at them. */
+  antiRadarLayers: ["short", "point"] as readonly string[],
 } as const;
 
 const KM = 1000;
@@ -69,6 +80,8 @@ interface Defender {
   chance: number;
   shots: number;
   note: string;
+  /** Jammed by the attacker's jamming aircraft: wastes interceptors on false targets. */
+  jammed?: boolean;
 }
 
 export function threatOf(e: Equipment | undefined): ThreatClass | null {
@@ -91,23 +104,29 @@ function defendersAt(w: World, defSide: Side, sideOf: SideOf, p: LatLon, threat:
     if (e.kind !== "air-defence" || batteries < 1) return;
     const env = e.envelopes.find((v) => v.threat === threat);
     if (!env || distanceM(pos, p) > Math.min(env.rangeKm.value, DEFENCE_RULES.coverKm[e.layer]!) * KM) return;
-    let chance = DEFENCE_RULES.chance[threat];
-    const notes = [`${pct(chance)} game chance per shot`];
+    const shots = DEFENCE_RULES.shotsPerThreat[threat];
+    const fixed = DEFENCE_RULES.systemSuccess[e.id] ?? DEFENCE_RULES.countrySuccess[country];
+    // Each system's own chance per interceptor against this kind of threat (the catalogue's figure).
+    let chance = fixed ?? env.pk.value;
+    const notes = [fixed !== undefined ? `${pct(fixed)} game chance to destroy each threat it fires at` : `${pct(chance)} chance per shot, its own figure`];
     if (!warn && (threat === "ballistic" || threat === "hypersonic") && (e.layer === "exo" || e.layer === "upper")) {
       chance *= DEFENCE_RULES.noWarning; notes.push(`× ${pct(DEFENCE_RULES.noWarning)} with no early-warning radar`);
     }
     if (cloudy && e.layer === "point") { chance *= DEFENCE_RULES.cloud; notes.push(`× ${pct(DEFENCE_RULES.cloud)} under cloud`); }
+    // A fixed chance is per threat: each of its shots gets the chance that makes all of them together reach it.
+    if (fixed !== undefined && shots > 1) chance = 1 - (1 - chance) ** (1 / shots);
     out.push({
       key, name: e.name, where, layer: e.layer, country, stockId: e.id,
       rounds: Math.round(batteries * e.launchersPerBattery.value * e.interceptorsPerLauncher.value),
-      channels: batteries * DEFENCE_RULES.channelsPerBattery, resetS: e.reloadMin.value * 60,
-      chance, shots: DEFENCE_RULES.shotsPerThreat[threat], note: notes.join(" "),
+      channels: Math.max(1, Math.round(batteries * (e.targetsAtOnce?.value ?? DEFENCE_RULES.channelsPerBattery))), resetS: e.reloadMin.value * 60,
+      chance, shots, note: notes.join(" "),
     });
   };
   // Ground batteries, where they really are (they hide around their bases).
   const attacker = other(defSide);
   for (const g of enemyTargets(w, attacker, sideOf, at)) {
-    if (g.kind !== "group" || g.cls !== "air-defence" || !g.equipment || !g.unitId) continue;
+    // A battery that switched its radar off to escape anti-radar missiles does not fire.
+    if (g.kind !== "group" || g.cls !== "air-defence" || !g.equipment || !g.unitId || !g.emits) continue;
     const e = EQUIPMENT_BY_ID.get(g.equipment);
     if (e) add(`${g.id}`, e, g.count, g.country, g.pos, `near ${w.deployment.bases[g.baseId]?.name ?? g.baseId}`);
   }
@@ -169,7 +188,18 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
   const defSide = other(m.side);
   if (!threat || n < 1 || !m.aim) return { world: w, through: n, lines: [], summary: "" };
   const flightS = at - m.leaveS[0]!;
-  const defenders = defendersAt(w, defSide, sideOf, m.aim.pos, threat, flightS, at);
+  let defenders = defendersAt(w, defSide, sideOf, m.aim.pos, threat, flightS, at);
+  const antiRadar = e?.kind === "missile" && e.target === "radar";
+  if (antiRadar) defenders = defenders.filter((d) => DEFENCE_RULES.antiRadarLayers.includes(d.layer));
+  // The attacker's jamming aircraft over the target: radars jammed, data links cut, fighters not guided in.
+  const jam = jammerOver(w, m.side, m.aim.pos, at);
+  const noFighters = !!jam && defenders.some((d) => d.layer === "fighter");
+  if (jam) {
+    defenders = defenders.filter((d) => d.layer !== "fighter").map((d) => ({
+      ...d, chance: d.chance * EW_RULES.vsMissiles, channels: Math.max(1, Math.floor(d.channels * EW_RULES.cutOffChannels)),
+      note: `${d.note} × ${pct(EW_RULES.vsMissiles)} jammed`, jammed: true,
+    }));
+  }
   const use: Record<string, DefenceUse> = { ...w.defence };
   const stocks: Record<string, Record<string, number>> = { ...w.stocks };
   const ready = (d: Defender) => {
@@ -188,7 +218,7 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
     busy.set(d.key, (busy.get(d.key) ?? 0) + 1);
   };
   const tally = new Map<string, { fired: number; kills: number; d: Defender }>();
-  let failed = 0, through = 0, saturated = 0;
+  let failed = 0, through = 0, saturated = 0, wasted = 0;
   for (let i = 0; i < n; i++) {
     if (roll(w.seed, "rel", m.id, i) >= DEFENCE_RULES.reliability) { failed++; continue; }
     let dead = false, skipped = false;
@@ -199,9 +229,12 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
       const k = Math.min(d.shots, ready(d));
       if (k < 1) continue;
       layersUsed.add(d.layer);
-      fire(d, k);
+      // A jammed battery also fires at false targets the jamming makes.
+      const extra = d.jammed ? Math.min(EW_RULES.falseTargets, ready(d) - k) : 0;
+      fire(d, k + extra);
+      wasted += extra;
       const t = tally.get(d.key) ?? { fired: 0, kills: 0, d };
-      t.fired += k;
+      t.fired += k + extra;
       for (let s = 0; s < k && !dead; s++) if (roll(w.seed, "int", m.id, i, d.key, s) < d.chance) dead = true;
       if (dead) t.kills++;
       tally.set(d.key, t);
@@ -213,6 +246,7 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
   const lines = [`${n} × ${name} arriving at ${m.aim.name} at ${clockText(at)}.`];
   if (failed) lines.push(`${failed} failed in flight (${pct(DEFENCE_RULES.reliability)} game chance each works).`);
   if (!defenders.length) lines.push(`No air defence of the defending side covers ${m.aim.name} against this kind of threat.`);
+  if (antiRadar) lines.push("Only short-range and point defence fire at anti-radar missiles: they are small and fast, and dive on the radar that would guide the shot.");
   const merged = new Map<string, { fired: number; kills: number; d: Defender }>();
   for (const v of tally.values()) {
     const k = `${v.d.name}|${v.d.where}`;
@@ -224,7 +258,12 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
   }
   const empty = defenders.filter((d) => !tally.has(d.key) && ready(d) < 1);
   if (empty.length) lines.push(`Out of ready rounds or stock: ${[...new Set(empty.map((d) => d.name))].join(", ")}.`);
-  if (saturated) lines.push(`${saturated} got past because systems were already engaging as many threats as they can at once (${DEFENCE_RULES.channelsPerBattery} per battery or ship).`);
+  if (jam) {
+    const km = Math.round(distanceM(jam.pos, m.aim.pos) / KM);
+    lines.push(`${jam.name} (${jam.mission.id}) jammed the air defence here from ${km} km: radars at ${pct(EW_RULES.vsMissiles)} of their chance, data links cut so each battery handled ${pct(EW_RULES.cutOffChannels)} as many threats at once${wasted ? `, ${wasted} interceptor${wasted === 1 ? "" : "s"} wasted on false targets` : ""}.`);
+    if (noFighters) lines.push("Fighters could not be guided in: their radios were jammed.");
+  }
+  if (saturated) lines.push(`${saturated} got past because systems were already engaging as many threats as they can at once (each system's own limit per battery or ship; ${DEFENCE_RULES.channelsPerBattery} where none is published).`);
   const killed = n - failed - through;
   lines.push(`${through} of ${n} got through.`);
   const summary = `${n} fired: ${failed ? `${failed} failed, ` : ""}${killed} shot down, ${through} got through`;
@@ -233,14 +272,16 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
-/** Surface-to-air chance against an aircraft: halved if its own side's jamming aircraft is airborne nearby. */
-export function jamFactor(w: World, m: Mission, pos: LatLon, t: number, at: (m: Mission, t: number) => { status: string; position: LatLon }): number {
-  for (const o of Object.values(w.missions)) {
-    if (o.side !== m.side || o.kind !== "flight") continue;
-    const e = EQUIPMENT_BY_ID.get(o.equipment);
-    if (e?.kind !== "aircraft" || e.role !== "electronic-attack") continue;
-    const s = at(o, t);
-    if ((s.status === "outbound" || s.status === "holding" || s.status === "returning") && distanceM(s.position, pos) <= DEFENCE_RULES.jamKm * KM) return DEFENCE_RULES.jammed;
-  }
-  return 1;
+/** For the equipment drawer: the chance an air defence system gets in battle in the game. */
+export function gameChanceNote(id: string): string {
+  const fixed = DEFENCE_RULES.systemSuccess[id];
+  if (fixed !== undefined) return `In battle the game gives it a fixed ${pct(fixed)} chance to destroy each threat it fires at, whoever owns it (see Results, "Why?").`;
+  const countries = Object.entries(DEFENCE_RULES.countrySuccess);
+  const fixedFor = countries.length ? `${countries.map(([c]) => c === "USA" ? "US" : c === "ISR" ? "Israeli" : c).join(" and ")} batteries destroy ${pct(countries[0]![1])} of the threats they fire at; ` : "";
+  return `In battle (see Results, "Why?"): ${fixedFor}everyone else's fire with the chances per interceptor in this table.`;
+}
+
+/** Surface-to-air chance against an aircraft: lower (EW_RULES.vsAircraft) if its own side's jamming aircraft is in the air nearby. */
+export function jamFactor(w: World, m: Mission, pos: LatLon, t: number): number {
+  return jammerOver(w, m.side, pos, t) ? EW_RULES.vsAircraft : 1;
 }

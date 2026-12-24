@@ -1,9 +1,10 @@
 import { r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { NE, OA, PRE_WAR, W } from "./sources";
+import { NE, OA, TODAY, W } from "./sources";
 
 /**
- * Yemen: the Houthi movement (Ansar Allah), which holds Sanaa and the Red Sea coast. Read 16 Dec 2026.
+ * Yemen: the Houthi movement (Ansar Allah), which holds Sanaa and the Red Sea coast. Read 16 Dec 2026;
+ * numbers describe 20 Dec 2026, ten months into the Iran war.
  * No public body publishes Houthi stock numbers; every count here is our estimate and marked so.
  */
 const HOUTHI = W("Houthi_movement");
@@ -16,7 +17,7 @@ export const YEM: CountryForces = {
   mapId: "887",
   name: "Yemen (Houthis)",
   forces: "Houthi movement (Ansar Allah) armed forces; not the internationally recognised government",
-  asOf: PRE_WAR,
+  asOf: TODAY,
   airlift: false,
   summary:
     "An armed movement holding north-west Yemen, supplied by Iran. It fires ballistic and cruise " +
@@ -37,12 +38,12 @@ export const YEM: CountryForces = {
     { id: "anti-ship", name: "Coastal anti-ship missile teams", equipment: "noor", base: "hodeidah", count: r(5, 20, USIP, { estimate: true, note: "Houthi C-802 copies, modelled with Noor" }) },
   ],
   stocks: [
-    { equipment: "burkan-3", count: r(50, 200, WILSON, { estimate: true, note: EST }) },
-    { equipment: "toufan", count: r(20, 100, WILSON, { estimate: true, note: EST }) },
-    { equipment: "palestine-2", count: r(10, 60, WILSON, { estimate: true, note: EST }) },
-    { equipment: "quds-4", count: r(30, 150, WILSON, { estimate: true, note: EST }) },
-    { equipment: "samad-3", count: r(100, 500, WILSON, { estimate: true, note: EST }) },
-    { equipment: "shahed-136", count: r(100, 500, WILSON, { estimate: true, note: "Waid, the Houthi Shahed-136" }) },
+    { equipment: "burkan-3", count: r(30, 150, WILSON, { estimate: true, date: "2026-12-20", note: "Game estimate for Dec 2026: what was there before the war, less what was fired or destroyed" }) },
+    { equipment: "toufan", count: r(10, 70, WILSON, { estimate: true, date: "2026-12-20", note: "Game estimate for Dec 2026: what was there before the war, less what was fired or destroyed" }) },
+    { equipment: "palestine-2", count: r(5, 40, WILSON, { estimate: true, date: "2026-12-20", note: "Game estimate for Dec 2026: what was there before the war, less what was fired or destroyed" }) },
+    { equipment: "quds-4", count: r(20, 110, WILSON, { estimate: true, date: "2026-12-20", note: "Game estimate for Dec 2026: what was there before the war, less what was fired or destroyed" }) },
+    { equipment: "samad-3", count: r(70, 350, WILSON, { estimate: true, date: "2026-12-20", note: "Game estimate for Dec 2026: what was there before the war, less what was fired or destroyed" }) },
+    { equipment: "shahed-136", count: r(70, 350, WILSON, { estimate: true, date: "2026-12-20", note: "Game estimate for Dec 2026: what was there before the war, less what was fired or destroyed; Waid, the Houthi Shahed-136" }) },
     { equipment: "noor", count: r(50, 200, WILSON, { estimate: true, note: EST }) },
   ],
   strengths: [
@@ -60,11 +61,15 @@ export const YEM: CountryForces = {
     "Spreads launches over time rather than firing big salvos.",
     "Hits Saudi oil sites if Saudi Arabia joins the war.",
   ],
-  sinceThen: ["The Houthis fired missiles and drones at Israel and Gulf targets during the 2026 war."],
+  sinceThen: [
+    "The Houthis have fired missiles and drones at Israel since 28 Mar 2026, attacked Saudi airports in Oct 2026, and started a new crisis in the Bab al-Mandab in Sep 2026.",
+  ],
   sources: [
+    { title: "2026 Iran war (Wikipedia, what happened from 28 Feb to Dec 2026)", url: W("2026_Iran_war"), date: TODAY },
     { title: "Houthi movement (Wikipedia)", url: HOUTHI, date: "2026-12-16" },
     { title: "USIP Iran Primer: Houthi explainer, military arsenal", url: USIP, date: "2026-12-16" },
     { title: "Wilson Center: Houthi arsenal", url: WILSON, date: "2026-12-16" },
   ],
-  approved: "2026-12-16",
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
+  approved: null,
 };

@@ -192,6 +192,7 @@ export const AIR_DEFENCE: Equipment[] = [
     launchersPerBattery: n(3, W("NASAMS"), { note: "launchers per fire unit; a battery has up to 4 fire units" }),
     interceptorsPerLauncher: n(6, W("NASAMS")),
     reloadMin: n(30, W("NASAMS"), { estimate: true }),
+    targetsAtOnce: n(72, "https://www.airforce-technology.com/projects/nasams-defence-system-norway/", { date: "2026-12-20", note: "a whole NASAMS system, active and passive modes" }),
   },
   {
     id: "hawk", kind: "air-defence", name: "MIM-23 Hawk / Mersad", origin: "USA", layer: "short", platform: "ground",
@@ -207,6 +208,7 @@ export const AIR_DEFENCE: Equipment[] = [
     launchersPerBattery: n(6, W("MIM-23_Hawk")),
     interceptorsPerLauncher: n(3, W("MIM-23_Hawk")),
     reloadMin: n(30, W("MIM-23_Hawk"), { estimate: true }),
+    targetsAtOnce: n(2, "https://www.washingtoninstitute.org/sites/default/files/pdf/2023-iran-airdefense-systems-table-POL3813.pdf", { date: "2026-12-20", note: "Washington Institute 2023 table, Mersad (Iran's Hawk): 2 engaged" }),
   },
   {
     id: "iron-dome", kind: "air-defence", name: "Iron Dome", origin: "ISR", layer: "short", platform: "ground",
@@ -239,6 +241,7 @@ export const AIR_DEFENCE: Equipment[] = [
     launchersPerBattery: n(1, W("Pantsir_missile_system"), { note: "one vehicle" }),
     interceptorsPerLauncher: n(12, W("Pantsir_missile_system")),
     reloadMin: n(20, W("Pantsir_missile_system"), { estimate: true }),
+    targetsAtOnce: n(4, "https://missilethreat.csis.org/defsys/pantsir-s-1/", { date: "2026-12-20", note: "CSIS Missile Threat: up to four targets at once" }),
   },
   {
     id: "barak-8", kind: "air-defence", name: "Barak 8 / Barak MX", origin: "ISR", layer: "medium", platform: "ship",
@@ -271,6 +274,7 @@ export const AIR_DEFENCE: Equipment[] = [
     launchersPerBattery: n(4, W("Bavar-373"), { estimate: true }),
     interceptorsPerLauncher: n(2, W("Bavar-373"), { note: "two canisters per truck" }),
     reloadMin: n(60, W("Bavar-373"), { estimate: true }),
+    targetsAtOnce: r(6, 9, "https://www.washingtoninstitute.org/sites/default/files/pdf/2023-iran-airdefense-systems-table-POL3813.pdf", { date: "2026-12-20", note: "Washington Institute 2023 table: targets engaged at once, from Iranian claims" }),
   },
   {
     id: "s-300pmu2", kind: "air-defence", name: "S-300PMU-2", origin: "RUS", layer: "upper", platform: "ground",
@@ -286,6 +290,7 @@ export const AIR_DEFENCE: Equipment[] = [
     launchersPerBattery: n(4, W("S-300_missile_system")),
     interceptorsPerLauncher: n(4, W("S-300_missile_system"), { estimate: true, note: "4 canisters per 5P85 launcher" }),
     reloadMin: n(60, W("S-300_missile_system"), { estimate: true }),
+    targetsAtOnce: n(6, W("S-300_missile_system"), { date: "2026-12-20", note: "the 30N6E2 fire control radar engages 6 targets, up to 2 missiles each" }),
   },
   {
     id: "khordad-3", kind: "air-defence", name: "3rd Khordad", origin: "IRN", layer: "medium", platform: "ground",
@@ -301,6 +306,7 @@ export const AIR_DEFENCE: Equipment[] = [
     launchersPerBattery: n(3, W("3rd_Khordad"), { note: "one launcher with radar and two without" }),
     interceptorsPerLauncher: n(3, W("3rd_Khordad")),
     reloadMin: n(45, W("3rd_Khordad"), { estimate: true }),
+    targetsAtOnce: n(4, "https://www.washingtoninstitute.org/sites/default/files/pdf/2023-iran-airdefense-systems-table-POL3813.pdf", { date: "2026-12-20", note: "Washington Institute 2023 table: 4 tracked, 4 engaged" }),
   },
   {
     id: "tor-m1", kind: "air-defence", name: "Tor-M1", origin: "RUS", layer: "point", platform: "ground",
@@ -316,5 +322,6 @@ export const AIR_DEFENCE: Equipment[] = [
     launchersPerBattery: n(1, W("Tor_missile_system"), { note: "one vehicle" }),
     interceptorsPerLauncher: n(8, W("Tor_missile_system")),
     reloadMin: n(20, W("Tor_missile_system"), { estimate: true }),
+    targetsAtOnce: n(2, "https://www.washingtoninstitute.org/sites/default/files/pdf/2023-iran-airdefense-systems-table-POL3813.pdf", { date: "2026-12-20", note: "Washington Institute 2023 table, truck-mounted Tor-M1 (Dezful): 2 engaged" }),
   },
 ];

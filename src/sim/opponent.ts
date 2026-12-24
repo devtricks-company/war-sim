@@ -10,7 +10,7 @@
  */
 import { EQUIPMENT_BY_ID } from "../data";
 import { distanceM } from "./detmath";
-import type { DBase, LatLon, Side, SideOf } from "./deployment";
+import { occupiedBases, type DBase, type LatLon, type Side, type SideOf } from "./deployment";
 import { busyCount, launch, planLaunch, weaponsFor, type Mission, type World } from "./missions";
 import { RECON_RULES, basePosition, clockText } from "./recon";
 import { threatOf } from "./defence";
@@ -49,10 +49,12 @@ function targetsFor(w: World, side: Side, sideOf: SideOf, t: number): Aimpoint[]
     }
   }
   const out: Aimpoint[] = [];
+  const occupied = occupiedBases(w.deployment);
   for (const b of Object.values(w.deployment.bases)) {
     const c = w.deployment.countries[b.country];
     if (!c || sideOf(c.mapId) !== enemy) continue;
     if (!b.atSea && !OPPONENT_RULES.targetKinds.includes(b.kind)) continue;
+    if (b.atSea && !occupied.has(b.id)) continue;
     const v = OPPONENT_RULES.value;
     const score = (sent.has(b.id) ? v.sentStrike : 0) + (b.atSea ? v.atSea : b.kind === "air" ? v.air : v.other);
     out.push({ base: b, pos: basePosition(b, t), score });

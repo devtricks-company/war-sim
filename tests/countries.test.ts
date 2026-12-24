@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { EQUIPMENT, EQUIPMENT_BY_ID, FORCES, FORCES_BY_MAP_ID, GULF_EXAMPLE, countryAt } from "../src/data";
+import { TODAY } from "../src/data/countries/sources";
 
 /** ISO alpha-3 to the map's ISO numeric id, for the countries that host bases. */
 const NUMERIC: Record<string, string> = {
   USA: "840", ISR: "376", ARE: "784", QAT: "634", BHR: "048", OMN: "512", KWT: "414", SAU: "682",
   JOR: "400", IRN: "364", YEM: "887", IRQ: "368", LBN: "422", CYP: "196", IOT: "086",
+  GBR: "826", DEU: "276", ITA: "380", ESP: "724", JPN: "392", KOR: "410",
 };
 
 describe("equipment catalogue", () => {
@@ -49,8 +51,8 @@ describe("country forces", () => {
           if (at !== undefined) expect(at, `${c.id} base ${b.id}`).toBe(owner);
         }
       });
-      it("dates the forces before the war and is waiting for approval or approved", () => {
-        expect(c.asOf).toBe("2026-02-27");
+      it("dates the forces to today, ten months into the war, and is waiting for approval or approved", () => {
+        expect(c.asOf).toBe(TODAY);
         expect(c.approved === null || /^\d{4}-\d{2}-\d{2}$/.test(c.approved)).toBe(true);
       });
       it("gives every count a source", () => {
@@ -63,10 +65,16 @@ describe("country forces", () => {
 
 import { sheetTotals } from "../src/data";
 describe("capability sheet totals", () => {
-  it("adds up Iran's missiles inside the published 8,000-10,000 ballistic range plus cruise and anti-ship", () => {
+  it("adds up Iran's missiles after ten months of war: medium-range near the published 1,500-2,500 left, plus thousands of short-range", () => {
     const iran = FORCES_BY_MAP_ID.get("364")!;
+    const medium = ["ghadr", "emad", "shahab-3", "kheibar-shekan", "sejjil", "fattah-1", "khorramshahr"];
+    const mrbm = iran.stocks.filter((s) => medium.includes(s.equipment));
+    const lo = mrbm.reduce((a, s) => a + s.count.range![0], 0);
+    const hi = mrbm.reduce((a, s) => a + s.count.range![1], 0);
+    expect(lo).toBeGreaterThan(1000);
+    expect(hi).toBeLessThanOrEqual(2500);
     const t = sheetTotals(iran);
-    expect(t.missiles.lo).toBeGreaterThan(7000);
+    expect(t.missiles.lo).toBeGreaterThan(4000);
     expect(t.missiles.lo).toBeLessThanOrEqual(t.missiles.mid);
     expect(t.missiles.mid).toBeLessThanOrEqual(t.missiles.hi);
   });

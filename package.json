@@ -13,7 +13,11 @@
     "check": "npm run typecheck && npm run test && npm run build",
     "fetch-imagery": "node scripts/fetch-imagery.ts",
     "fetch-streets": "node scripts/fetch-streets.ts",
-    "fetch-cities": "node scripts/fetch-cities.ts"
+    "fetch-cities": "node scripts/fetch-cities.ts",
+    "fetch-photos": "node scripts/fetch-photos.ts",
+    "fetch-base-photos": "node scripts/fetch-base-photos.ts",
+    "new-photos": "node scripts/new-photos.ts",
+    "fetch-base-satellite": "node scripts/fetch-base-satellite.ts"
   },
   "dependencies": {
     "@mapbox/vector-tile": "3.0.0",

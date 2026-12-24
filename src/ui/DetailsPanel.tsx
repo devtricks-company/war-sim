@@ -2,29 +2,28 @@ import { COUNTRY_BY_ID, FORCES_BY_MAP_ID, isControlled, sideOf, sheetTotals } fr
 import { formatKm, formatNm } from "../render";
 import { inverse } from "../shared";
 import { BasePanel } from "./BasePanel";
-import { Planner } from "./Planner";
-import { PhotoPlanner, ReconPanel } from "./Recon";
+import { CountryBases } from "./CountryBases";
 import { ResultsPanel } from "./Results";
-import { StrikePlanner } from "./StrikePlanner";
 import { useUi } from "./store";
 
 export function DetailsPanel() {
-  const { openSheet, setup, selectedId, assignCountry, toggleCountryControl, flyToCountry, measure, rings, removeRing, tool } = useUi();
+  const { openSheet, setup, selectedId, assignCountry, toggleCountryControl, flyToCountry, measure, rings, removeRing, tool,
+    selectedBaseId, strike, draft, photoDraft, reconOpen, resultsOpen } = useUi();
   const country = selectedId ? COUNTRY_BY_ID.get(selectedId) : undefined;
   const side = selectedId ? sideOf(setup, selectedId) : undefined;
+  const busy = !!(selectedBaseId || strike || draft || photoDraft || reconOpen || resultsOpen);
+  const measuring = tool === "measure" || !!measure;
+  const ringing = tool === "ring" || rings.length > 0;
 
   return (
     <>
-      <StrikePlanner />
-      <PhotoPlanner />
-      <Planner />
       <ResultsPanel />
-      <ReconPanel />
       <BasePanel />
-      <h2>Country</h2>
-      {!country ? (
-        <p className="empty">Click a country on the map to see it here.</p>
-      ) : (
+      {!country && !busy && !measuring && !ringing && (
+        <p className="empty">Click a base, ship, aircraft or country on the map to see it here.</p>
+      )}
+      {country && <h2>Country</h2>}
+      {country && (
         <div className="card">
           <div className="big">{country.name}</div>
           <div className="muted">
@@ -44,21 +43,20 @@ export function DetailsPanel() {
             <button onClick={() => flyToCountry(country.id)}>Fly here</button>
           </div>
           <ForcesCard id={country.id} onOpen={() => openSheet(country.id)} />
+          <CountryBases mapId={country.id} />
         </div>
       )}
 
-      <h2>Distance</h2>
-      {measure?.b ? (
+      {measuring && <h2>Distance</h2>}
+      {measuring && (measure?.b ? (
         <MeasureCard a={measure.a} b={measure.b} />
       ) : (
-        <p className="empty">
-          {tool === "measure" ? (measure ? "Now click the second point." : "Click the first point on the map.") : "Choose Distance in the top bar, then click two points."}
-        </p>
-      )}
+        <p className="empty">{measure ? "Now click the second point." : "Click the first point on the map."}</p>
+      ))}
 
-      <h2>Range rings</h2>
-      {rings.length === 0 ? (
-        <p className="empty">Choose Range ring in the top bar, set the radius, then click the centre.</p>
+      {ringing && <h2>Range rings</h2>}
+      {ringing && (rings.length === 0 ? (
+        <p className="empty">Set the radius in the map tools, then click the centre on the map.</p>
       ) : (
         <ul className="rings">
           {rings.map((r, i) => (
@@ -68,7 +66,7 @@ export function DetailsPanel() {
             </li>
           ))}
         </ul>
-      )}
+      ))}
     </>
   );
 }
@@ -106,7 +104,7 @@ function ForcesCard({ id, onOpen }: { id: string; onOpen: () => void }) {
         <li><b>{t.bases}</b> bases and sites</li>
       </ul>
       <button className="primary" onClick={onOpen}>Open capability sheet</button>
-      <p className="hint">{f.approved ? `Approved ${f.approved}.` : "Waiting for your approval."} Numbers as of {f.asOf}, before the war.</p>
+      <p className="hint">{f.approved ? `Approved ${f.approved}.` : "Waiting for your approval."} Numbers as of {f.asOf}.</p>
     </div>
   );
 }

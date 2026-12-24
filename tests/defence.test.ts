@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FORCES, GULF_EXAMPLE, sideOf } from "../src/data";
 import {
-  DEFENCE_RULES, OPPONENT_RULES, createGame, defend, fireWave, jamFactor, launch, missionAt, orderFlight, orderPackage, planLaunch, step, suggestPackage,
+  DEFENCE_RULES, EW_RULES, OPPONENT_RULES, createGame, defend, fireWave, jamFactor, launch, missionAt, orderFlight, orderPackage, planLaunch, step, suggestPackage,
   targetFromBase, type Mission, type SideOf, type World,
 } from "../src/sim";
 
@@ -28,27 +28,61 @@ describe("air defence against missiles and drones", () => {
     expect(r.through).toBeLessThan(10);
     expect(r.world.stocks.ISR!["arrow-3"]!).toBeLessThan(before);
     expect(r.lines[0]).toMatch(/10 × Ghadr-1 arriving at Nevatim/);
-    expect(r.lines.some((l) => /Arrow 3 .*shots?, \d+ destroyed \(50% game chance per shot/.test(l))).toBe(true);
+    expect(r.lines.some((l) => /Arrow 3 .*shots?, \d+ destroyed \(90% game chance to destroy each threat it fires at/.test(l))).toBe(true);
     expect(r.lines.at(-1)).toBe(`${r.through} of 10 got through.`);
   });
 
+  it("Patriot, THAAD and all US and Israeli air defence destroy about 90% of the threats they fire at", () => {
+    const rate = (unit: string, weapon: string, baseId: string, perThreat: number, systems = "THAAD|Patriot PAC-3 MSE") => {
+      let shots = 0, kills = 0;
+      for (let seed = 1; seed <= 40; seed++) {
+        const { w, m } = salvo(game(seed), unit, weapon, 4, baseId);
+        for (const l of defend(w, m, arrive(m), sides, new Map()).lines) {
+          const x = new RegExp(`^(${systems}) .*: (\\d+) shots?, (\\d+) destroyed \\(90% game chance to destroy each threat it fires at`).exec(l);
+          if (x) { shots += Number(x[2]); kills += Number(x[3]); }
+        }
+      }
+      expect(shots).toBeGreaterThan(20);
+      return kills / (shots / perThreat);
+    };
+    const ballistic = rate("IRN:mrbm-west", "ghadr", "USA:prince-sultan", DEFENCE_RULES.shotsPerThreat.ballistic);
+    expect(ballistic).toBeGreaterThan(0.8);
+    expect(ballistic).toBeLessThanOrEqual(1);
+    const drones = rate("IRN:drones", "shahed-136", "USA:al-udeid", DEFENCE_RULES.shotsPerThreat.drone);
+    expect(drones).toBeGreaterThan(0.8);
+    expect(drones).toBeLessThanOrEqual(1);
+    const israel = rate("IRN:mrbm-west", "ghadr", "ISR:nevatim", DEFENCE_RULES.shotsPerThreat.ballistic, "Arrow 3|Arrow 2|David's Sling");
+    expect(israel).toBeGreaterThan(0.8);
+    expect(israel).toBeLessThanOrEqual(1);
+    expect(DEFENCE_RULES.systemSuccess).toMatchObject({ thaad: 0.9, "patriot-pac3": 0.9, "patriot-pac2": 0.9 });
+    expect(DEFENCE_RULES.countrySuccess).toMatchObject({ USA: 0.9, ISR: 0.9 });
+  });
+
   it("lets more through when too many arrive at once", () => {
+    let saturated = 0;
     const share = (n: number) => {
       let through = 0, fired = 0;
       for (let seed = 1; seed <= 10; seed++) {
-        const { w, m } = salvo(game(seed), "IRN:mrbm-west", "ghadr", n, "KWT:ali-al-salem");
-        through += defend(w, m, arrive(m), sides, new Map()).through;
+        const { w, m } = salvo(game(seed), "IRN:srbm-west", "zolfaghar", n, "KWT:ali-al-salem");
+        const r = defend(w, m, arrive(m), sides, new Map());
+        through += r.through;
         fired += n;
+        if (r.lines.some((l) => /already engaging as many threats as they can at once/.test(l))) saturated++;
       }
       return through / fired;
     };
-    expect(share(50)).toBeGreaterThan(share(4) + 0.1);
+    const few = share(4);
+    expect(saturated).toBe(0);
+    // Kuwait's Patriots hit 90% of what they fire at, so the gap is smaller than with the general chances.
+    expect(share(60)).toBeGreaterThan(few + 0.05);
+    expect(saturated).toBeGreaterThan(0);
   });
 
   it("has fewer rounds ready for a second wave soon after the first", () => {
-    const first = salvo(game(), "IRN:mrbm-west", "ghadr", 20, "KWT:ali-al-salem");
+    // Bahrain has few Patriot rounds left after ten months of war.
+    const first = salvo(game(), "IRN:srbm-south", "zolfaghar", 20, "BHR:isa");
     const r1 = defend(first.w, first.m, arrive(first.m), sides, new Map());
-    const second = salvo(r1.world, "IRN:mrbm-west", "ghadr", 20, "KWT:ali-al-salem");
+    const second = salvo(r1.world, "IRN:srbm-south", "zolfaghar", 20, "BHR:isa");
     const r2 = defend(second.w, second.m, arrive(first.m) + 600, sides, new Map());
     expect(r2.through).toBeGreaterThan(r1.through);
     expect(r2.lines.some((l) => /Out of ready rounds or stock/.test(l))).toBe(true);
@@ -63,13 +97,13 @@ describe("air defence against missiles and drones", () => {
   });
 
   it("halves surface-to-air fire at aircraft when your jamming aircraft is near", () => {
-    const w = ok(orderFlight(game(), { unit: "USA:cvw-lincoln-ea18", count: 2, task: "patrol", target: { lat: 25.5, lon: 58 }, loiterH: 2 }, sides));
+    const w = ok(orderFlight(game(), { unit: "USA:cvw-roosevelt-ea18", count: 2, task: "patrol", target: { lat: 25.5, lon: 58 }, loiterH: 2 }, sides));
     const ea = Object.values(w.missions)[0]!;
     const t = ea.arriveS[ea.targetIndex]! + 600;
     const pos = missionAt(ea, t).position;
     const friend = { ...ea, id: "X" } as Mission;
-    expect(jamFactor(w, friend, pos, t, missionAt)).toBe(DEFENCE_RULES.jammed);
-    expect(jamFactor(w, friend, { lat: 35, lon: 51 }, t, missionAt)).toBe(1);
+    expect(jamFactor(w, friend, pos, t)).toBe(EW_RULES.vsAircraft);
+    expect(jamFactor(w, friend, { lat: 35, lon: 51 }, t)).toBe(1);
   });
 });
 

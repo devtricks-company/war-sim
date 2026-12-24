@@ -26,6 +26,9 @@ export const LOADOUTS: Readonly<Record<string, readonly Load[]>> = {
   "f-35c": [
     { weapon: "gbu-31", perAircraft: n(2, F35, { note: "internal bays" }) },
   ],
+  "f-35b": [
+    { weapon: "gbu-31", perAircraft: n(1, F35, { ...EST, note: "its smaller bays take two 1,000 lb bombs; the game counts them as one 2,000 lb JDAM" }) },
+  ],
   "f-15e": [
     { weapon: "gbu-31", perAircraft: n(4, F15E, { ...EST, note: "can lift more; four with fuel tanks and air-to-air missiles" }) },
     { weapon: "jassm-er", perAircraft: n(2, F15E, EST) },
@@ -74,3 +77,7 @@ export const LOADOUTS: Readonly<Record<string, readonly Load[]>> = {
 export function loadsFor(aircraft: string): readonly Load[] {
   return LOADOUTS[aircraft] ?? [];
 }
+
+/** Weapons that aircraft carry (bombs and air-launched missiles). These are stored at bases and flown between them by cargo planes. */
+export const AIR_WEAPONS: ReadonlySet<string> = new Set(Object.values(LOADOUTS).flatMap((ls) => ls.map((l) => l.weapon)));
+export const isAirWeapon = (id: string): boolean => AIR_WEAPONS.has(id);

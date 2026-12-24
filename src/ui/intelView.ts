@@ -1,6 +1,6 @@
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, sideOf } from "../data";
-import type { BaseMarker, IntelRing, MissionDot } from "../render";
-import { airPicture, missionAt, sensorOf, stillThere, type Contact, type LatLon, type World } from "../sim";
+import { equipmentIcon, flightIcon, type BaseMarker, type IntelRing, type MissionDot } from "../render";
+import { airPicture, enemyTargets, sensorOf, stillThere, type Contact, type LatLon, type World } from "../sim";
 import { formatDuration } from "./deployView";
 import { intelSideOf, sidesOf, type useUi } from "./store";
 
@@ -15,23 +15,49 @@ export function ago(world: World, s: number): string {
 const LEVEL_TEXT: Record<Contact["level"], string> = { suspected: "Suspected", located: "Located", identified: "Identified" };
 export const levelText = (c: Contact) => LEVEL_TEXT[c.level];
 
-/** Hidden enemy groups your side has found, as markers. Bases are drawn by the base markers. */
+/** The equipment type your side knows a contact to be: null while it is only suspected, so the screen never gives it away. */
+export function knownType(c: Contact): string | null {
+  return c.level === "suspected" ? null : c.equipment;
+}
+
+/**
+ * Hidden enemy groups your side has found, as markers: the equipment's own silhouette once its type is known,
+ * "?" before that. Bases are drawn by the base markers.
+ */
 export function contactMarkers(s: State): BaseMarker[] {
   const side = intelSideOf(s);
   const out: BaseMarker[] = [];
   for (const c of Object.values(s.world.intel[side].contacts)) {
-    if (c.kind !== "group") continue;
+    // Destroyed groups come off the map; they stay in the Find targets list, marked destroyed.
+    if (c.kind !== "group" || c.destroyedS !== null) continue;
     const still = stillThere(c, s.world.timeS);
     const ad = c.cls === "air-defence";
+    const type = knownType(c);
     out.push({
       id: `contact:${c.id}`,
       name: `${c.name} · ${levelText(c)} · seen ${ago(s.world, c.seenS)} by ${c.by}${c.goneS !== null ? " · has moved" : ` · ${Math.round(still * 100)}% still there`}`,
       lat: c.lat, lon: c.lon,
       icon: c.level === "suspected" ? "?" : ad ? "◎" : "▲",
+      ...(type ? { svg: equipmentIcon(type) } : {}),
+      leadSelected: c.id === s.specContact,
       cls: ["contact", `side-${side === "A" ? "b" : "a"}`, `lvl-${c.level}`, c.goneS !== null ? "gone" : still < 0.5 ? "old" : "", c.id === s.selectedContactId ? "selected" : ""].join(" "),
       badge: c.count ? String(c.count) : "",
       priority: (c.id === s.selectedContactId ? 1e6 : 0) + 500 + Math.round(still * 100),
     });
+  }
+  // The truth replay after a war: where every hidden enemy group really was.
+  if (s.war?.phase === "replay") {
+    const t = s.world.timeS;
+    for (const g of enemyTargets(s.world, side, sidesOf(s.setup), t)) {
+      if (g.kind !== "group") continue;
+      const known = s.world.intel[side].contacts[g.id];
+      const found = !!known && known.goneS === null && Math.hypot(known.lat - g.pos.lat, known.lon - g.pos.lon) < 0.02;
+      out.push({
+        id: `truth:${g.id}`, name: `Really here: ${g.name}${found ? " · you knew" : " · you did not know"}`,
+        lat: g.pos.lat, lon: g.pos.lon, icon: g.cls === "air-defence" ? "◎" : "▲",
+        cls: ["contact", "truth", found ? "found" : "missed"].join(" "), badge: String(g.count), priority: 400,
+      });
+    }
   }
   return out;
 }
@@ -41,17 +67,19 @@ export function intelRings(s: State): IntelRing[] {
   const side = intelSideOf(s);
   const out: IntelRing[] = [];
   for (const c of Object.values(s.world.intel[side].contacts)) {
-    if (c.kind !== "group" || c.goneS !== null) continue;
+    if (c.kind !== "group" || c.goneS !== null || c.destroyedS !== null) continue;
     if (c.errorKm >= 2) out.push({ center: c, radiusM: c.errorKm * 1000, kind: "error" });
     const e = c.equipment ? EQUIPMENT_BY_ID.get(c.equipment) : undefined;
     const env = e?.kind === "air-defence" ? e.envelopes.find((v) => v.threat === "aircraft") : undefined;
     if (env && stillThere(c, s.world.timeS) > 0) out.push({ center: c, radiusM: env.rangeKm.value * 1000, kind: "danger" });
   }
   const d = s.draft;
-  if (d?.target && d.mode === "flight") {
+  if (d?.target && (d.mode === "flight" || d.mode === "retarget")) {
     const u = s.world.deployment.units[d.unit];
     const sensor = sensorOf(u ? EQUIPMENT_BY_ID.get(u.equipment) : undefined);
     if (sensor) out.push({ center: d.target, radiusM: sensor.rangeKm * 1000, kind: "sensor" });
+    const e = u ? EQUIPMENT_BY_ID.get(u.equipment) : undefined;
+    if (e?.kind === "aircraft" && e.electronicWarfare) out.push({ center: d.target, radiusM: e.electronicWarfare.jamKm.value * 1000, kind: "jam" });
   }
   if (s.photoDraft?.point) {
     const u = s.world.deployment.units[s.photoDraft.unit];
@@ -65,24 +93,22 @@ export function intelRings(s: State): IntelRing[] {
     if (sensor) out.push({ center: r.point, radiusM: sensor.rangeKm * 1000, kind: "frame" });
   }
   for (const t of s.strike?.pkg.targets ?? []) out.push({ center: t.pos, radiusM: Math.max(4000, t.errorKm * 1000), kind: "target" });
-  // What your reconnaissance flights see right now.
-  for (const m of Object.values(s.world.missions)) {
-    if (m.side !== side || m.task !== "recon") continue;
-    const st = missionAt(m, s.world.timeS);
-    if (st.status === "preparing" || st.status === "landed" || st.status === "lost") continue;
-    const sensor = sensorOf(EQUIPMENT_BY_ID.get(m.equipment));
-    if (sensor && st.status === "holding") out.push({ center: st.position, radiusM: sensor.rangeKm * 1000, kind: "sensor" });
-  }
+  // Flights in the air carry their own jamming and sensor rings, which move with them (missionView reachRings).
   return out;
 }
 
-/** Enemy aircraft and missiles your flying radars and ground radars see now, as red dots. */
+/** Enemy aircraft and missiles your flying radars and ground radars see now, as red silhouettes; a click opens their drawer. */
 export function enemyTrackDots(s: State, t: number): MissionDot[] {
   const side = intelSideOf(s);
-  if (s.setup.control.mode === "both") return []; // both sides are drawn in full already
-  return airPicture(s.world, side, sidesOf(s.setup), t).map((a) => ({
-    lat: a.pos.lat, lon: a.pos.lon, side: side === "A" ? "B" : "A", kind: a.kind === "missile" ? "missile" : "flight", selected: false,
-  }));
+  if (s.setup.control.mode === "both" || s.war?.phase === "replay") return []; // both sides are drawn in full already
+  return airPicture(s.world, side, sidesOf(s.setup), t).map((a) => {
+    const selected = a.id === s.selectedMissionId;
+    return {
+      lat: a.pos.lat, lon: a.pos.lon, side: side === "A" ? "B" : "A", kind: a.kind === "missile" ? "missile" : "flight", selected,
+      ...(selected ? { label: `Enemy: ${a.count} × ${EQUIPMENT_BY_ID.get(a.equipment)?.name ?? a.equipment}` } : {}),
+      id: a.id, svg: flightIcon(a.equipment), next: a.next, count: a.count,
+    };
+  });
 }
 
 /** The box to draw clouds in: around the countries at war, leaving out continent-sized ones (the United States). */

@@ -1,8 +1,11 @@
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { NE, OA, PRE_WAR, W, WAF } from "./sources";
+import { NE, OA, TODAY, W, WAF } from "./sources";
 
-/** Qatar, as it stood on 27 Feb 2026. Read 16 Dec 2026. */
+/**
+ * Qatar on 20 Dec 2026, ten months into the Iran war (until 18 Dec 2026 this file described
+ * 27 Feb 2026). Interceptor stocks after the war's use are our estimates and marked as such.
+ */
 const QEAF = W("Qatar_Emiri_Air_Force");
 const PATRIOT = W("MIM-104_Patriot");
 
@@ -11,7 +14,7 @@ export const QAT: CountryForces = {
   mapId: "634",
   name: "Qatar",
   forces: "Qatar Armed Forces (Qatar Emiri Air Force, Qatar Emiri Navy)",
-  asOf: PRE_WAR,
+  asOf: TODAY,
   summary:
     "A tiny state with a new, modern air force of Rafales, F-15QAs and Typhoons, and host of Al Udeid, " +
     "the largest US air base in the Middle East. It shares the world's largest gas field with Iran " +
@@ -31,9 +34,9 @@ export const QAT: CountryForces = {
     { id: "nasams", name: "NASAMS batteries", equipment: "nasams", base: "ras-laffan", count: r(1, 3, W("NASAMS"), { estimate: true, note: "ordered 2022" }) },
   ],
   stocks: [
-    { equipment: "patriot-pac3", count: r(500, 768, PATRIOT, { estimate: true, note: "768 PAC-3 approved for sale in 2014; how many delivered is not public" }) },
+    { equipment: "patriot-pac3", count: r(150, 350, PATRIOT, { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply" }) },
     { equipment: "patriot-pac2", count: n(34, PATRIOT, { note: "GEM-T approved in 2014" }) },
-    { equipment: "nasams", count: r(50, 150, W("NASAMS"), { estimate: true }) },
+    { equipment: "nasams", count: r(30, 100, W("NASAMS"), { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply" }) },
     { equipment: "storm-shadow", count: r(30, 80, W("Storm_Shadow"), { estimate: true, note: "bought with the Rafales" }) },
   ],
   strengths: [
@@ -52,12 +55,15 @@ export const QAT: CountryForces = {
     "Keeps diplomatic contact with Iran open.",
   ],
   sinceThen: [
-    "Qatar joined the coalition against Iran in the 2026 war.",
+    "Qatar joined the coalition against Iran. A ballistic missile fell on Al Udeid in early Mar 2026, and Ras Laffan was struck.",
+    "Qatar says its F-15QAs shot down two Iranian Su-24s.",
   ],
   sources: [
+    { title: "2026 Iran war (Wikipedia, what happened from 28 Feb to Dec 2026)", url: W("2026_Iran_war"), date: TODAY },
     { title: "Qatar Emiri Air Force (Wikipedia, inventory from FlightGlobal 2026)", url: QEAF, date: "2026-12-16" },
     { title: "MIM-104 Patriot (Wikipedia): operator purchases", url: PATRIOT, date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/QA/", date: "2026-12-16" },
   ],
-  approved: "2026-12-16",
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
+  approved: null,
 };

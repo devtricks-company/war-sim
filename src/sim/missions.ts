@@ -9,17 +9,21 @@
  * Speeds, ranges and fuel come from the equipment catalogue. Preparation times, the fuel reserve
  * and how many fighters one tanker serves are game rules in MISSION_RULES.
  */
-import { EQUIPMENT_BY_ID, type CheckedForces, type Equipment } from "../data";
+import { EQUIPMENT_BY_ID, isAirWeapon, type CheckedForces, type Equipment } from "../data";
 import { distanceM, intermediate } from "./detmath";
 import {
-  advance, initialDeployment, orderGroupMove as deployGroupMove, orderMove as deployMove,
-  type Deployment, type DUnit, type LatLon, type Outcome, type Side, type SideOf,
+  RULES as DEPLOY_RULES, advance, carriesAircraft, ferryNeed, initialDeployment, overRoomText, roomUsed, orderGroupMove as deployGroupMove, orderMove as deployMove,
+  sailShipAlone as deployShipSail, roomLeft, splitUnit,
+  type DBase, type Deployment, type DUnit, type UnitMove, type LatLon, type Outcome, type Side, type SideOf,
 } from "./deployment";
 import { ENGINE_VERSION } from "./engine";
-import { EMPTY_INTEL, RECON_RULES, intelTick, missionEndS, type SideIntel } from "./recon";
+import { EMPTY_INTEL, RECON_RULES, clockText, intelTick, missionEndS, type SideIntel } from "./recon";
 import { strikeTick } from "./strike";
+import { ewTick } from "./ew";
 import type { DefenceUse } from "./defence";
 import { opponentTick } from "./opponent";
+import { cargoTick, changeDepot, initialDepots, type Cargo, type Depots } from "./cargo";
+import { cancelTick } from "./cancel";
 
 export const MISSION_RULES = {
   /** Hours on the ground to arm, fuel and brief before take-off. */
@@ -51,7 +55,7 @@ export type MissionKind = "flight" | "tanker" | "missile";
 export interface Mission {
   id: string;
   kind: MissionKind;
-  task: Task | "refuel" | "launch";
+  task: Task | "refuel" | "launch" | "cargo";
   side: Side;
   country: string;
   /** Unit that flies or fires it. */
@@ -99,9 +103,51 @@ export interface Mission {
   parent: string | null;
   /** How the defending air defence fired at it, step by step ("Why?"), once it arrived (step 8). */
   defence: string[] | null;
+  /** Weapons a cargo flight carries, from which base to which. */
+  cargo?: Cargo;
   /** Aircraft of the flight shot down on the way, one entry each (step 8). */
   downed?: { s: number; why: string }[];
+  /** What its weapons did at the target, item by item, once they arrived. */
+  report?: DamageReport;
+  /** For anti-radar missiles a jamming aircraft fired back on its own: that aircraft's mission. */
+  firedBy?: string;
+  /** The target of its strike package this mission serves (a package can strike several targets). */
+  opTarget?: string;
+  /**
+   * The strike or mission was cancelled: when, what happened, and whether weapons are still on board, to go
+   * back to the store when it lands (weapons of flights still on the ground go back at once).
+   */
+  cancelled?: { s: number; why: string; back: boolean };
 }
+
+/**
+ * The damage one strike or salvo did: hits, the parts of a base they landed on, and the equipment
+ * destroyed, put out of action or damaged. The truth: the attacker reads it as its crew report.
+ */
+export interface DamageReport {
+  target: string;
+  targetId: string;
+  /** The base struck, or the base a struck launcher or air defence group belongs to. */
+  baseId: string | null;
+  /** Weapons that reached the target (after air defence) and how many hit. */
+  arrived: number;
+  hits: number;
+  /** Parts of the base hit, with hits on each (bases only). */
+  parts: { name: string; hits: number }[];
+  /** Equipment destroyed or put out of action. */
+  destroyed: { unit: string; country: string; equipment: string; count: number; what: DamageWhat }[];
+  /** Ships hit but still working, with hits so far and the hits that put them out of action. */
+  damaged: { unit: string; country: string; equipment: string; hits: number; outAt: number }[];
+  /** Weapons destroyed in the base's store. */
+  stores: { country: string; weapon: string; count: number }[];
+  /** Share of the base's aim points hit before and after (bases only). */
+  shareBefore: number | null;
+  shareAfter: number | null;
+  /** Why weapons missed, if some did. */
+  missed: string;
+}
+
+export type DamageWhat = "aircraft" | "launcher" | "air-defence" | "radar" | "ship";
 
 export type StrikeRole = "strike" | "escort" | "sead" | "standoff";
 
@@ -125,6 +171,8 @@ export interface World {
   readonly missions: Readonly<Record<string, Mission>>;
   /** Missiles, drones and interceptors left, by country (ISO3) and equipment id. */
   readonly stocks: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  /** Bombs and air-launched missiles kept at each base: aircraft load from their own base. */
+  readonly depots: Depots;
   readonly nextId: number;
   /** What each side has found out about the other (step 6). */
   readonly intel: Readonly<Record<Side, SideIntel>>;
@@ -137,6 +185,10 @@ export interface World {
   /** Sides the computer plays, and its waves so far (step 8). */
   readonly ai: readonly Side[];
   readonly waves: Readonly<Record<Side, { n: number; lastS: number | null }>>;
+  /** Hits each ship has taken (a ship is put out of action after STRIKE_RULES.shipHitsOut). */
+  readonly shipHits?: Readonly<Record<string, number>>;
+  /** Air defence sites that switched their radars off to escape anti-radar missiles, until when (by hidden group id). */
+  readonly quiet?: Readonly<Record<string, number>>;
 }
 
 export function createGame(seed: number, countries: readonly CheckedForces[]): World {
@@ -146,7 +198,8 @@ export function createGame(seed: number, countries: readonly CheckedForces[]): W
     stocks[c.id] = {};
     for (const s of c.stocks) stocks[c.id]![s.equipment] = Math.round(s.count.value);
   }
-  return { engineVersion: ENGINE_VERSION, seed, timeS: 0, deployment: initialDeployment(countries), missions: {}, stocks, nextId: 1, intel: { A: EMPTY_INTEL, B: EMPTY_INTEL }, losses: {}, damage: {}, defence: {}, ai: [], waves: { A: { n: 0, lastS: null }, B: { n: 0, lastS: null } } };
+  const deployment = initialDeployment(countries);
+  return { engineVersion: ENGINE_VERSION, seed, timeS: 0, deployment, missions: {}, stocks, depots: initialDepots(deployment, stocks), nextId: 1, intel: { A: EMPTY_INTEL, B: EMPTY_INTEL }, losses: {}, damage: {}, defence: {}, ai: [], waves: { A: { n: 0, lastS: null }, B: { n: 0, lastS: null } }, shipHits: {}, quiet: {} };
 }
 
 const NO_SIDES: SideOf = () => undefined;
@@ -164,8 +217,11 @@ export function step(w: World, seconds: number, sideOf: SideOf = NO_SIDES): Worl
   for (let t = Math.floor(w.timeS / tick) * tick + tick; t <= end; t += tick) {
     world = { ...world, timeS: t, deployment: advance(world.deployment, t - world.deployment.timeS) };
     world = intelTick(world, t, sideOf);
+    world = ewTick(world, t, sideOf);
     world = strikeTick(world, t, sideOf);
     world = opponentTick(world, t, sideOf);
+    world = cargoTick(world, t, tick);
+    world = cancelTick(world, t, tick);
   }
   return { ...world, timeS: end, deployment: advance(world.deployment, end - world.deployment.timeS) };
 }
@@ -307,6 +363,9 @@ export function planFlight(w: World, o: FlightOrder, sideOf: SideOf): Outcome<Pl
 
   // Needs a tanker: refuel on the way out and on the way back at the same point.
   if (isDrone || (e.kind === "aircraft" && !e.airRefuel)) {
+    // Near enough to fly there and back, but not with that many hours over the point.
+    const stayH = Math.floor(((usable - 2 * D) / (speed * MISSION_RULES.loiterBurn) / H) * 4) / 4;
+    if (stayH >= 0.25) return { ok: false, reason: `Not enough fuel for ${hm(loiterS)} over the point: ${km(D)} km away, ${e.name} can stay about ${hm(stayH * H)} and still get home. Choose a shorter time.` };
     return { ok: false, reason: `Too far: ${e.name} can fly about ${km(usable / 2)} km out and back, the point is ${km(D)} km away, and it cannot refuel in the air.` };
   }
   if (loiterM >= usable) return { ok: false, reason: `A ${hm(loiterS)} watch uses more fuel than ${e.name} carries. Choose a shorter time.` };
@@ -443,18 +502,18 @@ export function planLaunch(w: World, o: LaunchOrder, sideOf: SideOf): Outcome<Pl
   return { ok: true, value: { missions: [m], warnings: [], why: m.why }, why: m.why };
 }
 
-interface MakeArgs {
+export interface MakeArgs {
   kind: MissionKind; task: Mission["task"]; side: Side; u: DUnit; count: number; equipment: string;
   wp: LatLon[]; arrive: number[]; leave: number[]; labels: string[]; targetIndex: number;
   minFuel: number | null; fuel: number[] | null; refuelAt: number[]; tanker: string | null; oneWay: boolean; why: string;
 }
 
-function makeMission(w: World, a: MakeArgs): Mission {
+export function makeMission(w: World, a: MakeArgs): Mission {
   const id = `M${w.nextId}`;
   const e = EQUIPMENT_BY_ID.get(a.equipment);
   const last = a.arrive.length - 1;
   const what = `${a.count} × ${e?.name}`;
-  const verb = a.task === "strike" ? "Strike" : a.task === "patrol" ? "Patrol" : a.task === "recon" ? "Recon" : a.task === "refuel" ? "Tanker" : "Launch";
+  const verb = a.task === "strike" ? "Strike" : a.task === "patrol" ? "Patrol" : a.task === "recon" ? (e?.kind === "aircraft" && e.electronicWarfare ? "Jamming" : "Recon") : a.task === "refuel" ? "Tanker" : a.task === "cargo" ? "Cargo" : "Launch";
   return {
     id, kind: a.kind, task: a.task, side: a.side, country: a.u.country, unit: a.u.id, count: a.count, equipment: a.equipment,
     name: `${verb} ${id}: ${what}`,
@@ -470,14 +529,20 @@ function makeMission(w: World, a: MakeArgs): Mission {
 export function launch(w: World, plan: Plan): World {
   const missions = { ...w.missions };
   const stocks = { ...w.stocks };
+  let depots = w.depots;
   let nextId = w.nextId;
   for (const m of plan.missions) {
     missions[m.id] = m;
     nextId = Math.max(nextId, Number(m.id.slice(1)) + 1);
     if (m.kind === "missile" && !m.parent) stocks[m.country] = { ...stocks[m.country], [m.equipment]: (stocks[m.country]?.[m.equipment] ?? 0) - m.count };
-    else if (m.aim && m.aim.weapon) stocks[m.country] = { ...stocks[m.country], [m.aim.weapon]: (stocks[m.country]?.[m.aim.weapon] ?? 0) - m.aim.weapons };
+    else if (m.aim && m.aim.weapon && !m.parent) {
+      stocks[m.country] = { ...stocks[m.country], [m.aim.weapon]: (stocks[m.country]?.[m.aim.weapon] ?? 0) - m.aim.weapons };
+      // Aircraft take bombs and air-launched missiles from their own base's store.
+      const u = w.deployment.units[m.unit];
+      if (m.kind === "flight" && u && isAirWeapon(m.aim.weapon)) depots = changeDepot(depots, u.base, m.country, m.aim.weapon, -m.aim.weapons);
+    }
   }
-  return { ...w, missions, stocks, nextId };
+  return { ...w, missions, stocks, depots, nextId };
 }
 
 export function orderFlight(w: World, o: FlightOrder, sideOf: SideOf): Outcome<World> {
@@ -490,24 +555,514 @@ export function orderLaunch(w: World, o: LaunchOrder, sideOf: SideOf): Outcome<W
   return p.ok ? { ok: true, value: launch(w, p.value), why: p.why } : p;
 }
 
+// ------------------------------------------------------------------ new orders for a flight in the air
+
+/** Sends a flight that is already out (or still getting ready) to a new point, then home. */
+export interface RetargetOrder {
+  mission: string;
+  target: LatLon;
+  /** Hours over the new point for patrol and recon; the old watch time when left out. */
+  loiterH?: number;
+}
+
+/**
+ * Whether a mission can be given a new target now: reconnaissance, patrol and plain flights can;
+ * missiles, tankers, cargo flights and strike-package flights keep their route. The reason when not.
+ */
+export function retargetable(w: World, id: string): Outcome<Mission> {
+  const m = w.missions[id];
+  if (!m) return { ok: false, reason: "Unknown mission." };
+  if (m.kind === "missile") return { ok: false, reason: "A missile cannot change target once it is fired." };
+  if (m.kind === "tanker") return { ok: false, reason: "Tankers fly to meet other aircraft and keep their route." };
+  if (m.task === "cargo") return { ok: false, reason: "Cargo flights keep their route. Send another cargo flight instead." };
+  if (m.cancelled) return { ok: false, reason: m.op ? "Its strike was cancelled; it is flying home." : "It was cancelled; it is flying home." };
+  if (m.op || m.aim) return { ok: false, reason: "Flights of a strike package keep their target. You can cancel the strike instead, or plan a new one." };
+  if (m.oneWay) return { ok: false, reason: "This flight is moving to another base and keeps its route." };
+  const s = missionAt(m, w.timeS);
+  if (s.status === "lost") return { ok: false, reason: "This flight was shot down." };
+  if (s.status === "landed") return { ok: false, reason: "This flight has already landed. Plan a new mission." };
+  return { ok: true, value: m, why: "" };
+}
+
+/** One leg of a new route: fly to a point, stay there a while, and maybe refuel from a tanker. */
+interface Leg { pos: LatLon; label: string; holdS: number; refuel: boolean }
+
+type Flown =
+  | { ok: true; wp: LatLon[]; arrive: number[]; leave: number[]; labels: string[]; fuel: number[]; refuels: number[]; lastRefuelS: number | null }
+  | { ok: false };
+
+/** Flies legs from a point and time with a share of fuel: times and fuel at each point, or not ok if the fuel runs below the reserve. */
+function flyLegs(from: LatLon, start: number, f0: number, legs: Leg[], speed: number, F: number, onStationS: number, reserve: number = MISSION_RULES.fuelReserve): Flown {
+  const wp: LatLon[] = [], arrive: number[] = [], leave: number[] = [], labels: string[] = [], fuel: number[] = [], refuels: number[] = [];
+  let pos = from, t = start, f = f0, lastRefuelS: number | null = null;
+  for (const [i, l] of legs.entries()) {
+    const d = distanceM(pos, l.pos);
+    t += d / speed; f -= d / F;
+    if (f < reserve - 1e-9) return { ok: false };
+    const fa = f;
+    let out = t + l.holdS;
+    f -= (l.holdS * speed * MISSION_RULES.loiterBurn) / F;
+    if (l.refuel) { out = Math.max(out, onStationS); f = 1; refuels.push(i); lastRefuelS = t; }
+    wp.push(l.pos); arrive.push(t); leave.push(out); labels.push(l.label); fuel.push(fa, f);
+    pos = l.pos; t = out;
+  }
+  return { ok: true, wp, arrive, leave, labels, fuel, refuels, lastRefuelS };
+}
+
+/** The part of a flight's timetable already flown at time t, and where and when new orders start. */
+interface FlownPart {
+  wp: LatLon[]; arrive: number[]; leave: number[]; labels: string[]; fuel: number[];
+  from: LatLon; start: number; f0: number;
+  /** Waypoints kept, including the one where the new orders start. */
+  passed: number;
+  /** Refuelling points already passed, and those still ahead. */
+  refuelDone: number[];
+  ahead: number[];
+}
+
+/**
+ * Cuts a flight's timetable at time t. On the ground, it keeps its take-off; over a point, it leaves
+ * now; on the way, a new waypoint (cutLabel) marks where it is. `earlier` relabels the old target
+ * ("Earlier watch point") when it was already reached.
+ */
+export function flownPart(m: Mission, t: number, cutLabel: string, earlier: boolean): FlownPart {
+  const now = missionAt(m, t);
+  const ti = m.targetIndex;
+  const fuelOld = m.fuel ?? [];
+  const wp: LatLon[] = [], arrive: number[] = [], leave: number[] = [], labels: string[] = [], fuel: number[] = [];
+  const keep = (i: number, leaveAt = m.leaveS[i]!, fuelLeave?: number) => {
+    wp.push(m.waypoints[i]!); arrive.push(m.arriveS[i]!); leave.push(leaveAt);
+    labels.push(earlier && i === ti && i > 0 ? `Earlier ${m.labels[i]!.toLowerCase()}` : m.labels[i]!);
+    fuel.push(fuelOld[i * 2] ?? 1, fuelLeave ?? fuelOld[i * 2 + 1] ?? 1);
+  };
+  let from: LatLon, start: number, f0: number;
+  if (now.status === "preparing") {
+    keep(0);
+    from = m.waypoints[0]!; start = m.leaveS[0]!; f0 = 1;
+  } else if (now.status === "holding") {
+    for (let i = 0; i < now.next; i++) keep(i);
+    keep(now.next, t, now.fuel ?? 1);
+    from = m.waypoints[now.next]!; start = t; f0 = now.fuel ?? 1;
+  } else {
+    for (let i = 0; i < now.next; i++) keep(i);
+    f0 = now.fuel ?? 1;
+    wp.push(now.position); arrive.push(t); leave.push(t); labels.push(cutLabel); fuel.push(f0, f0);
+    from = now.position; start = t;
+  }
+  return {
+    wp, arrive, leave, labels, fuel, from, start, f0, passed: wp.length,
+    refuelDone: m.refuelAt.filter((i) => i < now.next), ahead: m.refuelAt.filter((i) => i >= now.next),
+  };
+}
+
+/** The flight's tanker if it is still waiting for it (not landed or lost) and a refuelling is still ahead. */
+function waitingTanker(w: World, m: Mission, part: FlownPart, t: number): Mission | undefined {
+  const tk = part.ahead.length && m.tanker ? w.missions[m.tanker] : undefined;
+  return tk && !["landed", "lost", "arrived"].includes(missionAt(tk, t).status) ? tk : undefined;
+}
+
+type Picked = { legs: Leg[]; flown: Extract<Flown, { ok: true }>; tanker: Mission | null };
+
+/**
+ * Tries routes in order and takes the first the fuel allows. A route that meets the waiting tanker
+ * keeps it on station long enough (up to MISSION_RULES.maxLoiterH); `waitNote` says why it waits.
+ */
+function pickRoute(routes: Leg[][], part: FlownPart, speed: number, F: number, tkOn: Mission | undefined, waitNote: string, reserve?: number): { picked: Picked | null; tankerTooLong: boolean } {
+  const stationFrom = tkOn ? tkOn.arriveS[tkOn.targetIndex]! : 0;
+  const margin = MISSION_RULES.tankerMarginMin * 60;
+  let tankerTooLong = false;
+  for (const legs of routes) {
+    const flown = flyLegs(part.from, part.start, part.f0, legs, speed, F, stationFrom, reserve);
+    if (!flown.ok) continue;
+    let tanker: Mission | null = null;
+    if (flown.lastRefuelS !== null && tkOn) {
+      const si = tkOn.targetIndex;
+      const until = Math.max(tkOn.leaveS[si]!, Math.round(flown.lastRefuelS + margin));
+      if (until - tkOn.arriveS[si]! > MISSION_RULES.maxLoiterH * H) { tankerTooLong = true; continue; }
+      const delta = until - tkOn.leaveS[si]!;
+      tanker = delta <= 0 ? null : {
+        ...tkOn,
+        leaveS: tkOn.leaveS.map((x, i) => (i === si ? until : i > si ? x + delta : x)),
+        arriveS: tkOn.arriveS.map((x, i) => (i > si ? x + delta : x)),
+        freeS: tkOn.freeS + delta,
+        why: `${tkOn.why.replace(/ Waits longer.*$/, "")} ${waitNote}`,
+      };
+    }
+    return { picked: { legs, flown, tanker }, tankerTooLong };
+  }
+  return { picked: null, tankerTooLong };
+}
+
+/**
+ * Plans the new route of a flight from where it is now: to the new point, over it for the watch
+ * time, then back to the base or ship it took off from. The part already flown stays as it was.
+ * Fuel is checked from what is left now. A flight whose tanker is still waiting for it meets that
+ * tanker again on the way home if it needs to (the tanker stays on station longer, up to
+ * MISSION_RULES.maxLoiterH); if it can get home without it, the tanker goes home. Drones must also
+ * stay within their endurance.
+ */
+export function planRetarget(w: World, o: RetargetOrder): Outcome<Plan> {
+  const r = retargetable(w, o.mission);
+  if (!r.ok) return r;
+  const m = r.value;
+  const e = EQUIPMENT_BY_ID.get(m.equipment);
+  if (!e || (e.kind !== "aircraft" && e.kind !== "drone")) return { ok: false, reason: "Only aircraft and drones can be sent to a new point." };
+  const t = w.timeS;
+  const speed = e.cruiseSpeedKmh.value / 3.6;
+  const F = e.kind === "drone" ? e.rangeKm.value * 1000 : MISSION_RULES.fuelRadiusFactor * e.combatRadiusKm.value * 1000;
+  const last = m.waypoints.length - 1;
+  const home = m.waypoints[last]!;
+  const homeName = m.labels[last]!;
+  const ti = m.targetIndex;
+  const oldLoiterH = (m.leaveS[ti]! - m.arriveS[ti]!) / H;
+  const loiterS = m.task === "strike" ? 0 : Math.min(MISSION_RULES.maxLoiterH, Math.max(0.25, o.loiterH ?? (oldLoiterH || 2))) * H;
+
+  // The part already flown, up to where the new orders start.
+  const part = flownPart(m, t, "New orders", true);
+  const { wp, arrive, leave, labels, fuel, from, start, f0, passed, refuelDone, ahead } = part;
+
+  // The tanker still waiting for it, if any: where it orbits.
+  const tkOn = waitingTanker(w, m, part, t);
+  const station = tkOn ? m.waypoints[ahead[0]!]! : null;
+  const pointLabel = m.task === "strike" ? "Target" : m.task === "patrol" ? "Patrol point" : "Watch point";
+  const point: Leg = { pos: o.target, label: pointLabel, holdS: loiterS, refuel: false };
+  const homeLeg: Leg = { pos: home, label: homeName, holdS: 0, refuel: false };
+  const tankerLeg = (): Leg => ({ pos: station!, label: "Tanker", holdS: 0, refuel: true });
+
+  // Straight there and home; else meet the tanker on the way back; else also on the way out (if not met yet).
+  const routes: Leg[][] = [[point, homeLeg]];
+  if (station) {
+    routes.push([point, tankerLeg(), homeLeg]);
+    if (ahead.some((i) => i <= ti)) routes.push([tankerLeg(), point, tankerLeg(), homeLeg]);
+  }
+  const { picked: chosen, tankerTooLong } = pickRoute(routes, part, speed, F, tkOn, `Waits longer for ${m.name} after its new orders.`);
+
+  const pct = (x: number) => `${Math.round(x * 100)}%`;
+  if (!chosen) {
+    if (tankerTooLong) return { ok: false, reason: `Its tanker cannot stay on station that long (at most ${MISSION_RULES.maxLoiterH} h). Choose a closer point or a shorter watch.` };
+    const d1 = distanceM(from, o.target), d2 = distanceM(o.target, home);
+    const spare = (f0 - MISSION_RULES.fuelReserve) * F;
+    const withTk = station ? ", even with its tanker" : "";
+    if (loiterS > 0 && d1 + d2 < spare && !station) {
+      const maxH = Math.floor(((spare - d1 - d2) / (speed * MISSION_RULES.loiterBurn) / H) * 4) / 4;
+      if (maxH >= 0.25) return { ok: false, reason: `Not enough fuel for ${hm(loiterS)} over the new point: with ${pct(f0)} left it can stay about ${hm(maxH * H)} there and still get home.` };
+    }
+    return { ok: false, reason: `Too far for the fuel left${withTk}: it has ${pct(f0)} now, the new point is ${km(d1)} km away and ${km(d2)} km from ${homeName}${loiterS ? `, and ${hm(loiterS)} over it uses more` : ""}. Choose a closer point${loiterS ? " or a shorter watch" : ""}.` };
+  }
+
+  const { flown, tanker } = chosen;
+  const tHome = flown.arrive[flown.arrive.length - 1]!;
+  if (e.kind === "drone" && e.enduranceH) {
+    const air = tHome - m.leaveS[0]!;
+    if (air > e.enduranceH.value * H) {
+      return { ok: false, reason: `${e.name} can stay up about ${Math.round(e.enduranceH.value)} h in all; with the new point it would be ${hm(air)}. Choose a closer point or a shorter watch.` };
+    }
+  }
+  wp.push(...flown.wp); arrive.push(...flown.arrive); leave.push(...flown.leave); labels.push(...flown.labels); fuel.push(...flown.fuel);
+  const refuelAt = [...refuelDone, ...flown.refuels.map((i) => passed + i)];
+  const targetIndex = passed + chosen.legs.indexOf(point);
+  const landing = fuel[fuel.length - 1]!;
+  const d1 = distanceM(from, o.target), d2 = distanceM(o.target, home);
+  const tkNote = flown.refuels.length ? ` Refuels from its tanker ${flown.refuels.length > 1 ? "on the way out and back" : "on the way back"}.` : tkOn ? " Its tanker is no longer needed and goes home." : "";
+  const why = `New orders at ${clockText(start)}: ${km(d1)} km to the new point${loiterS ? `, ${hm(loiterS)} over it` : ""}, then ${km(d2)} km back to ${homeName}.${tkNote} Fuel left on landing: ${pct(landing)}.`;
+  const next: Mission = {
+    ...m,
+    waypoints: wp, arriveS: arrive.map(Math.round), leaveS: leave.map(Math.round), labels, fuel,
+    targetIndex, minFuel: Math.min(...fuel), refuelAt, tanker: refuelAt.length ? m.tanker : null,
+    freeS: Math.round(tHome + MISSION_RULES.turnaroundH * H),
+    why,
+  };
+  const out: Mission[] = [next];
+  if (tanker) out.push(tanker);
+  else if (tkOn && !flown.refuels.length) {
+    const back = tankerHome(tkOn, t, m.name);
+    if (back) out.push(back);
+  }
+  return { ok: true, value: { missions: out, warnings: [], why }, why };
+}
+
+/**
+ * Calls a flight home now (it was cancelled). Still on the ground, it stays there and its
+ * aircraft are free at once. In the air, it turns from where it is straight back to the base or
+ * ship it took off from, meeting its waiting tanker on the way if it needs the fuel; a tanker it
+ * no longer needs goes home. Returns the changed missions; the flight's `why` starts with `note`.
+ */
+export function planHome(w: World, id: string, note: string): Outcome<Mission[]> {
+  const m = w.missions[id];
+  if (!m || m.kind !== "flight") return { ok: false, reason: "Only aircraft and drones can be called back." };
+  const t = w.timeS;
+  const now = missionAt(m, t);
+  if (now.status === "lost") return { ok: false, reason: `${m.name} was shot down.` };
+  if (now.status === "landed" || now.status === "arrived") return { ok: false, reason: `${m.name} has already landed.` };
+  if (now.status === "returning") return { ok: false, reason: `${m.name} is already on its way home.` };
+  const last = m.waypoints.length - 1;
+  const tk = m.tanker ? w.missions[m.tanker] : undefined;
+  if (now.status === "preparing") {
+    const base = m.waypoints[0]!, baseName = m.labels[0]!;
+    const stay: Mission = {
+      ...m, waypoints: [base, base], arriveS: [t, t], leaveS: [t, t], labels: [baseName, baseName], targetIndex: 1,
+      fuel: m.fuel ? [1, 1, 1, 1] : null, minFuel: m.fuel ? 1 : null, refuelAt: [], tanker: null, freeS: t,
+      why: `${note} It had not taken off: the aircraft stay at ${baseName} and are free again now.`,
+    };
+    const back = tk ? tankerHome(tk, t, m.name) : null;
+    return { ok: true, value: back ? [stay, back] : [stay], why: stay.why };
+  }
+  const e = EQUIPMENT_BY_ID.get(m.equipment);
+  if (!e || (e.kind !== "aircraft" && e.kind !== "drone")) return { ok: false, reason: "Only aircraft and drones can be called back." };
+  const speed = e.cruiseSpeedKmh.value / 3.6;
+  const F = e.kind === "drone" ? e.rangeKm.value * 1000 : MISSION_RULES.fuelRadiusFactor * e.combatRadiusKm.value * 1000;
+  const home = m.waypoints[last]!;
+  const homeName = m.labels[last]!;
+  const part = flownPart(m, t, "Turns for home", false);
+  const tkOn = waitingTanker(w, m, part, t);
+  const station = tkOn ? m.waypoints[part.ahead[0]!]! : null;
+  const homeLeg: Leg = { pos: home, label: homeName, holdS: 0, refuel: false };
+  const routes: Leg[][] = [[homeLeg]];
+  if (station) routes.push([{ pos: station, label: "Tanker", holdS: 0, refuel: true }, homeLeg]);
+  const waitNote = `Waits longer for ${m.name} on its way home.`;
+  let { picked } = pickRoute(routes, part, speed, F, tkOn, waitNote);
+  // Called back, it has to get home: into its fuel reserve if it must.
+  if (!picked) picked = pickRoute(routes, part, speed, F, tkOn, waitNote, 0).picked;
+  if (!picked) return { ok: false, reason: `${m.name} cannot get home from where it is without its tanker.` };
+  const { flown, tanker } = picked;
+  const wp = [...part.wp, ...flown.wp], arrive = [...part.arrive, ...flown.arrive], leave = [...part.leave, ...flown.leave];
+  const labels = [...part.labels, ...flown.labels], fuel = [...part.fuel, ...flown.fuel];
+  const refuelAt = [...part.refuelDone, ...flown.refuels.map((i) => part.passed + i)];
+  const tHome = flown.arrive[flown.arrive.length - 1]!;
+  const landing = fuel[fuel.length - 1]!;
+  const tkNote = flown.refuels.length ? " Refuels from its tanker on the way." : tkOn ? " Its tanker is no longer needed and goes home." : "";
+  const why = `${note} Turns for home ${km(distanceM(part.from, home))} km from ${homeName} and lands at ${clockText(tHome)}.${tkNote} Fuel left on landing: ${Math.round(landing * 100)}%.`;
+  const next: Mission = {
+    ...m,
+    // The point where it turned is its last "target": from there on it is returning.
+    waypoints: wp, arriveS: arrive.map(Math.round), leaveS: leave.map(Math.round), labels, fuel,
+    targetIndex: part.passed - 1, minFuel: Math.min(...fuel), refuelAt, tanker: refuelAt.length ? m.tanker : null,
+    freeS: Math.round(tHome + MISSION_RULES.turnaroundH * H),
+    why,
+  };
+  const out: Mission[] = [next];
+  if (tanker) out.push(tanker);
+  else if (tkOn && !flown.refuels.length) {
+    const back = tankerHome(tkOn, t, m.name);
+    if (back) out.push(back);
+  }
+  return { ok: true, value: out, why };
+}
+
+/** A tanker no longer needed: it goes straight home from where it is (or stays on the ground). Null if already down. */
+function tankerHome(tk: Mission, t: number, forName: string): Mission | null {
+  const s = missionAt(tk, t);
+  if (s.status === "landed" || s.status === "lost" || s.status === "arrived") return null;
+  const last = tk.waypoints.length - 1;
+  const home = tk.waypoints[last]!;
+  const homeName = tk.labels[last]!;
+  const note = ` Sent home early: ${forName} no longer needs it.`;
+  if (s.status === "preparing") {
+    return { ...tk, waypoints: [home, home], arriveS: [t, t], leaveS: [t, t], labels: [homeName, homeName], targetIndex: 1, freeS: t, why: tk.why + note };
+  }
+  const e = EQUIPMENT_BY_ID.get(tk.equipment);
+  const speed = (e?.kind === "aircraft" ? e.cruiseSpeedKmh.value : 800) / 3.6;
+  const keepTo = s.status === "holding" ? s.next : s.next - 1;
+  const wp = tk.waypoints.slice(0, keepTo + 1), arrive = tk.arriveS.slice(0, keepTo + 1), leave = tk.leaveS.slice(0, keepTo + 1), labels = tk.labels.slice(0, keepTo + 1);
+  if (s.status === "holding") leave[keepTo] = t;
+  else { wp.push(s.position); arrive.push(t); leave.push(t); labels.push("Turns for home"); }
+  const tHome = Math.round(t + distanceM(s.position, home) / speed);
+  wp.push(home); arrive.push(tHome); leave.push(tHome); labels.push(homeName);
+  return {
+    ...tk, waypoints: wp, arriveS: arrive, leaveS: leave, labels, targetIndex: Math.min(tk.targetIndex, wp.length - 2),
+    freeS: Math.round(tHome + MISSION_RULES.turnaroundH * H), why: tk.why + note,
+  };
+}
+
+/** Gives a flight its new route (see planRetarget). It keeps its id, aircraft and what happened so far. */
+export function orderRetarget(w: World, o: RetargetOrder): Outcome<World> {
+  const p = planRetarget(w, o);
+  if (!p.ok) return p;
+  const missions = { ...w.missions };
+  for (const m of p.value.missions) missions[m.id] = m;
+  return { ok: true, value: { ...w, missions }, why: p.why };
+}
+
 // ------------------------------------------------------------------ deployment orders that missions affect
 
-/** Moves a unit to another base, unless some of it is away on a mission. */
-export function orderUnitMove(w: World, unitId: string, toBaseId: string, sideOf: SideOf): Outcome<World> {
+/**
+ * Moves a unit (or `count` of it) to another base, unless some of it is away on a mission. Long
+ * ferry flights take tankers along, which then stay at the new base. A base's room is a soft
+ * limit: a move that would put it over is refused unless `overRoom` is set (the player confirmed).
+ */
+export function orderUnitMove(w: World, unitId: string, toBaseId: string, sideOf: SideOf, count?: number, overRoom = false): Outcome<World> {
+  const u = w.deployment.units[unitId];
+  if (!u) return { ok: false, reason: "Unknown unit." };
   const busy = busyCount(w, unitId);
-  if (busy > 0) return { ok: false, reason: `${busy} of ${w.deployment.units[unitId]?.name} are away on missions or reloading. Wait until they are back.` };
-  const r = deployMove({ ...w.deployment, timeS: w.timeS }, unitId, toBaseId, sideOf);
-  return r.ok ? { ok: true, why: r.why, value: { ...w, deployment: r.value } } : r;
+  const want = Math.min(count ?? u.count, u.count);
+  if (want > u.count - busy) {
+    return { ok: false, reason: busy >= u.count || count === undefined
+      ? `${busy} of ${u.name} are away on missions or reloading. Wait until they are back, or move only the ${u.count - busy} that are free.`
+      : `Only ${u.count - busy} of ${u.name} are free; ${busy} are away on missions or reloading.` };
+  }
+  const r = deployMove({ ...w.deployment, timeS: w.timeS }, unitId, toBaseId, sideOf, want < u.count ? want : undefined, true);
+  if (!r.ok) return r;
+  // The unit that moves: the whole unit, or the detachment just split off.
+  const moved = Object.values(r.value.units).find((x) => x.move && !w.deployment.units[x.id]?.move && x.move.to === toBaseId && (x.id === unitId || x.id.startsWith(`${unitId}.d`)));
+  let out: World = { ...w, deployment: r.value };
+  let why = r.why;
+  if (moved) {
+    const t = ferryTankers(out, moved, sideOf);
+    if (!t.ok) return t;
+    if (t.value) { out = t.value.world; why = t.value.why; }
+  }
+  const over = roomWarning(w, out, toBaseId);
+  if (over && !overRoom) return { ok: false, reason: `${over} Confirm to send them anyway.` };
+  return { ok: true, why: over ? `${why} ${over.replace("with this move it would have", "it is now over its limit with")}` : why, value: out };
+}
+
+/** Room that a move takes past a base's limit, in words: null if it fits. */
+function roomWarning(before: World, after: World, baseId: string): string | null {
+  const b = after.deployment.bases[baseId];
+  if (!b) return null;
+  const was = roomUsed(before.deployment, baseId), now = roomUsed(after.deployment, baseId);
+  const grew = (["aircraft", "launchers", "airDefence", "ships"] as const).some((k) => now[k] > b.capacity[k] && now[k] > was[k]);
+  return grew ? overRoomText(after.deployment, baseId) : null;
+}
+
+/**
+ * Whether a move would put a base over its room, and by how much, in words, so the player can be
+ * asked to confirm first. Null when it fits, or when the move is refused for another reason.
+ */
+export function moveRoomWarning(w: World, unitId: string, toBaseId: string, sideOf: SideOf, count?: number): string | null {
+  const r = orderUnitMove(w, unitId, toBaseId, sideOf, count, true);
+  return r.ok ? roomWarning(w, r.value, toBaseId) : null;
+}
+
+/**
+ * A long ferry flight of aircraft that refuel in the air: tankers of the side fly to the start
+ * first, then with the fighters to the destination, and stay there (they move again only when the
+ * player orders it). Picks the side's tanker unit with enough free aircraft that can be at the
+ * start soonest; the fighters wait on the ground for it. Null when no tanker is needed.
+ */
+export function ferryTankers(w: World, u: DUnit, sideOf: SideOf): Outcome<{ world: World; move: UnitMove; why: string } | null> {
+  const mv = u.move;
+  if (!mv) return { ok: true, value: null, why: "" };
+  const dist = distanceM(mv.fromPos, mv.toPos);
+  const f = ferryNeed(u, dist);
+  if (!f || f.tankers === 0) return { ok: true, value: null, why: "" };
+  const side = sideOf(u.mapId);
+  if (!side) return { ok: false, reason: `${w.deployment.countries[u.country]?.name ?? u.country} is not in the war.` };
+  const ready = w.timeS + DEPLOY_RULES.aircraftPrepH * H;
+  let best: { tk: DUnit; at: number; base: DBase; speed: number } | null = null;
+  for (const tk of Object.values(w.deployment.units)) {
+    const e = EQUIPMENT_BY_ID.get(tk.equipment);
+    if (e?.kind !== "aircraft" || e.role !== "tanker" || tk.move || sideOf(tk.mapId) !== side) continue;
+    if (tk.count - busyCount(w, tk.id) < f.tankers) continue;
+    const b = w.deployment.bases[tk.base];
+    if (!b || b.move || b.atSea) continue;
+    const speed = Math.min(DEPLOY_RULES.ferryMaxKmh, e.cruiseSpeedKmh.value) / 3.6;
+    const at = w.timeS + MISSION_RULES.aircraftPrepH * H + distanceM(b, mv.fromPos) / speed;
+    if (!best || at < best.at || (at === best.at && tk.id < best.tk.id)) best = { tk, at, base: b, speed };
+  }
+  const what = `${u.name} must fly ${km(dist)} km and reach about ${km(f.rangeM)} km on one tank`;
+  if (!best) {
+    return { ok: false, reason: `${what}, so it needs ${f.tankers} tanker${f.tankers > 1 ? "s" : ""} (one for every ${DEPLOY_RULES.ferryReceiversPerTanker} aircraft) to refuel it ${f.stops} time${f.stops > 1 ? "s" : ""} on the way. No tanker unit of your side has ${f.tankers} free now. Wait for tankers to come back, or move fewer aircraft.` };
+  }
+  const { tk, base } = best;
+  const tkE = EQUIPMENT_BY_ID.get(tk.equipment)!;
+  // The fighters leave when they are ready and the tankers have joined them.
+  const depart = Math.round(Math.max(ready, best.at));
+  const wait = depart - ready;
+  const flyS = mv.arriveS - ready;
+  const arriveDest = depart + flyS;
+  const toName = w.deployment.bases[mv.to]?.name ?? "the new base";
+  const fromName = w.deployment.bases[mv.from]?.name ?? "the start";
+  const move: UnitMove = {
+    // They take off together: the fighters stay on the ground until the tankers have joined them.
+    ...mv, departS: depart, arriveS: arriveDest,
+    why: `${mv.why.replace(/\.$/, "").replace(/^Takes [^:]+:/, `Takes ${hm(arriveDest - w.timeS)}:`)}. ${f.tankers} × ${tkE.name} from ${base.name} fly with it${wait > 60 ? `; it waits ${hm(wait)} for them to get there` : ""}, and stay at ${toName}.`,
+  };
+  // The tankers that go: a detachment of the tanker unit, which moves to the new base for good.
+  const split = splitUnit(w.deployment, tk.id, f.tankers);
+  if (!split.ok) return split;
+  const d0 = split.value.deployment;
+  const tkUnit = d0.units[split.value.id]!;
+  const home = { lat: base.lat, lon: base.lon };
+  const sameStart = distanceM(home, mv.fromPos) < 1000;
+  const takeOff = w.timeS + MISSION_RULES.aircraftPrepH * H;
+  const wp = sameStart ? [home, mv.toPos] : [home, mv.fromPos, mv.toPos];
+  const arrive = sameStart ? [depart, arriveDest] : [takeOff, best.at, arriveDest];
+  const leave = sameStart ? [depart, arriveDest] : [takeOff, depart, arriveDest];
+  const labels = sameStart ? [base.name, toName] : [base.name, `Joins ${u.name} at ${fromName}`, toName];
+  const w0: World = { ...w, deployment: d0 };
+  const mission = makeMission(w0, {
+    kind: "tanker", task: "refuel", side, u: tkUnit, count: f.tankers, equipment: tkUnit.equipment,
+    wp, arrive, leave, labels, targetIndex: wp.length - 1, minFuel: null, fuel: null, refuelAt: [], tanker: null, oneWay: true,
+    why: `Flies with ${u.count} × ${EQUIPMENT_BY_ID.get(u.equipment)?.name} from ${fromName} to ${toName} (${km(dist)} km), refuelling them ${f.stops} time${f.stops > 1 ? "s" : ""}, and stays at ${toName}.`,
+  });
+  mission.name = `Tanker ${mission.id}: ${f.tankers} × ${tkE.name} with ${u.name}`;
+  const tkMove: UnitMove = {
+    from: tkUnit.base, to: mv.to, fromPos: home, toPos: mv.toPos, departS: w.timeS, arriveS: Math.round(arriveDest),
+    why: mission.why, withMission: mission.id,
+  };
+  const deployment = { ...d0, units: { ...d0.units, [u.id]: { ...u, move }, [tkUnit.id]: { ...tkUnit, move: tkMove } } };
+  const world = launch({ ...w0, deployment }, { missions: [mission], warnings: [], why: mission.why });
+  return { ok: true, value: { world, move, why: move.why }, why: move.why };
+}
+
+/** A unit that could be sent to a base: how many, from where, how long it takes, and the room it would take past the limit. */
+export interface Arrival { unit: DUnit; from: string; count: number; arriveS: number; why: string; overRoom: string | null }
+
+/**
+ * Everything of a side that could be brought to a base now, soonest first: units that may be kept
+ * there with free aircraft or launchers. Each offers as many as fit in the room left, or all that
+ * are free when none fit (the player can confirm going over the limit).
+ */
+export function arrivalsFor(w: World, toBaseId: string, sideOf: SideOf, canUse: (u: DUnit) => boolean): Arrival[] {
+  const d = { ...w.deployment, timeS: w.timeS };
+  const to = d.bases[toBaseId];
+  if (!to) return [];
+  const out: Arrival[] = [];
+  for (const u of Object.values(d.units)) {
+    if (u.move || u.base === toBaseId || u.cls === "space" || !canUse(u)) continue;
+    const free = u.count - busyCount(w, u.id);
+    if (free < 1) continue;
+    const room = roomLeft(d, toBaseId, u.cls);
+    const n = room >= 1 ? Math.min(free, room) : free;
+    const r = orderUnitMove(w, u.id, toBaseId, sideOf, n, true);
+    if (!r.ok) continue;
+    const moved = Object.values(r.value.deployment.units).find((x) => x.move?.to === toBaseId && !x.move.withMission && !w.deployment.units[x.id]?.move && (x.id === u.id || x.id.startsWith(`${u.id}.d`)));
+    if (!moved?.move) continue;
+    out.push({ unit: u, from: u.base, count: n, arriveS: moved.move.arriveS, why: moved.move.why, overRoom: roomWarning(w, r.value, toBaseId) });
+  }
+  return out.sort((a, b) => Number(!!a.overRoom) - Number(!!b.overRoom) || a.arriveS - b.arriveS || a.unit.id.localeCompare(b.unit.id));
 }
 
 /** Sails a group at sea, unless its aircraft are out on missions. */
 export function orderSail(w: World, baseId: string, to: LatLon, sideOf: SideOf): Outcome<World> {
+  const air = airborneFrom(w, baseId);
+  if (air) return { ok: false, reason: air };
+  const r = deployGroupMove({ ...w.deployment, timeS: w.timeS }, baseId, to, sideOf);
+  return r.ok ? { ok: true, why: r.why, value: { ...w, deployment: r.value } } : r;
+}
+
+/** Why a group cannot sail yet because its aircraft are flying (they need its deck to land on), or null. */
+function airborneFrom(w: World, baseId: string): string | null {
   for (const m of Object.values(w.missions)) {
     const u = w.deployment.units[m.unit];
     if (u?.base === baseId && w.timeS < missionEndS(m) && !m.oneWay) {
-      return { ok: false, reason: `Aircraft from ${w.deployment.bases[baseId]?.name} are in the air. The group sails once they are back.` };
+      return `Aircraft from ${w.deployment.bases[baseId]?.name} are in the air. It sails once they are back.`;
     }
   }
-  const r = deployGroupMove({ ...w.deployment, timeS: w.timeS }, baseId, to, sideOf);
+  return null;
+}
+
+/**
+ * Sails one ship on its own to a point at sea (see deployment.sailShipAlone). A carrier takes its
+ * aircraft along, so it waits until they are back on deck.
+ */
+export function orderShipSail(w: World, unitId: string, to: LatLon, sideOf: SideOf): Outcome<World> {
+  const u = w.deployment.units[unitId];
+  if (u && carriesAircraft(u)) {
+    const air = airborneFrom(w, u.base);
+    if (air) return { ok: false, reason: air };
+  }
+  const r = deployShipSail({ ...w.deployment, timeS: w.timeS }, unitId, to, sideOf);
   return r.ok ? { ok: true, why: r.why, value: { ...w, deployment: r.value } } : r;
 }

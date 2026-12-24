@@ -11,7 +11,7 @@ const dateText = (d: string) =>
   new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 /** A sourced number: the range when sources disagree, with where it came from on hover. */
-function Num({ s }: { s: Sourced }) {
+export function Num({ s }: { s: Sourced }) {
   const tip = [s.note, `Source: ${s.source}`, `Read ${dateText(s.sourceDate)}`].filter(Boolean).join("\n");
   const text = s.range ? `${fmt(s.range[0])}–${fmt(s.range[1])}` : fmt(s.value);
   const body = <span className="num">{text}</span>;
@@ -47,7 +47,7 @@ function Sheet({ c }: { c: CountryForces }) {
         </div>
         <div className="sheet-meta">
           {side && <span className={`pill side-${side.toLowerCase()}`}>{setup[side].name}</span>}
-          <span className="pill">Forces as of {dateText(c.asOf)}, before the war</span>
+          <span className="pill">Forces as of {dateText(c.asOf)}</span>
           <span className={`pill ${c.approved ? "ok" : "wait"}`}>{c.approved ? `Approved ${dateText(c.approved)}` : "Waiting for your approval"}</span>
         </div>
       </header>
@@ -118,7 +118,7 @@ function Sheet({ c }: { c: CountryForces }) {
           <ul>{c.doctrine.map((s) => <li key={s}>{s}</li>)}</ul>
           {c.sinceThen.length > 0 && (
             <>
-              <h2>Since then (not in the numbers)</h2>
+              <h2>The war so far</h2>
               <ul className="since">{c.sinceThen.map((s) => <li key={s}>{s}</li>)}</ul>
             </>
           )}

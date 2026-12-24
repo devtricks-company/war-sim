@@ -1,0 +1,72 @@
+/**
+ * Orders as data. Step 9.
+ *
+ * Every order the player gives is kept with the game time it was given. Because the engine is
+ * deterministic (same seed, same orders, same result), a war can be replayed exactly from its seed
+ * and its orders: for the truth replay after the war and for sharing a war as a link.
+ */
+import { orderBuildBase, type LatLon, type Outcome, type Side, type SideOf } from "./deployment";
+import {
+  orderFlight, orderLaunch, orderRetarget, orderSail, orderShipSail, orderUnitMove, step,
+  type FlightOrder, type LaunchOrder, type RetargetOrder, type World,
+} from "./missions";
+import { requestPhoto } from "./recon";
+import { orderPackage, type Package } from "./strike";
+import { orderCargo, type CargoOrder } from "./cargo";
+import { orderCancel, type CancelOrder } from "./cancel";
+
+export type Order =
+  | { t: number; kind: "flight"; o: FlightOrder }
+  | { t: number; kind: "launch"; o: LaunchOrder }
+  | { t: number; kind: "retarget"; o: RetargetOrder }
+  | { t: number; kind: "photo"; unit: string; point: LatLon }
+  | { t: number; kind: "package"; side: Side; pkg: Package }
+  | { t: number; kind: "move"; unit: string; base: string; count?: number; overRoom?: boolean }
+  | { t: number; kind: "sail"; base: string; to: LatLon }
+  | { t: number; kind: "sailShip"; unit: string; to: LatLon }
+  | { t: number; kind: "build"; country: string; at: LatLon }
+  | { t: number; kind: "cargo"; o: CargoOrder }
+  | { t: number; kind: "cancel"; o: CancelOrder };
+
+/** Carries out one order on a world at its current time. */
+export function applyOrder(w: World, o: Order, sideOf: SideOf): Outcome<World> {
+  switch (o.kind) {
+    case "flight": return orderFlight(w, o.o, sideOf);
+    case "launch": return orderLaunch(w, o.o, sideOf);
+    case "retarget": return orderRetarget(w, o.o);
+    case "photo": return requestPhoto(w, o.unit, o.point, sideOf);
+    case "package": return orderPackage(w, o.side, o.pkg, sideOf);
+    case "move": return orderUnitMove(w, o.unit, o.base, sideOf, o.count, o.overRoom ?? false);
+    case "sail": return orderSail(w, o.base, o.to, sideOf);
+    case "sailShip": return orderShipSail(w, o.unit, o.to, sideOf);
+    case "cargo": return orderCargo(w, o.o, sideOf);
+    case "cancel": return orderCancel(w, o.o);
+    case "build": {
+      const r = orderBuildBase({ ...w.deployment, timeS: w.timeS }, o.country, o.at, sideOf);
+      return r.ok ? { ok: true, why: r.why, value: { ...w, deployment: r.value } } : r;
+    }
+  }
+}
+
+/**
+ * Plays a war again from its start and its orders, up to a time. Calls `each` at every whole game
+ * hour (and at the end) with the world then, for the replay's time slider.
+ */
+export function replay(start: World, orders: readonly Order[], untilS: number, sideOf: SideOf, each?: (w: World) => void): World {
+  let w = start;
+  const sorted = [...orders].sort((a, b) => a.t - b.t);
+  let i = 0;
+  const H = 3600;
+  for (let h = Math.floor(start.timeS / H) + 1; ; h++) {
+    const stop = Math.min(h * H, untilS);
+    while (i < sorted.length && sorted[i]!.t <= stop) {
+      const o = sorted[i++]!;
+      if (o.t > w.timeS) w = step(w, o.t - w.timeS, sideOf);
+      const r = applyOrder(w, o, sideOf);
+      if (r.ok) w = r.value;
+    }
+    if (stop > w.timeS) w = step(w, stop - w.timeS, sideOf);
+    each?.(w);
+    if (stop >= untilS) return w;
+  }
+}

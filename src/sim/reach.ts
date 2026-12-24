@@ -1,0 +1,50 @@
+/**
+ * How far the things a flight carries reach: its weapons, and its jammer or sensors. The map draws
+ * these as dashed rings that move with the aircraft. Nothing here changes a result; it only reads
+ * what the simulation already knows about the flight.
+ */
+import { EQUIPMENT_BY_ID } from "../data";
+import { EW_RULES, harmsLeft } from "./ew";
+import type { Mission, World } from "./missions";
+import { airborne, sensorOf, type SensorKind } from "./recon";
+
+export interface Reach {
+  /** A weapon it still carries, the reach of its jamming, or what its sensors see. */
+  kind: "weapon" | "jam" | "sensor";
+  rangeKm: number;
+  /** Catalogue id of the weapon, or of the aircraft for jamming and sensors. */
+  equipment: string;
+  /** For sensors: what kind (radar for aircraft, listening, cameras). */
+  sensor?: SensorKind;
+}
+
+/**
+ * What a flight in the air carries at time t and how far each reaches, longest first. At most one
+ * weapon (the one it still carries; bombs and missiles are gone once it reaches its target or
+ * release point) and one piece of equipment: jamming for jamming aircraft, otherwise its sensors.
+ * Missiles, tankers, flights on the ground and flights shot down reach nothing.
+ */
+export function flightReach(w: World, m: Mission, t: number): Reach[] {
+  if (m.kind !== "flight" || !airborne(m, t)) return [];
+  const e = EQUIPMENT_BY_ID.get(m.equipment);
+  if (!e) return [];
+  const out: Reach[] = [];
+  const weapon = weaponCarried(w, m, t);
+  const wpn = weapon ? EQUIPMENT_BY_ID.get(weapon) : undefined;
+  if (wpn?.kind === "missile") out.push({ kind: "weapon", rangeKm: wpn.rangeKm.value, equipment: wpn.id });
+  const ew = e.kind === "aircraft" ? e.electronicWarfare : undefined;
+  const sensor = sensorOf(e);
+  if (ew) out.push({ kind: "jam", rangeKm: ew.jamKm.value, equipment: e.id });
+  else if (sensor) out.push({ kind: "sensor", rangeKm: sensor.rangeKm, equipment: e.id, sensor: sensor.kind });
+  return out.sort((a, b) => b.rangeKm - a.rangeKm);
+}
+
+/** The weapon a flight still has on board at time t, or null. */
+export function weaponCarried(w: World, m: Mission, t: number): string | null {
+  // The strike weapon is dropped at the target, or let go at the release point for stand-off missiles.
+  if (m.aim && m.aim.weapons > 0 && t < m.arriveS[m.targetIndex]!) return m.aim.weapon;
+  // Jamming aircraft keep anti-radar missiles to fire back at radars that track them.
+  const e = EQUIPMENT_BY_ID.get(m.equipment);
+  if (e?.kind === "aircraft" && e.electronicWarfare && harmsLeft(w, m) > 0) return EW_RULES.harm;
+  return null;
+}

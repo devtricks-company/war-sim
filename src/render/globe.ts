@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CITIES, COUNTRIES, countryAt, type Country } from "../data";
 import { direct, inverse, rangeRing, type LatLon } from "../shared";
+import { formationIcon } from "./icons";
 import { loadImagery, type Imagery } from "./imagery";
 import { PHOTOS_CREDIT, PhotoLayer, type PhotoStatus } from "./photos";
 import { STREETS_CREDIT, StreetLayer, TileSource, zoomForHeight } from "./streets";
@@ -31,6 +32,12 @@ export interface GlobeHandlers {
   onClick(point: LatLon, country: Country | null): void;
   /** A click on a base marker. */
   onBaseClick?(id: string): void;
+  /** A ship in a group at sea was clicked: the group and that ship. */
+  onShipClick?(baseId: string, unitId: string): void;
+  /** A unit on the move was clicked (its silhouette on the map). */
+  onUnitClick?(id: string): void;
+  /** A flight or missile in the air was clicked (its silhouette on the map). */
+  onMissionClick?(id: string): void;
   /** Something was dragged from the panels and dropped on a base marker (the drag's text data). */
   onBaseDrop?(id: string, data: string): void;
   /** Called every frame before drawing, to move things that move (missions). */
@@ -55,6 +62,24 @@ export interface MissionDot {
   readonly selected: boolean;
   /** Shown next to the dot (only for the selected mission, to keep the map clean). */
   readonly label?: string;
+  /** Mission id, so a click on its silhouette can select it. */
+  readonly id?: string;
+  /** Silhouette drawn on top of the dot (SVG markup), turned to point along `next`. */
+  readonly svg?: string;
+  /** Where it will be a little later, to point the silhouette along its course. */
+  readonly next?: LatLon;
+  /** How many aircraft, missiles or drones fly together: one silhouette each, in formation. */
+  readonly count?: number;
+  /** Dashed rings centred on it: how far the weapons and equipment it carries reach. They move with it. */
+  readonly rings?: readonly FlightRing[];
+}
+
+/** How far one thing an aircraft carries reaches: a weapon, its jamming, or its sensors. */
+export interface FlightRing {
+  readonly radiusM: number;
+  readonly kind: "weapon" | "jam" | "sensor";
+  /** Written on the ring, such as "JASSM-ER 926 km". */
+  readonly label: string;
 }
 
 /** A base drawn on the map. */
@@ -69,8 +94,24 @@ export interface BaseMarker {
   readonly cls: string;
   /** Short text beside the marker, such as the number of aircraft. Empty for none. */
   readonly badge: string;
+  /** Silhouette of the main equipment there (SVG markup); replaces the letter when given. */
+  readonly svg?: string;
   /** Shown before smaller bases when they would overlap. */
   readonly priority: number;
+  /** Groups at sea: the ship drawn as the main icon (a click on it opens its drawer). */
+  readonly lead?: string;
+  /** The main ship is the one in the drawer: drawn in the selected colour. */
+  readonly leadSelected?: boolean;
+  /** Groups at sea: the other ships, each with its own icon around the main one. */
+  readonly ships?: readonly ShipIcon[];
+}
+
+/** One ship of a group at sea, drawn around the group's main icon. */
+export interface ShipIcon {
+  readonly unit: string;
+  readonly name: string;
+  readonly svg: string;
+  readonly selected: boolean;
 }
 
 /** Something on its way: a line from where it left to where it goes, and a dot where it is now. */
@@ -82,6 +123,14 @@ export interface MovementMarker {
   readonly progress: number;
   readonly label: string;
   readonly side: "A" | "B";
+  /** Silhouette of what is moving (SVG markup), drawn pointing along the route. */
+  readonly svg?: string;
+  /** Shown in the equipment drawer: drawn in the selected colour. */
+  readonly selected?: boolean;
+  /** Turning points from start to end (ships follow sea lanes); without it the move is a straight line. */
+  readonly path?: readonly LatLon[];
+  /** How many are moving together: one silhouette each, in formation. */
+  readonly count?: number;
 }
 
 export interface CountryPaint {
@@ -103,7 +152,7 @@ export interface Overlays {
 export interface IntelRing {
   readonly center: LatLon;
   readonly radiusM: number;
-  readonly kind: "danger" | "error" | "sensor" | "frame" | "target";
+  readonly kind: "danger" | "error" | "sensor" | "frame" | "target" | "jam";
 }
 
 export type MapStyle = "map" | "satellite";
@@ -210,6 +259,14 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   overlayGroup.add(routeGroup);
   const intelGroup = new THREE.Group();
   overlayGroup.add(intelGroup);
+  /** Reach rings around flights in the air. Kept from frame to frame and turned to follow each flight. */
+  const reachGroup = new THREE.Group();
+  overlayGroup.add(reachGroup);
+  const reachLines: THREE.Line[] = [];
+  /** One ring shape per radius, drawn around the north pole and turned into place. */
+  const reachShapes = new Map<number, THREE.BufferGeometry>();
+  let reachLabels: { at: THREE.Vector3; center: THREE.Vector3; text: string; cls: string }[] = [];
+  const reachLabelEls: HTMLSpanElement[] = [];
   const cloudGroup = new THREE.Group();
   scene.add(cloudGroup);
   const cloudMat = new THREE.MeshBasicMaterial({ map: cloudTexture(), transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide });
@@ -230,6 +287,12 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   dotLabel.style.display = "none";
   labelLayer.appendChild(dotLabel);
   let dotLabelAt: THREE.Vector3 | null = null;
+  /** Silhouettes of flights and missiles in the air, placed every frame. */
+  const MAX_FLIGHT_ICONS = 300;
+  const flightEls: HTMLSpanElement[] = [];
+  /** The markup each flight element shows now, so it is only rebuilt when the flight or its size changes. */
+  const flightMarkup: string[] = [];
+  let flights: { at: THREE.Vector3; ahead: THREE.Vector3 | null; svg: string; cls: string; id: string }[] = [];
 
   // Layers sit a little above the ground so they draw in order. Near the ground those gaps
   // (up to 4 km) would put the camera under them, so they shrink with the camera's height.
@@ -264,6 +327,9 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
     dirty = true;
   };
   renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
+  // Icons and labels sit in an HTML layer above the canvas, so the wheel over them never reaches it.
+  // Listen there too, so the map zooms wherever the mouse is.
+  labelLayer.addEventListener("wheel", onWheel, { passive: false });
 
   // ----- fly to -----
   let tween: { from: THREE.Vector3; to: THREE.Vector3; t: number } | null = null;
@@ -317,7 +383,16 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   const overlayLabels: { el: HTMLSpanElement; at: THREE.Vector3 }[] = [];
   let baseMarkers: readonly BaseMarker[] = [];
   const baseEls = new Map<string, HTMLDivElement>();
-  const moveLabels: { el: HTMLSpanElement; at: THREE.Vector3 }[] = [];
+  const moveLabels: { el: HTMLSpanElement; at: THREE.Vector3; ahead: THREE.Vector3 | null }[] = [];
+  /** One element per moving unit, kept from tick to tick: rebuilding them while the clock runs would swallow clicks. */
+  const moveEls = new Map<string, HTMLSpanElement>();
+  /** Angle on screen, in degrees clockwise from up, from one point on the globe towards another. */
+  const screenHeading = (a: THREE.Vector3, b: THREE.Vector3, w: number, h: number): number => {
+    projected.copy(a).project(camera);
+    const ax = projected.x * w, ay = projected.y * h;
+    projected.copy(b).project(camera);
+    return (Math.atan2(projected.x * w - ax, projected.y * h - ay) * 180) / Math.PI;
+  };
   const projected = new THREE.Vector3();
 
   const placeLabels = () => {
@@ -401,22 +476,37 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       const x0 = ((projected.x + 1) / 2) * w, y0 = ((1 - projected.y) / 2) * h;
       if (x0 < -20 || x0 > w + 20 || y0 < -20 || y0 > h + 20) continue;
       // Bases at the same place (a US unit at a Saudi base) sit side by side instead of hiding each other.
+      // Ships of your own (b.lead) get more places to go, so every carrier keeps its own icon.
+      const escorts = Math.min(b.ships?.length ?? 0, ESCORT_SLOTS.length);
+      const r = escorts ? FORMATION_HALF : 11;
+      const step = escorts ? 2 * FORMATION_HALF + 4 : 25;
       let x = x0, y = y0, free = false;
-      for (const [dx, dy] of BASE_NUDGES) {
-        x = x0 + dx; y = y0 + dy;
-        const bx: [number, number, number, number] = [x - 9, y - 9, x + 9, y + 9];
+      for (const [dx, dy] of b.lead ? SHIP_NUDGES : BASE_NUDGES) {
+        x = x0 + dx * step; y = y0 + dy * step;
+        const bx: [number, number, number, number] = [x - r, y - r, x + r, y + r];
         if (!basePlaced.some((q) => bx[0] < q[2] && bx[2] > q[0] && bx[1] < q[3] && bx[3] > q[1])) { free = true; break; }
       }
       if (!free) continue;
-      basePlaced.push([x - 9, y - 9, x + 9, y + 9]);
+      basePlaced.push([x - r, y - r, x + r, y + r]);
       shownBases.add(b.id);
       let el = baseEls.get(b.id);
       if (!el) {
         el = document.createElement("div");
         el.dataset["id"] = b.id;
-        el.innerHTML = `<span class="icon"></span><span class="badge"></span>`;
-        el.addEventListener("click", (e) => { e.stopPropagation(); handlers.onBaseClick?.(b.id); });
-        el.addEventListener("pointerdown", (e) => e.stopPropagation());
+        el.innerHTML = `<span class="icon"></span><span class="badge"></span><span class="escorts"></span>`;
+        // A ship's icon opens its drawer on press, so it works while the clock runs and icons move.
+        let shipDown = false;
+        el.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (shipDown) { shipDown = false; return; }
+          handlers.onBaseClick?.(b.id);
+        });
+        el.addEventListener("pointerdown", (e) => {
+          e.stopPropagation();
+          const unit = e.button === 0 ? (e.target as Element | null)?.closest?.("[data-unit]")?.getAttribute("data-unit") : null;
+          shipDown = !!unit;
+          if (unit) handlers.onShipClick?.(b.id, unit);
+        });
         el.addEventListener("dragover", (e) => { e.preventDefault(); el!.classList.add("drop"); });
         el.addEventListener("dragleave", () => el!.classList.remove("drop"));
         el.addEventListener("drop", (e) => {
@@ -428,10 +518,26 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         labelLayer.appendChild(el);
         baseEls.set(b.id, el);
       }
-      el.className = "base-marker " + b.cls;
+      el.className = "base-marker " + b.cls + (escorts ? " fleet" : "") + (b.leadSelected ? " lead-selected" : "");
       el.title = b.name;
-      el.firstElementChild!.textContent = b.icon;
-      el.lastElementChild!.textContent = b.badge;
+      const iconEl = el.firstElementChild as HTMLElement;
+      const want = b.svg ?? b.icon;
+      if (iconEl.dataset["k"] !== want) {
+        if (b.svg) iconEl.innerHTML = b.svg; else iconEl.textContent = b.icon;
+        iconEl.dataset["k"] = want;
+      }
+      if (b.lead) { iconEl.dataset["unit"] = b.lead; iconEl.title = b.name; } else delete iconEl.dataset["unit"];
+      if (b.svg) el.classList.add("has-svg");
+      (el.querySelector(".badge") as HTMLElement).textContent = b.badge + ((b.ships?.length ?? 0) > escorts ? ` +${b.ships!.length - escorts} ships` : "");
+      const escortEl = el.querySelector(".escorts") as HTMLElement;
+      const escortKey = (b.ships ?? []).slice(0, escorts).map((sh) => `${sh.unit}${sh.selected ? "*" : ""}`).join(",");
+      if (escortEl.dataset["k"] !== escortKey) {
+        escortEl.innerHTML = (b.ships ?? []).slice(0, escorts).map((sh, i) => {
+          const [dx, dy] = ESCORT_SLOTS[i]!;
+          return `<span class="escort${sh.selected ? " selected" : ""}" data-unit="${attr(sh.unit)}" title="${attr(sh.name)}" style="left:${dx - ESCORT_HALF}px;top:${dy - ESCORT_HALF}px">${sh.svg}</span>`;
+        }).join("");
+        escortEl.dataset["k"] = escortKey;
+      }
       el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
       el.style.display = "";
     }
@@ -439,9 +545,11 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
 
     for (const o of moveLabels) {
       if (o.at.dot(cam) < 1.0) { o.el.style.display = "none"; continue; }
+      const turn = o.ahead ? screenHeading(o.at, o.ahead, w, h) : 0;
       projected.copy(o.at).project(camera);
       o.el.style.display = "";
       o.el.style.transform = `translate(${(((projected.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - projected.y) / 2) * h).toFixed(1)}px) translate(-50%, -50%)`;
+      if (o.ahead) (o.el.firstElementChild as HTMLElement | null)?.style.setProperty("transform", `rotate(${turn.toFixed(0)}deg)`);
     }
 
     for (const o of overlayLabels) {
@@ -502,6 +610,67 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       applyStyle();
     }
     handlers.onFrame?.();
+    {
+      const cam = camera.position;
+      const w = container.clientWidth, h = container.clientHeight;
+      flights.forEach((f, i) => {
+        let el = flightEls[i];
+        if (!el) {
+          el = document.createElement("span");
+          const me = el;
+          // Opens on press, not on release: while the clock runs the flight moves (and this element may show another
+          // flight next frame), so the release can land somewhere else and the click would be lost.
+          me.addEventListener("pointerdown", (e) => {
+            const id = me.dataset["id"];
+            if (!id) return;
+            e.stopPropagation();
+            if (e.button === 0) handlers.onMissionClick?.(id);
+          });
+          me.addEventListener("click", (e) => { if (me.dataset["id"]) e.stopPropagation(); });
+          labelLayer.appendChild(el);
+          flightEls.push(el);
+        }
+        if (el.dataset["id"] !== f.id) el.dataset["id"] = f.id;
+        if (f.at.dot(cam) < 1.0) { el.style.display = "none"; return; }
+        if (flightMarkup[i] !== f.svg) { el.innerHTML = f.svg; flightMarkup[i] = f.svg; }
+        if (el.className !== f.cls) el.className = f.cls;
+        const turn = f.ahead ? screenHeading(f.at, f.ahead, w, h) : 0;
+        projected.copy(f.at).project(camera);
+        el.style.display = "";
+        el.style.transform = `translate(${(((projected.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - projected.y) / 2) * h).toFixed(1)}px) translate(-50%, -50%) rotate(${turn.toFixed(0)}deg)`;
+      });
+      for (let i = flights.length; i < flightEls.length; i++) flightEls[i]!.style.display = "none";
+
+      // Reach ring labels, on top of each ring. Skipped where the ring is too small to read on
+      // screen, behind the Earth, or where another ring's label already is.
+      const placed: [number, number, number, number][] = [];
+      let shown = 0;
+      for (const r of reachLabels) {
+        if (r.at.dot(cam) < 1.0 || r.center.dot(cam) < 1.0) continue;
+        projected.copy(r.center).project(camera);
+        const cx = ((projected.x + 1) / 2) * w, cy = ((1 - projected.y) / 2) * h;
+        projected.copy(r.at).project(camera);
+        const x = ((projected.x + 1) / 2) * w, y = ((1 - projected.y) / 2) * h;
+        if (Math.hypot(x - cx, y - cy) < 40) continue;
+        const bw = r.text.length * 6.2 + 10, bh = 15;
+        const box: [number, number, number, number] = [x - bw / 2, y - bh - 2, x + bw / 2, y - 2];
+        if (box[2] < 0 || box[0] > w || box[3] < 0 || box[1] > h) continue;
+        if (placed.some((q) => box[0] < q[2] && box[2] > q[0] && box[1] < q[3] && box[3] > q[1])) continue;
+        placed.push(box);
+        let el = reachLabelEls[shown];
+        if (!el) {
+          el = document.createElement("span");
+          labelLayer.appendChild(el);
+          reachLabelEls.push(el);
+        }
+        if (el.textContent !== r.text) el.textContent = r.text;
+        if (el.className !== r.cls) el.className = r.cls;
+        el.style.display = "";
+        el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+        shown++;
+      }
+      for (let i = shown; i < reachLabelEls.length; i++) reachLabelEls[i]!.style.display = "none";
+    }
     if (dotLabelAt) {
       const cam = camera.position;
       if (dotLabelAt.dot(cam) < 1.0) dotLabel.style.display = "none";
@@ -572,7 +741,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
     },
     setOverlays(o) {
       for (const child of [...overlayGroup.children]) {
-        if (child === moveGroup || child === routeGroup || child === intelGroup) continue;
+        if (child === moveGroup || child === routeGroup || child === intelGroup || child === reachGroup) continue;
         overlayGroup.remove(child);
         (child as THREE.Line).geometry.dispose();
       }
@@ -648,6 +817,52 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       dotGeom.attributes["position"]!.needsUpdate = true;
       dotGeom.attributes["color"]!.needsUpdate = true;
       dotGeom.computeBoundingSphere();
+      flights = [];
+      for (const d of list) {
+        if (!d.svg || flights.length >= MAX_FLIGHT_ICONS) continue;
+        flights.push({
+          at: latLonToVec(d.lat, d.lon, 1.0025),
+          ahead: d.next ? latLonToVec(d.next.lat, d.next.lon, 1.0025) : null,
+          svg: formationIcon(d.svg, d.count ?? 1, d.kind === "missile" ? "missile" : "aircraft"),
+          cls: `flight-icon side-${d.side.toLowerCase()}${d.kind === "missile" ? " missile" : ""}${d.selected ? " selected" : ""}${d.id ? " clickable" : ""}`,
+          id: d.id ?? "",
+        });
+      }
+      // Reach rings: the shape for each radius is made once, then turned so its centre sits on the flight.
+      let used = 0;
+      reachLabels = [];
+      for (const d of list) {
+        if (!d.rings?.length || d.kind === "missile") continue;
+        const at = latLonToVec(d.lat, d.lon, 1);
+        for (const r of d.rings) {
+          if (used >= MAX_REACH_RINGS) break;
+          let ln = reachLines[used];
+          if (!ln) {
+            ln = new THREE.Line(undefined, REACH_MATS.sensor);
+            ln.frustumCulled = false;
+            reachGroup.add(ln);
+            reachLines.push(ln);
+          }
+          const km = Math.max(1, Math.round(r.radiusM / 1000));
+          let shape = reachShapes.get(km);
+          if (!shape) reachShapes.set(km, (shape = reachShape(km)));
+          ln.geometry = shape;
+          ln.material = d.selected ? REACH_SELECTED_MATS[r.kind === "weapon" ? d.side : r.kind] : REACH_MATS[r.kind === "weapon" ? d.side : r.kind];
+          ln.quaternion.setFromUnitVectors(UP, at);
+          ln.visible = true;
+          used++;
+          // The label sits on the ring's northern edge.
+          reachLabels.push({
+            at: latLonToVec(Math.min(89.9, d.lat + (km / EARTH_KM) * (180 / Math.PI)), d.lon, 1),
+            center: at,
+            text: r.label,
+            cls: `reach-label ${r.kind === "weapon" ? `side-${d.side.toLowerCase()}` : r.kind}${d.selected ? " selected" : ""}`,
+          });
+        }
+      }
+      for (let i = used; i < reachLines.length; i++) reachLines[i]!.visible = false;
+      // The selected flight's labels win when labels would overlap.
+      reachLabels.sort((a, b) => Number(b.cls.endsWith("selected")) - Number(a.cls.endsWith("selected")));
       if (label) {
         dotLabel.textContent = label.label!;
         dotLabelAt = latLonToVec(label.lat, label.lon, 1);
@@ -662,7 +877,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         (child as THREE.Line).geometry.dispose();
       }
       for (const r of rings) {
-        const mat = r.kind === "danger" ? DANGER_MAT : r.kind === "error" ? ERROR_MAT : r.kind === "frame" ? FRAME_MAT : r.kind === "target" ? TARGET_MAT : SENSOR_MAT;
+        const mat = r.kind === "danger" ? DANGER_MAT : r.kind === "error" ? ERROR_MAT : r.kind === "frame" ? FRAME_MAT : r.kind === "target" ? TARGET_MAT : r.kind === "jam" ? JAM_MAT : SENSOR_MAT;
         const ln = line(rangeRing(r.center, r.radiusM, r.radiusM > 50_000 ? 180 : 72), mat);
         if (mat instanceof THREE.LineDashedMaterial) ln.computeLineDistances();
         intelGroup.add(ln);
@@ -709,25 +924,64 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         moveGroup.remove(child);
         (child as THREE.Line).geometry.dispose();
       }
-      for (const l of moveLabels) l.el.remove();
       moveLabels.length = 0;
+      const keep = new Set<string>();
       for (const m of moves) {
-        const inv = inverse(m.from, m.to);
-        const n = Math.max(8, Math.ceil(inv.distanceM / 20_000));
+        // The route, leg by leg (one leg for a straight move), drawn along the curve of the Earth.
+        const path = m.path && m.path.length >= 2 ? m.path : [m.from, m.to];
+        const legs: { from: LatLon; inv: ReturnType<typeof inverse>; start: number }[] = [];
         const pts: LatLon[] = [];
-        for (let i = 0; i <= n; i++) pts.push(direct(m.from, inv.initialBearingDeg, (inv.distanceM * i) / n));
+        let total = 0;
+        for (let k = 1; k < path.length; k++) {
+          const inv = inverse(path[k - 1]!, path[k]!);
+          legs.push({ from: path[k - 1]!, inv, start: total });
+          total += inv.distanceM;
+          const n = Math.max(2, Math.ceil(inv.distanceM / 20_000));
+          for (let i = k === 1 ? 0 : 1; i <= n; i++) pts.push(direct(path[k - 1]!, inv.initialBearingDeg, (inv.distanceM * i) / n));
+        }
         const ln = line(pts, m.side === "A" ? MOVE_A_MAT : MOVE_B_MAT);
         ln.computeLineDistances();
         moveGroup.add(ln);
         if (!m.label) continue; // groups at sea: their own marker moves, so no extra label
-        const at = direct(m.from, inv.initialBearingDeg, inv.distanceM * m.progress);
-        const el = document.createElement("span");
-        el.className = `move-dot side-${m.side.toLowerCase()}`;
-        el.title = m.label;
-        el.textContent = m.label;
-        labelLayer.appendChild(el);
-        moveLabels.push({ el, at: latLonToVec(at.lat, at.lon, 1) });
+        const done = total * m.progress;
+        let leg = legs[0]!;
+        for (const l of legs) if (l.start <= done) leg = l;
+        const into = Math.min(leg.inv.distanceM, done - leg.start);
+        const at = direct(leg.from, leg.inv.initialBearingDeg, into);
+        const key = `${m.svg ? "icon" : "dot"}:${m.id}`;
+        keep.add(key);
+        let el = moveEls.get(key);
+        if (!el) {
+          el = document.createElement("span");
+          el.dataset["id"] = m.id;
+          if (m.svg) {
+            // Opens on press, not on release: the icon moves while the clock runs and could slip away before the release.
+            el.addEventListener("pointerdown", (e) => {
+              e.stopPropagation();
+              if (e.button === 0) handlers.onUnitClick?.(m.id);
+            });
+            el.addEventListener("click", (e) => e.stopPropagation());
+          }
+          labelLayer.appendChild(el);
+          moveEls.set(key, el);
+        }
+        if (el.title !== m.label) el.title = m.label;
+        let ahead: THREE.Vector3 | null = null;
+        if (m.svg) {
+          const cls = `move-icon side-${m.side.toLowerCase()}${m.selected ? " selected" : ""}`;
+          if (el.className !== cls) el.className = cls;
+          const html = formationIcon(m.svg, m.count ?? 1, "aircraft");
+          if (el.dataset["svg"] !== html) { el.innerHTML = html; el.dataset["svg"] = html; }
+          const nx = direct(leg.from, leg.inv.initialBearingDeg, Math.min(leg.inv.distanceM, into + 50_000));
+          ahead = latLonToVec(nx.lat, nx.lon, 1);
+        } else {
+          const cls = `move-dot side-${m.side.toLowerCase()}`;
+          if (el.className !== cls) el.className = cls;
+          if (el.textContent !== m.label) el.textContent = m.label;
+        }
+        moveLabels.push({ el, at: latLonToVec(at.lat, at.lon, 1), ahead });
       }
+      for (const [key, el] of moveEls) if (!keep.has(key)) { el.remove(); moveEls.delete(key); }
       dirty = true;
     },
     dispose(): void {
@@ -739,6 +993,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       observer.disconnect();
       controls.dispose();
       renderer.domElement.removeEventListener("wheel", onWheel);
+      labelLayer.removeEventListener("wheel", onWheel);
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
@@ -775,6 +1030,51 @@ const DRAFT_MAT = new THREE.LineDashedMaterial({ color: 0xffe08a, dashSize: 0.00
 const DOT_A = new THREE.Color(0x8fc1ff), DOT_B = new THREE.Color(0xff9a88), DOT_TANKER = new THREE.Color(0x9be7c4);
 const DOT_MISSILE_A = new THREE.Color(0xd8ecff), DOT_MISSILE_B = new THREE.Color(0xffc04a), DOT_SELECTED = new THREE.Color(0xffe08a);
 
+/** Reach rings: weapons in the side's icon colour, jamming green, sensors cyan; the selected flight's brighter, its weapon ring yellow. */
+const MAX_REACH_RINGS = 400;
+const EARTH_KM = 6371;
+const OVERLAY_R = 1.0015;
+const UP = new THREE.Vector3(0, 1, 0);
+const reachMat = (color: number, opacity: number) =>
+  new THREE.LineDashedMaterial({ color, dashSize: 1, gapSize: 0.8, transparent: true, opacity, depthWrite: false });
+// Weapon rings take the colour of the aircraft icons, which stands out on both coalitions' fills.
+const REACH_COLORS = { A: 0xd6e8ff, B: 0xffc4b8, jam: 0x6fe3a0, sensor: 0x9ef0ff } as const;
+type ReachKey = keyof typeof REACH_COLORS;
+const REACH_MATS = Object.fromEntries(
+  Object.entries(REACH_COLORS).map(([k, c]) => [k, reachMat(c, 0.85)]),
+) as Record<ReachKey, THREE.LineDashedMaterial>;
+const REACH_SELECTED_MATS = {
+  ...(Object.fromEntries(Object.entries(REACH_COLORS).map(([k, c]) => [k, reachMat(c, 1)])) as Record<ReachKey, THREE.LineDashedMaterial>),
+  A: reachMat(0xffe08a, 1),
+  B: reachMat(0xffe08a, 1),
+};
+
+/**
+ * A circle of the given radius around the north pole of a unit sphere, as a closed line with dash
+ * distances. Bigger rings get more dashes, but never fewer than 24 or more than 96, so a small bomb
+ * ring and a long-range missile ring both read as dashed at any zoom.
+ */
+function reachShape(radiusKm: number): THREE.BufferGeometry {
+  const a = Math.min(Math.PI * 0.999, radiusKm / EARTH_KM);
+  const n = 128;
+  const dashes = Math.max(24, Math.min(96, Math.round(radiusKm / 6)));
+  const pos = new Float32Array((n + 1) * 3);
+  const dist = new Float32Array(n + 1);
+  for (let i = 0; i <= n; i++) {
+    const f = (i / n) * Math.PI * 2;
+    // At the overlay layer's height (as line() draws), so the country fills don't hide it.
+    pos[i * 3] = OVERLAY_R * Math.sin(a) * Math.cos(f);
+    pos[i * 3 + 1] = OVERLAY_R * Math.cos(a);
+    pos[i * 3 + 2] = OVERLAY_R * Math.sin(a) * Math.sin(f);
+    dist[i] = (i / n) * dashes * 1.8;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  g.setAttribute("lineDistance", new THREE.BufferAttribute(dist, 1));
+  g.computeBoundingSphere();
+  return g;
+}
+
 /** A soft round dot, so mission markers are circles rather than squares. */
 function dotTexture(): THREE.Texture {
   const c = document.createElement("canvas");
@@ -794,6 +1094,8 @@ const ERROR_MAT = new THREE.LineDashedMaterial({ color: 0xffb0a0, dashSize: 0.00
 const SENSOR_MAT = new THREE.LineDashedMaterial({ color: 0x9ef0ff, dashSize: 0.002, gapSize: 0.0015 });
 const TARGET_MAT = new THREE.LineBasicMaterial({ color: 0xffe08a });
 const FRAME_MAT = new THREE.LineDashedMaterial({ color: 0xd9b8ff, dashSize: 0.002, gapSize: 0.0015 });
+/** How far a jamming aircraft's jamming reaches. */
+const JAM_MAT = new THREE.LineBasicMaterial({ color: 0x6fe3a0, transparent: true, opacity: 0.8 });
 
 /** A soft white blob for cloud patches. */
 function cloudTexture(): THREE.Texture {
@@ -811,7 +1113,19 @@ function cloudTexture(): THREE.Texture {
   return t;
 }
 
-const BASE_NUDGES: readonly (readonly [number, number])[] = [[0, 0], [21, 0], [-21, 0], [0, 21], [0, -21], [21, 21], [-21, -21]];
+/** Where a base goes when its own place is taken, in steps of about its own size. */
+const BASE_NUDGES: readonly (readonly [number, number])[] = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1]];
+/** Ships of your own may go further, so two carriers in one port still show as two icons. */
+const SHIP_NUDGES: readonly (readonly [number, number])[] = [
+  ...BASE_NUDGES, [1, -1], [-1, 1],
+  [2, 0], [-2, 0], [0, 2], [0, -2], [2, 1], [-2, -1], [2, -1], [-2, 1], [1, 2], [-1, -2], [1, -2], [-1, 2], [2, 2], [-2, -2], [2, -2], [-2, 2],
+];
+/** Escort icons around a group's main icon (pixels from its centre): a screen in front and to the sides. */
+const ESCORT_SLOTS: readonly (readonly [number, number])[] = [[-25, 15], [25, 15], [0, -28], [-28, -12], [28, -12], [0, 29]];
+const ESCORT_HALF = 10;
+/** Half the size of a group with escorts, for keeping markers apart. */
+const FORMATION_HALF = 40;
+const attr = (t: string) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const RING_MAT = new THREE.LineBasicMaterial({ color: 0xffc857 });
 const MEASURE_MAT = new THREE.LineBasicMaterial({ color: 0x9ef0ff });
 const MOVE_A_MAT = new THREE.LineDashedMaterial({ color: 0x8fc1ff, dashSize: 0.004, gapSize: 0.003 });
