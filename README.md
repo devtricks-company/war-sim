@@ -271,8 +271,9 @@ over a base of its own side (`wayRound`): on the way out, to a new target and on
 estimate). From Sigonella it can stay about 10 hours over the Gulf of Oman; moved to Al Dhafra, all day.
 
 **Watches at sea.** "1 Find targets", Surveillance, suggests a watch off the nearest enemy naval base, and
-"Watch another place" works on water. Only such drones keep a watch at sea; over land the other aircraft do.
-A computer that has them keeps one out there too, so ships a player sails for the other side can be found.
+"Watch another place" works on water. Only such drones, and since engine 0.33.0 the P-8A (next section), keep a
+watch at sea; over land the other aircraft do. A computer that has them keeps one out there too, so ships a player
+sails for the other side can be found.
 
 **On the screen** (`src/ui/SeaPatrol.tsx`). The drawer has its sensors, the close look, its kit, crew, size
 and engine. For a flight it says what it is doing, its height, how far each sensor reaches now, and which
@@ -286,6 +287,55 @@ out to attack ships (next section), so there is something to find at sea in ever
 
 **Balance.** Unchanged over 48 test wars of 3 days: the scripted player wins 26 (26 before), computer against
 computer 31 (30 before). The 7-day war: computer against computer 12 of 16 (10 before).
+
+## The P-8A Poseidon (engine 0.33.0)
+
+Jay asked for it on 25 Dec 2026, with a specification sheet: a sea patrol aircraft made from the Boeing 737-800,
+for hunting submarines and ships and for reconnaissance. The figures are in the catalogue with their sources
+(`p-8a` in `src/data/equipment/aircraft.ts`). It searches the sea by the same rules as the Triton
+(`src/sim/seapatrol.ts`, the `seaPatrol` field now works for aircraft too); its armed patrols are in
+`src/sim/seahunt.ts`, with their game values in `HUNT_RULES`. Any aircraft with these fields and an anti-ship
+missile in `loadouts.ts` gets the same rules, on either side.
+
+**Three things to do with it** (Mission, next to the unit at its base):
+
+1. **Search.** Its AN/APY-10 radar finds enemy ships within 463 km (250 nautical miles) from 12.5 km up, and tells
+   what they are within 200 km (estimate). Its receivers hear radars within 300 km (estimate). "Go down to look"
+   takes it to 1 km (estimate) for its MX-20 camera. It has no laser. A search never fires.
+2. **Armed patrol.** It searches and carries 4 AGM-84 Harpoons. The crew works by itself:
+   - It goes after enemy ships that are found within 463 km of its patrol point, to a place at sea from which its
+     missiles reach them, and goes on searching from there. On the way it keeps 60 km from enemy bases and off enemy land.
+   - It fires at warships only once it is sure what they are and while they are being tracked, from up to 124 km:
+     2 missiles for each warship, at most 4 at one group. Then it waits to see what they hit.
+   - It leaves small, fast boats to helicopters and fighters, but helps to find them (from 150 km).
+3. **Attack ships.** Click enemy ships at sea that you have found. It lets the missiles go about 99 km away. The
+   strike planner offers P-8As and Harpoons against ships at sea too.
+
+Two hits put a warship out of action, as with every weapon. The Harpoons (300 to 700 in all, an estimate) lie in the
+stores of the P-8As' bases; cargo aircraft can bring more.
+
+**How far and how long.** It cruises at 815 km/h. Its published radius of 2,222 km includes four hours over the point,
+so the game counts its fuel from its ferry range of 7,500 km instead (`ferryRangeKm`, `fuelRangeKm`): that gives
+those four hours with fuel to spare. Longer flights take a tanker along. Over one place it stays 10 hours at
+most (estimate), because its crew of nine is on board; the crews rest like others. On its way to a new base it lands to refuel.
+
+**Where they are.** Prince Sultan (4), Diego Garcia (2, seen on 24 Oct 2026), Sigonella (3), Kadena (6), and two new
+home bases: Jacksonville (25) and Whidbey Island (20). All but Diego Garcia are estimates. From Sigonella the Gulf is
+too far without flying over enemy countries; move them closer first.
+
+**Watches and the computer.** Standing watches at sea use Tritons and P-8As, whichever is there soonest and stays
+longest. The game does not send a P-8A over enemy land by itself. A computer that has P-8As keeps one on armed patrol
+off an enemy naval base.
+
+**On the screen** (`src/ui/SeaPatrol.tsx`). The drawer has its sensors, weapons, crew and size. For a flight it shows the
+Harpoons left, each shot and what it hit. The map draws a ring for the reach of the missiles beside those of the radar.
+
+**Not in the game: submarines.** Its first job is to hunt them, with 129 sonobuoys, Mk 54 torpedoes and depth
+charges. The drawer lists them as "not used yet". Naval mines are not in the game either. Its own protection (flares,
+jammers) does not count: air defence that reaches 12.5 km shoots it down easily.
+
+**Balance.** A little easier for the US side than before. 48 test wars with a computer defender: the attacker wins 22 with the simple test
+player (22 before) and 34 as the computer (31 before). In the 7-day war the computer attacker wins 29 of 32 (25 before).
 
 ## Fast attack boats (engine 0.32.0)
 
@@ -326,7 +376,7 @@ at sea, then choose who goes.
   80% of their range.
 
 **How boats are found.** They lie low in the water. Warships see them from about 25 km, their helicopters from
-about 60 km, sea patrol drones from 150 km (real ships: 500), the coast watch from 40 km. The other side
+about 60 km, sea patrol drones and aircraft from 150 km (real ships: 460 to 500), the coast watch from 40 km. The other side
 sees "Fast attack boats", or "Small boats without an AIS signal", never which flotilla it is.
 
 **How they are stopped**, all by itself, every five minutes:

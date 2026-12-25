@@ -13,7 +13,7 @@ export const BASE_KIND: Record<string, string> = {
   command: "Command centre", nuclear: "Nuclear site", oil: "Oil and gas site",
 };
 
-const CAP_ICON: Record<CapabilityId, string> = { strike: "🎯", guard: "✈", fire: "🚀", defend: "🛡", warn: "📡", see: "👁", sea: "🌊", listen: "👂", jam: "📶", refuel: "⛽", airlift: "📦", space: "🛰", launches: "🔥", boats: "🚤" };
+const CAP_ICON: Record<CapabilityId, string> = { strike: "🎯", guard: "✈", fire: "🚀", defend: "🛡", warn: "📡", see: "👁", sea: "🌊", listen: "👂", jam: "📶", refuel: "⛽", airlift: "📦", space: "🛰", launches: "🔥", boats: "🚤", sink: "🚢" };
 
 /**
  * The base drawer: opens on the left when one of your side's bases is clicked. A photo of the real

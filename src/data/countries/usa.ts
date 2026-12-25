@@ -38,6 +38,13 @@ const NAVY_DEC = "https://news.usni.org/2026/12/18/fulfill-the-demands-of-our-co
 /** Where the Tritons are: the loss of one and the size of the fleet, and the flight of another to Sicily. */
 const TRITON_APR = "https://www.stripes.com/theaters/middle_east/2026-04-17/drone-persian-gulf-navy-triton-sigonella-21404402.html";
 const TRITON_DEC = "https://www.itamilradar.com/2026/12/12/us-navy-mq-4c-triton-approaches-sigonella-after-transatlantic-flight-from-jacksonville/";
+/** Where the P-8As are (added 25 Dec 2026, Jay asked). */
+const P8_PSAB = "https://x.com/EGYOSINT/status/2065187601896947771";
+const P8_DIEGO = "https://www.meforum.org/mef-reports/out-of-range-poised-to-strike-mapping-americas-force-posture-against-iran";
+const P8_SIG = "https://www.dvidshub.net/image/10155067";
+const P8_KADENA = "https://www.dvidshub.net/news/562418/vp-26-arrives-us-7th-fleet-routine-operations";
+const P8_WINGS = "https://www.scramble.nl/military-news/us-navy-plans-to-shift-active-vp-squadrons-to-reserve";
+const HARPOON_NEW = "https://www.navy.mil/Press-Office/News-Stories/display-news/Article/4582449/navy-completes-final-deliveries-of-300-harpoon-missiles/";
 /** The day the pages about radar and missile-warning satellites were read. */
 const ISR_READ = "2026-12-25";
 /** Today's split of a reported total between bases. */
@@ -90,6 +97,8 @@ export const USA: CountryForces = {
     { id: "eielson", name: "Eielson Air Force Base, Alaska (F-35A)", lat: 64.666, lon: -147.101, kind: "air", source: OA("PAEI") },
     { id: "fort-bliss", name: "Fort Bliss (Army air defence)", lat: 31.813, lon: -106.422, kind: "army", source: W("Fort_Bliss") },
     { id: "mayport", name: "Naval Station Mayport (home of the Tritons)", lat: 30.392, lon: -81.424, kind: "air", source: OA("KNRB") },
+    { id: "jacksonville", name: "Naval Air Station Jacksonville (P-8A)", lat: 30.236, lon: -81.681, kind: "air", source: OA("KNIP") },
+    { id: "whidbey-island", name: "Naval Air Station Whidbey Island (P-8A)", lat: 48.352, lon: -122.656, kind: "air", source: OA("KNUW") },
     { id: "norfolk", name: "Naval Station Norfolk", lat: 36.946, lon: -76.313, kind: "naval", source: W("Naval_Station_Norfolk") },
     { id: "san-diego", name: "Naval Base San Diego", lat: 32.684, lon: -117.129, kind: "naval", source: W("Naval_Base_San_Diego") },
     { id: "pearl-harbor", name: "Joint Base Pearl Harbor-Hickam, Hawaii", lat: 21.355, lon: -157.95, kind: "naval", source: W("Joint_Base_Pearl_Harbor\u2013Hickam") },
@@ -167,6 +176,9 @@ export const USA: CountryForces = {
     { id: "rc135", name: "RC-135 Rivet Joint", equipment: "rc-135", base: "al-udeid", count: r(2, 4, W("Boeing_RC-135"), { estimate: true }) },
     { id: "u2", name: "U-2S", equipment: "u-2s", base: "al-dhafra", count: r(2, 4, W("Lockheed_U-2"), { estimate: true }) },
     { id: "triton", name: "MQ-4C Triton detachment (Sigonella)", equipment: "mq-4c", base: "sigonella", count: r(1, 3, TRITON_DEC, { estimate: true, date: ISR_READ, note: "A detachment of VUP-19 that has flown over the Gulf from Sicily since its stay at Al Dhafra ended in May 2026. One was lost over the Gulf on 9 Apr 2026; another arrived on 12 Dec 2026. The number is not published" }) },
+    { id: "p8-psab", name: "P-8A Poseidon detachment (Prince Sultan)", equipment: "p-8a", base: "prince-sultan", count: r(2, 6, P8_PSAB, { estimate: true, date: ISR_READ, note: "Game estimate: 4 or 5 were at Isa Air Base in Bahrain until the start of Jul 2026 (@EGYOSINT, 12 Jul 2026) and one moved to Prince Sultan in Jun; where they are now is not published" }) },
+    { id: "p8-diego", name: "P-8A Poseidon detachment (Diego Garcia)", equipment: "p-8a", base: "diego-garcia", count: n(2, P8_DIEGO, { date: ISR_READ, note: "Two seen on a satellite photo of 24 Oct 2026" }) },
+    { id: "p8-sig", name: "P-8A Poseidon detachment (Sigonella)", equipment: "p-8a", base: "sigonella", count: r(2, 4, P8_SIG, { estimate: true, date: ISR_READ, note: "A detachment flies from Sicily over the Mediterranean; the number is not published" }) },
     { id: "rq4", name: "RQ-4B Global Hawk", equipment: "rq-4b", base: "al-dhafra", count: r(2, 4, W("Northrop_Grumman_RQ-4_Global_Hawk"), { estimate: true }) },
     { id: "mq9", name: "MQ-9A Reaper", equipment: "mq-9a", base: "ali-al-salem", count: dec(10, 20, LOSSES, "Game estimate: about 50 MQ-9s were lost in the war, 8 US drones in Nov 2026 alone; replacements keep arriving") },
     // Bombers
@@ -205,6 +217,8 @@ export const USA: CountryForces = {
     { id: "ddg-sandiego", name: "Pacific Fleet destroyers (San Diego)", equipment: "arleigh-burke", base: "san-diego", count: est(6, 10, W("Naval_Base_San_Diego"), "Game estimate: destroyers ready to sail, not counting ones in repair") },
     { id: "ddg-pearl", name: "Pacific Fleet destroyers (Pearl Harbor)", equipment: "arleigh-burke", base: "pearl-harbor", count: est(4, 8, W("Joint_Base_Pearl_Harbor\u2013Hickam"), "Game estimate: destroyers ready to sail") },
     { id: "triton-home", name: "VUP-19 Triton squadron", equipment: "mq-4c", base: "mayport", count: r(4, 8, TRITON_APR, { estimate: true, date: ISR_READ, note: "The Navy had about 20 Tritons in Apr 2026, some still in test or training; how many are ready at Mayport is not published" }) },
+    { id: "p8-jax", name: "P-8A Poseidon squadrons (Jacksonville)", equipment: "p-8a", base: "jacksonville", count: r(20, 30, P8_WINGS, { estimate: true, date: ISR_READ, note: "Six squadrons and the training squadron, of about 136 P-8As in all; how many are at home and ready is not published" }) },
+    { id: "p8-whidbey", name: "P-8A Poseidon squadrons (Whidbey Island)", equipment: "p-8a", base: "whidbey-island", count: r(15, 25, P8_WINGS, { estimate: true, date: ISR_READ, note: "Six squadrons and one of the reserve; how many are at home and ready is not published" }) },
     { id: "triton-guam", name: "MQ-4C Triton detachment (Guam)", equipment: "mq-4c", base: "andersen", count: r(1, 3, TRITON_APR, { estimate: true, date: ISR_READ, note: "On Guam since 2020 for the Pacific" }) },
     { id: "b52-guam", name: "B-52H bomber rotation (Guam)", equipment: "b-52h", base: "andersen", count: est(4, 6, W("Andersen_Air_Force_Base"), "Bombers rotate through Guam") },
     { id: "cvn77", name: "USS George H.W. Bush", equipment: "nimitz", base: "bush-csg", count: n(1, FLEET_DEC, { date: DEC }) },
@@ -273,6 +287,7 @@ export const USA: CountryForces = {
     { id: "cvn74", name: "USS John C. Stennis", equipment: "nimitz", base: "stennis-csg", count: n(1, STENNIS_NOV, { date: DEC, note: "No air wing while in overhaul" }) },
     { id: "cvn79", name: "USS John F. Kennedy", equipment: "ford", base: "kennedy-csg", count: n(1, JFK, { date: DEC, note: "Not yet handed to the Navy; no air wing" }) },
     { id: "f35-kadena", name: "Fighter rotation (Kadena)", equipment: "f-35a", base: "kadena", count: est(12, 24, W("Kadena_Air_Base"), "F-15C/D left in 2024-25; fighters now rotate through Kadena") },
+    { id: "p8-kadena", name: "P-8A Poseidon squadron (Kadena)", equipment: "p-8a", base: "kadena", count: r(4, 8, P8_KADENA, { estimate: true, date: ISR_READ, note: "A squadron from home is always there in turn (VP-26 came on 1 Apr 2026); the number is not published" }) },
     { id: "kc135-kadena", name: "KC-135R tankers (Kadena)", equipment: "kc-135r", base: "kadena", count: est(12, 15, W("Kadena_Air_Base")) },
     { id: "f16-misawa", name: "F-16CM Wild Weasel wing (Misawa)", equipment: "f-16cj", base: "misawa", count: est(36, 44, W("Misawa_Air_Base")) },
     { id: "f16-osan", name: "F-16 squadron (Osan)", equipment: "f-16", base: "osan", count: est(18, 24, W("Osan_Air_Base")) },
@@ -291,6 +306,7 @@ export const USA: CountryForces = {
     { equipment: "gbu-57", count: r(5, 15, W("GBU-57A/B_MOP"), { estimate: true, date: DEC, note: WARUSE }) },
     { equipment: "gbu-31", count: r(10000, 30000, W("GBU-31"), { estimate: true }) },
     { equipment: "agm-88", count: r(1000, 3000, W("AGM-88_HARM"), { estimate: true }) },
+    { equipment: "harpoon", count: r(300, 700, HARPOON_NEW, { estimate: true, date: ISR_READ, note: "Game estimate: the number of missiles for aircraft in US stores is not published; the 300 built in the last contract (Apr 2026) went mainly to other countries" }) },
     { equipment: "gbu-39", count: r(4000, 10000, W("GBU-39_Small_Diameter_Bomb"), { estimate: true, date: WEASEL_READ, note: `${WARUSE}; more than 17,000 built for all buyers` }) },
     { equipment: "gbu-38", count: r(10000, 30000, W("Joint_Direct_Attack_Munition"), { estimate: true, date: WEASEL_READ, note: "Game estimate: 550,000 JDAM kits of all sizes built by Jan 2024" }) },
     { equipment: "mald", count: r(1000, 3000, W("ADM-160_MALD"), { estimate: true, date: "2026-12-24", note: `${WARUSE}; the 1,000th MALD-J was delivered in May 2014 and production went on; MALD wreckage was found in Iran in Sep 2026` }) },
@@ -309,6 +325,7 @@ export const USA: CountryForces = {
     "About 200 tankers in Europe and the Middle East: aircraft can reach anywhere in Iran.",
     "Photo and radar satellites, U-2s, RC-135s and drones: the best picture of the battlefield by far.",
     "MQ-4C Tritons search the sea for a day at a time, 500 km all around them.",
+    "P-8A Poseidons search the sea too, and sink ships with Harpoon missiles from more than 100 km away.",
     "Missile-warning satellites (SBIRS) see every ballistic missile launch, and roughly where it came from.",
     "Ship-based SM-3 and SM-6 add a layer of missile defence that can move.",
     "The GBU-57 is the only bomb able to reach Fordow.",

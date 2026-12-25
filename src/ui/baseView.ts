@@ -1,5 +1,5 @@
 import { EQUIPMENT_BY_ID, PHOTOS, basePhotos, photoAtBase, photoOfCountry, loadsFor, sideOf, type BasePhoto, type Equipment, type Photo, type WarSetup } from "../data";
-import { BASE_PARTS, DEFENCE_RULES, busyCount, canScramble, damageSummary, depotList, isFlotilla, raidArms, unitsAt, weaponsFor, type DBase, type DUnit, type World } from "../sim";
+import { BASE_PARTS, DEFENCE_RULES, antiShipLoad, busyCount, canScramble, damageSummary, depotList, isFlotilla, raidArms, seaPatrolOf, unitsAt, watchLimitH, weaponsFor, type DBase, type DUnit, type World } from "../sim";
 import { inverse } from "../shared";
 import { baseSide, visibleSides } from "./deployView";
 
@@ -83,6 +83,7 @@ export function keyFact(e: Equipment): string {
   switch (e.kind) {
     case "aircraft": {
       const role = ROLE[e.role] ?? e.role;
+      if (e.seaPatrol) return `${role} · finds ships within ${km(e.seaPatrol.radar.shipKm.value)}${antiShipLoad(e.id) ? ", sinks them with missiles" : ""}`;
       if (e.fuelOffloadKg) return `${role} · gives ${n0(e.fuelOffloadKg.value / 1000)} t of fuel`;
       if (e.payloadKg) return `${role} · carries ${n0(e.payloadKg.value / 1000)} t`;
       if (e.sensorRangeKm && e.role !== "fighter" && e.role !== "strike") return `${role} · sees ${km(e.sensorRangeKm.value)}`;
@@ -147,7 +148,7 @@ export function inventory(w: World, bases: readonly DBase[]): Item[] {
   return [...items.values()].sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || own(a) - own(b) || b.count - a.count || (a.key < b.key ? -1 : 1));
 }
 
-export type CapabilityId = "strike" | "guard" | "fire" | "defend" | "warn" | "see" | "sea" | "listen" | "jam" | "refuel" | "airlift" | "space" | "launches" | "boats";
+export type CapabilityId = "strike" | "guard" | "fire" | "defend" | "warn" | "see" | "sea" | "listen" | "jam" | "refuel" | "airlift" | "space" | "launches" | "boats" | "sink";
 export interface Capability {
   id: CapabilityId;
   title: string;
@@ -175,7 +176,7 @@ export function capabilities(w: World, bases: readonly DBase[]): Capability[] {
 
   // Strike: aircraft with a weapon this base holds, as far as they fly plus as far as the weapon does.
   const strikers = units.flatMap(({ u, e }) => {
-    if (e.kind !== "aircraft") return [];
+    if (e.kind !== "aircraft" || antiShipLoad(e.id)) return [];
     const ready = loadsFor(e.id).filter((l) => (w.depots[u.base]?.[u.country]?.[l.weapon] ?? 0) > 0);
     if (ready.length === 0) return [];
     const reach = Math.max(...ready.map((l) => { const m = EQUIPMENT_BY_ID.get(l.weapon); return e.combatRadiusKm.value + (m?.kind === "missile" ? m.rangeKm.value : 0); }));
@@ -184,6 +185,16 @@ export function capabilities(w: World, bases: readonly DBase[]): Capability[] {
   if (strikers.length > 0) {
     const n = strikers.reduce((s, x) => s + x.u.count, 0);
     out.push({ id: "strike", title: "Strike from the air", text: `${plural(n, "aircraft", "aircraft")} can hit targets up to ${km(Math.max(...strikers.map((x) => x.reach)))} away without a tanker`, by: names(strikers) });
+  }
+
+  // Sea patrol aircraft with anti-ship missiles in the store.
+  const hunters = units.flatMap(({ u, e }) => {
+    const load = antiShipLoad(e.id), n = load ? w.depots[u.base]?.[u.country]?.[load.weapon] ?? 0 : 0;
+    return e.kind === "aircraft" && load && n > 0 ? [{ u, e, n, reach: e.combatRadiusKm.value + load.rangeKm, name: EQUIPMENT_BY_ID.get(load.weapon)!.name }] : [];
+  });
+  if (hunters.length > 0) {
+    const x = hunters[0]!;
+    out.push({ id: "sink", title: "Sink ships", text: `${n0(x.n)} × ${x.name} here, against ships at sea up to ${km(Math.max(...hunters.map((y) => y.reach)))} away without a tanker`, by: names(hunters) });
   }
 
   // Fighters: patrols, and scrambles against slow threats (the game's own rule for how many are on alert).
@@ -237,11 +248,11 @@ export function capabilities(w: World, bases: readonly DBase[]): Capability[] {
   const warn = some((e) => (e.kind === "radar" ? e.rangeKm.value : e.kind === "aircraft" && e.role === "awacs" ? e.sensorRangeKm?.value ?? null : null));
   if (warn.length > 0) out.push({ id: "warn", title: "Watch the sky", text: `Radar sees aircraft or missiles out to ${km(max(warn))}`, by: names(warn) });
 
-  const see = some((e) => ((e.kind === "drone" && e.role !== "one-way-attack") || (e.kind === "aircraft" && e.role === "isr") ? e.sensorRangeKm?.value ?? null : null));
+  const see = some((e) => ((e.kind === "drone" && e.role !== "one-way-attack") || (e.kind === "aircraft" && (e.role === "isr" || e.role === "maritime")) ? e.sensorRangeKm?.value ?? null : null));
   if (see.length > 0) out.push({ id: "see", title: "Find targets", text: `Cameras and radar find targets on the ground up to ${km(max(see))} from the aircraft`, by: names(see) });
 
-  const sea = some((e) => (e.kind === "drone" ? e.seaPatrol?.radar.shipKm.value ?? null : null));
-  if (sea.length > 0) out.push({ id: "sea", title: "Search the sea", text: `Radar finds ships at sea up to ${km(max(sea))} from the drone, for a day at a time`, by: names(sea) });
+  const sea = some((e) => seaPatrolOf(e.id)?.radar.shipKm.value ?? null);
+  if (sea.length > 0) out.push({ id: "sea", title: "Search the sea", text: `Radar finds ships at sea up to ${km(max(sea))} around the aircraft, for up to ${Math.max(...sea.map((x) => watchLimitH(x.e.id)))} hours at a time`, by: names(sea) });
 
   const listen = some((e) => (e.kind === "aircraft" && (e.role === "sigint" || e.role === "electronic-attack") ? e.sensorRangeKm?.value ?? null : e.kind === "aircraft" || e.kind === "drone" ? e.listening?.rangeKm.value ?? null : null));
   if (listen.length > 0) out.push({ id: "listen", title: "Listen for radars", text: `Hears enemy radars up to ${km(max(listen))} away`, by: names(listen) });

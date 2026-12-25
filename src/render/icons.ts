@@ -267,6 +267,19 @@ const D: Record<string, Design> = {
     box(-4.2, 28.6, 4.2, 29.4, "dark"),
     ell(0, 29.0, 1.2, 1.2, "shade"),
   ] },
+  /** The P-8A: a 737 with two engines, raked wing tips, a refuelling receptacle, a weapons bay and missiles under the wings. */
+  p8: { len: 39.47, span: 37.64, parts: [
+    pair("fill", [1.7, 12.6], [15.9, 21.6], [18.82, 25.0], [18.1, 25.1], [15.4, 23.7], [6.6, 20.6], [1.7, 21.0]),
+    pair("fill", [1.2, 32.2], [7.15, 36.6], [7.15, 38.0], [1.0, 38.4]),
+    ...pod(4.85, 10.9, 16.0, 1.15),
+    // Harpoons on the four stations under the wings, noses ahead of the wing.
+    box(8.3, 14.4, 8.75, 18.6, "dark", true), box(11.0, 16.2, 11.45, 20.4, "dark", true),
+    half("fill", [0, 0], [0.8, 0.7], [1.4, 1.8], [1.75, 3.2], [1.88, 5.0], [1.88, 28.0], [1.5, 32.5], [0.9, 36.5], [0.4, 39.0], [0, 39.47]),
+    fin(28.5, 39.47, 0.22),
+    pair("dark", [0.3, 1.9], [1.25, 2.3], [1.25, 2.8], [0.3, 2.6]),
+    box(-0.35, 4.2, 0.35, 5.0, "dark"),
+    line([[-1.1, 22.6], [1.1, 22.6]]), line([[-1.1, 27.4], [1.1, 27.4]]),
+  ] },
   kc46: { len: 50.5, span: 48.1, parts: [
     pair("fill", [2.4, 17.5], [24.05, 30.8], [24.05, 32.4], [9.5, 27.0], [2.4, 27.5]),
     pair("fill", [1.7, 41.0], [9.3, 46.0], [9.3, 47.6], [1.4, 48.0]),
@@ -593,7 +606,7 @@ const BY_ID: Readonly<Record<string, string>> = {
   "tornado-ids": "tornado", "f-14a": "f14", "su-24mk": "su24", "mig-29": "mig29", "f-4e": "f4", "su-25": "su25",
   "b-2a": "b2", "b-52h": "b52", "b-1b": "b1",
   "kc-135r": "kc135", "rc-135": "rc135", "e-3": "e3", "kc-46a": "kc46", "a330-mrtt": "a330",
-  globaleye: "globaleye", "g550-eitam": "eitam", "c-17a": "c17", "c-5m": "c5", "e-2d": "e2", "u-2s": "u2",
+  globaleye: "globaleye", "g550-eitam": "eitam", "c-17a": "c17", "c-5m": "c5", "e-2d": "e2", "u-2s": "u2", "p-8a": "p8",
   "mq-9a": "mq9", "rq-4b": "rq4", "mq-4c": "rq4", "heron-tp": "twinboom", "hermes-900": "mq9", "wing-loong-2": "mq9", "shahed-129": "mq9", "mohajer-6": "twinboom",
   "shahed-136": "shahed", "shahed-238": "shahedjet", "samad-3": "mq9",
   nimitz: "carrier", ford: "ford", "america-lha": "lha", "wasp-lhd": "lha", "san-antonio-lpd": "lpd",

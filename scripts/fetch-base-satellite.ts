@@ -40,6 +40,7 @@ const PLACES: Record<string, [lat: number, lon: number]> = {
   "dhahran": [26.265, 50.152], "tabuk": [28.371, 36.625], "khamis": [18.297, 42.804], "taif": [21.485, 40.544],
   "riyadh": [24.69, 46.72], "ras-tanura": [26.706, 50.053], "abqaiq": [25.935, 49.666],
   "prince-hassan": [32.161, 37.149], caoc: [25.104, 51.336], "sigonella": [37.402, 14.922], "mayport": [30.392, -81.424],
+  "jacksonville": [30.234, -81.676], "whidbey-island": [48.35, -122.656],
   // The ports of Iran's fast attack boats, for a player who commands Iran.
   "jask": [25.65, 57.772], "bushehr-naval": [28.879, 50.838], "bandar-lengeh": [26.548, 54.885],
 };

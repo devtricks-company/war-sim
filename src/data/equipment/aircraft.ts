@@ -31,6 +31,20 @@ const U2 = {
 } as const;
 const u2 = (value: number, source: string, note?: string, estimate = false) => n(value, source, { date: U2.read, ...(note ? { note } : {}), ...(estimate ? { estimate } : {}) });
 
+/** The P-8A Poseidon (Jay asked, 25 Dec 2026, with a spec sheet): pages read that day. */
+const P8 = {
+  read: "2026-12-25",
+  wiki: W("Boeing_P-8_Poseidon"),
+  navy: "https://www.navy.mil/Resources/Fact-Files/Display-FactFiles/Article/2166300/p-8a-poseidon-multi-mission-maritime-aircraft-mma/",
+  maker: "https://www.boeing.com/content/dam/boeing/v2/products/p-8-poseidon/pdf/P-8-Product-Card-one-sheet.pdf",
+  radar: "https://militaryaerospace.com/sensors/article/55342826/raytheon-technologies-corp-navy-asks-rtx-for-airborne-radar-to-handle-anti-submarine-warfare-asw-and-surface-search-surveillance",
+  tester: "https://www.dote.osd.mil/Portals/97/pub/reports/FY2013/navy/2013p8aposeidon.pdf",
+  pilot: "https://www.twz.com/9137/15-questions-with-one-of-vp-5s-mad-foxes-on-flying-the-p-8-poseidon.md",
+  load: "https://theaviationist.com/2026/05/03/ioc-for-p-8a-poseidon-i3b2/",
+  pod: "https://theaviationist.com/2025/04/22/contract-p-8-advanced-survivability-pod/",
+} as const;
+const p8 = (value: number, source: string, note?: string, estimate = false) => n(value, source, { date: P8.read, ...(note ? { note } : {}), ...(estimate ? { estimate } : {}) });
+
 export const AIRCRAFT: Equipment[] = [
   {
     id: "f-35a", kind: "aircraft", name: "F-35A Lightning II", origin: "USA", role: "strike", carrier: false, signature: "stealth",
@@ -444,6 +458,54 @@ export const AIRCRAFT: Equipment[] = [
         { name: "Landing stall", does: "The wings float over the runway. About half a metre up the pilot stalls it on purpose, so that it drops onto its wheels.", source: U2.wiki },
         { name: "Wing-tip skids", does: "Titanium skids on which it tips over when it stops, until the crew puts the pogos back.", source: U2.wiki },
       ],
+    },
+  },
+  {
+    id: "p-8a", kind: "aircraft", name: "P-8A Poseidon", origin: "USA", role: "maritime", carrier: false, signature: "large",
+    summary: "The US Navy's sea patrol aircraft, built from the Boeing 737-800. It searches the sea hundreds of km around it by radar, listens for enemy radars, goes down to look closely, and sinks ships with Harpoon missiles. Its main job, hunting submarines, waits until submarines are in the game.",
+    sources: [P8.wiki, P8.navy, P8.maker],
+    maxSpeedKmh: p8(kn(490), P8.navy, "490 knots"),
+    cruiseSpeedKmh: p8(kn(440), P8.wiki, "440 knots"),
+    combatRadiusKm: p8(kn(1200), P8.maker, "1,200 nautical miles, with four hours of patrol over the point"),
+    ferryRangeKm: n(kn(4050), P8.wiki, { date: P8.read, range: [kn(4050), kn(4500)], note: "4,050 nautical miles in the description Jay gave, 4,500 on Wikipedia; the Pentagon's testers write \"over 4,000\"" }),
+    airRefuel: true,
+    sensorRangeKm: p8(100, P8.maker, "its radar maps the shore and land too (SAR); how far is not published, so the same as the Triton", true),
+    listening: {
+      name: "AN/ALQ-240 receivers (ESM)", where: "Around the body", source: P8.tester,
+      does: "Hear enemy radars without sending anything, tell the type and work out where they are.",
+      rangeKm: p8(300, P8.tester, "not published; the same as the Triton", true),
+    },
+    seaPatrol: {
+      heightKm: p8(12.5, P8.navy, "41,000 ft, the highest it can fly"),
+      climbMin: p8(25, P8.wiki, "not published; about what a Boeing 737-800 takes", true),
+      descendMin: p8(20, P8.wiki, "not published; about what a Boeing 737-800 takes", true),
+      radar: {
+        name: "AN/APY-10 radar", source: P8.radar,
+        does: "Finds ships in any weather, day and night, and even a submarine's periscope. For a ship it picked out, it draws a radar picture (ISAR) from the way the ship rolls, which tells the class.",
+        shipKm: p8(463, P8.radar, "250 nautical miles against ships"),
+        classKm: p8(200, P8.radar, "\"long-range\"; the distance is not published, so the same as the Triton", true),
+      },
+      camera: {
+        name: "MX-20 camera turret", source: P8.maker,
+        does: "Colour and heat camera with live video. It is used from low down, under the clouds, to see for certain what the radar found.",
+        lowKm: p8(1, P8.pilot, "crews go down to 200 ft (60 m) over the sea; the height for a look at a ship is not published", true),
+        rangeKm: p8(30, P8.maker, "not published; the same as the Triton", true),
+      },
+      maxWatchH: p8(10, P8.pilot, "one crew on board; flights of 10.5 hours and more are published", true),
+      crew: p8(9, P8.navy, "two pilots and seven at the screens in the cabin (third pilot, tactical coordinators, sensor operators, technician)"),
+      kit: [
+        { name: "129 sonobuoys", does: "Floating microphones that it drops to hear submarines: 96 in racks and 33 in rotary launchers. Not used yet: there are no submarines in the game.", source: P8.maker },
+        { name: "Mk 54 torpedoes", does: "Five fit in the bay behind the wings. A wing kit lets them glide down from up to 9 km. Not used yet, for the same reason; the same goes for its depth charges and naval mines.", source: P8.wiki },
+        { name: "11 weapon stations", does: "Five in the bay and six outside. The four under the wings take Harpoon anti-ship missiles.", source: P8.wiki },
+        { name: "AIS receiver and Link 16", does: "Tells merchant ships from others by their radio signal, and sends what it sees to ships and aircraft at once.", source: P8.maker },
+        { name: "Self-protection", does: "Warns of missiles, throws flares and jams their seekers. In the game it is still an easy target: stay away from air defence.", source: P8.pod },
+        { name: "Refuelling in the air", does: "A tanker's boom fits the receptacle over the cockpit, for flights that are longer than its own fuel allows.", source: P8.wiki },
+      ],
+      size: {
+        wingspanM: p8(37.64, P8.navy, "123.6 ft"), lengthM: p8(39.47, P8.navy, "129.5 ft"), tallM: p8(12.83, P8.navy, "42.1 ft"),
+        emptyKg: p8(62730, P8.wiki, "138,300 lb"), takeoffKg: p8(85820, P8.navy, "189,200 lb"),
+        engine: "2 × CFM56-7B", thrustKn: p8(121, P8.navy, "27,300 lb for each engine"),
+      },
     },
   },
 ];

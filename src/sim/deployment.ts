@@ -442,10 +442,10 @@ export function overRoomText(d: Deployment, baseId: string): string | null {
 export function ferryNeed(u: DUnit, distM: number): { rangeM: number; stops: number; airRefuel: boolean; tankers: number } | null {
   const e = EQUIPMENT_BY_ID.get(u.equipment);
   if (u.cls !== "aircraft" || e?.kind !== "aircraft") return null;
-  const rangeM = e.combatRadiusKm.value * 1000 * RULES.ferryRangeFactor;
+  const rangeM = (e.ferryRangeKm?.value ?? e.combatRadiusKm.value * RULES.ferryRangeFactor) * 1000;
   const stops = Math.max(0, Math.ceil(distM / rangeM) - 1);
-  // Tankers and cargo aircraft have the range to hop between airfields; fighters and bombers take tankers along.
-  const airRefuel = e.airRefuel && e.role !== "tanker" && e.role !== "transport";
+  // Tankers, cargo and sea patrol aircraft have the range to hop between airfields; fighters and bombers take tankers along.
+  const airRefuel = e.airRefuel && e.role !== "tanker" && e.role !== "transport" && e.role !== "maritime";
   const tankers = stops > 0 && airRefuel ? Math.ceil(u.count / RULES.ferryReceiversPerTanker) : 0;
   return { rangeM, stops, airRefuel, tankers };
 }

@@ -146,8 +146,9 @@ export function aimPointsFor(t: StrikeTarget): number {
   return STRIKE_RULES.pointAimPoints;
 }
 
-type TargetType = "land" | "bunker" | "radar";
-function targetType(t: StrikeTarget): TargetType {
+type TargetType = "land" | "bunker" | "radar" | "ship";
+function targetType(w: World, t: StrikeTarget): TargetType {
+  if (t.kind === "base" && w.deployment.bases[t.id.replace(/^base:/, "")]?.atSea) return "ship";
   if (t.baseKind === "nuclear") return "bunker";
   if (t.cls === "air-defence") return "radar";
   return "land";
@@ -186,6 +187,10 @@ export interface PackagePlan {
   why: string;
 }
 
+/** Weapons against ordinary targets: from far off first, or bombs first. */
+const STANDOFF_FIRST: readonly string[] = ["jassm-er", "storm-shadow", "rampage", "lora", "gbu-31", "gbu-39", "gbu-38"];
+const BOMBS_FIRST: readonly string[] = ["gbu-31", "jassm-er", "storm-shadow", "rampage", "lora", "gbu-39", "gbu-38"];
+
 /** Weapons a unit can use against a type of target, best first, with how many each aircraft carries. */
 export function weaponsForTarget(w: World, u: DUnit, type: TargetType | "radar-only", standoffFirst: boolean): { id: string; per: number }[] {
   const e = EQUIPMENT_BY_ID.get(u.equipment);
@@ -196,15 +201,22 @@ export function weaponsForTarget(w: World, u: DUnit, type: TargetType | "radar-o
   }
   if (e.kind !== "aircraft") return [];
   const loads = loadsFor(e.id).filter((l) => weaponStock(w, u, l.weapon) >= l.perAircraft.value);
-  const order: string[] = type === "radar-only" ? ["agm-88"]
+  const order: readonly string[] = type === "radar-only" ? ["agm-88"]
     : type === "bunker" ? ["gbu-57", "gbu-31", "jassm-er", "storm-shadow", "rampage", "lora"]
+    : type === "ship" ? ["harpoon", ...(standoffFirst ? STANDOFF_FIRST : BOMBS_FIRST)]
     : type === "radar" ? ["agm-88", "gbu-39", "gbu-38", "jassm-er", "gbu-31", "storm-shadow", "rampage", "lora"]
-    : standoffFirst ? ["jassm-er", "storm-shadow", "rampage", "lora", "gbu-31", "gbu-39", "gbu-38"] : ["gbu-31", "jassm-er", "storm-shadow", "rampage", "lora", "gbu-39", "gbu-38"];
+    : standoffFirst ? STANDOFF_FIRST : BOMBS_FIRST;
   return order.flatMap((id) => { const l = loads.find((x) => x.weapon === id); return l ? [{ id, per: l.perAircraft.value }] : []; });
 }
 
 function free(w: World, u: DUnit): number {
   return u.count - busyCount(w, u.id);
+}
+
+/** Whether a weapon is an anti-ship missile. */
+function hitsShips(id: string): boolean {
+  const e = EQUIPMENT_BY_ID.get(id);
+  return e?.kind === "missile" && e.target === "ship";
 }
 
 /** Known enemy air defence that reaches a point. */
@@ -236,7 +248,7 @@ function earliestArrival(w: World, u: DUnit, p: LatLon, sideOf: SideOf): number 
 
 /** Units that could fill a role against a target, best (earliest) first. For the planner's "swap unit" menu too. */
 export function candidates(w: World, side: Side, sideOf: SideOf, canUse: UnitFilter, t: StrikeTarget, role: StrikeRole): { unit: DUnit; weapon: string | null; per: number; arrive: number }[] {
-  const type = targetType(t);
+  const type = targetType(w, t);
   const danger = knownSamsCovering(w, side, t.pos).length > 0;
   const out: { unit: DUnit; weapon: string | null; per: number; arrive: number }[] = [];
   for (const u of ownUnits(w, side, sideOf, canUse)) {
@@ -308,27 +320,26 @@ const ATTACK_ORDER: Record<AttackKind, number> = { aircraft: 0, ship: 1, launche
 /**
  * Every weapon a unit can use against a target, best first: what the player may choose from. Aircraft
  * use the weapons of their load that their base has in store (anti-radar missiles only against air
- * defence); ships and launchers fire missiles or one-way drones from their country's stock (anti-ship
+ * defence, anti-ship missiles only against ships at sea); ships and launchers fire missiles or one-way drones from their country's stock (anti-ship
  * missiles only against ships at sea).
  */
 export function weaponChoices(w: World, u: DUnit, t: StrikeTarget): { id: string; per: number; stock: number }[] {
   const e = EQUIPMENT_BY_ID.get(u.equipment);
   if (!e) return [];
-  const type = targetType(t);
+  const type = targetType(w, t);
   if (e.kind === "aircraft") {
     const best = weaponsForTarget(w, u, type, false).map((x) => x.id);
     const rank = (id: string) => (best.includes(id) ? best.indexOf(id) : best.length);
     return loadsFor(e.id)
-      .filter((l) => weaponStock(w, u, l.weapon) >= l.perAircraft.value && (l.weapon !== "agm-88" || type === "radar"))
+      .filter((l) => weaponStock(w, u, l.weapon) >= l.perAircraft.value && (l.weapon !== "agm-88" || type === "radar") && (type === "ship" || !hitsShips(l.weapon)))
       .sort((a, b) => rank(a.weapon) - rank(b.weapon) || a.weapon.localeCompare(b.weapon))
       .map((l) => ({ id: l.weapon, per: l.perAircraft.value, stock: weaponStock(w, u, l.weapon) }));
   }
   if (e.kind !== "ship" && u.cls !== "launcher") return [];
-  const atSea = t.kind === "base" && !!w.deployment.bases[t.id.replace(/^base:/, "")]?.atSea;
   const per = e.kind === "ship" ? cellsLeft(w, u) : 1;
   if (per < 1) return [];
   return weaponsFor(w, u.id)
-    .filter((m) => m.kind === "drone" || (m.kind === "missile" && (m.target === "land" || m.target === "bunker" || (m.target === "ship" && atSea) || (m.target === "radar" && type === "radar"))))
+    .filter((m) => m.kind === "drone" || (m.kind === "missile" && (m.target === "land" || m.target === "bunker" || (m.target === "ship" && type === "ship") || (m.target === "radar" && type === "radar"))))
     .map((m) => ({ id: m.id, per, stock: w.stocks[u.country]?.[m.id] ?? 0 }));
 }
 
@@ -1088,7 +1099,9 @@ function resolve(w: World, m: Mission, at: number, sideOf: SideOf, weapons: numb
       seaGroupGone = !!b?.atSea && shipsAt({ ...w.deployment, units }, target.baseId).length === 0;
       effect = `${Math.round(share * 100)}% of the base's aim points now hit${perf.points !== 1 ? ` (each hit counts as ${perf.points} aim points for its warhead)` : ""}${b?.kind === "nuclear" && weapon?.kind === "missile" && weapon.target !== "bunker" ? " (ordinary bombs count half against a buried site)" : ""}`;
       const lostText = destroyedText(report);
-      if (lostText) effect += `; ${lostText}`;
+      // Ships at sea have no aim points of a base: what counts is which of them are hit.
+      if (b?.atSea && lostText) effect = lostText;
+      else if (lostText) effect += `; ${lostText}`;
       // The command post of a network: enough hits cut the network until it is repaired.
       const post = postOf(target.baseId);
       if (post && cutUntil(w, target.baseId, at) === null && cutUntil({ ...w, repairs: { ...w.repairs, [target.baseId]: repairs! } }, target.baseId, at) !== null) {

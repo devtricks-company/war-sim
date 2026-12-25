@@ -24,6 +24,8 @@ const MALD_LOAD = "https://www.barksdale.af.mil/News/Display/Article/320902/b-52
 const WEASEL = "https://armyrecognition.com/news/aerospace-news/2026/u-s-central-command-highlights-the-role-of-f-16-wild-weasels-in-suppressing-iranian-air-defenses";
 const LOAD_JUL = "https://www.armyrecognition.com/news/aerospace-news/2026/u-s-air-force-f-16cm-vipers-unusual-loadout-reveals-its-multi-mission-role-across-the-middle-east";
 const JASSM_APR = "https://theaviationist.com/2026/04/06/usaf-f-16s-flying-agm-158-jassm-iran/";
+/** The P-8A carries four Harpoons on its four stations under the wings (3 May 2026). */
+const P8_LOAD = "https://theaviationist.com/2026/05/03/ioc-for-p-8a-poseidon-i3b2/";
 
 export const LOADOUTS: Readonly<Record<string, readonly Load[]>> = {
   "f-35a": [
@@ -77,6 +79,9 @@ export const LOADOUTS: Readonly<Record<string, readonly Load[]>> = {
   "b-1b": [
     { weapon: "jassm-er", perAircraft: n(24, W("AGM-158_JASSM"), { note: "24 in the three internal bays" }) },
     { weapon: "gbu-31", perAircraft: n(24, W("Rockwell_B-1_Lancer")) },
+  ],
+  "p-8a": [
+    { weapon: "harpoon", perAircraft: n(4, P8_LOAD, { date: "2026-12-25", note: "Four under the wings. Its torpedoes and depth charges are for submarines, which are not in the game yet" }) },
   ],
   rafale: [
     { weapon: "storm-shadow", perAircraft: n(2, W("Dassault_Rafale"), EST) },

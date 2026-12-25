@@ -81,8 +81,8 @@ export type HighFlight = z.infer<typeof HighFlight>;
 const Listening = z.object({ name: z.string().min(1), does: z.string().min(1), where: z.string().min(1), source: z.string().url(), rangeKm: SourcedSchema });
 
 /**
- * For a drone that searches the sea from far up and goes down to look at what it found (the MQ-4C
- * Triton). What the game does with it is in src/sim/seapatrol.ts.
+ * For a drone or aircraft that searches the sea from far up and goes down to look at what it found (the
+ * MQ-4C Triton, the P-8A Poseidon). What the game does with it is in src/sim/seapatrol.ts.
  */
 const SeaPatrol = z.object({
   /** Height it works at, km, and minutes to climb there and to come down again. */
@@ -101,13 +101,15 @@ const SeaPatrol = z.object({
     /** Height it goes down to, km. */
     lowKm: SourcedSchema,
     rangeKm: SourcedSchema,
-    /** Its laser marks a target for bombs out to this distance, km. */
-    laserKm: SourcedSchema,
+    /** Its laser marks a target for bombs out to this distance, km. Not every turret has one. */
+    laserKm: SourcedSchema.optional(),
   }),
   /** Longest time it stays over one point, hours. Other aircraft: MISSION_RULES.maxLoiterH. */
   maxWatchH: SourcedSchema,
-  /** People in the ground station who fly it. */
-  groundCrew: SourcedSchema,
+  /** Drones: people in the ground station who fly it. */
+  groundCrew: SourcedSchema.optional(),
+  /** Aircraft: people on board. */
+  crew: SourcedSchema.optional(),
   /** What else it carries, and how it is built for the weather over the sea, line by line. */
   kit: z.array(KitLineSchema).min(1),
   size: z.object({
@@ -142,6 +144,11 @@ export const AircraftSchema = z.object({
   cruiseSpeedKmh: SourcedSchema,
   /** Radius for a typical mission without tanker support. For support aircraft: range / 2. */
   combatRadiusKm: SourcedSchema,
+  /**
+   * The whole distance it can fly on one load of fuel, km. Given for types whose published radius
+   * includes hours of waiting over the point: their fuel in the game is counted from this instead.
+   */
+  ferryRangeKm: SourcedSchema.optional(),
   /** Made only for attacking the ground: does not go up against missiles, drones or aircraft. */
   groundAttackOnly: z.literal(true).optional(),
   /** Can take fuel in the air. */
@@ -164,6 +171,7 @@ export const AircraftSchema = z.object({
     links: z.array(z.object({ name: z.string().min(1), to: z.array(z.string()).optional() })).min(1),
   }).optional(),
   highFlight: HighFlight.optional(),
+  seaPatrol: SeaPatrol.optional(),
   /** For jamming aircraft: how far its jamming reaches, how closely it fixes a radar, and what it carries. */
   electronicWarfare: z.object({
     /** Enemy radars and radios within this distance of the aircraft are jammed, km. */

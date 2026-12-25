@@ -8,7 +8,7 @@ export const FREE = /^(public domain|pd\b|pd-|cc0|cc by(-sa)? [\d.]+|attribution
  * It goes only into the requests to Wikimedia. Without it many requests come back as "too many requests".
  */
 const contact = process.env.WIKIMEDIA_CONTACT?.trim().replace(/[^\x21-\x7e]/g, "");
-export const USER_AGENT = `WarSimBuild/1.0 (${contact ? `${contact}; ` : ""}game asset build script; one-off download of freely licensed photos)`;
+export const USER_AGENT = `PhotoFetch/1.0 (${contact ? `${contact}; ` : ""}one-off download of freely licensed photos)`;
 
 // Wikimedia serves thumbnails at standard widths; fetch 960 px and shrink here.
 const FETCH_WIDTH = 960;

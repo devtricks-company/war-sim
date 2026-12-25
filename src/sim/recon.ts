@@ -194,7 +194,7 @@ export function sensorOf(e: Equipment | undefined): Sensor | null {
   if (e.kind === "aircraft" && e.sensorRangeKm) {
     if (e.role === "awacs") return { kind: "air", rangeKm: e.sensorRangeKm.value };
     if (e.role === "sigint" || e.role === "electronic-attack" || e.wildWeasel) return { kind: "sigint", rangeKm: e.sensorRangeKm.value };
-    if (e.role === "isr") return { kind: "imaging", rangeKm: e.sensorRangeKm.value };
+    if (e.role === "isr" || e.role === "maritime") return { kind: "imaging", rangeKm: e.sensorRangeKm.value };
   }
   if (e.kind === "drone" && e.role !== "one-way-attack" && e.sensorRangeKm) return { kind: "imaging", rangeKm: e.sensorRangeKm.value };
   if (e.kind === "satellite") return { kind: "satellite", rangeKm: satFrameKm(e) };

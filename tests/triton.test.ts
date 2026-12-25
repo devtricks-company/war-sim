@@ -276,13 +276,14 @@ describe("the MQ-4C Triton", () => {
     const none = { ...w0, deployment: { ...w0.deployment, units: Object.fromEntries(Object.entries(w0.deployment.units).filter(([, u]) => !seaPatrolOf(u.equipment))) } };
     expect(suggestSeaWatch(none, "A", sides)).toBeNull();
     const r = orderWatch(none, "A", { at: OMAN_SEA, name: "the sea" }, sides);
-    expect(r.ok && watchesOf(r.value, "A")[0]!.problem).toMatch(/no drones that patrol the sea/);
+    expect(r.ok && watchesOf(r.value, "A")[0]!.problem).toMatch(/no drones or aircraft that patrol the sea/);
   });
 
   it("is flown by the computer too, over the water off the enemy's naval bases", () => {
     let w: World = { ...createGame(1, FORCES), ai: ["USA"] };
     for (let t = 0; t <= 6 * H; t += 300) w = opponentTick({ ...w, timeS: t }, t, sides);
-    const flights = Object.values(w.missions).filter((m) => m.equipment === "mq-4c" && m.country === "USA");
+    // A Triton or a P-8A, whichever is there soonest and stays longest.
+    const flights = Object.values(w.missions).filter((m) => seaPatrolOf(m.equipment) && m.country === "USA");
     expect(flights.length).toBeGreaterThan(0);
     expect(flights.length).toBeLessThan(3);
     for (const m of flights) {

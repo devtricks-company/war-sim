@@ -14,6 +14,8 @@ const AC_P2 = "https://www.atlanticcouncil.org/blogs/menasource/yemen-iran-houth
 const MALD_IRAN = "https://migflug.com/afterburner/adm-160-mald-wreckage-iran-september-2026/";
 /** An F-16 carries four MALDs, a B-52 sixteen (USAF, 23 Mar 2012). */
 const MALD_LOAD = "https://www.barksdale.af.mil/News/Display/Article/320902/b-52-beefs-up-capabilities/";
+/** Harpoon Block II product card of the maker (read 25 Dec 2026). */
+const HARPOON_CARD = "https://www.boeing.com/resources/boeingdotcom/defense/weapons-weapons/images/harpoon_product_card.pdf";
 
 export const MISSILES: Equipment[] = [
   // ---------------------------------------------------------------- Iran: ballistic
@@ -428,13 +430,14 @@ export const MISSILES: Equipment[] = [
     jammable: true, manoeuvring: false,
   },
   {
-    id: "harpoon", kind: "missile", name: "Harpoon", origin: "USA", threat: "cruise", launch: "ship", target: "ship",
-    summary: "Western sea-skimming anti-ship missile, on many Gulf warships.",
-    sources: [W("Harpoon_(missile)")],
-    rangeKm: n(124, W("Harpoon_(missile)"), { note: "over 124 km, later versions farther" }),
+    id: "harpoon", kind: "missile", name: "AGM-84 Harpoon", origin: "USA", threat: "cruise", launch: "air", target: "ship",
+    summary: "Anti-ship missile that skims the waves. A P-8A drops it more than 100 km away; it flies to where the ships were seen and finds them with its own radar.",
+    sources: [W("Harpoon_(missile)"), HARPOON_CARD],
+    rangeKm: n(124, HARPOON_CARD, { date: "2026-12-25", note: "\"in excess of 67 nautical miles\"; later versions fly farther" }),
     speedKmh: n(864, W("Harpoon_(missile)"), { note: "Mach 0.71" }),
     warheadKg: n(221, W("Harpoon_(missile)")),
-    guidance: "Inertial with radar seeker",
+    weightKg: n(526, HARPOON_CARD, { date: "2026-12-25", note: "1,160 lb in the version for aircraft, without a booster" }),
+    guidance: "Inertial and satellite navigation, then its own radar",
     jammable: true, manoeuvring: false,
   },
 ];

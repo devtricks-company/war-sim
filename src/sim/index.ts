@@ -28,5 +28,6 @@ export * from "./opponent-supply";
 export * from "./network";
 export * from "./highflight";
 export * from "./seapatrol";
+export * from "./seahunt";
 export * from "./boats";
 export * from "./opponent-boats";

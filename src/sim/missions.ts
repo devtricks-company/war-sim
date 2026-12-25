@@ -20,6 +20,7 @@ import { ENGINE_VERSION } from "./engine";
 import { EMPTY_INTEL, RECON_RULES, clockText, intelTick, missionEndS, watchLaunches, type SideIntel } from "./recon";
 import { strikeTick } from "./strike";
 import { ewTick } from "./ew";
+import { seaHuntTick } from "./seahunt";
 import { isrTick, type IsrState } from "./isr";
 import { weaselTick } from "./weasel";
 import type { DefenceUse, Intercepts } from "./defence";
@@ -294,6 +295,8 @@ export function step(w: World, seconds: number, sideOf: SideOf = NO_SIDES): Worl
     // Fast boats sail, fire and are hunted (boats.ts). Their missiles arrive at the next tick.
     world = boatsTick(world, t, sides);
     world = ewTick(world, t, sides);
+    // Armed patrols at sea fire at the warships they track (seahunt.ts).
+    world = seaHuntTick(world, t, sides);
     world = landingTick(world, t, tick);
     world = strikeTick(world, t, sides);
     world = isrTick(world, t, sides);
@@ -410,6 +413,15 @@ function checkUnit(w: World, unitId: string, count: number, sideOf: SideOf): Out
   return { ok: true, value: { u, side }, why: "" };
 }
 
+/**
+ * How far an aircraft or drone flies on one load of fuel, km. For aircraft: there and back again at
+ * its combat radius, or its published ferry range where the radius already includes hours of waiting.
+ */
+export function fuelRangeKm(e: Equipment): number {
+  if (e.kind === "drone") return e.rangeKm.value;
+  return e.kind === "aircraft" ? e.ferryRangeKm?.value ?? MISSION_RULES.fuelRadiusFactor * e.combatRadiusKm.value : 0;
+}
+
 /** Plans a flight from the unit's base to a point and back, adding a tanker when the fuel needs it. */
 export function planFlight(w: World, order: FlightOrder, sideOf: SideOf): Outcome<Plan> {
   const c = checkUnit(w, order.unit, order.count, sideOf);
@@ -421,7 +433,7 @@ export function planFlight(w: World, order: FlightOrder, sideOf: SideOf): Outcom
   }
   const base = unitBase(w, u)!;
   const home = { lat: base.lat, lon: base.lon };
-  // A drone that patrols the sea goes round enemy countries, over a base of its own side.
+  // A drone or aircraft that patrols the sea goes round enemy countries, over a base of its own side.
   const round = !order.via && seaPatrolOf(u.equipment) ? wayRound(w, side, home, order.target, sideOf) : undefined;
   const o: FlightOrder = round ? { ...order, via: round } : order;
   const toTurn = o.via ? distanceM(home, o.via) : 0;
@@ -432,7 +444,7 @@ export function planFlight(w: World, order: FlightOrder, sideOf: SideOf): Outcom
   const burn = MISSION_RULES.loiterBurn * (o.low && o.task !== "strike" ? SEA_RULES.lowBurn : 1);
   const loiterM = loiterS * speed * burn;
   const isDrone = e.kind === "drone";
-  const F = isDrone ? e.rangeKm.value * 1000 : e.kind === "aircraft" ? MISSION_RULES.fuelRadiusFactor * e.combatRadiusKm.value * 1000 : 0;
+  const F = fuelRangeKm(e) * 1000;
   const usable = F * (1 - MISSION_RULES.fuelReserve);
   const warnings: string[] = [];
   if (isDrone && e.enduranceH && (2 * D) / speed + loiterS > e.enduranceH.value * H) {
@@ -870,7 +882,7 @@ export function planRetarget(w: World, o: RetargetOrder): Outcome<Plan> {
   if (!e || (e.kind !== "aircraft" && e.kind !== "drone")) return { ok: false, reason: "Only aircraft and drones can be sent to a new point." };
   const t = w.timeS;
   const speed = e.cruiseSpeedKmh.value / 3.6;
-  const F = e.kind === "drone" ? e.rangeKm.value * 1000 : MISSION_RULES.fuelRadiusFactor * e.combatRadiusKm.value * 1000;
+  const F = fuelRangeKm(e) * 1000;
   const last = m.waypoints.length - 1;
   const home = m.waypoints[last]!;
   const homeName = m.labels[last]!;
@@ -979,7 +991,7 @@ export function planHome(w: World, id: string, note: string): Outcome<Mission[]>
   const e = EQUIPMENT_BY_ID.get(m.equipment);
   if (!e || (e.kind !== "aircraft" && e.kind !== "drone")) return { ok: false, reason: "Only aircraft and drones can be called back." };
   const speed = e.cruiseSpeedKmh.value / 3.6;
-  const F = e.kind === "drone" ? e.rangeKm.value * 1000 : MISSION_RULES.fuelRadiusFactor * e.combatRadiusKm.value * 1000;
+  const F = fuelRangeKm(e) * 1000;
   const home = m.waypoints[last]!;
   const homeName = m.labels[last]!;
   const part = flownPart(m, t, "Turns for home", false);

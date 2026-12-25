@@ -41,6 +41,7 @@ export const BASE_SATELLITE_LIST: readonly string[] = [
   "humphreys",
   "isa",
   "iwakuni",
+  "jacksonville",
   "jask",
   "kadena",
   "khamis",
@@ -86,6 +87,7 @@ export const BASE_SATELLITE_LIST: readonly string[] = [
   "thumrait",
   "tinker",
   "travis",
+  "whidbey-island",
   "whiteman",
   "yokosuka",
   "yuma"

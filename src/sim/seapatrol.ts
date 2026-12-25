@@ -1,20 +1,22 @@
 /**
- * Drones that search the sea from far up and go down for a close look, such as the MQ-4C Triton.
- * Jay asked for it on 25 Dec 2026.
+ * Drones and aircraft that search the sea from far up and go down for a close look: the MQ-4C Triton
+ * and the P-8A Poseidon. Jay asked for both on 25 Dec 2026.
  *
- * What the catalogue says about such a drone (`seaPatrol`, `listening`) does this in the game:
+ * What the catalogue says about such a type (`seaPatrol`, `listening`) does this in the game:
  *
- * - Height. It works at 16 km, above the reach of short-ranged air defence (Tor).
+ * - Height. The Triton works at 16 km and the P-8A at 12.5 km, above the reach of short-ranged air
+ *   defence (Tor).
  * - Radar. It finds groups of ships at sea all around it, as far as the horizon at its height, in any
  *   weather. Ships that send no AIS signal stand out from the merchant ships and are marked. Nearer, the
  *   radar draws a picture of them that tells their class (ISAR). Once found, they are tracked as they sail.
  * - Listening. Its receivers hear air defence radars on land like those of the U-2 (recon.ts), and tell
  *   ships by their radars.
- * - Close look. Told to, it goes down to 3 km over its point, below the clouds. Its camera then finds hidden
- *   groups sooner, sees dummies for what they are and keeps moving launchers in view, and its laser measures
- *   their place for bombers. But down there every kind of air defence reaches it, the horizon is nearer and it burns more fuel.
+ * - Close look. Told to, it goes down over its point (3 km, or 1 km for the P-8A), below the clouds. Its camera
+ *   then finds hidden groups sooner, sees dummies for what they are and keeps moving launchers in view, and the
+ *   Triton's laser measures their place for bombers. But down there every kind of air defence reaches it, the horizon is nearer and it burns more fuel.
  * - Route. It cannot fight or hide, so it flies round enemy countries on its way when it can.
- * - Watch. Its crew sits on the ground and changes shifts, so it can stay for up to 24 hours.
+ * - Watch. The Triton's crew sits on the ground and changes shifts, so it can stay for up to 24 hours. The
+ *   P-8A has its crew on board and stays for up to 10. What its Harpoon missiles do is in seahunt.ts.
  *
  * Its figures come from the catalogue. How much each thing matters is a game value in SEA_RULES.
  */
@@ -61,7 +63,7 @@ export const SEA_RULES = {
   detour: 1.5,
   /** With new orders in flight, it takes the same turn again when that makes the leg at most this many times as long. */
   turnAgain: 1.25,
-  /** The computer keeps one such drone out there: the next one goes when the last one leaves within this many hours, and tries these times over the point. */
+  /** The computer keeps one such drone or aircraft out there: the next one goes when the last one leaves within this many hours, and tries these times over the point. */
   computerNextH: 6,
   computerStayH: [20, 16, 12, 8, 4] as readonly number[],
 } as const;
@@ -69,11 +71,14 @@ export const SEA_RULES = {
 const H = 3600;
 const KM = 1000;
 
-/** The catalogue's figures for a drone that patrols the sea, or undefined for all others. */
+/** The catalogue's figures for a drone or aircraft that patrols the sea, or undefined for all others. */
 export function seaPatrolOf(equipment: string): SeaPatrol | undefined {
   const e = EQUIPMENT_BY_ID.get(equipment);
-  return e?.kind === "drone" ? e.seaPatrol : undefined;
+  return e?.kind === "drone" || e?.kind === "aircraft" ? e.seaPatrol : undefined;
 }
+
+/** Whether people are on board such an aircraft: the game then does not send it over land on its own. */
+export const crewedSeaPatrol = (equipment: string): boolean => !!seaPatrolOf(equipment)?.crew;
 
 /** The signals receivers that an aircraft or drone carries beside its cameras or radar, if any. */
 export function listeningOf(equipment: string) {
@@ -257,29 +262,39 @@ function findWay(w: World, side: Side, from: LatLon, to: LatLon, sideOf: SideOf)
   return best.via;
 }
 
+/** Whether a straight way over the sea stays off enemy land and at least so far from every enemy base, km; looked at about every 25 km. */
+export function clearOfEnemy(w: World, side: Side, from: LatLon, to: LatLon, sideOf: SideOf, keepKm: number): boolean {
+  const foe = (id: string) => { const o = sideOf(id); return !!o && o !== side; };
+  const theirs = Object.values(w.deployment.bases).filter((b) => !b.atSea && foe(w.deployment.countries[b.country]?.mapId ?? "") && distanceM(b, to) < distanceM(from, to) + 2 * keepKm * KM);
+  const steps = Math.max(1, Math.ceil(distanceM(from, to) / (25 * KM)));
+  // Where it is now does not count: it may have to get out of there.
+  return Array.from({ length: steps }, (_, i) => intermediate(from, to, (i + 1) / steps)).every((p) => !foe(landId(p)) && theirs.every((b) => distanceM(b, p) >= keepKm * KM));
+}
+
 // ------------------------------------------------------------------ laser
 
-/** A drone low over a target that measures its place by laser for this country's bombers, if one does. */
+/** A sea patrol drone low over a target that measures its place by laser for this country's bombers, if one does. */
 export function laserOn(w: World, country: string, side: "A" | "B", target: Target, at: number): { name: string; id: string } | null {
   const c = w.intel[side].contacts[target.id];
   if (!c || c.goneS !== null || c.level !== "identified") return null;
   for (const m of Object.values(w.missions)) {
     const sp = m.side === side && m.kind === "flight" ? seaPatrolOf(m.equipment) : undefined;
-    if (!sp || !isLow(m, at) || !airborne(m, at) || !linked(w, at, country, m.country)) continue;
-    if (distanceM(missionAt(m, at).position, target.pos) <= sp.camera.laserKm.value * KM) return { name: EQUIPMENT_BY_ID.get(m.equipment)!.name, id: m.id };
+    const laserKm = sp?.camera.laserKm?.value;
+    if (!sp || !laserKm || !isLow(m, at) || !airborne(m, at) || !linked(w, at, country, m.country)) continue;
+    if (distanceM(missionAt(m, at).position, target.pos) <= laserKm * KM) return { name: EQUIPMENT_BY_ID.get(m.equipment)!.name, id: m.id };
   }
   return null;
 }
 
 // ------------------------------------------------------------------ for the screen
 
-/** What such a drone is doing now, in a few words. Null for other types, and when lost. */
+/** What such a drone or aircraft is doing now, in a few words. Null for other types, and when lost. */
 export function seaPhase(m: Mission, t: number): string | null {
   const sp = seaPatrolOf(m.equipment);
   if (!sp || m.kind !== "flight" || (m.lost && t >= m.lost.s)) return null;
   const off = m.leaveS[0]!, down = m.arriveS[m.arriveS.length - 1]!;
   if (down <= off || t >= down) return "On the ground.";
-  if (t < off) return "Being fuelled. The ground crew loads its route.";
+  if (t < off) return sp.crew ? "Being fuelled. The crew plans the flight." : "Being fuelled. The ground crew loads its route.";
   const h = seaHeightKm(m, t)!, top = sp.heightKm.value;
   if (isLow(m, t)) return "Low over its point, looking closely with its camera.";
   if (h >= top - 1e-6) return "High up, searching all around it.";

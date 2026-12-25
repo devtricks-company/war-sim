@@ -8,6 +8,7 @@ import { EW_RULES, harmsLeft } from "./ew";
 import { fittedOn } from "./highflight";
 import type { Mission, World } from "./missions";
 import { airborne, flightSensor, type SensorKind } from "./recon";
+import { antiShipLeft, antiShipLoad } from "./seahunt";
 import { isLow, listeningOf, seaPatrolOf, shipReachKm } from "./seapatrol";
 
 export interface Reach {
@@ -18,7 +19,7 @@ export interface Reach {
   equipment: string;
   /** For sensors: what kind (radar for aircraft, listening, cameras). */
   sensor?: SensorKind;
-  /** The sensor fitted for this flight, for aircraft that swap them ("Radar", "Camera", "Film"); for sea patrol drones what it looks for ("Ships", "Land", "Camera"). */
+  /** The sensor fitted for this flight, for aircraft that swap them ("Radar", "Camera", "Film"); for sea patrol types what it looks for ("Ships", "Land", "Camera"). */
   fitted?: string;
 }
 
@@ -26,7 +27,7 @@ export interface Reach {
  * What a flight in the air carries at time t and how far each reaches, longest first. At most one
  * weapon (the one it still carries; bombs and missiles are gone once it reaches its target or
  * release point) and one piece of equipment: jamming for jamming aircraft, otherwise its sensors
- * (and the signals receivers that fly along with them on the U-2 and the Triton, and the Triton's search for ships).
+ * (and the signals receivers that fly along with them on the U-2, the Triton and the P-8A, and the search for ships of the last two).
  * Missiles, tankers, flights on the ground and flights shot down reach nothing.
  */
 export function flightReach(w: World, m: Mission, t: number): Reach[] {
@@ -59,5 +60,7 @@ export function weaponCarried(w: World, m: Mission, t: number): string | null {
   // Jamming aircraft and Wild Weasels keep anti-radar missiles to fire at radars that track them.
   const e = EQUIPMENT_BY_ID.get(m.equipment);
   if (e?.kind === "aircraft" && (e.electronicWarfare || e.wildWeasel) && harmsLeft(w, m) > 0) return EW_RULES.harm;
+  // Armed patrols at sea keep anti-ship missiles for the warships they find.
+  if (antiShipLeft(w, m) > 0) return antiShipLoad(m.equipment)!.weapon;
   return null;
 }

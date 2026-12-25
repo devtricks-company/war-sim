@@ -59,7 +59,7 @@ const FIELDS: [string, string][] = [
   ["role", "Role"], ["layer", "Defence layer"], ["platform", "Based on"], ["threat", "Threat class"], ["launch", "Launched from"],
   ["target", "Hits"], ["signature", "Radar signature"], ["carrier", "Flies from ships"],
   ["maxSpeedKmh", "Top speed, km/h"], ["cruiseSpeedKmh", "Cruise speed, km/h"], ["speedKmh", "Speed near target, km/h"],
-  ["maxSpeedKn", "Top speed, knots"], ["combatRadiusKm", "Combat radius, km"], ["rangeKm", "Range, km"],
+  ["maxSpeedKn", "Top speed, knots"], ["combatRadiusKm", "Combat radius, km"], ["ferryRangeKm", "Longest flight on its own fuel, km"], ["rangeKm", "Range, km"],
   ["enduranceH", "Endurance, hours"], ["airRefuel", "Refuels in the air"], ["fuelOffloadKg", "Fuel it can give, kg"], ["payloadKg", "Cargo it carries, kg"],
   ["sensorRangeKm", "Sees out to, km"], ["movingTargetRadar", "Follows moving vehicles"], ["radarRangeKm", "Radar range, km"], ["maxAltitudeKm", "Highest intercept, km"],
   ["warheadKg", "Warhead, kg"], ["weightKg", "Weight, kg"], ["cepM", "Accuracy (half land within), m"], ["guidance", "Guidance"],
@@ -239,7 +239,7 @@ export function SpecCard() {
           </>
         )}
         {e.kind === "aircraft" && <HighFlightSpecs e={e} />}
-        {e.kind === "drone" && <SeaPatrolSpecs e={e} />}
+        {(e.kind === "drone" || e.kind === "aircraft") && <SeaPatrolSpecs e={e} />}
         {e.kind === "ship" && <ShipSpecs e={e} />}
         {defences.length > 0 && <p className="hint">Air defence on board: {defences.map((d) => EQUIPMENT_BY_ID.get(d)?.name ?? d).join(", ")}.</p>}
         {loads.length > 0 && (

@@ -17,12 +17,13 @@ import { EQUIPMENT_BY_ID, FORCES_BY_ISO, type Playbook } from "../data";
 import { distanceM, intermediate } from "./detmath";
 import { threatOf } from "./defence";
 import type { DUnit, LatLon, Side, SideOf } from "./deployment";
-import { busyCount, launch, planFlight, type Mission, type World } from "./missions";
+import { busyCount, launch, planFlight, type Mission, type Plan, type World } from "./missions";
 import { mindOf, other, remember, wantedBases } from "./opponent";
 import { addNote, clockText, knownDanger, missionEndS, requestPhoto, sensorOf, stillThere, type Contact } from "./recon";
 import {
   knownSamsCovering, orderPackage, planPackage, suggestPackage, targetFromBase, targetFromContact, type PackageStyle, type StrikeTarget, type UnitFilter,
 } from "./strike";
+import { antiShipLoad } from "./seahunt";
 import { SEA_RULES, seaPatrolOf, seaSpots } from "./seapatrol";
 import { weaselKit } from "./weasel";
 
@@ -81,21 +82,31 @@ function placesToLook(w: World, iso: string, side: Side, p: Playbook, sideOf: Si
   return out.filter((x) => x.value > 0).sort((a, b) => b.value - a.value || a.id.localeCompare(b.id));
 }
 
-/** Keeps one sea patrol drone out over the water off an enemy naval base, if the country has any. */
+/**
+ * Keeps one sea patrol drone or aircraft out over the water off an enemy naval base, if the country has
+ * any: of those that can go, the one that is there soonest and stays longest. One that carries anti-ship
+ * missiles goes as an armed patrol (seahunt.ts).
+ */
 function seaTick(w: World, iso: string, side: Side, p: Playbook, sideOf: SideOf, t: number): World {
   const units = Object.values(w.deployment.units).filter((u) => u.country === iso && !u.move && seaPatrolOf(u.equipment) && u.count - busyCount(w, u.id, t) > 0).sort((a, b) => a.id.localeCompare(b.id));
   if (!units.length) return w;
   const out = Object.values(w.missions).filter((m) => m.side === side && m.kind === "flight" && !m.lost && seaPatrolOf(m.equipment) && flying(m, t));
   if (out.some((m) => m.leaveS[m.targetIndex]! > t + SEA_RULES.computerNextH * H)) return w;
   for (const spot of seaSpots(w, side, sideOf).slice(0, AIR_RULES.tryPlaces)) {
+    let best: { plan: Plan; score: number } | null = null;
     for (const u of units) {
       for (const loiterH of SEA_RULES.computerStayH) {
-        const r = planFlight(w, { unit: u.id, count: 1, task: "recon", target: spot.at, loiterH }, sideOf);
+        const r = planFlight(w, { unit: u.id, count: 1, task: antiShipLoad(u.equipment) ? "patrol" : "recon", target: spot.at, loiterH }, sideOf);
         if (!r.ok) continue;
-        if (knownDanger(w, side, r.value.missions[0]!).risk > (p.air?.maxRisk ?? AIR_RULES.scoutRisk)) break;
-        return launch(w, r.value);
+        const m = r.value.missions[0]!;
+        if (knownDanger(w, side, m).risk > (p.air?.maxRisk ?? AIR_RULES.scoutRisk)) break;
+        const there = m.arriveS[m.targetIndex]!, stayH = (m.leaveS[m.targetIndex]! - there) / H;
+        const score = Math.sqrt(stayH) / (1 + (there - t) / H);
+        if (!best || score > best.score) best = { plan: r.value, score };
+        break;
       }
     }
+    if (best) return launch(w, best.plan);
   }
   return w;
 }

@@ -82,7 +82,7 @@ export function BasePanel() {
                 <p className="hint">This is what was there then. Units may have come or gone since.</p>
               </>
             ) : (
-              boats ? null : b.atSea ? <p className="hint">Enemy ships at sea, tracked by radar or seen from the coast. What they are is unknown until a sea patrol drone comes near enough, or a drone, a spy plane or a satellite looks.</p>
+              boats ? null : b.atSea ? <p className="hint">Enemy ships at sea, tracked by radar or seen from the coast. What they are is unknown until a sea patrol drone or aircraft comes near enough, or a drone, a spy plane or a satellite looks.</p>
                 : <p className="hint">Enemy base. Its position is public, but what is stationed here is unknown until your reconnaissance looks: a satellite photo, a spy plane or a drone.</p>
             )}
             {boats && <p className="hint">Small and fast, on their way to attack ships. Your ships' helicopters and guns fire at them by themselves when they see them. Fighters on patrol nearby do so too.</p>}

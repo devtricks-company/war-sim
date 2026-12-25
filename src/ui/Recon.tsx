@@ -146,7 +146,7 @@ function sensorLine(u: DUnit): string {
   if (e?.kind === "aircraft" && e.electronicWarfare) return `hears radars and radios ${Math.round(s.rangeKm)} km around it, jams ${Math.round(e.electronicWarfare.jamKm.value)} km`;
   if (e?.kind === "aircraft" && e.wildWeasel) return `Wild Weasel: hears radars ${Math.round(s.rangeKm)} km around it, fires HARMs first at those that switch on`;
   if (e?.kind === "aircraft" && e.swapSensors) return `${e.swapSensors.map((x) => `${x.short.toLowerCase()} ${Math.round(x.rangeKm.value)}`).join(", ")} km${e.listening ? `; hears radars ${Math.round(e.listening.rangeKm.value)} km around it` : ""}`;
-  if (e?.kind === "drone" && e.seaPatrol) return `finds ships ${Math.round(e.seaPatrol.radar.shipKm.value)} km around it${e.listening ? `, hears radars ${Math.round(e.listening.rangeKm.value)} km` : ""}, sees the ground ${Math.round(s.rangeKm)} km, can go down for a close look`;
+  if ((e?.kind === "drone" || e?.kind === "aircraft") && e.seaPatrol) return `finds ships ${Math.round(e.seaPatrol.radar.shipKm.value)} km around it${e.listening ? `, hears radars ${Math.round(e.listening.rangeKm.value)} km` : ""}, sees the ground ${Math.round(s.rangeKm)} km, can go down for a close look`;
   const what = s.kind === "sigint" ? "hears radars" : s.kind === "air" ? "sees aircraft" : "sees the ground";
   return `${what} ${Math.round(s.rangeKm)} km around it`;
 }

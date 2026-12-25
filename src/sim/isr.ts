@@ -20,7 +20,7 @@
  * Everything here is worked out at ticks, from what the side knows, so a war still replays exactly.
  * All numbers are game values; the sensors' figures come from the catalogue.
  */
-import { EQUIPMENT_BY_ID } from "../data";
+import { EQUIPMENT_BY_ID, type SeaPatrol } from "../data";
 import { distanceM, intermediate, DEG, dcos, dsin } from "./detmath";
 import type { DUnit, LatLon, Outcome, Side, SideOf } from "./deployment";
 import { busyCount, launch, missionAt, planFlight, planHome, planRetarget, type Mission, type Plan, type World } from "./missions";
@@ -32,7 +32,7 @@ import {
 } from "./recon";
 import { stateOfSeen } from "./repair";
 import { cruiseKm, samReachKm } from "./highflight";
-import { SEA_RULES, listeningOf, overSea, seaPatrolOf, seaSpots, watchLimitH } from "./seapatrol";
+import { SEA_RULES, crewedSeaPatrol, listeningOf, overSea, seaPatrolOf, seaSpots, watchLimitH } from "./seapatrol";
 
 export const ISR_RULES = {
   /** Radius of a standing watch, km: launchers hide up to 40 km from their base. */
@@ -169,6 +169,8 @@ export function bestLooker(w: World, side: Side, at: LatLon, sideOf: SideOf): { 
     const s = sensorOf(eqOf(u.equipment));
     const b = w.deployment.bases[u.base];
     if (s?.kind !== "imaging" || !b || sideOf(u.mapId) !== side || w.ai.includes(u.country) || u.move || u.count - busyCount(w, u.id) < 1) continue;
+    // A large aircraft with a crew that patrols the sea is not sent over enemy land.
+    if (crewedSeaPatrol(u.equipment) && !overSea(at)) continue;
     const target = standOff(at, b, s.rangeKm, Math.max(5, s.rangeKm * 0.3));
     for (const loiterH of ISR_RULES.tipStayH) {
       const r = planFlight(w, { unit: u.id, count: 1, task: "recon", target, loiterH }, sideOf);
@@ -225,7 +227,7 @@ function waysRound(w: World, side: Side, equipment: string, from: LatLon, to: La
   })).sort((a, b) => distanceM(from, a) + distanceM(a, to) - distanceM(from, b) - distanceM(b, to));
 }
 
-/** How far around its middle a watch sees, km: over land ISR_RULES.watchKm, at sea as far as such a drone finds ships. */
+/** How far around its middle a watch sees, km: over land ISR_RULES.watchKm, at sea as far as the best sea patrol type finds ships. */
 export function watchRadiusKm(x: Watch): number {
   if (!overSea(x.at)) return ISR_RULES.watchKm;
   return Math.max(ISR_RULES.watchKm, ...[...EQUIPMENT_BY_ID.keys()].map((id) => seaPatrolOf(id)?.radar.shipKm.value ?? 0));
@@ -247,7 +249,7 @@ function bestFlight(w: World, x: Watch, turn: number, sideOf: SideOf): Pick | st
     const b = w.deployment.bases[u.base];
     if (s?.kind !== "imaging" || !b || (e?.kind !== "aircraft" && e?.kind !== "drone")) continue;
     if (sideOf(u.mapId) !== x.side || w.ai.includes(u.country) || u.count < 1) continue;
-    // Drones that patrol the sea keep watches at sea, and only those: over land the others see more.
+    // Drones and aircraft that patrol the sea keep watches at sea, and only those: over land the others see more.
     if (atSea !== !!seaPatrolOf(u.equipment)) continue;
     any = true;
     if (u.move || u.count - busyCount(w, u.id) < 1) continue;
@@ -277,7 +279,7 @@ function bestFlight(w: World, x: Watch, turn: number, sideOf: SideOf): Pick | st
     }
   }
   if (best) return best;
-  if (!any) return atSea ? "Your countries have no drones that patrol the sea." : "Your countries have no drones or spy planes with cameras.";
+  if (!any) return atSea ? "Your countries have no drones or aircraft that patrol the sea." : "Your countries have no drones or spy planes with cameras.";
   if (risky) return `Too dangerous: ${list(risky)} would probably shoot the aircraft down. Strike the air defence first.`;
   return free && short ? short : "All drones and spy planes are away or being prepared. The next one free goes.";
 }
@@ -617,16 +619,17 @@ export function suggestWatches(w: World, side: Side, sideOf: SideOf, count = 5):
   return out.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name)).slice(0, count).map(({ value: _v, ...x }) => x);
 }
 
-/** A place at sea worth a standing watch, for sides with drones that patrol the sea and people who command them. */
+/** A place at sea worth a standing watch, for sides with drones or aircraft that patrol the sea and people who command them. */
 export function suggestSeaWatch(w: World, side: Side, sideOf: SideOf): WatchIdea | null {
-  const unit = Object.values(w.deployment.units).find((u) => sideOf(u.mapId) === side && !w.ai.includes(u.country) && u.count > 0 && seaPatrolOf(u.equipment));
-  if (!unit) return null;
+  const types = [...new Set(Object.values(w.deployment.units).filter((u) => sideOf(u.mapId) === side && !w.ai.includes(u.country) && u.count > 0 && seaPatrolOf(u.equipment)).map((u) => u.equipment))].sort();
+  if (!types.length) return null;
   const watched = watchesOf(w, side).filter((x) => overSea(x.at));
   const spot = seaSpots(w, side, sideOf).find((x) => !watched.some((o) => distanceM(o.at, x.at) < SEA_RULES.apartKm * KM));
-  const sp = seaPatrolOf(unit.equipment)!;
+  // What even the lesser of them does.
+  const least = (f: (sp: SeaPatrol) => number) => Math.min(...types.map((id) => f(seaPatrolOf(id)!)));
   return spot ? {
     baseId: spot.baseId, name: `the sea off ${baseNameOf(w, spot.baseId)}`, at: spot.at,
-    why: `${anA(eqName(unit.equipment))} finds every ship within ${sp.radar.shipKm.value} km, for up to ${sp.maxWatchH.value} hours at a time`,
+    why: `${types.map((id) => anA(eqName(id))).join(" or ")} finds every ship within ${least((x) => x.radar.shipKm.value)} km, for up to ${least((x) => x.maxWatchH.value)} hours at a time${types.length > 1 ? " or longer" : ""}`,
   } : null;
 }
 

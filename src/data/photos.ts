@@ -593,6 +593,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
     "page": "https://commons.wikimedia.org/wiki/File:Shavit_Ofek7a.jpg"
   },
+  "p-8a": {
+    "file": "photos/p-8a.jpg",
+    "title": "File:20190401 P-8 Poseidon Tail 169327 Kadena AB-115.jpg",
+    "author": "Balon Greyjoy",
+    "license": "CC0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "page": "https://commons.wikimedia.org/wiki/File:20190401_P-8_Poseidon_Tail_169327_Kadena_AB-115.jpg"
+  },
   "pantsir-s1": {
     "file": "photos/pantsir-s1.jpg",
     "title": "File:MAKS Airshow 2013 (Ramenskoye Airport, Russia) (521-05).jpg",
