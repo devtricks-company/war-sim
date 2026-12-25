@@ -20,6 +20,7 @@ import { ENGINE_VERSION } from "./engine";
 import { EMPTY_INTEL, RECON_RULES, clockText, intelTick, missionEndS, watchLaunches, type SideIntel } from "./recon";
 import { strikeTick } from "./strike";
 import { ewTick } from "./ew";
+import { weaselTick } from "./weasel";
 import type { DefenceUse, Intercepts } from "./defence";
 import { opponentTick } from "./opponent";
 import { cargoTick, changeDepot, initialDepots, type Cargo, type Depots } from "./cargo";
@@ -161,7 +162,12 @@ export interface DamageReport {
 
 export type DamageWhat = "aircraft" | "launcher" | "air-defence" | "radar" | "ship";
 
-export type StrikeRole = "strike" | "escort" | "sead" | "standoff";
+/**
+ * A mission's job in a strike package. Joint attacks (decoys.ts) add: decoy (aircraft that release
+ * decoys ahead of the attack), jam (jamming aircraft outside the air defence's reach) and hunt (Wild
+ * Weasels waiting for radars to switch on).
+ */
+export type StrikeRole = "strike" | "escort" | "sead" | "standoff" | "decoy" | "jam" | "hunt";
 
 export interface Aim {
   /** Contact id of the target ("base:..." or "grp:..."), or "point". */
@@ -257,6 +263,8 @@ export function step(w: World, seconds: number, sideOf: SideOf = NO_SIDES): Worl
     const sides = sidesNow(world, sideOf);
     world = repairTick(world, t, sides);
     world = supplyTick(world, t, sides);
+    // Wild Weasels shoot first at radars that switch on, before the batteries can fire (weasel.ts).
+    world = weaselTick(world, t, sides);
     world = intelTick(world, t, sides);
     world = watchLaunches(world, t, sides);
     world = ewTick(world, t, sides);
@@ -570,7 +578,7 @@ export function makeMission(w: World, a: MakeArgs): Mission {
   const e = EQUIPMENT_BY_ID.get(a.equipment);
   const last = a.arrive.length - 1;
   const what = `${a.count} × ${e?.name}`;
-  const verb = a.task === "strike" ? "Strike" : a.task === "patrol" ? "Patrol" : a.task === "recon" ? (e?.kind === "aircraft" && e.electronicWarfare ? "Jamming" : "Recon") : a.task === "refuel" ? "Tanker" : a.task === "cargo" ? "Cargo" : "Launch";
+  const verb = a.task === "strike" ? "Strike" : a.task === "patrol" ? "Patrol" : a.task === "recon" ? (e?.kind === "aircraft" && e.electronicWarfare ? "Jamming" : e?.kind === "aircraft" && e.wildWeasel ? "Wild Weasel" : "Recon") : a.task === "refuel" ? "Tanker" : a.task === "cargo" ? "Cargo" : "Launch";
   return {
     id, kind: a.kind, task: a.task, side: a.side, country: a.u.country, unit: a.u.id, count: a.count, equipment: a.equipment,
     name: `${verb} ${id}: ${what}`,

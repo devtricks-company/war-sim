@@ -101,6 +101,19 @@ const D: Record<string, Design> = {
     ell(0, 2.9, 0.42, 1.4, "glass"),
     line([[0.65, 5.0], [1.45, 7.0]], true),
   ] },
+  // The Wild Weasel F-16: the same airframe with a HARM under each wing, its noses ahead of the wing.
+  f16ww: { len: 15.06, span: 9.96, parts: [
+    pair("fill", [1.45, 7.0], [4.6, 10.1], [4.6, 11.1], [1.4, 11.45]),
+    box(4.6, 9.2, 4.98, 11.6, "fill", true),
+    ...pod(3.05, 6.6, 10.8, 0.17),
+    pair("fill", [2.85, 10.2], [3.05, 10.0], [3.25, 10.2], [3.3, 10.8], [2.8, 10.8]),
+    pair("fill", [1.0, 12.0], [2.8, 13.6], [2.8, 14.55], [0.85, 14.7]),
+    half("fill", [0, 0], [0.25, 0.9], [0.45, 2.0], [0.55, 3.0], [0.6, 4.2], [0.65, 5.0], [0.95, 5.7], [1.45, 6.7], [1.6, 7.8], [1.55, 10.5], [1.25, 12.4], [0.7, 13.8], [0.62, 15.06], [0, 15.06]),
+    fin(10.4, 15.0, 0.16),
+    box(-0.45, 14.3, 0.45, 15.06, "dark"),
+    ell(0, 2.9, 0.42, 1.4, "glass"),
+    line([[0.65, 5.0], [1.45, 7.0]], true),
+  ] },
   f18: { len: 18.31, span: 13.62, parts: [
     pair("fill", [2.0, 8.4], [6.81, 10.3], [6.81, 12.0], [2.0, 13.0]),
     pair("fill", [1.55, 14.4], [3.45, 15.7], [3.45, 16.9], [1.2, 17.4]),
@@ -553,7 +566,7 @@ const D: Record<string, Design> = {
 /** Which drawing each catalogue entry uses as a unit at a base. Anything missing falls back by kind and role. */
 const BY_ID: Readonly<Record<string, string>> = {
   "f-35a": "f35", "f-35b": "f35", "f-35c": "f35c", "f-22a": "f22",
-  "f-15e": "f15", "f-15c": "f15", "f-16": "f16", "fa-18ef": "f18", "fa-18cd": "f18", "ea-18g": "ea18",
+  "f-15e": "f15", "f-15c": "f15", "f-16": "f16", "f-16cj": "f16ww", "fa-18ef": "f18", "fa-18cd": "f18", "ea-18g": "ea18",
   rafale: "rafale", typhoon: "typhoon", "mirage-2000-9": "mirage",
   "tornado-ids": "tornado", "f-14a": "f14", "su-24mk": "su24", "mig-29": "mig29", "f-4e": "f4", "su-25": "su25",
   "b-2a": "b2", "b-52h": "b52", "b-1b": "b1",
@@ -566,7 +579,7 @@ const BY_ID: Readonly<Record<string, string>> = {
   "sm-2": "interceptor", "sm-3": "interceptor", "sm-6": "interceptor",
   "s-300pmu2": "sam_tubes", "khordad-3": "sam_tubes", "bavar-373": "sam_tubes", "km-sam": "sam_tubes",
   "tor-m1": "sam_turret", "pantsir-s1": "sam_turret", hawk: "hawk",
-  "jassm-er": "jassm", "storm-shadow": "jassm", "gbu-31": "bomb", "gbu-57": "bomb", "agm-88": "arm",
+  "jassm-er": "jassm", "storm-shadow": "jassm", "gbu-31": "bomb", "gbu-38": "bomb", "gbu-39": "bomb", "gbu-57": "bomb", "agm-88": "arm",
 };
 
 function keyFor(id: string): string {

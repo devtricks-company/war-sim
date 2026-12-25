@@ -1,11 +1,17 @@
-import { EQUIPMENT_BY_ID, type Equipment } from "../data";
-import { RECON_RULES, busyCount, knownDanger, missionAt, sensorOf, targetFromPoint, weaponChoices, type Mission } from "../sim";
+import { EQUIPMENT_BY_ID, loadsFor, type Equipment } from "../data";
+import { DECOY_RULES, EW_RULES, RECON_RULES, busyCount, knownDanger, missionAt, sensorOf, targetFromPoint, weaponChoices, type Mission } from "../sim";
 import { formatDuration } from "./deployView";
 import { intelSideOf, isAttack, useUi } from "./store";
 
 /** What a signals or jamming aircraft does over its point, in one or two sentences. */
 function sigintText(e: Equipment | undefined, rangeKm: number): string {
   const ew = e?.kind === "aircraft" ? e.electronicWarfare : undefined;
+  const ww = e?.kind === "aircraft" ? e.wildWeasel : undefined;
+  if (ww) {
+    return `Its HTS pod hears air defence radars that are on within ${Math.round(rangeKm)} km. One aircraft alone fixes a radar to about ${ww.soloFixKm.value} km at first, then closer with every new bearing; `
+      + `two or more fix it to about ${Math.round(ww.teamFixKm.value * 1000)} m at once over Link 16. Fly at the edge of a battery's reach as bait: when its radar switches on to fire, `
+      + `the Wild Weasel fires two HARMs first and the battery goes quiet. Then strike the fix with bombs to destroy it.`;
+  }
   if (!ew) return `Hears air defence radars within ${Math.round(rangeKm)} km and fixes them to about ${RECON_RULES.sigintErrorKm} km.`;
   return `Hears air defence radars within ${Math.round(rangeKm)} km and fixes them to about ${ew.fixKm.value} km, and sometimes hears launcher crews' radios. `
     + `Jams radars and radios within ${Math.round(ew.jamKm.value)} km (green ring): enemy air defence there is weaker against your aircraft and missiles. `
@@ -34,8 +40,10 @@ export function Planner() {
   const sensor = sensorOf(e);
   // Spy planes, signals planes and flying radars only do reconnaissance; armed drones can also strike;
   // jamming aircraft jam and listen over a point, or attack a radar with anti-radar missiles.
+  // Wild Weasels hunt radars (listen, bait and shoot first), strike, or patrol.
   const ew = e?.kind === "aircraft" ? e.electronicWarfare : undefined;
-  const tasks = ew ? (["recon", "strike"] as const) : sensor && e?.kind === "aircraft" ? (["recon"] as const) : (["strike", "patrol", "recon"] as const);
+  const weasel = e?.kind === "aircraft" && !!e.wildWeasel;
+  const tasks = ew ? (["recon", "strike"] as const) : weasel ? (["recon", "strike", "patrol"] as const) : sensor && e?.kind === "aircraft" ? (["recon"] as const) : (["strike", "patrol", "recon"] as const);
   const danger = main && draft.task === "recon" ? knownDanger(world, intelSideOf({ setup, intelView }), main) : null;
   const what = draft.mode === "launch" ? (weapon?.kind === "drone" ? "Drones" : "Missiles") : e?.kind === "drone" ? "Drones" : "Aircraft";
   const most = draft.mode === "launch" ? Math.min(choices.find((c) => c.id === draft.weapon)?.stock ?? 0, free * (choices[0]?.per ?? 1)) : free;
@@ -52,7 +60,7 @@ export function Planner() {
         <div className="seg small" role="radiogroup" aria-label="Task">
           {tasks.map((t) => (
             <button key={t} role="radio" aria-checked={draft.task === t} onClick={() => editDraft({ task: t })}>
-              {t === "strike" ? (ew ? "Attack a radar" : "Strike") : t === "patrol" ? "Patrol" : ew ? "Jam and listen" : "Reconnaissance"}
+              {t === "strike" ? (ew ? "Attack a radar" : "Strike") : t === "patrol" ? "Patrol" : ew ? "Jam and listen" : weasel ? "Hunt radars" : "Reconnaissance"}
             </button>
           ))}
         </div>
@@ -76,7 +84,7 @@ export function Planner() {
           onChange={(ev) => editDraft({ count: Math.max(1, Math.round(Number(ev.target.value) || 1)) })} />
       </label>
       {attack && draft.mode === "flight" && weapon && (
-        <p className="hint">{draft.count} × {e?.name} carry {draft.count * (choices.find((c) => c.id === draft.weapon)?.per ?? 0)} × {weapon.name}.{weapon.kind === "missile" && weapon.rangeKm.value >= 40 ? ` Let go about ${Math.round(weapon.rangeKm.value * 0.8).toLocaleString("en-GB")} km short of the target.` : " Dropped over the target."}</p>
+        <p className="hint">{draft.count} × {e?.name} carry {draft.count * (choices.find((c) => c.id === draft.weapon)?.per ?? 0)} × {weapon.name}.{weapon.kind === "missile" && weapon.decoy ? ` Released about ${DECOY_RULES.releaseKm} km short of the target. They fly on and circle over it, looking like fighters on the enemy's radar.` : weapon.kind === "missile" && weapon.rangeKm.value >= 40 ? ` Let go about ${Math.round(weapon.rangeKm.value * 0.8).toLocaleString("en-GB")} km short of the target.` : " Dropped over the target."}</p>
       )}
       {draft.mode === "flight" && draft.task !== "strike" && (
         <label className="field">Hours over the point
@@ -112,7 +120,7 @@ export function Planner() {
             </div>
           )}
           {danger && (danger.risk > 0.005
-            ? <p className="plan-warn">Known air defence on the route ({danger.threats.join(", ")}): chance of losing it about {Math.round(danger.risk * 100)}%.</p>
+            ? <p className="plan-warn">Known air defence on the route ({danger.threats.join(", ")}): chance of losing it about {Math.round(danger.risk * 100)}%.{weasel ? ` Its HARMs are not counted: it fires first at the first ${Math.floor((draft.count * (loadsFor(u.equipment).find((l) => l.weapon === EW_RULES.harm)?.perAircraft.value ?? 0)) / EW_RULES.harmPair)} radars that switch on, which then can't shoot.` : ""}</p>
             : <p className="hint">No known air defence on the route. Air defence you have not found yet can still shoot it down.</p>)}
           <p className="hint">{plan.why}</p>
           {plan.value.warnings.map((w) => <p key={w} className="plan-warn">{w}</p>)}

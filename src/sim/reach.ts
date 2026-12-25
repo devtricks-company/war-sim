@@ -43,8 +43,8 @@ export function flightReach(w: World, m: Mission, t: number): Reach[] {
 export function weaponCarried(w: World, m: Mission, t: number): string | null {
   // The strike weapon is dropped at the target, or let go at the release point for stand-off missiles.
   if (m.aim && m.aim.weapons > 0 && t < m.arriveS[m.targetIndex]!) return m.aim.weapon;
-  // Jamming aircraft keep anti-radar missiles to fire back at radars that track them.
+  // Jamming aircraft and Wild Weasels keep anti-radar missiles to fire at radars that track them.
   const e = EQUIPMENT_BY_ID.get(m.equipment);
-  if (e?.kind === "aircraft" && e.electronicWarfare && harmsLeft(w, m) > 0) return EW_RULES.harm;
+  if (e?.kind === "aircraft" && (e.electronicWarfare || e.wildWeasel) && harmsLeft(w, m) > 0) return EW_RULES.harm;
   return null;
 }

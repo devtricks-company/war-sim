@@ -11,6 +11,8 @@ export * from "./orders";
 export * from "./campaign";
 export * from "./cargo";
 export * from "./ew";
+export * from "./weasel";
+export * from "./decoys";
 export * from "./searoute";
 export * from "./reach";
 export * from "./cancel";

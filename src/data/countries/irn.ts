@@ -55,6 +55,7 @@ export const IRN: CountryForces = {
     { id: "natanz", name: "Natanz enrichment plant", lat: 33.725, lon: 51.725, kind: "nuclear", source: W("Natanz_Nuclear_Facility") },
     { id: "fordow", name: "Fordow enrichment plant", lat: 34.885, lon: 50.995, kind: "nuclear", source: W("Fordow_Fuel_Enrichment_Plant"), note: "About 30 km north of Qom; approximate. Bombed by the US in June 2025." },
     { id: "tehran-ad", name: "Tehran air defence belt", lat: 35.7, lon: 51.42, kind: "air-defence", source: NE, note: "Game position for batteries around the capital." },
+    { id: "ad-hq", name: "Khatam al-Anbiya air defence HQ (Tehran)", lat: 35.76, lon: 51.47, kind: "command", source: "https://www.washingtoninstitute.org/pdf/view/3108/en", note: "Where it is has not been published: a game position in Tehran. Runs Iran's air defence network." },
     { id: "kharg", name: "Kharg Island oil terminal", lat: 29.245, lon: 50.31, kind: "oil", source: W("Kharg_Island") },
   ],
   units: [
@@ -148,7 +149,7 @@ export const IRN: CountryForces = {
     against: { USA: 1.5, ISR: 1.4 }, guards: ["command", "nuclear", "missile"],
   },
   politics: { stays: true, support: 100, why: "Leads the coalition and fights at home." },
-  network: { joins: "Iran's air defence network", aircraftLink: false, how: "The Khatam al-Anbiya air defence command links radars and batteries, but only partly: in May 2025 its command centre showed radars on separate screens, not one picture. It has no radar planes, and its 1970s fighters have no data link.", source: "https://www.armscontrolwonk.com/archive/1220441/irans-not-so-integrated-air-defenses-at-natanz/" },
+  network: { joins: "Iran's air defence network", aircraftLink: false, how: "The Khatam al-Anbiya air defence command links radars and batteries, but only partly: in May 2025 its command centre showed radars on separate screens, not one picture. It has no radar planes, and its 1970s fighters have no data link.", source: "https://www.armscontrolwonk.com/archive/1220441/irans-not-so-integrated-air-defenses-at-natanz/", post: { base: "IRN:ad-hq", what: "The national air defence operations centre of the Khatam al-Anbiya air defence HQ joins all radar reports into one picture for more than seven sector centres. If it is cut off, the sectors, and even single batteries, act on their own (Washington Institute, 2017). Where it is has not been published.", ifCut: "alone", source: "https://www.washingtoninstitute.org/pdf/view/3108/en", estimate: true } },
   sinceThen: [
     "From 28 Feb 2026 US and Israeli strikes hit missile bases, launchers, air defence and the navy; the US and Israel claim 190+ launchers and 155 vessels destroyed or damaged.",
     "Iran fired about 650 ballistic missiles at Israel and many more missiles and drones at Gulf bases; most were intercepted.",

@@ -58,7 +58,7 @@ export const LBN: CountryForces = {
     against: { ISR: 2 }, guards: ["missile", "command"],
   },
   politics: { stays: false, support: 75, why: "Hezbollah is weakened, and Lebanon's government wants it out of the war." },
-  network: { joins: null, aircraftLink: false, how: "Hezbollah fights with its own sensors; no shared live picture with Iran is known.", source: "https://lowyinstitute.org/the-interpreter/iran-s-shadow-hand-houthi-red-sea-attacks", estimate: true },
+  network: { joins: null, aircraftLink: false, how: "Hezbollah fights with its own sensors; no shared live picture with Iran is known.", source: "https://lowyinstitute.org/the-interpreter/iran-s-shadow-hand-houthi-red-sea-attacks", post: null, estimate: true },
   sinceThen: [
     "A new Israel-Hezbollah war ran alongside the Iran war; 1,000 to 2,500 Hezbollah fighters were killed (estimates differ). A renewed ceasefire was announced on 19 Jun 2026.",
   ],

@@ -71,7 +71,7 @@ export const ARE: CountryForces = {
     wants: {}, guards: ["air", "oil", "naval"],
   },
   politics: { stays: false, support: 80, why: "Struck itself and close to the US, but its trade and cities depend on calm." },
-  network: { joins: "US-led coalition network", aircraftLink: true, how: "Runs its own air defence, but leans on US sensors and cueing; it flies its own GlobalEye radar planes.", source: "https://www.meforum.org/mef-reports/the-magazine-war-regional-missile-defense-against-iran" },
+  network: { joins: "US-led coalition network", aircraftLink: true, how: "Runs its own air defence, but leans on US sensors and cueing; it flies its own GlobalEye radar planes.", source: "https://www.meforum.org/mef-reports/the-magazine-war-regional-missile-defense-against-iran", post: { base: "USA:caoc", what: "Its link to the coalition runs through the regional air defence cell (MEAD-CDOC) in the CAOC at Al Udeid, which shares warnings among the partners since 13 Jan 2026. The UAE keeps its own air defence command and GlobalEyes.", ifCut: "own", source: "https://www.jpost.com/middle-east/article-883254" } },
   sinceThen: [
     "The UAE joined the coalition against Iran. Iranian missiles and drones were fired at Al Dhafra, Abu Dhabi and Dubai; a THAAD radar was hit on 1-2 Mar 2026.",
     "By 29 Mar 2026 the UAE had used about 75% of its Patriot missiles (analysis quoted by Wikipedia).",

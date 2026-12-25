@@ -98,7 +98,7 @@ export const ISR: CountryForces = {
     against: { LBN: 1.4, IRN: 1.3 }, guards: ["air", "command", "nuclear"],
   },
   politics: { stays: true, support: 100, why: "Fights for its own safety and does not depend on the coalition." },
-  network: { joins: "US-led coalition network", aircraftLink: true, how: "Its own network joins Arrow, David's Sling and Iron Dome with Green Pine radars and Eitam radar planes. Part of the US Central Command since 2021, so it shares warning with the US and the Gulf.", source: "https://jinsa.org/wp-content/uploads/2026/03/The-Eroding-Shield-3.26.pdf" },
+  network: { joins: "US-led coalition network", aircraftLink: true, how: "Its own network joins Arrow, David's Sling and Iron Dome with Green Pine radars and Eitam radar planes. Part of the US Central Command since 2021, so it shares warning with the US and the Gulf.", source: "https://jinsa.org/wp-content/uploads/2026/03/The-Eroding-Shield-3.26.pdf", post: { base: "USA:caoc", what: "Its link to the coalition runs through the regional air defence cell (MEAD-CDOC) in the CAOC at Al Udeid, which shares warnings among the partners since 13 Jan 2026. Israel keeps its own national network.", ifCut: "own", source: "https://www.jpost.com/middle-east/article-883254" } },
   sinceThen: [
     "From 28 Feb 2026 Israel struck Iran together with the US; Iran fired about 650 ballistic missiles at Israel.",
     "About 24 Israeli aircraft were lost or damaged, mostly drones (21 drone losses documented by 4 Dec 2026).",

@@ -54,6 +54,21 @@ export const AircraftSchema = z.object({
     /** Its electronic warfare equipment and crew, one plain line each. */
     kit: z.array(z.string().min(1)).min(1),
   }).optional(),
+  /**
+   * For Wild Weasel fighters, which hunt air defence: they hear enemy radars with a pod (within
+   * sensorRangeKm), work out where they are, and attack them. How closely they locate a radar, and
+   * the pods and weapons they carry.
+   */
+  wildWeasel: z.object({
+    /** One aircraft alone: how far off its first fix of a radar can be, km. Each new bearing as it flies on shrinks it. */
+    soloFixKm: SourcedSchema,
+    /** Two or more aircraft sharing bearings over their data link: how close their fix is at once, km (good enough to aim GPS bombs). */
+    teamFixKm: SourcedSchema,
+    /** Its targeting pod, pointed at that fix, finds and confirms the launchers within this distance of it, km. */
+    podKm: SourcedSchema,
+    /** Each pod and weapon: what it does, and where on the aircraft it hangs. */
+    kit: z.array(z.object({ name: z.string().min(1), does: z.string().min(1), where: z.string().min(1) })).min(1),
+  }).optional(),
 });
 
 export const DroneSchema = z.object({
@@ -101,6 +116,12 @@ export const MissileSchema = z.object({
   manoeuvring: z.boolean(),
   /** Can be sent a new target in flight over a two-way data link: how, and where that is published. */
   inFlightUpdate: z.object({ how: z.string().min(1), source: z.string().url() }).optional(),
+  /**
+   * A decoy, not a weapon: it flies like an aircraft and looks like one on radar, so air defence
+   * tracks it and fires at it. `enduranceMin`: how long it flies after release (it circles over the
+   * target until its fuel runs out).
+   */
+  decoy: z.object({ looksLike: z.literal("aircraft"), enduranceMin: SourcedSchema }).optional(),
 });
 
 /** Engagement envelope of an air defence system against one threat class. */

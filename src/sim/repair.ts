@@ -41,6 +41,10 @@ export const REPAIR_RULES = {
     "Launch pads": { hours: 8, role: "turn" },
     "Command and operations": { hours: 8, role: "start" },
     Command: { hours: 8, role: "start" },
+    // A command post (base kind "command"). While enough work is left here, the network it runs is cut (src/sim/network.ts).
+    "Command buildings": { hours: 12, role: "start" },
+    Communications: { hours: 6, role: "start" },
+    Bunker: { hours: 24, role: "start" },
   } as Readonly<Record<string, { hours: number; role: PartRole; stops?: UnitClass }>>,
   /** Work on one part never adds up to more than this many hits. */
   maxHits: 4,

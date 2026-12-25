@@ -25,6 +25,7 @@ import { waveTick } from "./opponent-waves";
 import { upkeepTick } from "./opponent-supply";
 import { canLeave, supportOf } from "./politics";
 import { believedState } from "./repair";
+import { believedCut, postOf } from "./network";
 
 export const OPPONENT_RULES = {
   /** How often each country thinks, minutes. Countries take turns, one every five minutes. */
@@ -32,6 +33,8 @@ export const OPPONENT_RULES = {
   /** A base seen sending aircraft or missiles this recently is wanted this many times more. */
   sourceH: 12,
   sourceValue: 2,
+  /** The command post that runs the enemy's network is wanted this many times more, while it works. */
+  postValue: 2,
   /** A base where many aircraft were seen is wanted up to twice as much: at this many aircraft. */
   fullOfAircraft: 40,
   /** How much less a base is wanted when all its aim points are hit already. */
@@ -183,6 +186,8 @@ export function wantedBases(w: World, iso: string, side: Side, p: Playbook, side
       value *= 1 + R.waveringMore * (1 - support / 100);
       if (support < 60) why.push(`${w.deployment.countries[host]!.name} may leave the war`);
     }
+    // The command post of the enemy's network: hit hard, it cuts their shared picture (src/sim/network.ts).
+    if (postOf(b.id) && believedCut(w, side, b.id, t) === null) { value *= R.postValue; why.push(`runs ${postOf(b.id)!.network}`); }
     const share = throughShare(w, side, b.id);
     value *= 1 - R.throughWeight + R.throughWeight * share;
     if (share < 0.35) why.push("strong air defence");

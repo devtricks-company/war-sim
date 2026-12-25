@@ -130,7 +130,7 @@ describe("building bases", () => {
     expect(d.bases[id]!.hostMapId).toBe("682");
     expect(refused(orderMove(d, "USA:f16-psab", id, sides))).toMatch(/still being built/);
     d = advance(d, 72 * 3600);
-    expect(refused(orderMove(d, "USA:f16-psab", id, sides))).toMatch(/has room for 24 aircraft/);
+    expect(refused(orderMove(d, "USA:f15e-salti", id, sides))).toMatch(/has room for 24 aircraft/);
     expect(refused(orderMove(d, "USA:mq9", id, sides))).toBe("");
   });
   it("refuses the sea, the enemy, and spots next to another base", () => {

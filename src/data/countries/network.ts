@@ -7,7 +7,13 @@ const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1)
  * What a country's network gives it in the game, in plain sentences for its capability sheet. The rules
  * themselves are in src/sim/network.ts; this only reads the country files.
  */
-type Country = Pick<CheckedForces, "id" | "name" | "network" | "units" | "stocks">;
+type Country = Pick<CheckedForces, "id" | "name" | "network" | "units" | "stocks" | "bases">;
+
+/** The name of a network's command post ("USA:caoc"), from the country files. */
+export function postName(baseId: string, all: readonly Country[]): string {
+  const [iso, id] = baseId.split(":");
+  return all.find((x) => x.id === iso)?.bases.find((b) => b.id === id)?.name ?? baseId;
+}
 
 export function networkLines(c: Country, all: readonly Country[]): string[] {
   const joins = c.network.joins;
@@ -49,5 +55,12 @@ export function networkLines(c: Country, all: readonly Country[]): string[] {
   lines.push(`${sats.length ? `Satellites: ${list(sats)}. ` : ""}${redirect.length
     ? `When a satellite, drone or spy plane of the network sees a target group that has moved, before the weapons arrive, ${list(redirect)} are sent the new place on the way.`
     : "Its strikes cannot be sent a new place in flight: a group that has moved is missed."}`);
+  const post = c.network.post;
+  if (post) {
+    const name = postName(post.base, all);
+    lines.push(post.ifCut === "alone"
+      ? `Command post: ${name}. Two hits there cut the network until they are repaired: each battery then fights alone with its own radar, takes on half as many threats at once and gets no early warning, and fighters get no ground control.`
+      : `Command post: ${name}. Two hits there cut the sharing between partners until they are repaired: ${c.name} then keeps only what its own sensors see.`);
+  }
   return lines;
 }

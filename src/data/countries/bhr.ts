@@ -47,7 +47,7 @@ export const BHR: CountryForces = {
   ],
   playbook: { posture: "defend", scouts: 0, hides: false, decoys: 0, saveBelow: 1, wants: {}, guards: ["naval", "air", "oil"] },
   politics: { stays: false, support: 75, why: "Depends on the US fleet and Saudi Arabia for its safety, but is small and very close to Iran." },
-  network: { joins: "US-led coalition network", aircraftLink: true, how: "A combined US-Bahraini air defence command post at Ras al-Bar since 2025.", source: "https://www.meforum.org/mef-reports/the-magazine-war-regional-missile-defense-against-iran" },
+  network: { joins: "US-led coalition network", aircraftLink: true, how: "A combined US-Bahraini air defence command post at Ras al-Bar since 2025.", source: "https://www.meforum.org/mef-reports/the-magazine-war-regional-missile-defense-against-iran", post: { base: "USA:caoc", what: "Its link to the coalition runs through the regional air defence cell (MEAD-CDOC) in the CAOC at Al Udeid, which shares warnings among the partners since 13 Jan 2026. Bahrain keeps its own air defence command.", ifCut: "own", source: "https://www.jpost.com/middle-east/article-883254" } },
   sinceThen: [
     "Bahrain joined the coalition against Iran. By 29 Mar 2026 it had used up to 87% of its Patriot missiles.",
     "Iranian attacks on Bahrain go on: a Patriot radar there was destroyed on 21 Nov 2026.",

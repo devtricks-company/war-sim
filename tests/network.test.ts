@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EQUIPMENT_BY_ID, FORCES, GULF_EXAMPLE, networkLines, sideOf } from "../src/data";
 import {
-  NETWORK_RULES, createGame, defend, distanceM, enemyTargets, launch, orderPackage, planLaunch, sameNetwork, singleAttack, strikeTick,
+  NETWORK_RULES, addRepair, believedCut, createGame, cutUntil, defend, linkOf, linked, postOf, radarPlaneOver, distanceM, enemyTargets, launch, orderPackage, planLaunch, sameNetwork, singleAttack, strikeTick,
   suggestPackage, targetFromBase, targetFromContact, warningRadar, type Contact, type Mission, type SideOf, type World,
 } from "../src/sim";
 
@@ -26,7 +26,7 @@ describe("who shares a live picture", () => {
     for (const c of FORCES) {
       expect(c.network.how.length, c.id).toBeGreaterThan(20);
       expect(c.network.source, c.id).toMatch(/^https:\/\//);
-      expect(networkLines(c, FORCES).length, c.id).toBe(4);
+      expect(networkLines(c, FORCES).length, c.id).toBe(c.network.post ? 5 : 4);
     }
     for (const c of ["ISR", "ARE", "QAT", "BHR", "KWT", "SAU", "JOR"]) expect(sameNetwork("USA", c), c).toBe(true);
     // Oman keeps apart, and Iran's partners fight with their own sensors.
@@ -116,5 +116,95 @@ describe("weapons sent a new place in flight", () => {
       expect(outside).toMatch(/Missed because the group was \d+ km from where it was believed to be/);
     }
     expect(checked).toBeGreaterThan(0);
+  });
+});
+
+/** The world with `hits` ordinary hits on the command buildings of a base, `ago` seconds before `at`. */
+function hitPost(w: World, baseId: string, hits: number, at: number, first = false): World {
+  let r = w.repairs?.[baseId];
+  for (let i = 0; i < hits; i++) r = addRepair(r, "Command buildings", 1, at, first);
+  return { ...w, repairs: { ...w.repairs, [baseId]: r! }, ...(first ? { repairFirst: { ...w.repairFirst, [w.deployment.bases[baseId]!.country]: baseId } } : {}) };
+}
+
+describe("command posts", () => {
+  it("each network names the command post it runs through, and the post is a base on the map", () => {
+    const w = createGame(1, FORCES);
+    for (const c of ["USA", "ISR", "ARE", "QAT", "BHR", "KWT", "SAU", "JOR"]) {
+      const net = FORCES.find((x) => x.id === c)!.network;
+      expect(net.post?.base, c).toBe("USA:caoc");
+      expect(net.post?.ifCut, c).toBe("own");
+    }
+    expect(FORCES.find((x) => x.id === "IRN")!.network.post).toMatchObject({ base: "IRN:ad-hq", ifCut: "alone" });
+    for (const c of ["OMN", "YEM", "IRQ", "LBN"]) expect(FORCES.find((x) => x.id === c)!.network.post, c).toBeNull();
+    expect(w.deployment.bases["USA:caoc"]?.kind).toBe("command");
+    expect(w.deployment.bases["IRN:ad-hq"]?.kind).toBe("command");
+    expect(postOf("USA:caoc")?.countries.length).toBe(8);
+    expect(postOf("IRN:ad-hq")).toMatchObject({ network: "Iran's air defence network", ifCut: "alone", countries: ["IRN"] });
+    expect(postOf("USA:al-udeid")).toBeNull();
+  });
+
+  it("two hits cut the network until one hit's work is left; repairing it first halves that", () => {
+    const w = createGame(1, FORCES);
+    const at = 3600;
+    expect(cutUntil(hitPost(w, "IRN:ad-hq", 1, at), "IRN:ad-hq", at)).toBeNull();
+    expect(cutUntil(hitPost(w, "IRN:ad-hq", 2, at), "IRN:ad-hq", at)).toBe(at + 12 * 3600);
+    expect(cutUntil(hitPost(w, "IRN:ad-hq", 2, at), "IRN:ad-hq", at + 12 * 3600 + 60)).toBeNull();
+    expect(cutUntil(hitPost(w, "IRN:ad-hq", 4, at), "IRN:ad-hq", at)).toBe(at + 36 * 3600);
+    expect(cutUntil(hitPost(w, "IRN:ad-hq", 2, at, true), "IRN:ad-hq", at)).toBe(at + 6 * 3600);
+  });
+
+  it("with the coalition's centre cut, partners keep only their own picture; the US keeps its own", () => {
+    const w0 = createGame(1, FORCES);
+    const w = hitPost(w0, "USA:caoc", 3, 0);
+    expect(linked(w0, 0, "KWT", "USA")).toBe(true);
+    expect(linked(w, 0, "KWT", "USA")).toBe(false);
+    expect(linked(w, 0, "USA", "USA")).toBe(true);
+    expect(linkOf(w, "KWT", 0)).toMatchObject({ key: "KWT", alone: false, cut: { network: "US-led coalition network" } });
+    expect(warningRadar(w0, "KWT", 0)).toBe("AN/TPY-2");
+    expect(warningRadar(w, "KWT", 0)).toBeNull(); // Kuwait has no early-warning radar of its own
+    expect(warningRadar(w, "USA", 0)).toBe("AN/TPY-2");
+    const kuwait = w.deployment.bases["KWT:ali-al-salem"] ?? Object.values(w.deployment.bases).find((b) => b.country === "KWT")!;
+    const open = () => true;
+    expect(radarPlaneOver(w0, "KWT", kuwait, 0, open)).not.toBeNull();
+    expect(radarPlaneOver(w, "KWT", kuwait, 0, open)).toBeNull();
+    expect(radarPlaneOver(w, "USA", kuwait, 0, open)).not.toBeNull();
+  });
+
+  it("with Iran's centre cut, its batteries fight alone and take on half as many threats at once", () => {
+    let more = 0;
+    for (let seed = 1; seed <= 4; seed++) {
+      const w0 = createGame(seed, FORCES);
+      const w = ok(orderPackage(w0, "A", suggestPackage(w0, "A", sides, () => true, [targetFromBase(w0, "A", "IRN:bushehr")!]), sides));
+      const m = Object.values(w.missions).find((x) => x.aim?.weapon === "tomahawk")!;
+      const big = { ...m, aim: { ...m.aim!, weapons: 40 } };
+      const normal = defend(w, big, arrive(m), sides, new Map());
+      const cut = defend(hitPost(w, "IRN:ad-hq", 2, arrive(m) - 600), big, arrive(m), sides, new Map());
+      expect(linkOf(hitPost(w, "IRN:ad-hq", 2, 0), "IRN", 0).alone).toBe(true);
+      expect(cut.lines).toContain("Iran's air defence network was cut: its command post, Khatam al-Anbiya air defence HQ (Tehran), had been hit and was being repaired.");
+      if (cut.intercepts.groups.length) expect(cut.lines.some((l) => /fighting alone, 50% of its targets at once\)/.test(l))).toBe(true);
+      more += cut.through - normal.through;
+    }
+    expect(more).toBeGreaterThan(0);
+  });
+
+  it("a strike that lands two hits on Iran's centre says the network is cut, and the attacker's estimate agrees", () => {
+    let cut = 0;
+    for (let seed = 1; seed <= 6 && !cut; seed++) {
+      const w0 = createGame(seed, FORCES);
+      const t = targetFromBase(w0, "A", "IRN:ad-hq");
+      expect(t).toBeTruthy();
+      const o = orderPackage(w0, "A", suggestPackage(w0, "A", sides, () => true, [t!]), sides);
+      if (!o.ok) continue;
+      let w = o.value;
+      const ms = Object.values(w.missions).filter((x) => x.aim?.targetId === "base:IRN:ad-hq");
+      const end = Math.max(...ms.map(arrive));
+      for (let tick = 300; tick <= end + 300; tick += 300) w = strikeTick(w, tick, sides);
+      const results = ms.map((m) => w.missions[m.id]!.result ?? "");
+      if (cutUntil(w, "IRN:ad-hq", end + 300) === null) continue;
+      cut++;
+      expect(results.some((r) => /Iran's air defence network is cut until it is repaired: each battery now fights alone, with its own radar/.test(r))).toBe(true);
+      expect(believedCut(w, "A", "IRN:ad-hq", end + 300)).not.toBeNull();
+    }
+    expect(cut).toBe(1);
   });
 });

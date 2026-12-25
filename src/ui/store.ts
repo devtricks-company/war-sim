@@ -6,7 +6,7 @@ import {
 import {
   createGame, orderBuildBase, weaponsFor, orderFlight, orderLaunch, orderPackage, orderSail, orderShipSail, orderUnitMove, orderCargo, moveRoomWarning, planFlight, planLaunch, planPackage,
   orderCancel, orderRetarget, planRetarget, retargetable, requestPhoto, sensorOf, singleAttack, weaponChoices, step, suggestPackage, targetFromBase, targetFromContact, targetFromPoint,
-  type Deployment, type DUnit, type Element, type Outcome, type Package, type PackagePlan, type Plan, type SideOf, type StrikeRole,
+  type Deployment, type DUnit, type Element, type Outcome, type Package, type PackagePlan, type PackageStyle, type Plan, type SideOf, type StrikeRole,
   type StrikeTarget, type Task, type World, type CancelOrder, type CargoOrder,
   ENGINE_VERSION, airPicture, orderControl, orderFireMode, orderHide, orderRepair, replay, warStatus, closedFor, clockText, type FireMode, type Mission, type Order, type WarStatus,
 } from "../sim";
@@ -24,6 +24,8 @@ export interface StrikeDraft {
   pkg: Package;
   plan: Outcome<PackagePlan> | null;
   resume: boolean;
+  /** How the game suggests the package: the usual way, or as a joint attack (decoys, jamming, Wild Weasels, stealth bombers). */
+  style?: PackageStyle;
 }
 
 /** A satellite photo being asked for: which satellite fleet, and where. */
@@ -270,7 +272,8 @@ export interface UiState {
   editElement(id: string, patch: Partial<Pick<Element, "unit" | "count" | "weapon">>): void;
   removeElement(id: string): void;
   addElement(target: number, role: StrikeRole, unit: DUnit, weapon: string | null, count: number): void;
-  resuggest(): void;
+  /** Throw away the player's changes and suggest again, the usual way or as a joint attack. */
+  resuggest(style: PackageStyle): void;
   setTot(tot: number | null): void;
   launchStrike(): void;
   cancelStrike(): void;
@@ -620,7 +623,8 @@ export const useUi = create<UiState>()((set, get) => ({
     const eq = EQUIPMENT_BY_ID.get(u.equipment);
     const scout = mode === "flight" && !!sensorOf(eq);
     // Jamming aircraft fly in pairs and hold for an hour: close to enemy radars, fuel goes fast.
-    const jammer = scout && eq?.kind === "aircraft" && !!eq.electronicWarfare;
+    // Wild Weasels too: two aircraft share bearings and fix a radar at once.
+    const jammer = scout && eq?.kind === "aircraft" && (!!eq.electronicWarfare || !!eq.wildWeasel);
     const task: Task = scout ? "recon" : mode === "flight" && weapons.length === 0 ? "patrol" : "strike";
     set({
       playing: false, tool: "target", photoDraft: null, strike: null,
@@ -870,7 +874,7 @@ export const useUi = create<UiState>()((set, get) => ({
     const el: Element = { id: `E${n}`, target, role, unit: unit.id, count, weapon, site: null };
     set({ strike: replanStrike({ ...st, pkg: { ...st.pkg, elements: [...st.pkg.elements, el] } }) });
   },
-  resuggest: () => { const st = get().strike; if (st) set({ strike: suggestFor(st) }); },
+  resuggest: (style) => { const st = get().strike; if (st) set({ strike: suggestFor({ ...st, style }) }); },
   setTot: (tot) => { const st = get().strike; if (st) set({ strike: replanStrike({ ...st, pkg: { ...st.pkg, tot } }) }); },
   launchStrike: () => {
     const s = get();
@@ -1000,7 +1004,7 @@ export const canUseOf = (setup: WarSetup) => (u: DUnit) => isControlled(setup, u
 /** A fresh suggestion for the package's targets, and its plan. */
 function suggestFor(st: StrikeDraft): StrikeDraft {
   const s = useUi.getState();
-  const pkg = suggestPackage(s.world, intelSideOf(s), sidesOf(s.setup), canUseOf(s.setup), st.pkg.targets);
+  const pkg = suggestPackage(s.world, intelSideOf(s), sidesOf(s.setup), canUseOf(s.setup), st.pkg.targets, st.style ?? "usual");
   return replanStrike({ ...st, pkg: { ...pkg, tot: st.pkg.tot } });
 }
 

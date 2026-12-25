@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import {
-  EQUIPMENT_BY_ID, FORCES, FORCES_BY_ISO, FORCES_BY_MAP_ID, GROUP_TITLES, groupOf, networkLines, playbookLines, sheetTotals, sideOf,
+  EQUIPMENT_BY_ID, FORCES, FORCES_BY_ISO, FORCES_BY_MAP_ID, GROUP_TITLES, groupOf, networkLines, postName, playbookLines, sheetTotals, sideOf,
   type CountryForces, type SheetGroup, type Sourced, type Total,
 } from "../data";
 import { useUi } from "./store";
@@ -116,6 +116,7 @@ function Sheet({ c }: { c: CountryForces }) {
           <ul>{c.weaknesses.map((s) => <li key={s}>{s}</li>)}</ul>
           <h2>Network</h2>
           <p className="stay"><b>{c.network.joins ?? "No network"}.</b> {c.network.how}{c.network.estimate ? " (Our judgement.)" : ""} <a href={c.network.source} target="_blank" rel="noreferrer">Source</a></p>
+          {c.network.post && <p className="stay"><b>Command post: {postName(c.network.post.base, FORCES)}.</b> {c.network.post.what}{c.network.post.estimate ? " (Our judgement.)" : ""} <a href={c.network.post.source} target="_blank" rel="noreferrer">Source</a></p>}
           <p className="hint">In the game:</p>
           <ul className="playbook">{networkLines(c, FORCES).map((s) => <li key={s}>{s}</li>)}</ul>
           <h2>How the computer plays it</h2>

@@ -614,7 +614,7 @@ export const BASE_PHOTO_LIST: Readonly<Record<string, BasePhoto>> = {
     "page": "https://commons.wikimedia.org/wiki/File:KC-135_Stratotanker_-_RAF_Mildenhall_(15480012306).jpg",
     "caption": "A KC-135 at Mildenhall, October 2014."
   },
-  "USA:misawa|f-16": {
+  "USA:misawa|f-16cj": {
     "file": "photos/bases/usa-misawa-f-16.jpg",
     "title": "File:14th Fighter Squadron F-16 Fighting Falcon Taxis at Misawa Air Base (9169846).jpg",
     "author": "Kohei Sugisawa, U.S. Air Force",
@@ -722,7 +722,7 @@ export const BASE_PHOTO_LIST: Readonly<Record<string, BasePhoto>> = {
     "page": "https://commons.wikimedia.org/wiki/File:The_guided-missile_destroyer_USS_John_Finn_(DDG-113)_(48526485432).jpg",
     "caption": "The destroyer USS John Finn at San Diego, August 2019."
   },
-  "USA:shaw|f-16": {
+  "USA:shaw|f-16cj": {
     "file": "photos/bases/usa-shaw-f-16.jpg",
     "title": "File:230308-F-VV695-1250 - Team Shaw takes on Red Flag.jpg",
     "author": "Airman 1st Class Steven Cardo, U.S. Air Force",
@@ -731,7 +731,7 @@ export const BASE_PHOTO_LIST: Readonly<Record<string, BasePhoto>> = {
     "page": "https://commons.wikimedia.org/wiki/File:230308-F-VV695-1250_-_Team_Shaw_takes_on_Red_Flag.jpg",
     "caption": "A pilot in an F-16 at Shaw before an exercise, March 2023."
   },
-  "USA:spangdahlem|f-16": {
+  "USA:spangdahlem|f-16cj": {
     "file": "photos/bases/usa-spangdahlem-f-16.jpg",
     "title": "File:F-16 emerges from shelter.jpg",
     "author": "Benjamin Wilson, U.S. Air Force",

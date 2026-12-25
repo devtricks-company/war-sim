@@ -39,7 +39,7 @@ const PLACES: Record<string, [lat: number, lon: number]> = {
   "khasab": [26.171, 56.241], "ahmed-al-jaber": [28.935, 47.792], "mina-al-ahmadi": [29.07, 48.15],
   "dhahran": [26.265, 50.152], "tabuk": [28.371, 36.625], "khamis": [18.297, 42.804], "taif": [21.485, 40.544],
   "riyadh": [24.69, 46.72], "ras-tanura": [26.706, 50.053], "abqaiq": [25.935, 49.666],
-  "prince-hassan": [32.161, 37.149],
+  "prince-hassan": [32.161, 37.149], caoc: [25.104, 51.336],
 };
 
 const LAYER = "HLS_S30_Nadir_BRDF_Adjusted_Reflectance";

@@ -19,9 +19,10 @@ import type { Mission, World } from "./missions";
 import { basePosition, clockText, enemyTargets, isCloudy } from "./recon";
 import { roll } from "./random";
 import { EW_RULES, jammerOver } from "./ew";
+import { selfJamOf } from "./weasel";
 import { COVER_RULES, fireModeOf, startStock } from "./cover";
 import { closedFor } from "./repair";
-import { NETWORK_RULES, fliesLow, networkName, radarPlaneOver, warningRadar, type Watcher } from "./network";
+import { NETWORK_RULES, fliesLow, linkOf, radarPlaneOver, warningRadar, type Link, type Watcher } from "./network";
 import { FORCES_BY_ISO } from "../data";
 
 export const DEFENCE_RULES = {
@@ -131,18 +132,30 @@ interface Picture {
   low: boolean;
   jammed: boolean;
   watcher: (country: string) => Watcher | null;
+  /** How each country is linked now: whose picture it shares, or fighting alone (its network's command post is cut). */
+  link: (country: string) => Link;
   blind: string[];
+  /** Networks that were cut, for the "Why?" line. */
+  cut: Map<string, NonNullable<Link["cut"]>>;
 }
 
 function picture(w: World, p: LatLon, at: number, low: boolean, jammed: boolean): Picture {
   const seen = new Map<string, Watcher | null>();
+  const links = new Map<string, Link>();
   const open = (u: DUnit) => closedFor(w, u.base, "aircraft", at) === null;
+  const cut = new Map<string, NonNullable<Link["cut"]>>();
+  const link = (country: string): Link => {
+    let l = links.get(country);
+    if (!l) { l = linkOf(w, country, at); links.set(country, l); }
+    return l;
+  };
   return {
-    low, jammed, blind: [],
+    low, jammed, blind: [], cut, link,
     watcher: (country) => {
-      const k = networkName(country) ?? country;
-      if (!seen.has(k)) seen.set(k, radarPlaneOver(w, country, p, at, open));
-      return seen.get(k)!;
+      const l = link(country);
+      if (l.alone || l.key === null) return null;
+      if (!seen.has(l.key)) seen.set(l.key, radarPlaneOver(w, country, p, at, open));
+      return seen.get(l.key)!;
     },
   };
 }
@@ -158,6 +171,8 @@ function defendersAt(w: World, defSide: Side, sideOf: SideOf, p: LatLon, threat:
     if (!env || km > Math.min(env.rangeKm.value, DEFENCE_RULES.coverKm[e.layer]!)) return;
     // Low flyers farther than its own radar sees: only on the track of a radar plane of its network.
     let track: Watcher | null = null;
+    const link = pic.link(country);
+    if (link.cut) pic.cut.set(link.cut.network, link.cut);
     if (pic.low && km > NETWORK_RULES.lowSeenKm.ground) {
       track = pic.jammed ? null : pic.watcher(country);
       if (!track) { pic.blind.push(`${e.name} ${where}`); return; }
@@ -167,17 +182,18 @@ function defendersAt(w: World, defSide: Side, sideOf: SideOf, p: LatLon, threat:
     // Each system's own chance per interceptor against this kind of threat (the catalogue's figure).
     let chance = fixed ?? env.pk.value;
     const notes = [fixed !== undefined ? `${pct(fixed)} game chance to destroy each threat it fires at` : `${pct(chance)} chance per shot, its own figure`];
-    if (!warningRadar(w, country) && (threat === "ballistic" || threat === "hypersonic") && (e.layer === "exo" || e.layer === "upper")) {
+    if (!warningRadar(w, country, at) && (threat === "ballistic" || threat === "hypersonic") && (e.layer === "exo" || e.layer === "upper")) {
       chance *= DEFENCE_RULES.noWarning; notes.push(`× ${pct(DEFENCE_RULES.noWarning)} with no early-warning radar`);
     }
     if (cloudy && e.layer === "point") { chance *= DEFENCE_RULES.cloud; notes.push(`× ${pct(DEFENCE_RULES.cloud)} under cloud`); }
     if (track) notes.push(`; fired on the ${track.name}'s track over the network`);
+    if (link.alone) notes.push(`; fighting alone, ${pct(NETWORK_RULES.aloneChannels)} of its targets at once`);
     // A fixed chance is per threat: each of its shots gets the chance that makes all of them together reach it.
     if (fixed !== undefined && shots > 1) chance = 1 - (1 - chance) ** (1 / shots);
     out.push({
       key, name: e.name, where, layer: e.layer, country, stockId: e.id,
       rounds: Math.round(batteries * e.launchersPerBattery.value * e.interceptorsPerLauncher.value),
-      channels: Math.max(1, Math.round(batteries * (e.targetsAtOnce?.value ?? DEFENCE_RULES.channelsPerBattery))), resetS: e.reloadMin.value * 60,
+      channels: Math.max(1, Math.round(batteries * (e.targetsAtOnce?.value ?? DEFENCE_RULES.channelsPerBattery) * (link.alone ? NETWORK_RULES.aloneChannels : 1))), resetS: e.reloadMin.value * 60,
       chance, shots, note: notes.join(" ").replace(" ;", ";"),
       equipment: e.id, pos, reachKm: Math.min(env.rangeKm.value, DEFENCE_RULES.coverKm[e.layer]!),
     });
@@ -226,6 +242,7 @@ function scramble(w: World, defSide: Side, sideOf: SideOf, p: LatLon, e: Equipme
   const units = flying(w, defSide, sideOf, at);
   const fighters: Defender[] = [];
   let late: { seenKm: number; warnS: number; by: Watcher | null } | null = null;
+  let grounded: NonNullable<Link["cut"]> | null = null;
   for (const u of units) {
     const f = EQUIPMENT_BY_ID.get(u.equipment);
     const b = w.deployment.bases[u.base];
@@ -235,6 +252,9 @@ function scramble(w: World, defSide: Side, sideOf: SideOf, p: LatLon, e: Equipme
     const km = distanceM(pos, p) / KM;
     const n = Math.floor(u.count * DEFENCE_RULES.fighterAlertShare);
     if (n < 1 || km > reachKm) continue;
+    // With its network cut and no other, no one on the ground guides fighters to a missile.
+    const link = pic.link(u.country);
+    if (link.alone) { grounded ??= link.cut; continue; }
     // Seen as far as a radar plane of its network sees, or only as far as ground radars see a low flyer.
     const by = pic.watcher(u.country);
     const seenKm = by?.seenKm ?? NETWORK_RULES.lowSeenKm.ground;
@@ -247,7 +267,9 @@ function scramble(w: World, defSide: Side, sideOf: SideOf, p: LatLon, e: Equipme
       equipment: u.equipment, pos, reachKm,
     });
   }
-  if (fighters.length || !late) return { fighters, late: null };
+  if (fighters.length) return { fighters, late: null };
+  if (grounded && !late) return { fighters, late: `Fighters stayed on the ground: with ${grounded.network} cut, no one could guide them to the ${e.kind === "drone" ? "drones" : "missiles"}.` };
+  if (!late) return { fighters, late: null };
   const min = Math.max(1, Math.round(late.warnS / 60));
   const what = e.kind === "drone" ? "drones" : "missiles";
   const why = late.by ? `the ${what} were seen only ${min} min before they arrived`
@@ -271,7 +293,9 @@ export interface DefenceResult {
  */
 export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: Map<string, number>): DefenceResult {
   const e = EQUIPMENT_BY_ID.get(m.aim?.weapon ?? m.equipment);
-  const threat = threatOf(e);
+  // A decoy looks like an aircraft on radar: the batteries fire at it as at an aircraft.
+  const lure = e?.kind === "missile" ? e.decoy : undefined;
+  const threat = lure ? lure.looksLike : threatOf(e);
   const n = m.aim?.weapons ?? m.count;
   const defSide = other(m.side);
   if (!threat || n < 1 || !m.aim) return { world: w, through: n, lines: [], summary: "", intercepts: { weapons: n, failed: [], groups: [] } };
@@ -358,10 +382,14 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
   }
   const name = e?.name ?? m.equipment;
   const lines = [`${n} × ${name} arriving at ${m.aim.name} at ${clockText(at)}.`];
+  if (lure) lines.push("Decoys look like fighters on radar, so the batteries tracked them and fired at them as at aircraft.");
   if (failed) lines.push(`${failed} failed in flight (${pct(DEFENCE_RULES.reliability)} game chance each works).`);
   if (!defenders.length) lines.push(`No air defence of the defending side covers ${m.aim.name} against this kind of threat.`);
   if (antiRadar) lines.push("Only short-range and point defence fire at anti-radar missiles: they are small and fast, and dive on the radar that would guide the shot.");
   if (late && !antiRadar) lines.push(late);
+  for (const c of pic.cut.values()) {
+    lines.push(`${c.network} was cut: its command post, ${c.post}, had been hit and was being repaired.`);
+  }
   if (pic.blind.length && !antiRadar) {
     const names = [...new Set(pic.blind)];
     const list = names.length > 4 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.join(", ");
@@ -389,6 +417,12 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
   }
   if (saturated) lines.push(`${saturated} got past because systems were already engaging as many threats as they can at once (each system's own limit per battery or ship; ${DEFENCE_RULES.channelsPerBattery} where none is published).`);
   const killed = n - failed - through;
+  if (lure) {
+    const shots = [...tally.values()].reduce((k, v) => k + v.fired, 0);
+    lines.push(`${shots} interceptor${shots === 1 ? "" : "s"} fired at the decoys${shots ? ": those rounds, and the targets each battery can engage at once, were used up for the weapons arriving in the same minutes" : ""}. ${through} of ${n} still flying.`);
+    const summary = `${shots} interceptor${shots === 1 ? "" : "s"} fired at them, ${failed ? `${failed} failed, ` : ""}${killed} shot down, ${through} still flying`;
+    return { world: { ...w, defence: use, stocks }, through, lines, summary, intercepts };
+  }
   lines.push(`${through} of ${n} got through.`);
   const summary = `${n} fired: ${failed ? `${failed} failed, ` : ""}${killed} shot down, ${through} got through`;
   return { world: { ...w, defence: use, stocks }, through, lines, summary, intercepts };
@@ -405,7 +439,15 @@ export function gameChanceNote(id: string): string {
   return `In battle (see Results, "Why?"): ${fixedFor}everyone else's fire with the chances per interceptor in this table.`;
 }
 
-/** Surface-to-air chance against an aircraft: lower (EW_RULES.vsAircraft) if its own side's jamming aircraft is in the air nearby. */
+/**
+ * Surface-to-air chance against an aircraft: lower (EW_RULES.vsAircraft) if its own side's jamming
+ * aircraft is in the air nearby, or (WEASEL_RULES.selfJam) if it carries its own jamming pod.
+ */
 export function jamFactor(w: World, m: Mission, pos: LatLon, t: number): number {
-  return jammerOver(w, m.side, pos, t) ? EW_RULES.vsAircraft : 1;
+  return Math.min(jammerOver(w, m.side, pos, t) ? EW_RULES.vsAircraft : 1, selfJamOf(m));
+}
+
+/** What lowered the chance in jamFactor, for the Why? text. */
+export function jamReason(w: World, m: Mission, pos: LatLon, t: number): string {
+  return (jammerOver(w, m.side, pos, t) ? EW_RULES.vsAircraft : 1) <= selfJamOf(m) ? "your jamming aircraft nearby" : "its own jamming pod";
 }

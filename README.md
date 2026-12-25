@@ -275,6 +275,23 @@ joins (`network`), how it is linked, and the source; its capability sheet has a 
   (`NETWORK_RULES`), Tomahawks (two-way satellite link) and aircraft with Link 16 are sent there, up to 40 km.
   The result says so. Other weapons miss a group that has moved.
 - **Jamming** over the target cuts the links: no radar plane picture there.
+- **Command posts** (Jay asked on 24 Dec 2026): each network runs through a command post, a base of kind
+  `command` named in `network.post`. Two hits there (more than `NETWORK_RULES.cutAboveHits` hits' repair work
+  left on its command buildings, communications and bunker) cut the network until they are repaired.
+  - **Iran's air defence network** runs through the national air defence operations centre of the Khatam
+    al-Anbiya air defence HQ ("IRN:ad-hq", a game position in Tehran: where it is has not been published). It
+    joins the radar reports of more than seven sector centres, and if it is cut off they and single batteries act
+    on their own (Washington Institute, 2017). Cut, each Iranian battery fights alone: only its own radar, no
+    early warning, half as many threats at once (`aloneChannels`, a game value), and fighters get no ground
+    control, so none go up against missiles and drones.
+  - **The US-led coalition network** runs through the Combined Air Operations Center at Al Udeid ("USA:caoc"),
+    where the regional air defence cell (MEAD-CDOC) shares warnings since 13 Jan 2026. Cut, the partners stop
+    sharing: each country keeps only its own picture. The US keeps its own (its command can run from Shaw Air
+    Force Base, first done on 28 Sep 2019); Kuwait, Qatar, Bahrain and Jordan lose the US radar planes and the
+    AN/TPY-2's early warning.
+  - The strike result says when a network is cut, "Why?" says which batteries fought alone, and the base drawer
+    shows how long it stays cut (for an enemy post, as your own crews' reports suggest). The computer wants an
+    enemy command post twice as much while it works (`OPPONENT_RULES.postValue`).
 
 **Interceptors on the map** (`src/ui/interceptView.ts`). When missiles or drones come at a base your side
 defends, you see the defence: interceptors climb from the battery, ship or fighters that fire, with a trail and
@@ -305,6 +322,8 @@ as sentences under "How the computer plays it". The engine only reads the playbo
 - **Air strikes and scouts** (`src/sim/opponent-air.ts`): a country that attacks keeps drones and spy planes
   over the places where launchers hide, strikes the groups it has found, and hits a missile base now and
   then. It does not send a flight whose chance of being shot down, from what it knows, is too high.
+  The United States sends a joint attack (decoys, Growlers, Wild Weasels, F-35s) at targets behind air
+  defence it knows of (engine 0.28.0, see "Joint attacks").
 - **Targets by value** (`wantedBases` in `src/sim/opponent.ts`): how much it wants that kind of base and that
   country, aircraft seen there, launches seen from there, damage already done, and how much of its fire got
   through before. Never cities, oil or nuclear sites. Ships at sea only while it knows where they are.
@@ -363,6 +382,99 @@ Plan it from **1 Find targets** or a carrier's panel: **Jam and listen** holds o
 green ring shows the jamming reach), **Attack a radar** fires HARMs at a known radar. The equipment
 drawer shows what each Growler is jamming, how many radars it heard and how many HARMs it has left.
 Air-to-air combat is not in the game yet, so the AMRAAMs are not used.
+
+## Wild Weasels: F-16s that hunt air defence (engine 0.26.0)
+
+Jay asked for them on 24 Dec 2026. The US Air Force's F-16CM Block 50/52 (also called F-16CJ) is a
+new catalogue type, `f-16cj`, with its kit under `wildWeasel` (each item with what it does and where
+it hangs on the aircraft): the AN/ASQ-213 HTS pod, AGM-88 HARM, Litening or Sniper targeting pod,
+ALQ-184 or ALQ-131 jamming pod, GBU-38/GBU-54 JDAM and GBU-39 Small Diameter Bomb (both new in the
+catalogue), and AIM-120 and AIM-9X. US forces: the 480th Fighter Squadron at Prince Sultan (split from
+the F-16 squadrons there) and the wings at Shaw, Spangdahlem and Misawa are now Wild Weasels; ordinary
+F-16s no longer carry HARMs. Rules in `src/sim/weasel.ts` (`WEASEL_RULES`, game values):
+
+- **Listening and fixing.** The HTS pod hears enemy air defence radars that are on, within 200 km
+  (estimate). One aircraft alone first fixes a radar to about 8 km; each new bearing as it flies on
+  halves that, down to about 200 m. Two or more aircraft (in one flight, or two Wild Weasel flights of
+  countries on the same Link 16 network) share bearings and fix it to about 100 m at once: close
+  enough for GPS bombs. The intelligence log says when a fix is first made and when it is close enough.
+- **Baiting and shooting first.** Fly it at the edge of a battery's reach. Every half hour, before the
+  enemy's air defence fires, a battery the side has located that switches its radar on to track your
+  aircraft gets two HARMs from the nearest Wild Weasel in HARM range with the fix. The crew switches
+  the radar off at once, so that battery does not fire that time, and stays quiet for an hour. The
+  HARMs fly on to the fix: within 1 km they still hit the radar (knocked out for 36 h); a rough fix
+  misses, but the battery was kept quiet.
+- **Destroying the site.** Bombs aimed at the fix destroy batteries for good. Its targeting pod,
+  pointed at the fix, finds a battery up to 3 km away and guides bombs dropped over it (GBU-38,
+  GBU-31) onto it. Small Diameter Bombs are let go up to 90 km away, so they need a good fix.
+- **Self-protection.** Its own jamming pod leaves enemy air defence 70% of its chance against it
+  (50% when a Growler is near; the lower one counts).
+
+Plan it from **1 Find targets** or the base panel: **Hunt radars** (a pair by default) holds over a
+point, **Strike** bombs or fires at a target, **Patrol** guards a point. The equipment drawer shows the
+kit table, how each aircraft fixes radars, the radars heard and the HARMs left. The computer uses Wild
+Weasels as HARM escorts in its strikes but not as scouts. Balance (16 seeds, 3-day war): scripted US
+player 10 of 16, computer against computer 9 of 16, the same as before.
+
+## Joint attacks: decoys, Growlers, Wild Weasels and F-35s (engine 0.27.0)
+
+Jay asked for joint attacks on 24 Dec 2026. In the Strike planner, **Joint attack** (next to
+**Suggest again**) builds the package the way the US flies against strong air defence. For each target:
+
+1. **Decoys** (`role: "decoy"`). F-16s (four each) or a B-52 (sixteen) release ADM-160 MALD-J decoys
+   250 km short of the target (game value). New in the catalogue as `mald`, with `decoy` {looksLike,
+   enduranceMin}: Mach 0.9, 900 km, over 45 minutes in the air (Wikipedia); four on an F-16 and
+   sixteen on a B-52 (USAF, 2012). US stock 1,000 to 3,000 (estimate); wreckage was found in Iran in
+   Sep 2026. Eight decoys per known battery that covers the target, at most sixteen.
+2. **Jamming** (`role: "jam"`). Two EA-18G Growlers wait at 85% of their jamming range from the
+   target, from 15 minutes before the time on target until 30 minutes after. They jam the radars
+   there and fire HARMs at radars that switch on.
+3. **Wild Weasels** (`role: "hunt"`). Two F-16CMs wait at 70% of HARM range from the target for the
+   same time, fix radars by their signals and fire HARMs first at any that switch on.
+4. **Strike.** Stealth aircraft first (F-35A), then the usual choice; ship missiles, suppression of
+   known batteries and escorts as usual.
+
+What the decoys do (`src/sim/decoys.ts`, `DECOY_RULES`, `JOINT_RULES`, game values):
+
+- They reach the target 30 seconds before the time on target and circle over it until their fuel runs
+  out. The air defence takes them for fighters and fires at them as at aircraft, before the rest of
+  the attack. Every shot and every engagement used on a decoy is not free for the Tomahawks and other
+  weapons arriving in the same five minutes. Results, "Why?", says how many interceptors they drew.
+- While decoys fly within a battery's reach, its chance against your aircraft is halved.
+- A battery that tracks them switches its radar on, so Wild Weasels and Growlers in HARM range fire at
+  it even when none of your aircraft is near.
+- A flight given decoys in the planner or "Add to the attack" becomes a decoy flight. The equipment
+  drawer of the MALD-J has a Decoy section.
+
+Tried on 12 seeds against Bushehr: the usual package lost 11 of 36 aircraft and got 63 of 84 weapons
+through; the joint attack lost 3 of 120 aircraft and got 92 of 96 through, with 118 interceptors
+fired at the decoys. Against Isfahan (8 seeds) losses fell from 8 of 24 to 1 of 80; against Tehran
+(Mehrabad) from 8 of 24 to 9 of 80, mostly on the way past Isfahan. The cost: three times the
+aircraft, and usually about an hour later (the Growlers fly from carriers and must be in place first),
+so mobile launchers often move before it arrives. Used for every strike by the scripted player it
+wins 6 of 16 wars (10 of 16 with the usual packages). The MALD-J's own jamming is not counted
+separately.
+
+### The computer's joint attacks (engine 0.28.0)
+
+Jay asked on 25 Dec 2026 for the computer to use joint attacks too. A country whose playbook has
+`air.joint: true` (only the United States in the example war) sends a joint attack, instead of its usual
+package, at a target that air defence it knows of can reach (`knownSamsCovering`, at least
+`AIR_RULES.jointSites` battery): the base it picked, or a launcher group if the joint attack still gets
+there before the launchers are likely to move. Other targets get the usual, quicker package in the
+same order. If the joint attack cannot be flown (no decoys, Growlers or Wild Weasels free, or too
+risky), it falls back to the usual package. Its note says so: "...; a joint attack on Semnan space and
+missile centre: decoys first, jamming aircraft and Wild Weasels waiting." The country sheet says it
+under "How the computer plays it".
+
+How often: rarely in the example war, because the bases and launchers the US computer wants most (missile
+bases) have no long-range air defence it knows of. In 16 computer-against-computer wars it sent one
+(war 13, Day 2: Semnan, covered by the Bavar-373s near Tehran; it lost 2 of 12 aircraft, not counting
+tankers). It also sends one when the Iran-led side puts air defence over a missile base it wants, once
+it has found those batteries: with 3rd Khordad and Tor batteries moved to five missile bases at the
+start, it sent 1 in 8 wars (Tabriz). Tor batteries only reach about 12 km, so spread around a base they
+often do not cover it. Balance is unchanged: scripted player 10 of 16, computer against computer
+9 of 16.
 
 ## Damage report
 

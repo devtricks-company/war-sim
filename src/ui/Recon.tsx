@@ -118,6 +118,7 @@ function sensorLine(u: DUnit): string {
   if (!s) return "";
   const e = EQUIPMENT_BY_ID.get(u.equipment);
   if (e?.kind === "aircraft" && e.electronicWarfare) return `hears radars and radios ${Math.round(s.rangeKm)} km around it, jams ${Math.round(e.electronicWarfare.jamKm.value)} km`;
+  if (e?.kind === "aircraft" && e.wildWeasel) return `Wild Weasel: hears radars ${Math.round(s.rangeKm)} km around it, fires HARMs first at those that switch on`;
   const what = s.kind === "sigint" ? "hears radars" : s.kind === "air" ? "sees aircraft" : "sees the ground";
   return `${what} ${Math.round(s.rangeKm)} km around it`;
 }

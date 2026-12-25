@@ -38,7 +38,7 @@ export const OMN: CountryForces = {
   ],
   playbook: { posture: "defend", scouts: 0, hides: false, decoys: 0, saveBelow: 0.7, wants: {}, guards: ["air", "naval"] },
   politics: { stays: false, support: 45, why: "Prefers to stay out of the fighting and passes messages between the two sides." },
-  network: { joins: null, aircraftLink: true, how: "Not named among the countries in the regional air defence cell; Oman keeps apart and mediates, so in the game it fights with its own radars.", source: "https://www.meforum.org/mef-reports/the-magazine-war-regional-missile-defense-against-iran", estimate: true },
+  network: { joins: null, aircraftLink: true, how: "Not named among the countries in the regional air defence cell; Oman keeps apart and mediates, so in the game it fights with its own radars.", source: "https://www.meforum.org/mef-reports/the-magazine-war-regional-missile-defense-against-iran", post: null, estimate: true },
   sinceThen: [
     "Oman joined the coalition against Iran; its southern bases support the US Navy's blockade.",
   ],

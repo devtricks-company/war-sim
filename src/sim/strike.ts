@@ -28,7 +28,9 @@ import { callHome } from "./cancel";
 import { REPAIR_RULES, addRepair, baseState, closedFor, repairSize } from "./repair";
 import { afterHits, ownerThatLeft } from "./politics";
 import { cellsLeft, shipCells } from "./supply";
-import { redirectFor } from "./network";
+import { cutUntil, postOf, redirectFor } from "./network";
+import { weaselKit } from "./weasel";
+import { DECOY_RULES, JOINT_RULES, decoyEndS, decoyFlightS, decoyRelease, isDecoy } from "./decoys";
 
 export const STRIKE_RULES = {
   /** Weapons needed to cover a base, by kind: runways and shelters, piers, launch pads, buildings. */
@@ -194,8 +196,8 @@ export function weaponsForTarget(w: World, u: DUnit, type: TargetType | "radar-o
   const loads = loadsFor(e.id).filter((l) => weaponStock(w, u, l.weapon) >= l.perAircraft.value);
   const order: string[] = type === "radar-only" ? ["agm-88"]
     : type === "bunker" ? ["gbu-57", "gbu-31", "jassm-er", "storm-shadow", "rampage", "lora"]
-    : type === "radar" ? ["agm-88", "jassm-er", "gbu-31", "storm-shadow", "rampage", "lora"]
-    : standoffFirst ? ["jassm-er", "storm-shadow", "rampage", "lora", "gbu-31"] : ["gbu-31", "jassm-er", "storm-shadow", "rampage", "lora"];
+    : type === "radar" ? ["agm-88", "gbu-39", "gbu-38", "jassm-er", "gbu-31", "storm-shadow", "rampage", "lora"]
+    : standoffFirst ? ["jassm-er", "storm-shadow", "rampage", "lora", "gbu-31", "gbu-39", "gbu-38"] : ["gbu-31", "jassm-er", "storm-shadow", "rampage", "lora", "gbu-39", "gbu-38"];
   return order.flatMap((id) => { const l = loads.find((x) => x.weapon === id); return l ? [{ id, per: l.perAircraft.value }] : []; });
 }
 
@@ -204,7 +206,7 @@ function free(w: World, u: DUnit): number {
 }
 
 /** Known enemy air defence that reaches a point. */
-function knownSamsCovering(w: World, side: Side, p: LatLon): Contact[] {
+export function knownSamsCovering(w: World, side: Side, p: LatLon): Contact[] {
   const out: Contact[] = [];
   for (const c of Object.values(w.intel[side].contacts)) {
     if (c.kind !== "group" || c.goneS !== null || c.destroyedS !== null || !c.equipment || stillThere(c, w.timeS) < 0.3) continue;
@@ -246,6 +248,22 @@ export function candidates(w: World, side: Side, sideOf: SideOf, canUse: UnitFil
       continue;
     }
     if (e?.kind !== "aircraft") continue;
+    if (role === "decoy") {
+      const l = loadsFor(e.id).find((x) => isDecoy(x.weapon) && weaponStock(w, u, x.weapon) >= x.perAircraft.value);
+      const b = w.deployment.bases[u.base];
+      if (!l || !b) continue;
+      const rel = decoyRelease(b, t.pos);
+      const a = earliestArrival(w, u, rel, sideOf);
+      if (a !== null) out.push({ unit: u, weapon: l.weapon, per: l.perAircraft.value, arrive: a + decoyFlightS(l.weapon, rel, t.pos) });
+      continue;
+    }
+    if (role === "jam" || role === "hunt") {
+      if (role === "jam" ? !e.electronicWarfare : !e.wildWeasel) continue;
+      // Planned as it will fly: waiting at the point, which takes more fuel than flying there and back.
+      const r = planFlight(w, { unit: u.id, count: 1, task: "recon", target: holdPoint(w, u, t.pos, role), loiterH: (JOINT_RULES.leadMin + JOINT_RULES.stayMin) / 60 }, sideOf);
+      if (r.ok) out.push({ unit: u, weapon: null, per: 0, arrive: r.value.missions[0]!.arriveS[r.value.missions[0]!.targetIndex]! });
+      continue;
+    }
     if (role === "escort") {
       if (e.role !== "fighter") continue;
       const a = earliestArrival(w, u, t.pos, sideOf);
@@ -270,8 +288,8 @@ export type AttackKind = "aircraft" | "ship" | "launcher" | "drone";
 export interface AttackOption {
   unit: DUnit;
   kind: AttackKind;
-  /** Package role: aircraft strike, ships and launchers fire from where they are. */
-  role: "strike" | "standoff";
+  /** Package role: aircraft strike (or release decoys), ships and launchers fire from where they are. */
+  role: "strike" | "standoff" | "decoy";
   weapon: string;
   /** Weapons per aircraft, or per ship or launcher in one salvo. */
   per: number;
@@ -324,12 +342,14 @@ export function attackOptions(w: World, side: Side, sideOf: SideOf, canUse: Unit
     if (!e || (e.kind !== "aircraft" && e.kind !== "ship" && u.cls !== "launcher")) continue;
     for (const c of weaponChoices(w, u, t)) {
       if (e.kind === "aircraft") {
-        const a = earliestArrival(w, u, releasePoint(w, u, c.id, t.pos), sideOf);
+        const decoy = isDecoy(c.id);
+        const b = w.deployment.bases[u.base];
+        const rel = decoy && b ? decoyRelease(b, t.pos) : releasePoint(w, u, c.id, t.pos);
+        const a = earliestArrival(w, u, rel, sideOf);
         if (a === null) continue;
         const wpn = EQUIPMENT_BY_ID.get(c.id);
-        const rel = releasePoint(w, u, c.id, t.pos);
         const fly = wpn?.kind === "missile" ? distanceM(rel, t.pos) / (wpn.speedKmh.value / 3.6) : 0;
-        out.push({ unit: u, kind: "aircraft", role: "strike", weapon: c.id, per: c.per, stock: c.stock, free: free(w, u), arrive: Math.round(a + fly) });
+        out.push({ unit: u, kind: "aircraft", role: decoy ? "decoy" : "strike", weapon: c.id, per: c.per, stock: c.stock, free: free(w, u), arrive: Math.round(a + fly) });
         continue;
       }
       const p = planLaunch(w, { unit: u.id, weapon: c.id, count: 1, target: t.pos }, sideOf);
@@ -343,7 +363,7 @@ export function attackOptions(w: World, side: Side, sideOf: SideOf, canUse: Unit
 
 /** A strike on one target by one unit with the weapon the player chose: a package of one (the base panel's Mission and Fire). */
 export function singleAttack(t: StrikeTarget, unit: DUnit, weapon: string, count: number): Package {
-  const role: StrikeRole = unit.cls === "aircraft" ? "strike" : "standoff";
+  const role: StrikeRole = unit.cls !== "aircraft" ? "standoff" : isDecoy(weapon) ? "decoy" : "strike";
   return { targets: [t], elements: [{ id: "E1", target: 0, role, unit: unit.id, count, weapon, site: null }], tot: null };
 }
 
@@ -358,11 +378,33 @@ export function releasePoint(w: World, u: DUnit, weapon: string, target: LatLon)
 }
 
 /**
+ * Where a jamming aircraft or Wild Weasel waits in a joint attack: on the way from its base, a share of
+ * its jamming range (Growlers) or of HARM range (Wild Weasels) short of the target.
+ */
+export function holdPoint(w: World, u: DUnit, target: LatLon, role: "jam" | "hunt"): LatLon {
+  const e = EQUIPMENT_BY_ID.get(u.equipment);
+  const harm = EQUIPMENT_BY_ID.get("agm-88");
+  const km = role === "jam"
+    ? (e?.kind === "aircraft" ? e.electronicWarfare?.jamKm.value ?? 0 : 0) * JOINT_RULES.jamShare
+    : (harm?.kind === "missile" ? harm.rangeKm.value : 0) * JOINT_RULES.huntShare;
+  const b = w.deployment.bases[u.base];
+  if (!b || km <= 0) return target;
+  return intermediate(target, b, Math.min(0.9, (km * KM) / Math.max(1, distanceM(b, target))));
+}
+
+/** How a package is put together: the usual one, or a joint attack with decoys, jamming, Wild Weasels and stealth bombers. */
+export type PackageStyle = "usual" | "joint";
+
+/**
  * Suggests a package for the targets: strike flights (several bases, four aircraft each), ship
  * missiles against fixed targets, escorts if enemy fighters are near, and suppression of known air
  * defence that covers a target. A side with no aircraft or ships in reach gets a salvo from its launchers.
+ *
+ * A joint attack (style "joint", decoys.ts) also sends, for each target, decoys released just ahead of
+ * the attack, a pair of jamming aircraft and a pair of Wild Weasels waiting outside the air defence's
+ * reach, and prefers stealth aircraft for the strike.
  */
-export function suggestPackage(w: World, side: Side, sideOf: SideOf, canUse: UnitFilter, targets: StrikeTarget[]): Package {
+export function suggestPackage(w: World, side: Side, sideOf: SideOf, canUse: UnitFilter, targets: StrikeTarget[], style: PackageStyle = "usual"): Package {
   const elements: Element[] = [];
   const used = new Map<string, number>();
   const left = (u: DUnit) => free(w, u) - (used.get(u.id) ?? 0);
@@ -381,6 +423,7 @@ export function suggestPackage(w: World, side: Side, sideOf: SideOf, canUse: Uni
   });
 
   targets.forEach((t, ti) => {
+    const first = elements.length;
     let need = aimPointsFor(t);
     // Ship missiles take part of a fixed target.
     if (t.kind !== "group") {
@@ -397,7 +440,10 @@ export function suggestPackage(w: World, side: Side, sideOf: SideOf, canUse: Uni
     }
     let strikers = 0;
     let flights = 0;
-    for (const c of candidates(w, side, sideOf, canUse, t, "strike")) {
+    const strike = candidates(w, side, sideOf, canUse, t, "strike");
+    // A joint attack sends the aircraft hardest to see first (keeping the order otherwise).
+    const stealthy = (c: { unit: DUnit }) => (EQUIPMENT_BY_ID.get(c.unit.equipment) as { signature?: string } | undefined)?.signature === "stealth";
+    for (const c of style === "joint" ? [...strike.filter(stealthy), ...strike.filter((x) => !stealthy(x))] : strike) {
       if (need <= 0 || flights >= STRIKE_RULES.maxFlightsPerTarget) break;
       const n = Math.min(left(c.unit), STRIKE_RULES.maxPerFlight, Math.ceil(need / c.per), Math.floor(stockLeft(c.unit, c.weapon!) / c.per));
       if (n < 1) continue;
@@ -426,6 +472,28 @@ export function suggestPackage(w: World, side: Side, sideOf: SideOf, canUse: Uni
         want -= n;
       }
     }
+    // A joint attack: jamming aircraft and Wild Weasels first (suppression below takes what is left), then decoys.
+    if (style === "joint") {
+      const joint: Element[] = [];
+      for (const role of ["jam", "hunt"] as const) {
+        const c = candidates(w, side, sideOf, canUse, t, role).find((x) => left(x.unit) >= 1);
+        if (!c) continue;
+        const n = Math.min(left(c.unit), JOINT_RULES.pair);
+        joint.push({ id: id(), target: ti, role, unit: c.unit.id, count: n, weapon: null, site: null });
+        take(c.unit, n);
+      }
+      const sites = knownSamsCovering(w, side, t.pos).length;
+      const want = Math.min(JOINT_RULES.maxDecoys, Math.max(1, sites) * JOINT_RULES.decoysPerSite);
+      const d = candidates(w, side, sideOf, canUse, t, "decoy").find((x) => left(x.unit) >= 1 && stockLeft(x.unit, x.weapon!) >= x.per);
+      if (d) {
+        const n = Math.min(left(d.unit), STRIKE_RULES.maxPerFlight, Math.ceil(want / d.per), Math.floor(stockLeft(d.unit, d.weapon!) / d.per));
+        joint.unshift({ id: id(), target: ti, role: "decoy", unit: d.unit.id, count: n, weapon: d.weapon, site: null });
+        take(d.unit, n);
+        spend(d.unit, d.weapon, n * d.per);
+      }
+      // Listed in the order they go in: decoys, jamming, Wild Weasels, then the attack.
+      elements.splice(first, 0, ...joint);
+    }
     // Suppress known air defence covering the target.
     for (const site of knownSamsCovering(w, side, t.pos).slice(0, STRIKE_RULES.maxSeadSites)) {
       const st = targetFromContact(site);
@@ -453,7 +521,8 @@ export function suggestPackage(w: World, side: Side, sideOf: SideOf, canUse: Uni
       }
     }
   });
-  return { targets, elements, tot: null };
+  // Numbered in the order listed.
+  return { targets, elements: elements.map((e, i) => ({ ...e, id: `E${i + 1}` })), tot: null };
 }
 
 // ------------------------------------------------------------------ planning the missions
@@ -474,6 +543,8 @@ function planElement(w: World, pkg: Package, el: Element, sideOf: SideOf, tot: n
     const named = { ...m, op, opTarget: t.id, role: el.role, aim, name: `${op} · Missiles ${m.id}: ${el.count} × ${eqName(m.equipment)}` };
     return { ok: true, why: m.why, value: { missions: [named], arrive: m.arriveS[1]!, weapons: el.count, why: m.why } };
   }
+  if (el.role === "decoy" || isDecoy(el.weapon)) return planDecoys(w, t, u, el, sideOf, tot, op);
+  if (el.role === "jam" || el.role === "hunt") return planHold(w, t, u, el, el.role, sideOf, tot, op);
   const aimAt = el.role === "sead" && el.site ? el.site.pos : t.pos;
   const aimName = el.role === "sead" && el.site ? el.site.name : t.name;
   const aimId = el.role === "sead" && el.site ? el.site.id : t.id;
@@ -523,6 +594,71 @@ function planElement(w: World, pkg: Package, el: Element, sideOf: SideOf, tot: n
     });
   }
   return { ok: true, why: plane.why, value: { missions: out, arrive, weapons, why: plane.why } };
+}
+
+/**
+ * Decoys: the aircraft flies to the release point; the decoys fly on as their own mission, reach the
+ * target DECOY_RULES.aheadS before the time on target, and circle over it until their fuel runs out.
+ */
+function planDecoys(w: World, t: StrikeTarget, u: DUnit, el: Element, sideOf: SideOf, tot: number | undefined, op: string): Outcome<ElementResult> {
+  const weapon = el.weapon ?? "";
+  const b = w.deployment.bases[u.base];
+  const per = loadsFor(u.equipment).find((l) => l.weapon === weapon)?.perAircraft.value ?? 0;
+  const weapons = Math.min(el.count * per, weaponStock(w, u, weapon));
+  if (!b || !isDecoy(weapon)) return { ok: false, reason: `${u.name}: it carries no decoys.` };
+  if (weapons < 1) return { ok: false, reason: `${u.name}: no ${eqName(weapon)} stored at ${b.name}. Fly some there with cargo aircraft (C-17 or C-5).` };
+  const release = decoyRelease(b, t.pos);
+  const flyS = decoyFlightS(weapon, release, t.pos);
+  const r = planFlight(w, {
+    unit: el.unit, count: el.count, task: "strike", target: release,
+    ...(tot !== undefined ? { tot: tot - DECOY_RULES.aheadS - flyS } : {}),
+  }, sideOf);
+  if (!r.ok) return { ok: false, reason: `${u.name}: ${r.reason}` };
+  const [main, ...rest] = r.value.missions as [Mission, ...Mission[]];
+  const aim: Aim = { targetId: t.id, name: t.name, pos: t.pos, weapon, weapons, released: true };
+  const plane: Mission = {
+    ...main, op, opTarget: t.id, role: "decoy", aim,
+    name: `${op} · Decoys ${main.id}: ${el.count} × ${eqName(main.equipment)}`,
+    labels: main.labels.map((l, i) => (i === main.targetIndex ? "Decoy release" : l)),
+  };
+  const out: Mission[] = [plane, ...rest.map((m) => ({ ...m, op, opTarget: t.id, name: `${op} · ${m.name}` }))];
+  const relS = plane.arriveS[plane.targetIndex]!;
+  const arrive = relS + flyS;
+  const end = decoyEndS(weapon, relS, flyS);
+  const id = `M${Math.max(w.nextId, ...out.map((m) => Number(m.id.slice(1)) + 1))}`;
+  out.push({
+    ...plane, id, kind: "missile", task: "launch", role: "decoy", equipment: weapon, count: weapons,
+    name: `${op} · Decoys ${id}: ${weapons} × ${eqName(weapon)} from ${plane.id}`,
+    waypoints: [release, t.pos, t.pos], arriveS: [relS, arrive, end], leaveS: [relS, end, end], labels: ["Released", "Over the target", "Out of fuel"], targetIndex: 1,
+    orderedS: w.timeS, freeS: w.timeS, busyUnits: 0, minFuel: null, fuel: null, refuelAt: [], tanker: null, oneWay: true,
+    why: `${weapons} × ${eqName(weapon)} released ${Math.round(distanceM(release, t.pos) / KM)} km from ${t.name}. They get there just before the attack and circle over it until ${clockText(end)}, looking like fighters on the enemy's radar.`,
+    aim: { ...aim, released: false }, parent: plane.id,
+  });
+  return { ok: true, why: plane.why, value: { missions: out, arrive: arrive + DECOY_RULES.aheadS, weapons, why: plane.why } };
+}
+
+/** Jamming aircraft or Wild Weasels: wait outside the air defence's reach from before the time on target until after it. */
+function planHold(w: World, t: StrikeTarget, u: DUnit, el: Element, role: "jam" | "hunt", sideOf: SideOf, tot: number | undefined, op: string): Outcome<ElementResult> {
+  const hold = holdPoint(w, u, t.pos, role);
+  const lead = JOINT_RULES.leadMin * 60;
+  const r = planFlight(w, {
+    unit: el.unit, count: el.count, task: "recon", target: hold, loiterH: (JOINT_RULES.leadMin + JOINT_RULES.stayMin) / 60,
+    ...(tot !== undefined ? { tot: tot - lead } : {}),
+  }, sideOf);
+  if (!r.ok) return { ok: false, reason: `${u.name}: ${r.reason}` };
+  const [main, ...rest] = r.value.missions as [Mission, ...Mission[]];
+  const km = Math.round(distanceM(hold, t.pos) / KM);
+  const does = role === "jam"
+    ? "jamming the radars there, and firing HARMs at any radar that tracks your aircraft or decoys"
+    : "listening for radars, and firing HARMs first at any that switch on to track your aircraft or decoys";
+  const plane: Mission = {
+    ...main, op, opTarget: t.id, role, aim: null,
+    name: `${op} · ${role === "jam" ? "Jamming" : "Wild Weasels"} ${main.id}: ${el.count} × ${eqName(main.equipment)}`,
+    labels: main.labels.map((l, i) => (i === main.targetIndex ? (role === "jam" ? "Jamming point" : "Hunting point") : l)),
+    why: `${main.why} Waits ${km} km from ${t.name} from ${JOINT_RULES.leadMin} min before the time on target until ${JOINT_RULES.stayMin} min after, ${does}.`,
+  };
+  const out: Mission[] = [plane, ...rest.map((m) => ({ ...m, op, opTarget: t.id, name: `${op} · ${m.name}` }))];
+  return { ok: true, why: plane.why, value: { missions: out, arrive: plane.arriveS[plane.targetIndex]! + lead, weapons: 0, why: plane.why } };
 }
 
 const eqName = (id: string) => EQUIPMENT_BY_ID.get(id)?.name ?? id;
@@ -594,7 +730,7 @@ function packageWarnings(w: World, side: Side, pkg: Package, missions: Mission[]
   const neutral = new Set<string>();
   for (const m of missions) {
     if (m.kind !== "flight") continue;
-    if (m.role === "strike" || m.role === "escort") {
+    if (m.role === "strike" || m.role === "escort" || m.role === "decoy" || m.role === "jam" || m.role === "hunt") {
       for (const name of knownDanger(w, side, m).threats) sams.set(name, (sams.get(name) ?? 0) + 1);
     }
     for (const id of neutralOver(m.waypoints, sideOf)) neutral.add(id);
@@ -607,7 +743,18 @@ function packageWarnings(w: World, side: Side, pkg: Package, missions: Mission[]
     else if (t.kind === "group" && c) {
       if (c.goneS !== null) out.push(`${t.name} has moved since it was seen: the strike will hit an empty place. Find it again first.`);
       else if (stillThere(c, tot) < STRIKE_RULES.oldInfo) out.push(`${t.name} was seen ${Math.round((w.timeS - c.seenS) / 360) / 10} h ago; by ${clockText(tot)} there is only ${Math.round(stillThere(c, tot) * 100)}% chance it is still there. Strike sooner or look again.`);
-      if (c.errorKm > STRIKE_RULES.hitKm) out.push(`${t.name} is known only within ${Math.round(c.errorKm)} km (radar signals). Most weapons will miss; look with a drone or satellite first.`);
+      if (c.errorKm > STRIKE_RULES.hitKm) {
+        // Bombs dropped by Wild Weasels: their targeting pod searches around the fix.
+        const els = pkg.elements.filter((el) => pkg.targets[el.target] === t && el.weapon);
+        const podded = t.cls === "air-defence" && els.length > 0 && els.every((el) => {
+          const kit = weaselKit(w.deployment.units[el.unit]?.equipment ?? "");
+          const wpn = EQUIPMENT_BY_ID.get(el.weapon!);
+          return !!kit && c.errorKm <= kit.podKm.value && el.role === "strike" && !(wpn?.kind === "missile" && (wpn.target === "radar" || wpn.rangeKm.value >= STRIKE_RULES.standoffKm));
+        });
+        out.push(podded
+          ? `${t.name} is known only within ${Math.round(c.errorKm * 10) / 10} km (radar signals). The Wild Weasels' targeting pod will search around the fix and guide the bombs onto it.`
+          : `${t.name} is known only within ${Math.round(c.errorKm)} km (radar signals). Most weapons will miss; look with a drone or satellite first.`);
+      }
     }
     if (t.kind === "point") out.push(`${t.name} is a point on the map, not a target you have found.`);
   }
@@ -658,12 +805,18 @@ export function strikeTick(w: World, t: number, sideOf: SideOf): World {
   const busy = new Map<string, number>();
   const arriving = Object.values(w.missions)
     .filter((m0) => delivers(m0) && m0.arriveS[m0.targetIndex]! <= t && m0.arriveS[m0.targetIndex]! > t - RECON_RULES.tickS)
-    .sort((a, b) => a.arriveS[a.targetIndex]! - b.arriveS[b.targetIndex]! || Number(a.id.slice(1)) - Number(b.id.slice(1)));
+    // Decoys first: they arrive just ahead of the attack, and the air defence fires at them before the rest.
+    .sort((a, b) => Number(isDecoy(b.equipment)) - Number(isDecoy(a.equipment)) || a.arriveS[a.targetIndex]! - b.arriveS[b.targetIndex]! || Number(a.id.slice(1)) - Number(b.id.slice(1)));
   for (const m0 of arriving) {
     const at = m0.arriveS[m0.targetIndex]!;
     if (m0.lost && m0.lost.s <= at) continue;
     const parent = m0.parent ? world.missions[m0.parent] : undefined;
     if (parent?.lost && parent.lost.s <= m0.leaveS[0]!) continue; // the aircraft never released them
+    if (m0.kind === "missile" && isDecoy(m0.equipment)) {
+      const d = defend(world, m0, at, sideOf, busy);
+      world = decoysArrive(d.world, m0, at, d.through, d.summary, d.lines, d.intercepts);
+      continue;
+    }
     // Missiles and drones meet the defending side's air defence first (step 8).
     if (m0.kind === "missile") {
       const d = defend(world, m0, at, sideOf, busy);
@@ -678,6 +831,24 @@ export function strikeTick(w: World, t: number, sideOf: SideOf): World {
       world = afterHits(world, report.baseId, report.hits, repairSize(m0.aim!.weapon), m0.side, at, sideOf);
     }
   }
+  return world;
+}
+
+/**
+ * Decoys over the target: the air defence fired at them as at aircraft (defend). Nothing is hit. The
+ * crews' report says how many shots they drew; when none are left, they stop drawing fire.
+ */
+function decoysArrive(w: World, m: Mission, at: number, through: number, summary: string, lines: string[], intercepts: Mission["intercepts"]): World {
+  const aim = m.aim!;
+  const end = m.arriveS[m.arriveS.length - 1]!;
+  const fired = intercepts?.groups.reduce((k, g) => k + g.shots.reduce((x, s) => x + s.fired, 0), 0) ?? 0;
+  const result = `${aim.weapons} × ${eqName(aim.weapon)} over ${aim.name} at ${clockText(at)}: ${summary}.${through > 0 ? ` The rest circle over it until ${clockText(end)}, drawing the radars' attention from your aircraft.` : " None are left to draw fire."}`;
+  const lost = through < 1 ? { s: at, pos: aim.pos, why: "All the decoys were shot down or failed." } : null;
+  const missions = { ...w.missions, [m.id]: { ...m, result, defence: lines, lost, ...(intercepts?.groups.length ? { intercepts } : {}) } };
+  if (m.parent && missions[m.parent]) missions[m.parent] = { ...missions[m.parent]!, result };
+  let world: World = { ...w, missions };
+  world = addNote(world, m.side, at, `${m.op ?? m.name}: ${result} (crew report)`);
+  if (fired > 0) world = addNote(world, m.side === "A" ? "B" : "A", at, `Air defence near ${aim.name} fired ${fired} interceptor${fired === 1 ? "" : "s"} at ${aim.weapons} aircraft on radar. They were decoys.`);
   return world;
 }
 
@@ -772,11 +943,14 @@ function resolve(w: World, m: Mission, at: number, sideOf: SideOf, weapons: numb
     located = 0;
   } else if (target.kind === "group") {
     // The group moved, and a sensor of the network saw it at its new place: sent there in flight.
-    const r = target.decoy ? null : redirectFor(m, w.intel[m.side].contacts[aim.targetId], at);
+    const r = target.decoy ? null : redirectFor(w, m, w.intel[m.side].contacts[aim.targetId], at);
     if (r) sent = ` The group had moved ${Math.round(r.km)} km; ${r.by} saw it there at ${clockText(r.seenS)}, and the new place was sent ${r.how}.`;
     const d = distanceM(target.pos, r?.pos ?? aim.pos) / KM;
+    // A Wild Weasel's targeting pod, pointed at the fix, finds an air defence site nearby and guides bombs dropped over it onto it.
+    const podKm = !antiRadar && !r && !target.decoy && target.cls === "air-defence" && m.kind === "flight" ? weaselKit(m.equipment)?.podKm.value ?? 0 : 0;
     if (antiRadar && target.emits && d <= STRIKE_RULES.antiRadarKm) located = 1;
     else if (d <= STRIKE_RULES.hitKm) located = 1;
+    else if (d <= podKm) { located = 1; sent = ` Its targeting pod found the battery ${d.toFixed(1)} km from the fix and the bombs were guided onto it.`; }
     else if (d <= STRIKE_RULES.nearKm) { located = STRIKE_RULES.nearShare; where = `the group was ${d.toFixed(1)} km from the aim point`; }
     else { located = 0; where = `the group was ${Math.round(d)} km from where it was believed to be`; }
   } else if (w.deployment.bases[target.baseId]?.atSea) {
@@ -895,6 +1069,11 @@ function resolve(w: World, m: Mission, at: number, sideOf: SideOf, weapons: numb
       effect = `${Math.round(share * 100)}% of the base's aim points now hit${perf.points !== 1 ? ` (each hit counts as ${perf.points} aim points for its warhead)` : ""}${b?.kind === "nuclear" && weapon?.kind === "missile" && weapon.target !== "bunker" ? " (ordinary bombs count half against a buried site)" : ""}`;
       const lostText = destroyedText(report);
       if (lostText) effect += `; ${lostText}`;
+      // The command post of a network: enough hits cut the network until it is repaired.
+      const post = postOf(target.baseId);
+      if (post && cutUntil(w, target.baseId, at) === null && cutUntil({ ...w, repairs: { ...w.repairs, [target.baseId]: repairs! } }, target.baseId, at) !== null) {
+        effect += `; ${post.network} is cut until it is repaired: ${post.ifCut === "alone" ? "each battery now fights alone, with its own radar" : "the partners no longer share what their sensors see"}`;
+      }
     }
   }
   const head = `${aim.weapons} × ${eqName(aim.weapon)} on ${aim.name} at ${clockText(at)}`;

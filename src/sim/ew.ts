@@ -21,6 +21,7 @@ import type { LatLon, Side, SideOf } from "./deployment";
 import { launch, missionAt, type Mission, type World } from "./missions";
 import { RECON_RULES, addNote, airborne, baseName, clockText, enemyTargets } from "./recon";
 import { changeDepot, weaponStock } from "./cargo";
+import { decoyNear, decoysUp } from "./decoys";
 
 export const EW_RULES = {
   /** Chance per five-minute look that a jamming aircraft's receivers locate an air defence radar within range. */
@@ -106,10 +107,13 @@ export function ewTick(w: World, t: number, sideOf: SideOf): World {
     const js = jammers(world, side, t);
     if (!js.length || !js.some((j) => harmsLeft(world, j.mission) >= EW_RULES.harmPair)) continue;
     const flights = Object.values(world.missions).filter((m) => m.side === side && airborne(m, t)).map((m) => missionAt(m, t).position);
+    const lures = decoysUp(world, side, t);
     for (const tg of enemyTargets(world, side, sideOf, t)) {
       if (tg.kind !== "group" || !tg.sam || !tg.emits) continue;
-      // Only a battery tracking the side's aircraft has its radar on.
-      if (!flights.some((p) => distanceM(p, tg.pos) <= tg.sam!.rangeKm * KM)) continue;
+      // Only a battery tracking the side's aircraft, or decoys it takes for aircraft, has its radar on.
+      const real = flights.some((p) => distanceM(p, tg.pos) <= tg.sam!.rangeKm * KM);
+      if (!real && !decoyNear(lures, tg.pos, tg.sam.rangeKm)) continue;
+      const what = real ? "your aircraft" : "your decoys";
       const j = js
         .filter((x) => harmsLeft(world, x.mission) >= EW_RULES.harmPair && distanceM(x.pos, tg.pos) <= harmRangeKm * KM)
         .sort((a, b) => distanceM(a.pos, tg.pos) - distanceM(b.pos, tg.pos) || a.mission.id.localeCompare(b.mission.id))[0];
@@ -127,7 +131,7 @@ export function ewTick(w: World, t: number, sideOf: SideOf): World {
         name: `${j.mission.op ? `${j.mission.op} · ` : ""}HARM ${id}: ${n} from ${j.mission.id} (${j.name})`,
         waypoints: [j.pos, tg.pos], arriveS: [t, arrive], leaveS: [t, arrive], labels: ["Fired", "Radar"], targetIndex: 1,
         orderedS: t, freeS: t, minFuel: null, fuel: null, busyUnits: 0, refuelAt: [], tanker: null, oneWay: true,
-        why: `${j.name} (${j.mission.id}) heard the ${radar} switch on to track your aircraft and fired ${n} × ${harm.name} at it from ${Math.round(km)} km.`,
+        why: `${j.name} (${j.mission.id}) heard the ${radar} switch on to track ${what} and fired ${n} × ${harm.name} at it from ${Math.round(km)} km.`,
         lost: null, op: j.mission.op, role: "sead",
         aim: { targetId: tg.id, name: radar, pos: tg.pos, weapon: EW_RULES.harm, weapons: n },
         result: null, parent: null, defence: null, firedBy: j.mission.id,
@@ -135,7 +139,7 @@ export function ewTick(w: World, t: number, sideOf: SideOf): World {
       // The missiles come off the aircraft: from the country's stock (launch) and its base's store.
       world = launch(world, { missions: [m], warnings: [], why: "" });
       world = { ...world, depots: changeDepot(world.depots, u.base, u.country, EW_RULES.harm, -n), quiet: { ...world.quiet, [tg.id]: t + EW_RULES.quietH * 3600 } };
-      world = addNote(world, side, t, `${j.name} (${j.mission.id}) fired ${n} × ${harm.name} at the ${radar}, which was tracking your aircraft, at ${clockText(t)}.`);
+      world = addNote(world, side, t, `${j.name} (${j.mission.id}) fired ${n} × ${harm.name} at the ${radar}, which was tracking ${what}, at ${clockText(t)}.`);
       world = addNote(world, other(side), t, `${tg.name} near ${where} switched its radar off for ${EW_RULES.quietH} hour${EW_RULES.quietH === 1 ? "" : "s"}: anti-radar missiles were fired at it.`);
     }
   }

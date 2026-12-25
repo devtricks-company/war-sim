@@ -10,6 +10,10 @@ import { CSIS, W } from "./sources";
  */
 const WILSON = "https://www.wilsoncenter.org/article/houthi-arsenal";
 const AC_P2 = "https://www.atlanticcouncil.org/blogs/menasource/yemen-iran-houthis-hypersonic-missile-israel/";
+/** MALD wreckage found in Iran, 20-21 Sep 2026 (from The War Zone). */
+const MALD_IRAN = "https://migflug.com/afterburner/adm-160-mald-wreckage-iran-september-2026/";
+/** An F-16 carries four MALDs, a B-52 sixteen (USAF, 23 Mar 2012). */
+const MALD_LOAD = "https://www.barksdale.af.mil/News/Display/Article/320902/b-52-beefs-up-capabilities/";
 
 export const MISSILES: Equipment[] = [
   // ---------------------------------------------------------------- Iran: ballistic
@@ -293,6 +297,45 @@ export const MISSILES: Equipment[] = [
     cepM: n(5, W("Joint_Direct_Attack_Munition"), { note: "30 m without GPS" }),
     guidance: "Satellite navigation with inertial backup",
     jammable: true, manoeuvring: false,
+  },
+  {
+    id: "gbu-38", kind: "missile", name: "GBU-38 / GBU-54 JDAM (500 lb)", origin: "USA", threat: "cruise", launch: "air", target: "land",
+    summary: "Small GPS-guided bomb. The GBU-54 Laser JDAM adds a laser seeker, so a targeting pod can guide it onto vehicles, even moving ones.",
+    sources: [W("Joint_Direct_Attack_Munition")],
+    weightKg: n(254, W("Joint_Direct_Attack_Munition"), { date: "2026-12-24", note: "GBU-38: 559 lb; GBU-54: 575-591 lb" }),
+    rangeKm: n(24, W("Joint_Direct_Attack_Munition"), { date: "2026-12-24", note: "13 nmi glide range" }),
+    speedKmh: n(1000, W("Joint_Direct_Attack_Munition"), { estimate: true, date: "2026-12-24" }),
+    warheadKg: n(227, W("Mark_82_bomb"), { date: "2026-12-24", note: "Mk 82 bomb, total weight (500 lb class)" }),
+    cepM: n(5, W("Joint_Direct_Attack_Munition"), { date: "2026-12-24", note: "5 m with GPS, 30 m on inertial alone" }),
+    guidance: "Satellite navigation with inertial backup; laser seeker on the GBU-54",
+    jammable: true, manoeuvring: false,
+  },
+  {
+    id: "gbu-39", kind: "missile", name: "GBU-39 Small Diameter Bomb", origin: "USA", threat: "cruise", launch: "air", target: "land",
+    summary: "Small gliding GPS bomb with folding wings, four to a rack. Released far from the target, so the aircraft stays out of reach of short-range air defence.",
+    sources: [W("GBU-39_Small_Diameter_Bomb")],
+    weightKg: n(129, W("GBU-39_Small_Diameter_Bomb"), { date: "2026-12-24", note: "285 lb" }),
+    rangeKm: n(111, W("GBU-39_Small_Diameter_Bomb"), { date: "2026-12-24", note: "over 60 nmi when dropped high and fast" }),
+    speedKmh: n(800, W("GBU-39_Small_Diameter_Bomb"), { estimate: true, date: "2026-12-24", note: "gliding; not published" }),
+    warheadKg: n(93, W("GBU-39_Small_Diameter_Bomb"), { date: "2026-12-24", note: "penetrating warhead, 16 kg of explosive" }),
+    cepM: n(1, W("GBU-39_Small_Diameter_Bomb"), { date: "2026-12-24", note: "3 ft" }),
+    guidance: "Satellite navigation with inertial backup",
+    jammable: true, manoeuvring: false,
+  },
+  {
+    id: "mald", kind: "missile", name: "ADM-160 MALD-J decoy", origin: "USA", threat: "cruise", launch: "air", target: "land",
+    summary: "Small jet decoy that flies like a fighter and looks like one on radar. Released ahead of a strike, it draws the enemy's radars and missiles away from the real aircraft. The MALD-J also jams radars. Wreckage was found in Iran in Sep 2026.",
+    sources: [W("ADM-160_MALD"), MALD_IRAN, MALD_LOAD],
+    weightKg: n(130, W("ADM-160_MALD"), { estimate: true, date: "2026-12-24", note: "MALD-J 286 lb (estimate); MALD 279 lb" }),
+    rangeKm: n(900, W("ADM-160_MALD"), { date: "2026-12-24", note: "MALD-J 486 nmi; MALD 500 nmi" }),
+    speedKmh: n(1100, W("ADM-160_MALD"), { date: "2026-12-24", note: "Mach 0.9 (310 m/s)" }),
+    warheadKg: n(0, W("ADM-160_MALD"), { date: "2026-12-24", note: "no warhead: it is a decoy" }),
+    guidance: "Satellite navigation and inertial, flying a planned route like a fighter's; the jamming version has a data link to change it in flight",
+    jammable: true, manoeuvring: false,
+    decoy: {
+      looksLike: "aircraft",
+      enduranceMin: n(45, W("ADM-160_MALD"), { date: "2026-12-24", note: "\"over 45 min at altitude\", with the ability to loiter over the target" }),
+    },
   },
   {
     id: "gbu-57", kind: "missile", name: "GBU-57 Massive Ordnance Penetrator", origin: "USA", threat: "cruise", launch: "air", target: "bunker",

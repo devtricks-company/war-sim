@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, FORCES, ISO3_TO_NUMERIC, PHOTOS, isControlled, loadsFor, type Equipment, type Sourced, type WarSetup } from "../data";
-import { EW_RULES, MISSION_RULES, airPicture, carriesAircraft, gameChanceNote, harmsLeft, missionAt, retargetable, unitsAt, type Contact, type DUnit, type Mission } from "../sim";
+import { DECOY_RULES, EW_RULES, MISSION_RULES, WEASEL_RULES, airPicture, carriesAircraft, gameChanceNote, harmsLeft, missionAt, retargetable, unitsAt, type Contact, type DUnit, type Mission } from "../sim";
 import { shipSail } from "./BasePanel";
 import { formatClock, formatDuration } from "./deployView";
 import { equipmentIcon } from "../render";
@@ -147,11 +147,24 @@ export function SpecCard() {
         <h3 className="sub-h">Specifications</h3>
         <table className="spec-table">
           <tbody>
-            {FIELDS.filter(([k]) => rec[k] !== undefined).map(([k, label]) => (
+            {FIELDS.filter(([k]) => rec[k] !== undefined && !(k === "target" && e.kind === "missile" && e.decoy)).map(([k, label]) => (
               <tr key={k}><td>{label}</td><td><Value v={rec[k]} /></td></tr>
             ))}
           </tbody>
         </table>
+        {e.kind === "missile" && e.decoy && (
+          <>
+            <h3 className="sub-h">Decoy</h3>
+            <table className="spec-table decoy-table">
+              <tbody>
+                <tr><td>Enemy radar sees it as</td><td>A fighter aircraft</td></tr>
+                <tr><td>Flies after release, minutes</td><td><Num s={e.decoy.enduranceMin} /></td></tr>
+                <tr><td>Released in the game</td><td>{DECOY_RULES.releaseKm} km short of the target (game value)</td></tr>
+                <tr><td>What it does in the game</td><td>Reaches the target just before the attack and circles over it. Air defence fires at it, using shots and engagements meant for your weapons. A battery that tracks it has {Math.round(DECOY_RULES.vsAircraft * 100)}% of its chance against your aircraft, and switches its radar on, so Wild Weasels and Growlers can fire HARMs at it.</td></tr>
+              </tbody>
+            </table>
+          </>
+        )}
         {e.kind === "drone" && e.externalTanks && (
           <>
             <h3 className="sub-h">External fuel tanks</h3>
@@ -189,6 +202,25 @@ export function SpecCard() {
             </table>
             <ul className="ew-kit">{e.electronicWarfare.kit.map((k) => <li key={k}>{k}</li>)}</ul>
             <p className="hint">In the game, while it is in the air: it hears and locates enemy radars (and sometimes launcher crews' radios); enemy air defence within its jamming range has {Math.round(EW_RULES.vsAircraft * 100)}% of its chance against your aircraft and {Math.round(EW_RULES.vsMissiles * 100)}% against your missiles and drones, wastes interceptors on false targets, handles {Math.round(EW_RULES.cutOffChannels * 100)}% as many threats at once with its data links jammed, and can't guide its fighters; and it fires {EW_RULES.harmPair} anti-radar missiles at a battery that switches its radar on to track your aircraft, which then keeps its radar off for {EW_RULES.quietH} hour. Air-to-air combat is not in the game yet.</p>
+          </>
+        )}
+        {e.kind === "aircraft" && e.wildWeasel && (
+          <>
+            <h3 className="sub-h">Wild Weasel: hunting air defence</h3>
+            <table className="spec-table">
+              <tbody>
+                <tr><td>Hears radars that are on out to, km</td><td>{e.sensorRangeKm ? <Num s={e.sensorRangeKm} /> : "—"}</td></tr>
+                <tr><td>One aircraft alone: first fix within, km</td><td><Num s={e.wildWeasel.soloFixKm} /></td></tr>
+                <tr><td>Two or more sharing bearings over Link 16: fix within, km</td><td><Num s={e.wildWeasel.teamFixKm} /></td></tr>
+                <tr><td>Targeting pod finds a site near the fix within, km</td><td><Num s={e.wildWeasel.podKm} /></td></tr>
+              </tbody>
+            </table>
+            <h3 className="sub-h">What it carries</h3>
+            <table className="spec-table weasel-kit">
+              <thead><tr><td>Equipment</td><td>What it does</td><td>Where it hangs</td></tr></thead>
+              <tbody>{e.wildWeasel.kit.map((k) => <tr key={k.name}><td>{k.name}</td><td>{k.does}</td><td>{k.where}</td></tr>)}</tbody>
+            </table>
+            <p className="hint">In the game: 1. Its HTS pod hears enemy air defence radars that are on and fixes them, roughly at first when it is alone, closer with every new bearing ({Math.round(WEASEL_RULES.soloShrink * 100)}% of the error each time), and at once with a second aircraft. 2. Fly it at the edge of a battery's reach as bait: when the radar switches on to fire at your aircraft, it fires {EW_RULES.harmPair} HARMs first, and the crew switches the radar off for {EW_RULES.quietH} hour before it can shoot. The HARMs fly on to the fix: a fix within {WEASEL_RULES.weaponGradeKm} km still hits the radar; a rough one misses. 3. Strike the fix with bombs to destroy the launchers for good: its targeting pod finds the site and guides bombs dropped over it. 4. Its own jamming pod leaves enemy air defence {Math.round(WEASEL_RULES.selfJam * 100)}% of its chance against it. Air-to-air combat is not in the game yet.</p>
           </>
         )}
         {defences.length > 0 && <p className="hint">Air defence on board: {defences.map((d) => EQUIPMENT_BY_ID.get(d)?.name ?? d).join(", ")}.</p>}
@@ -292,9 +324,11 @@ function MissionBlock({ m }: { m: Mission }) {
   const toTarget = m.arriveS[m.targetIndex]! - world.timeS;
   const eq = EQUIPMENT_BY_ID.get(m.equipment);
   const ew = eq?.kind === "aircraft" ? eq.electronicWarfare : undefined;
+  const weasel = eq?.kind === "aircraft" ? eq.wildWeasel : undefined;
+  const listens = !!ew || !!weasel;
   const airborne = s.status === "outbound" || s.status === "holding" || s.status === "returning";
-  const harms = ew ? Object.values(world.missions).filter((x) => x.firedBy === m.id) : [];
-  const heard = ew ? world.intel[m.side].log.filter((l) => l.text.includes(`(${m.id}) heard a`)).length : 0;
+  const harms = listens ? Object.values(world.missions).filter((x) => x.firedBy === m.id) : [];
+  const heard = listens ? world.intel[m.side].log.filter((l) => l.text.includes(`(${m.id}) heard a`)).length : 0;
   const firedBy = m.firedBy ? world.missions[m.firedBy] : undefined;
   const status = m.cancelled && s.status !== "lost" ? `${m.op ? "Strike cancelled" : "Cancelled"}${out ? ", flying home" : ""}`
     : s.status === "holding" && m.kind === "tanker" ? "On station" : s.status === "holding" && m.cargo ? (s.next < m.targetIndex ? "Loading" : "Unloading") : STATUS[s.status];
@@ -315,8 +349,9 @@ function MissionBlock({ m }: { m: Mission }) {
           {s.fuel !== null && <tr><td>Fuel</td><td>{Math.round(s.fuel * 100)}%</td></tr>}
           {firedBy && <tr><td>Fired by</td><td>{firedBy.name}</td></tr>}
           {ew && <tr><td>Jamming</td><td>{airborne ? `Enemy radars and radios within ${Math.round(ew.jamKm.value)} km (green ring)` : "Only while in the air"}</td></tr>}
-          {ew && <tr><td>Radars heard</td><td>{heard}</td></tr>}
-          {ew && <tr><td>Anti-radar missiles left</td><td>{harmsLeft(world, m)}</td></tr>}
+          {weasel && <tr><td>Fixing radars</td><td>{m.count >= 2 ? `${m.count} aircraft share bearings over Link 16: about ${Math.round(weasel.teamFixKm.value * 1000)} m at once` : `One aircraft alone: about ${weasel.soloFixKm.value} km at first, closer with every bearing`}</td></tr>}
+          {listens && <tr><td>Radars heard</td><td>{heard}</td></tr>}
+          {listens && <tr><td>Anti-radar missiles left</td><td>{harmsLeft(world, m)}</td></tr>}
         </tbody>
       </table>
       {harms.length > 0 && (

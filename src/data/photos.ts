@@ -217,6 +217,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": null,
     "page": "https://commons.wikimedia.org/wiki/File:F-16_June_2008.jpg"
   },
+  "f-16cj": {
+    "file": "photos/f-16cj.jpg",
+    "title": "File:14th Fighter Squadron F-16 Fighting Falcon Taxis at Misawa Air Base (9169846).jpg",
+    "author": "Kohei Sugisawa, U.S. Air Force",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:14th_Fighter_Squadron_F-16_Fighting_Falcon_Taxis_at_Misawa_Air_Base_(9169846).jpg"
+  },
   "f-22a": {
     "file": "photos/f-22a.jpg",
     "title": "File:F-22 Raptor edit1 (cropped).jpg",

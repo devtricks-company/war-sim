@@ -71,6 +71,21 @@ export const PoliticsSchema = z.object({
  * Countries that join the same network share what their radar planes, early-warning radars, satellites
  * and drones see, and fire on each other's tracks. The rules are in src/sim/network.ts.
  */
+/**
+ * The command post a country's network runs through. Badly hit, it cuts the network until it is
+ * repaired (src/sim/network.ts): `ifCut` "own" keeps the country's own forces linked to each other
+ * (only the sharing with partners stops), "alone" leaves every battery fighting with its own radar.
+ */
+export const NetworkPostSchema = z.object({
+  /** The base, as "ISO:id" (a base of any country's file, e.g. "USA:caoc"). */
+  base: z.string().regex(/^[A-Z]{3}:[a-z0-9-]+$/),
+  /** What it does for the network, in plain words. */
+  what: z.string().min(1),
+  ifCut: z.enum(["own", "alone"]),
+  source: z.string().url(),
+  estimate: z.literal(true).optional(),
+});
+
 export const NetworkSchema = z.object({
   /** The network it joins (countries with the same name share), or null when it fights with its own sensors only. */
   joins: z.string().min(1).nullable(),
@@ -79,6 +94,8 @@ export const NetworkSchema = z.object({
   /** How it is linked, in plain words. */
   how: z.string().min(1),
   source: z.string().url(),
+  /** The command post it runs through, or null when there is none to strike (no network, or none known). */
+  post: NetworkPostSchema.nullable(),
   /** No public source says it outright: our judgement, and `how` says on what. */
   estimate: z.literal(true).optional(),
 });

@@ -22,10 +22,12 @@ import { EQUIPMENT_BY_ID, cloudChance, countryAt, type Equipment } from "../data
 import { DEG, dcos, dsin, distanceM } from "./detmath";
 import { occupiedBases, progress, type DBase, type DUnit, type LatLon, type Side, type SideOf } from "./deployment";
 import { missionAt, type Mission, type World } from "./missions";
+import { DECOY_RULES, decoyNear, decoysUp } from "./decoys";
 import { roll } from "./random";
 import { alongRoute } from "./searoute";
-import { jamFactor } from "./defence";
+import { jamFactor, jamReason } from "./defence";
 import { EW_RULES } from "./ew";
+import { WEASEL_RULES, fixText, htsFix, selfJamOf, weaselKit } from "./weasel";
 import { COVER_RULES, coverAt, decoysOf, movesOf } from "./cover";
 
 export const RECON_RULES = {
@@ -164,7 +166,7 @@ export function sensorOf(e: Equipment | undefined): Sensor | null {
   if (!e) return null;
   if (e.kind === "aircraft" && e.sensorRangeKm) {
     if (e.role === "awacs") return { kind: "air", rangeKm: e.sensorRangeKm.value };
-    if (e.role === "sigint" || e.role === "electronic-attack") return { kind: "sigint", rangeKm: e.sensorRangeKm.value };
+    if (e.role === "sigint" || e.role === "electronic-attack" || e.wildWeasel) return { kind: "sigint", rangeKm: e.sensorRangeKm.value };
     if (e.role === "isr") return { kind: "imaging", rangeKm: e.sensorRangeKm.value };
   }
   if (e.kind === "drone" && e.role !== "one-way-attack" && e.sensorRangeKm) return { kind: "imaging", rangeKm: e.sensorRangeKm.value };
@@ -585,6 +587,7 @@ function look(book: Book, w: World, m: Mission, t: number, targets: Target[]) {
       const fresh = known && known.goneS === null && known.seenS > t - H;
       const fromBase = `${Math.round(distanceM(tg.pos, w.deployment.bases[tg.baseId] ?? tg.pos) / KM)} km from ${baseName(w, tg)}`;
       const ew = e!.kind === "aircraft" ? e!.electronicWarfare : undefined;
+      if (weaselKit(m.equipment)) { hts(book, w, m, tg, t, by, fromBase); continue; }
       if (tg.kind === "group" && tg.cls === "launcher") {
         // A jamming aircraft's receivers also hear launcher crews' radios: a rough position only, worth a closer look by a drone.
         if (!ew || known || tg.covered || tg.decoy || roll(w.seed, "radio", m.id, tg.id, t) >= EW_RULES.radioFind) continue;
@@ -615,6 +618,38 @@ function look(book: Book, w: World, m: Mission, t: number, targets: Target[]) {
     if (news) book.note(t, `${by} (${m.id}) ${news}`);
   }
   if (sensor.kind === "imaging") checkGone(book, targets, pos, sensor.rangeKm, t, by);
+}
+
+/**
+ * One look by a Wild Weasel's HTS pod (weasel.ts): it hears air defence radars that are on and fixes
+ * them, roughly at first when alone, closer with every new bearing, at once to weapon grade with a
+ * second aircraft sharing bearings over Link 16.
+ */
+function hts(book: Book, w: World, m: Mission, tg: Target, t: number, by: string, fromBase: string) {
+  if (tg.kind !== "group" || tg.cls !== "air-defence" || !tg.emits) return;
+  const known = book.contacts[tg.id];
+  const fix = htsFix(w, m, tg, t, known);
+  if (!fix || roll(w.seed, "hts", m.id, tg.id, t) >= WEASEL_RULES.hear) return;
+  // Heard again with nothing closer: the fix is kept fresh, nothing to tell.
+  if (fix.before !== null && fix.errorKm >= fix.before) {
+    book.contacts[tg.id] = { ...known!, seenS: t };
+    book.changed = true;
+    return;
+  }
+  see(book, w, tg, { level: "located", pos: blur(w.seed, tg.pos, fix.errorKm, "hts", m.id, tg.id, t), errorKm: fix.errorKm, by, byCountry: m.country }, t);
+  const radar = `${eqName(tg.equipment)} radar`;
+  const grade = WEASEL_RULES.weaponGradeKm;
+  const good = ` Close enough to aim HARMs and GPS bombs at it even if it switches off.`;
+  const danger = tg.sam ? ` It can fire at aircraft up to ${Math.round(tg.sam.rangeKm)} km away.` : "";
+  const who = fix.partner ? `${by} ${m.id} and ${fix.partner.id} shared bearings over Link 16` : `the ${m.count} aircraft shared bearings over Link 16`;
+  if (fix.team) {
+    book.note(t, `${by} (${m.id}) heard a ${radar} ${fromBase}: ${who} and fixed it ${fixText(fix.errorKm)}.${good}${fix.before === null ? danger : ""}`);
+  } else if (fix.before === null) {
+    book.note(t, `${by} (${m.id}) heard a ${radar} ${fromBase}. One aircraft alone: first fix ${fixText(fix.errorKm)}. Each new bearing as it flies on makes it closer; a second aircraft would fix it at once.${danger}`);
+  } else if (fix.before > grade && fix.errorKm <= grade) {
+    // The steps in between show on the contact (its circle shrinks); the log says when it is good enough.
+    book.note(t, `${by} (${m.id}) took more bearings on the ${radar} ${fromBase} as it flew on: fix now ${fixText(fix.errorKm)}.${good}`);
+  }
 }
 
 /** What is worth telling the player about a sighting: a first look inside a base, or a group found (or found again after it moved). */
@@ -735,6 +770,8 @@ export interface Shot { missionId: string; why: string; target: Target }
 function shots(w: World, side: Side, t: number, targets: Target[]): Shot[] {
   if (t % (RECON_RULES.engageEveryMin * 60) !== 0) return [];
   const out: Shot[] = [];
+  // The side's decoys in the air: a battery that tracks them as well has less chance against the real aircraft.
+  const lures = decoysUp(w, side, t);
   for (const m of Object.values(w.missions)) {
     if (m.side !== side || m.kind !== "flight" || !airborne(m, t)) continue;
     const e = EQUIPMENT_BY_ID.get(m.equipment);
@@ -744,12 +781,13 @@ function shots(w: World, side: Side, t: number, targets: Target[]): Shot[] {
     for (const tg of targets) {
       if (!tg.sam || distanceM(pos, tg.pos) > tg.sam.rangeKm * KM) continue;
       const jam = jamFactor(w, m, pos, t);
-      const p = tg.sam.pk * sig * RECON_RULES.engageShare * jam;
+      const lured = decoyNear(lures, tg.pos, tg.sam.rangeKm) ? DECOY_RULES.vsAircraft : 1;
+      const p = tg.sam.pk * sig * RECON_RULES.engageShare * jam * lured;
       const r = roll(w.seed, "shot", m.id, tg.id, t);
       if (r >= p) continue;
       out.push({
         missionId: m.id, target: tg,
-        why: `Shot down by ${tg.sam.name} near ${baseName(w, tg)} at ${clockText(t)}. Chance ${pct(tg.sam.pk)} per missile × ${pct(sig)} for a ${e.signature} radar signature × ${pct(RECON_RULES.engageShare)} that a shot is taken${jam < 1 ? ` × ${pct(jam)} for your jamming aircraft nearby` : ""} = ${pct(p)}. Roll ${Math.round(r * 100)}: hit.`,
+        why: `Shot down by ${tg.sam.name} near ${baseName(w, tg)} at ${clockText(t)}. Chance ${pct(tg.sam.pk)} per missile × ${pct(sig)} for a ${e.signature} radar signature × ${pct(RECON_RULES.engageShare)} that a shot is taken${jam < 1 ? ` × ${pct(jam)} for ${jamReason(w, m, pos, t)}` : ""}${lured < 1 ? ` × ${pct(lured)} for the decoys it was also tracking` : ""} = ${pct(p)}. Roll ${Math.round(r * 100)}: hit.`,
       });
       break;
     }
@@ -897,7 +935,7 @@ export function knownDanger(w: World, side: Side, m: Mission, fromS = m.leaveS[0
   for (const c of Object.values(w.intel[side].contacts)) {
     if (c.kind !== "group" || c.goneS !== null || c.destroyedS !== null || !c.equipment) continue;
     const s = samOf(EQUIPMENT_BY_ID.get(c.equipment));
-    if (s) sams.push({ c, rangeKm: s.rangeKm, p: s.pk * sig * RECON_RULES.engageShare * stillThere(c, w.timeS), name: s.name });
+    if (s) sams.push({ c, rangeKm: s.rangeKm, p: s.pk * sig * RECON_RULES.engageShare * selfJamOf(m) * stillThere(c, w.timeS), name: s.name });
   }
   let survive = 1;
   const names = new Set<string>();

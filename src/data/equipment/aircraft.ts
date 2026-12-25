@@ -8,6 +8,10 @@ import { W } from "./sources";
  * 1 nmi = 1.852 km, 1 kn = 1.852 km/h.
  */
 const kn = (x: number) => Math.round(x * 1.852);
+/** The Wild Weasel F-16 (added 24 Dec 2026, Jay asked): the HTS pod fact sheet and the 2026 deployment against Iran. */
+const HTS_AF = "https://www.af.mil/About-Us/Fact-Sheets/Display/Article/104602/high-speed-anti-radiation-missile-targeting-system";
+const WEASEL_DEC = "https://www.armyrecognition.com/news/aerospace-news/2026/u-s-sends-f-16cj-wild-weasels-to-the-middle-east-to-target-iranian-radars-and-missile-defenses";
+const WEASEL_READ = "2026-12-24";
 
 export const AIRCRAFT: Equipment[] = [
   {
@@ -74,6 +78,30 @@ export const AIRCRAFT: Equipment[] = [
       range: [kn(295), 1100], note: "295 nmi hi-lo-hi with 4 bombs; F-16I and Block 60 with conformal tanks reach farther",
     }),
     airRefuel: true,
+  },
+  {
+    id: "f-16cj", kind: "aircraft", name: "F-16CM Wild Weasel (Block 50/52)", origin: "USA", role: "fighter", carrier: false, signature: "conventional",
+    summary: "The US Air Force F-16s that hunt air defence (also called F-16CJ). A pod hears enemy radars without giving the aircraft away, "
+      + "HARM missiles fly down the beam of a radar that switches on, and GPS bombs finish the launchers when the radar goes quiet.",
+    sources: [HTS_AF, W("AN/ASQ-213_HARM_targeting_system"), WEASEL_DEC],
+    maxSpeedKmh: n(kn(1176), W("General_Dynamics_F-16_Fighting_Falcon"), { note: "Mach 2.05 at 40,000 ft, clean; same airframe as other F-16s" }),
+    cruiseSpeedKmh: n(kn(504), W("General_Dynamics_F-16_Fighting_Falcon")),
+    combatRadiusKm: n(kn(295), W("General_Dynamics_F-16_Fighting_Falcon"), { note: "295 nmi hi-lo-hi with 4 bombs" }),
+    airRefuel: true,
+    sensorRangeKm: n(200, HTS_AF, { estimate: true, date: WEASEL_READ, note: "How far the HTS pod hears radars is classified; game estimate, shorter than the Growler's receivers" }),
+    wildWeasel: {
+      soloFixKm: n(8, W("AN/ASQ-213_HARM_targeting_system"), { estimate: true, date: WEASEL_READ, note: "One aircraft alone reaches position quality PGM 2 to 5, a team PGM 1. Game estimate: a first bearing gives a fix of about 5 miles; each new bearing halves it" }),
+      teamFixKm: n(0.1, HTS_AF, { estimate: true, date: WEASEL_READ, note: "R7 pod: GPS-quality fixes for GPS weapons, shared over Link 16 between aircraft. Game estimate: within 100 m" }),
+      podKm: n(3, HTS_AF, { estimate: true, date: WEASEL_READ, note: "Game estimate: the targeting pod's camera searches a few km around the fix it is given" }),
+      kit: [
+        { name: "AN/ASQ-213 HTS pod (R7)", does: "Hears, names and locates enemy radars all around the aircraft without sending a signal of its own. Shares bearings with other F-16s over Link 16.", where: "Left engine intake (station 5L)" },
+        { name: "AGM-88 HARM", does: "Flies down the beam of a radar that is on. If the radar switches off, it flies on to where the radar was.", where: "Wing pylons (stations 3 and 7)" },
+        { name: "AN/AAQ-28 Litening or AN/AAQ-33 Sniper pod", does: "Camera pointed at the HTS fix: finds and confirms the launchers, and guides laser bombs onto them after the radar goes quiet.", where: "Right engine intake (station 5R)" },
+        { name: "AN/ALQ-184 or AN/ALQ-131 jamming pod", does: "Jams the radars that aim at this aircraft (self-protection only).", where: "Under the body (station 5)" },
+        { name: "GBU-38 / GBU-54 JDAM and GBU-39 SDB", does: "GPS and laser-guided bombs for sites whose radars are off: launchers, radars and command vehicles.", where: "Wing pylons, in place of or beside the HARMs" },
+        { name: "AIM-120 AMRAAM and AIM-9X", does: "Air-to-air missiles for self-defence and escort.", where: "Wingtips (stations 1 and 9) and outer pylons (2 and 8)" },
+      ],
+    },
   },
   {
     id: "fa-18ef", kind: "aircraft", name: "F/A-18E/F Super Hornet", origin: "USA", role: "strike", carrier: true, signature: "reduced",

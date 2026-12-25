@@ -1,10 +1,14 @@
 import { isControlled } from "../data";
-import { REPAIR_RULES, baseState, believedState, closedFor, hostProblem, unitsAt, type BaseState, type DBase, type PartState, type World } from "../sim";
+import {
+  NETWORK_RULES, REPAIR_RULES, baseState, believedCut, believedState, closedFor, cutUntil, hostProblem, postOf, unitsAt,
+  type BaseState, type DBase, type PartState, type World,
+} from "../sim";
 import { baseSide, formatClock, formatDuration, visibleSides } from "./deployView";
 import { intelSideOf, useUi, type UiState } from "./store";
 
 /** What a damaged part means for the base, in a few words. */
 function effectOf(p: PartState, b: DBase): string {
+  if (postOf(b.id) && (NETWORK_RULES.postParts as readonly string[]).includes(p.name)) return "carries the network";
   if (p.closedUntilS !== null) {
     const stops = REPAIR_RULES.parts[p.name]?.stops;
     return stops === "aircraft" ? "no take-offs" : stops === "launcher" ? "launchers cannot fire" : "ships cannot reload";
@@ -28,9 +32,11 @@ export function WorkingOrder({ b, known, side }: { b: DBase; known: boolean; sid
   const s = known ? baseState(world, b.id) : believedState(world, side, b.id);
   const mine = isControlled(setup, world.deployment.countries[b.country]?.mapId ?? "");
   const stuck = known ? leftHost(world, b, side) : null;
-  if (!s.parts.length) return stuck ? <p className="status-line warn">{stuck}</p> : null;
+  const post = <PostLine b={b} known={known} side={side} />;
+  if (!s.parts.length) return <>{post}{stuck ? <p className="status-line warn">{stuck}</p> : null}</>;
   return (
     <div className="repairs">
+      {post}
       {stuck && <p className="status-line warn">{stuck}</p>}
       <div className={`status-line ${s.closedUntilS !== null ? (known ? "warn" : "") : ""}`}><b>{stateLine(s, known)}</b></div>
       <ul className="repair-list">
@@ -50,6 +56,20 @@ export function WorkingOrder({ b, known, side }: { b: DBase; known: boolean; sid
       )) : <p className="hint">Worked out from your own strikes and usual repair times. The enemy may repair this base first and be faster.</p>}
     </div>
   );
+}
+
+/**
+ * A command post: the network it runs, and whether it is cut now (src/sim/network.ts). For an enemy
+ * post, what your own crews' reports suggest.
+ */
+function PostLine({ b, known, side }: { b: DBase; known: boolean; side: "A" | "B" }) {
+  const { world } = useUi();
+  const post = postOf(b.id);
+  if (!post) return null;
+  const until = known ? cutUntil(world, b.id, world.timeS) : believedCut(world, side, b.id, world.timeS);
+  const cut = post.ifCut === "alone" ? "each of its batteries fights alone, with its own radar" : "the partners stop sharing what their sensors see";
+  if (until === null) return <p className="status-line">Runs <b>{post.network}</b>. {NETWORK_RULES.cutAboveHits + 1} hits here cut it until they are repaired: {cut}.</p>;
+  return <p className="status-line warn"><b>{post.network} {known ? "is cut" : "is probably cut"} until about {formatClock(until)}</b>: {cut}.</p>;
 }
 
 /** Your forces at a base whose host country left the war. */

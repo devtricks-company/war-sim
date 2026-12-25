@@ -9,6 +9,9 @@
  * move, and now and then the base it wants most. It builds the same strike packages as the planner
  * suggests to a player, with its own units and those of computer-run allies that join, and leaves out
  * a target when a flight would run too high a risk of being shot down by the air defence it knows of.
+ * A country whose playbook says so (air.joint) strikes a target behind air defence it knows of with a
+ * joint attack (decoys.ts), as its own package: a base, or a launcher group if the joint attack, which
+ * takes longer to be ready, still gets there before the launchers are likely to have moved.
  */
 import { EQUIPMENT_BY_ID, FORCES_BY_ISO, type Playbook } from "../data";
 import { distanceM, intermediate } from "./detmath";
@@ -17,7 +20,10 @@ import type { DUnit, LatLon, Side, SideOf } from "./deployment";
 import { busyCount, launch, planFlight, type Mission, type World } from "./missions";
 import { mindOf, other, remember, wantedBases } from "./opponent";
 import { addNote, clockText, knownDanger, missionEndS, requestPhoto, sensorOf, stillThere, type Contact } from "./recon";
-import { orderPackage, planPackage, suggestPackage, targetFromBase, targetFromContact, type StrikeTarget, type UnitFilter } from "./strike";
+import {
+  knownSamsCovering, orderPackage, planPackage, suggestPackage, targetFromBase, targetFromContact, type PackageStyle, type StrikeTarget, type UnitFilter,
+} from "./strike";
+import { weaselKit } from "./weasel";
 
 export const AIR_RULES = {
   /** Hours a scout watches one place. */
@@ -39,6 +45,8 @@ export const AIR_RULES = {
   launcherValue: { ballistic: 1, hypersonic: 1.2, cruise: 1, drone: 0.7, rocket: 0.15 } as Record<string, number>,
   /** A base with this share of its aim points hit is left alone. */
   enoughHit: 0.9,
+  /** Known air defence batteries that reach a target before a country with air.joint sends a joint attack there. */
+  jointSites: 1,
 } as const;
 
 const H = 3600;
@@ -79,7 +87,7 @@ export function scoutTick(w0: World, iso: string, side: Side, p: Playbook, sideO
   const sats = mine.filter((u) => u.cls === "space" && EQUIPMENT_BY_ID.get(u.equipment)?.kind === "satellite" && !w.intel[side].requests.some((r) => r.unit === u.id && r.state === "waiting"));
   const watching = Object.values(w.missions).filter((m) => m.side === side && m.task === "recon" && flying(m, t));
   const out = watching.filter((m) => m.country === iso).length;
-  const drones = out < p.scouts ? mine.filter((u) => ["imaging", "sigint"].includes(sensorOf(EQUIPMENT_BY_ID.get(u.equipment))?.kind ?? "") && u.count - busyCount(w, u.id, t) > 0) : [];
+  const drones = out < p.scouts ? mine.filter((u) => ["imaging", "sigint"].includes(sensorOf(EQUIPMENT_BY_ID.get(u.equipment))?.kind ?? "") && !weaselKit(u.equipment) && u.count - busyCount(w, u.id, t) > 0) : [];
   if (!sats.length && !drones.length) return w0;
   const places = placesToLook(w, iso, side, p, sideOf, t);
   if (!places.length) return w0;
@@ -147,9 +155,11 @@ export function airTick(w0: World, iso: string, side: Side, p: Playbook, sideOf:
   const canUse: UnitFilter = (u) => u.country === iso || (w.ai.includes(u.country) && !!FORCES_BY_ISO.get(u.country)?.playbook.joins);
 
   /** Whether a package against this one target can be flown, at a risk the country accepts. */
-  const works = (x: StrikeTarget): boolean => {
-    const pkg = suggestPackage(w, side, sideOf, canUse, [x]);
+  const works = (x: StrikeTarget, style: PackageStyle = "usual"): boolean => {
+    const pkg = suggestPackage(w, side, sideOf, canUse, [x], style);
     if (!pkg.elements.some((e) => e.role === "strike" || e.role === "standoff")) return false;
+    // A joint attack needs at least one of its own parts: decoys, jamming or Wild Weasels.
+    if (style === "joint" && !pkg.elements.some((e) => e.role === "decoy" || e.role === "jam" || e.role === "hunt")) return false;
     const plan = planPackage(w, side, pkg, sideOf);
     if (!plan.ok) return false;
     if (x.kind === "group" && stillThere(w.intel[side].contacts[x.id]!, plan.value.tot) < AIR_RULES.freshShare) return false;
@@ -161,21 +171,59 @@ export function airTick(w0: World, iso: string, side: Side, p: Playbook, sideOf:
     .filter((c) => c.kind === "group" && c.cls === "launcher" && c.goneS === null && c.destroyedS === null && c.errorKm <= 1 && !busy.has(c.id) && stillThere(c, t + AIR_RULES.strikeH * H) >= AIR_RULES.freshShare)
     .sort((a, b) => groupValue(b) - groupValue(a) || a.id.localeCompare(b.id));
   const targets: StrikeTarget[] = [];
+  /** Targets behind air defence it knows of, for a joint attack (air.joint). */
+  const jointTargets: StrikeTarget[] = [];
+  const covered = (x: StrikeTarget) => !!air.joint && knownSamsCovering(w, side, x.pos).length >= AIR_RULES.jointSites;
   for (const c of groups.slice(0, air.groups * 2)) {
-    if (targets.length >= air.groups) break;
+    if (targets.length + jointTargets.length >= air.groups) break;
     const x = targetFromContact(c);
-    if (works(x)) targets.push(x);
+    // Behind air defence: a joint attack, if it still gets there before the launchers move.
+    if (covered(x) && works(x, "joint")) jointTargets.push(x);
+    else if (works(x)) targets.push(x);
   }
   let base = false;
   if (mind.baseS === undefined || t - mind.baseS >= air.baseGapH * H) {
     const wanted = wantedBases(w, iso, side, p, sideOf, t).filter((x) => !busy.has(`base:${x.base.id}`) && (w.damage[x.base.id] ?? 0) < AIR_RULES.enoughHit);
     for (const x of wanted.slice(0, 3)) {
       const target = targetFromBase(w, side, x.base.id);
-      if (!target || !works(target)) continue;
+      if (!target) continue;
+      if (covered(target) && works(target, "joint")) { jointTargets.push(target); break; }
+      if (!works(target)) continue;
       targets.push(target);
       base = true;
       break;
     }
+  }
+  if (jointTargets.length) {
+    // The usual package first, then the joint attack as its own package; each with fewer targets if it cannot be flown.
+    let world = w;
+    const ops: string[] = [];
+    const names: string[] = [];
+    let tot = 0;
+    let baseDone = false;
+    const order = (ts: StrikeTarget[], style: PackageStyle): StrikeTarget[] => {
+      const list = [...ts];
+      while (list.length) {
+        const r = orderPackage(world, side, suggestPackage(world, side, sideOf, canUse, list, style), sideOf);
+        if (r.ok) {
+          const next = Object.values(r.value.missions).filter((m) => !world.missions[m.id] && m.aim);
+          ops.push(next[0]?.op ?? "Strike");
+          tot = Math.max(tot, ...next.filter((m) => !m.aim!.released).map((m) => m.arriveS[m.targetIndex]!));
+          names.push(...list.map((x) => x.name));
+          baseDone ||= list.some((x) => x.kind === "base");
+          world = r.value;
+          return list;
+        }
+        list.pop();
+      }
+      return [];
+    };
+    order(targets, "usual");
+    const joint = order(jointTargets, "joint");
+    if (!names.length) return w0;
+    const how = joint.length ? `; a joint attack on ${joint.map((x) => x.name).join(", ")}: decoys first, jamming aircraft and Wild Weasels waiting` : "";
+    const said = addNote(world, side, t, `${ops.join(" and ")} ordered by ${w.deployment.countries[iso]!.name}: ${names.join(", ")}, on target about ${clockText(tot)}${how}.`);
+    return { ...remember(said, iso, { strikeS: t, ...(baseDone ? { baseS: t } : {}) }), timeS: w0.timeS };
   }
   // All together; with fewer targets if there are not enough aircraft or tankers for all.
   while (targets.length) {

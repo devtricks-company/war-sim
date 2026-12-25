@@ -16,6 +16,7 @@ export const BASE_SATELLITE_LIST: readonly string[] = [
   "arifjan",
   "aviano",
   "barksdale",
+  "caoc",
   "charleston",
   "cherry-point",
   "dhahran",

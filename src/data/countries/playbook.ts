@@ -36,6 +36,11 @@ export const PlaybookSchema = z.object({
     groups: z.number().int().min(1),
     /** It does not send a flight whose chance of being shot down (from what it knows) is higher than this. */
     maxRisk: z.number().min(0).max(1),
+    /**
+     * Strikes targets behind air defence its side knows of with joint attacks (decoys first, jamming
+     * aircraft and Wild Weasels waiting, stealth aircraft bombing), with whatever of these it has.
+     */
+    joint: z.boolean().default(false),
   }).optional(),
   /** Drones and spy planes it keeps out looking at the same time. */
   scouts: z.number().int().min(0),
@@ -68,6 +73,7 @@ export function playbookLines(book: PlaybookInput, nameOf: (iso: string) => stri
   const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
   if (p.posture === "defend") out.push(p.joins ? "Defends. Its aircraft join strikes that an ally run by the computer plans." : "Defends only. It does not strike.");
   if (p.air) out.push(`Plans its own air strikes, at least ${p.air.gapH} h apart: up to ${p.air.groups} launcher groups its side has found, and a base about every ${p.air.baseGapH} h.`);
+  if (p.air?.joint) out.push("Strikes targets behind air defence it knows of with joint attacks: decoys go in first, jamming aircraft and Wild Weasels wait outside the air defence's reach, and stealth aircraft bomb. Launchers get one only if it still arrives before they are likely to move; a joint attack takes longer to be ready.");
   if (p.waves) {
     out.push(`${p.posture === "answer" ? `Answers a strike on its side after ${p.waves.answerH} h or more` : "Fires"} with waves of missiles and drones, at least ${p.waves.gapH} h apart: about ${pct(p.waves.share)} of its launchers at up to ${p.waves.targets} target${p.waves.targets === 1 ? "" : "s"}.`);
     if (p.waves.dronesFirstMin) out.push(`Drones arrive ${p.waves.dronesFirstMin} minutes before the missiles, to use up interceptors.`);

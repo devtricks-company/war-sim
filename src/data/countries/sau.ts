@@ -76,7 +76,7 @@ export const SAU: CountryForces = {
     wants: {}, guards: ["oil", "air", "command"],
   },
   politics: { stays: false, support: 75, why: "Strong and Iran's rival, but closed its bases and airspace to a US operation earlier in this war." },
-  network: { joins: "US-led coalition network", aircraftLink: true, how: "Runs its own air defence, but leans on US sensors and cueing; its E-3 radar planes and Patriots share the picture.", source: "https://www.meforum.org/mef-reports/the-magazine-war-regional-missile-defense-against-iran" },
+  network: { joins: "US-led coalition network", aircraftLink: true, how: "Runs its own air defence, but leans on US sensors and cueing; its E-3 radar planes and Patriots share the picture.", source: "https://www.meforum.org/mef-reports/the-magazine-war-regional-missile-defense-against-iran", post: { base: "USA:caoc", what: "Its link to the coalition runs through the regional air defence cell (MEAD-CDOC) in the CAOC at Al Udeid, which shares warnings among the partners since 13 Jan 2026. Saudi Arabia keeps its own air defence command and E-3s.", ifCut: "own", source: "https://www.jpost.com/middle-east/article-883254" } },
   sinceThen: [
     "Saudi Arabia joined the coalition against Iran. Prince Sultan Air Base and Ras Tanura were struck, and a THAAD radar was hit on 1-2 Mar 2026.",
     "The Houthis attacked Saudi airports in Oct 2026. One F-15SA and a Wing Loong II were lost in the war.",
