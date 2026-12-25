@@ -5,8 +5,10 @@
  */
 import { EQUIPMENT_BY_ID } from "../data";
 import { EW_RULES, harmsLeft } from "./ew";
+import { fittedOn } from "./highflight";
 import type { Mission, World } from "./missions";
-import { airborne, sensorOf, type SensorKind } from "./recon";
+import { airborne, flightSensor, type SensorKind } from "./recon";
+import { isLow, listeningOf, seaPatrolOf, shipReachKm } from "./seapatrol";
 
 export interface Reach {
   /** A weapon it still carries, the reach of its jamming, or what its sensors see. */
@@ -16,12 +18,15 @@ export interface Reach {
   equipment: string;
   /** For sensors: what kind (radar for aircraft, listening, cameras). */
   sensor?: SensorKind;
+  /** The sensor fitted for this flight, for aircraft that swap them ("Radar", "Camera", "Film"); for sea patrol drones what it looks for ("Ships", "Land", "Camera"). */
+  fitted?: string;
 }
 
 /**
  * What a flight in the air carries at time t and how far each reaches, longest first. At most one
  * weapon (the one it still carries; bombs and missiles are gone once it reaches its target or
- * release point) and one piece of equipment: jamming for jamming aircraft, otherwise its sensors.
+ * release point) and one piece of equipment: jamming for jamming aircraft, otherwise its sensors
+ * (and the signals receivers that fly along with them on the U-2 and the Triton, and the Triton's search for ships).
  * Missiles, tankers, flights on the ground and flights shot down reach nothing.
  */
 export function flightReach(w: World, m: Mission, t: number): Reach[] {
@@ -33,9 +38,17 @@ export function flightReach(w: World, m: Mission, t: number): Reach[] {
   const wpn = weapon ? EQUIPMENT_BY_ID.get(weapon) : undefined;
   if (wpn?.kind === "missile") out.push({ kind: "weapon", rangeKm: wpn.rangeKm.value, equipment: wpn.id });
   const ew = e.kind === "aircraft" ? e.electronicWarfare : undefined;
-  const sensor = sensorOf(e);
+  const sensor = flightSensor(m);
   if (ew) out.push({ kind: "jam", rangeKm: ew.jamKm.value, equipment: e.id });
-  else if (sensor) out.push({ kind: "sensor", rangeKm: sensor.rangeKm, equipment: e.id, sensor: sensor.kind });
+  else if (sensor) {
+    const sp = seaPatrolOf(m.equipment);
+    const fitted = sp ? "Land" : fittedOn(m)?.short;
+    out.push({ kind: "sensor", rangeKm: sensor.rangeKm, equipment: e.id, sensor: sensor.kind, ...(fitted ? { fitted } : {}) });
+    const listening = listeningOf(m.equipment);
+    if (listening) out.push({ kind: "sensor", rangeKm: listening.rangeKm.value, equipment: e.id, sensor: "sigint" });
+    if (sp) out.push({ kind: "sensor", rangeKm: shipReachKm(m, t), equipment: e.id, sensor: "imaging", fitted: "Ships" });
+    if (sp && isLow(m, t)) out.push({ kind: "sensor", rangeKm: sp.camera.rangeKm.value, equipment: e.id, sensor: "imaging", fitted: "Camera" });
+  }
   return out.sort((a, b) => b.rangeKm - a.rangeKm);
 }
 

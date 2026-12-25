@@ -28,6 +28,7 @@ import { EW_RULES, harmsLeft } from "./ew";
 import { changeDepot, weaponStock } from "./cargo";
 import { aircraftLinked, linked } from "./network";
 import { decoyNear, decoysUp } from "./decoys";
+import { heightKm, samReachKm } from "./highflight";
 
 export const WEASEL_RULES = {
   /** Chance per five-minute look that the HTS pod picks up a radar that is on, within its range. */
@@ -142,13 +143,13 @@ export function weaselTick(w: World, t: number, sideOf: SideOf): World {
       .sort((a, b) => a.id.localeCompare(b.id));
     if (!fixes.length) continue;
     const truth = new Map(enemyTargets(world, side, sideOf, t).map((x) => [x.id, x]));
-    const flights = Object.values(world.missions).filter((m) => m.side === side && airborne(m, t)).map((m) => ({ m, pos: missionAt(m, t).position }));
+    const flights = Object.values(world.missions).filter((m) => m.side === side && airborne(m, t)).map((m) => ({ m, pos: missionAt(m, t).position, height: heightKm(m, t) }));
     const lures = decoysUp(world, side, t);
     for (const c of fixes) {
       const tg = truth.get(c.id);
       if (!tg?.sam || !tg.emits) continue;
       // Its radar is on to track an aircraft of the side within its reach, or decoys it takes for aircraft.
-      const tracked = flights.filter((f) => distanceM(f.pos, tg.pos) <= tg.sam!.rangeKm * KM);
+      const tracked = flights.filter((f) => distanceM(f.pos, tg.pos) < samReachKm(tg.sam!, f.height) * KM);
       const lured = decoyNear(lures, tg.pos, tg.sam.rangeKm);
       if (!tracked.length && !lured) continue;
       const j = weasels(world, side, t)

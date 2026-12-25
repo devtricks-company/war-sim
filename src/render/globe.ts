@@ -183,7 +183,15 @@ export interface Overlays {
 export interface IntelRing {
   readonly center: LatLon;
   readonly radiusM: number;
-  readonly kind: "danger" | "error" | "sensor" | "frame" | "target" | "jam";
+  readonly kind: "danger" | "error" | "sensor" | "frame" | "target" | "jam" | "watch";
+}
+
+/** Which squares of a box your sensors saw: 0 not lately, 1 to 3 from longest ago to now. Rows from south to north, columns from west to east. */
+export interface Coverage {
+  readonly box: { readonly s: number; readonly n: number; readonly w: number; readonly e: number };
+  readonly cols: number;
+  readonly rows: number;
+  readonly cells: Uint8Array;
 }
 
 export type MapStyle = "map" | "satellite";
@@ -208,6 +216,8 @@ export interface GlobeView {
   setIntercepts(d: InterceptDrawing): void;
   /** Cloudy squares of the given size in degrees, centred on each point. Empty hides the clouds. */
   setClouds(cells: readonly LatLon[], sizeDeg: number): void;
+  /** Colours the areas your sensors saw. Null takes the colours off. */
+  setCoverage(c: Coverage | null): void;
   dispose(): void;
 }
 
@@ -316,6 +326,8 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   const burstEls: HTMLSpanElement[] = [], launchEls: HTMLSpanElement[] = [];
   const cloudGroup = new THREE.Group();
   scene.add(cloudGroup);
+  const seenGroup = new THREE.Group();
+  scene.add(seenGroup);
   const cloudMat = new THREE.MeshBasicMaterial({ map: cloudTexture(), transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide });
   const MAX_DOTS = 2000;
   const dotPos = new Float32Array(MAX_DOTS * 3);
@@ -994,7 +1006,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         (child as THREE.Line).geometry.dispose();
       }
       for (const r of rings) {
-        const mat = r.kind === "danger" ? DANGER_MAT : r.kind === "error" ? ERROR_MAT : r.kind === "frame" ? FRAME_MAT : r.kind === "target" ? TARGET_MAT : r.kind === "jam" ? JAM_MAT : SENSOR_MAT;
+        const mat = r.kind === "danger" ? DANGER_MAT : r.kind === "error" ? ERROR_MAT : r.kind === "frame" ? FRAME_MAT : r.kind === "target" ? TARGET_MAT : r.kind === "jam" ? JAM_MAT : r.kind === "watch" ? WATCH_MAT : SENSOR_MAT;
         const ln = line(rangeRing(r.center, r.radiusM, r.radiusM > 50_000 ? 180 : 72), mat);
         if (mat instanceof THREE.LineDashedMaterial) ln.computeLineDistances();
         intelGroup.add(ln);
@@ -1033,6 +1045,21 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         const mesh = new THREE.Mesh(g, cloudMat);
         mesh.renderOrder = 2;
         cloudGroup.add(mesh);
+      }
+      dirty = true;
+    },
+    setCoverage(c) {
+      for (const child of [...seenGroup.children]) {
+        seenGroup.remove(child);
+        const mesh = child as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+        mesh.geometry.dispose();
+        mesh.material.map?.dispose();
+        mesh.material.dispose();
+      }
+      if (c) {
+        const mesh = new THREE.Mesh(boxPatch(c.box), new THREE.MeshBasicMaterial({ map: coverageTexture(c), transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+        mesh.renderOrder = 1;
+        seenGroup.add(mesh);
       }
       dirty = true;
     },
@@ -1209,6 +1236,43 @@ function dotTexture(): THREE.Texture {
   return t;
 }
 
+/** What the coverage map looks like, by class: not seen, last eight hours, last two hours, now. Also in styles.css (.seen-legend). */
+const SEEN_COLORS = [[0, 0, 0, 0], [120, 130, 255, 62], [64, 170, 255, 92], [70, 240, 190, 120]] as const;
+
+/** The coverage squares as a picture, one pixel each. */
+function coverageTexture(c: Coverage): THREE.Texture {
+  const px = new Uint8Array(c.cols * c.rows * 4);
+  c.cells.forEach((k, i) => px.set(SEEN_COLORS[k] ?? SEEN_COLORS[0], i * 4));
+  const t = new THREE.DataTexture(px, c.cols, c.rows, THREE.RGBAFormat);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** A patch of the Earth between two latitudes and two longitudes, just above the ground, that follows its curve. */
+function boxPatch(b: Coverage["box"]): THREE.BufferGeometry {
+  const n = 40;
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= n; i++) {
+    for (let j = 0; j <= n; j++) {
+      const v = latLonToVec(b.s + ((b.n - b.s) * i) / n, b.w + ((b.e - b.w) * j) / n, 1.0008);
+      pos.push(v.x, v.y, v.z);
+      uv.push(j / n, i / n);
+      if (i < n && j < n) {
+        const a = i * (n + 1) + j;
+        idx.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
+}
+
+const WATCH_MAT = new THREE.LineBasicMaterial({ color: 0x46f0be, transparent: true, opacity: 0.95 });
 const DANGER_MAT = new THREE.LineBasicMaterial({ color: 0xff5a4a, transparent: true, opacity: 0.75 });
 const ERROR_MAT = new THREE.LineDashedMaterial({ color: 0xffb0a0, dashSize: 0.0015, gapSize: 0.0015 });
 const SENSOR_MAT = new THREE.LineDashedMaterial({ color: 0x9ef0ff, dashSize: 0.002, gapSize: 0.0015 });

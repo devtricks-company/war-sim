@@ -472,6 +472,28 @@ const D: Record<string, Design> = {
     poly("dark", [-1.6, 44], [1.6, 44], [1.6, 52], [-1.6, 52]),
     ell(0, 84, 3.6, 3.6, "shade"),
   ] },
+  // Fast boats: a low, sharp hull with the cabin in the middle, and the weapons bright on top.
+  missileboat: { len: 17.3, span: 3.8, xs: 1.75, parts: [
+    half("fill", [0, 0], [0.45, 1.3], [1.0, 3.4], [1.5, 6.0], [1.78, 9.0], [1.85, 12.0], [1.8, 16.6], [1.6, 17.3], [0, 17.3]),
+    line([[0, 1.0], [0, 5.2]]),
+    half("shade", [0, 2.2], [0.75, 4.6], [1.2, 7.0], [1.35, 9.0], [1.4, 16.2], [0, 16.2]),
+    half("fill", [0, 5.4], [0.62, 6.2], [0.95, 7.6], [0.98, 10.2], [0, 10.2]),
+    half("glass", [0, 6.0], [0.45, 6.5], [0.66, 7.3], [0, 7.3]),
+    ell(0, 9.1, 0.42, 0.34, "dark"),
+    pair("fill", [0.62, 10.9], [1.5, 10.5], [1.72, 15.6], [0.84, 16.0]),
+    line([[0.7, 12.0], [1.55, 11.6]], true, false, 0.7), line([[0.8, 14.6], [1.68, 14.2]], true, false, 0.7),
+    ell(0, 4.0, 0.34, 0.42, "dark"),
+  ] },
+  speedboat: { len: 10.7, span: 2.6, xs: 1.7, parts: [
+    pair("dark", [0.35, 10.1], [0.8, 10.1], [0.8, 10.7], [0.35, 10.7]),
+    half("fill", [0, 0], [0.22, 1.2], [0.6, 3.0], [0.98, 4.8], [1.2, 6.8], [1.25, 9.6], [1.1, 10.2], [0, 10.2]),
+    line([[0, 0.8], [0, 3.6]]),
+    half("shade", [0, 3.4], [0.62, 4.4], [0.9, 6.0], [0.95, 9.4], [0, 9.4]),
+    half("glass", [0, 3.8], [0.5, 4.3], [0.62, 4.8], [0, 4.8]),
+    box(-0.78, 5.5, 0.78, 7.6, "fill"),
+    ...grid(-0.52, 5.95, 0.52, 0.58, 3, 3, 0.2),
+    ell(0.42, 8.55, 0.26, 0.4, "dark", true),
+  ] },
   // ------------------------------------------------------------------ ground (front up)
   // Vehicles are widened a little (xs) and drawn with their wheels or tracks showing, a darker bed and the
   // missiles or canisters bright on top, so they still read as launchers when they are small.
@@ -572,10 +594,10 @@ const BY_ID: Readonly<Record<string, string>> = {
   "b-2a": "b2", "b-52h": "b52", "b-1b": "b1",
   "kc-135r": "kc135", "rc-135": "rc135", "e-3": "e3", "kc-46a": "kc46", "a330-mrtt": "a330",
   globaleye: "globaleye", "g550-eitam": "eitam", "c-17a": "c17", "c-5m": "c5", "e-2d": "e2", "u-2s": "u2",
-  "mq-9a": "mq9", "rq-4b": "rq4", "heron-tp": "twinboom", "hermes-900": "mq9", "wing-loong-2": "mq9", "shahed-129": "mq9", "mohajer-6": "twinboom",
+  "mq-9a": "mq9", "rq-4b": "rq4", "mq-4c": "rq4", "heron-tp": "twinboom", "hermes-900": "mq9", "wing-loong-2": "mq9", "shahed-129": "mq9", "mohajer-6": "twinboom",
   "shahed-136": "shahed", "shahed-238": "shahedjet", "samad-3": "mq9",
   nimitz: "carrier", ford: "ford", "america-lha": "lha", "wasp-lhd": "lha", "san-antonio-lpd": "lpd",
-  "arleigh-burke": "destroyer", "saar-6": "corvette", "saar-5": "corvette", moudge: "frigate",
+  "arleigh-burke": "destroyer", "saar-6": "corvette", "saar-5": "corvette", moudge: "frigate", peykaap: "missileboat", seraj: "speedboat",
   "sm-2": "interceptor", "sm-3": "interceptor", "sm-6": "interceptor",
   "s-300pmu2": "sam_tubes", "khordad-3": "sam_tubes", "bavar-373": "sam_tubes", "km-sam": "sam_tubes",
   "tor-m1": "sam_turret", "pantsir-s1": "sam_turret", hawk: "hawk",
@@ -592,12 +614,13 @@ function keyFor(id: string): string {
     case "aircraft": return e.role === "bomber" ? "b52" : e.role === "transport" ? "c17" : e.role === "tanker" || e.role === "awacs" || e.role === "sigint" || e.role === "maritime" || e.role === "isr" ? "kc135" : "f16";
     case "drone": return e.role === "one-way-attack" ? "shahed" : "mq9";
     case "missile":
-      if (e.launch !== "ground") return e.threat === "cruise" ? "cruise" : "ballistic";
+      if (e.launch !== "ground") return e.threat === "cruise" ? "cruise" : e.threat === "rocket" ? "rocket" : "ballistic";
       return e.threat === "rocket" ? "mlrs" : e.threat === "cruise" ? "tel_box" : "tel";
     case "air-defence": return "sam";
     case "radar": return "radar";
-    case "satellite": return "sat";
-    case "ship": return e.role === "carrier" ? "carrier" : e.role === "amphibious" ? "lha" : e.role === "destroyer" || e.role === "cruiser" ? "destroyer" : e.role === "frigate" ? "frigate" : "corvette";
+    case "satellite":
+    case "warning-satellite": return "sat";
+    case "ship": return e.role === "carrier" ? "carrier" : e.role === "amphibious" ? "lha" : e.role === "destroyer" || e.role === "cruiser" ? "destroyer" : e.role === "frigate" ? "frigate" : e.role === "fast-attack" ? "missileboat" : "corvette";
   }
 }
 

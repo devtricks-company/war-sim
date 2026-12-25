@@ -142,14 +142,29 @@ export function baseState(w: World, baseId: string, t = w.timeS): BaseState {
 }
 
 /**
- * What a side thinks a base it struck can do: worked out from its own crews' reports, taking the
- * usual repair times. It does not know what the other side repairs first, or repaired before.
+ * What a look at a base shows of its damage: how much work is left on each part, as if it goes on at
+ * the usual speed (a photo does not show which base the other side repairs first).
+ */
+export function repairsSeen(w: World, baseId: string, t: number): Repairs {
+  const speed = speedOf(isFirst(w, baseId));
+  return Object.fromEntries(Object.entries(w.repairs?.[baseId] ?? {}).filter(([, s]) => s > t).map(([part, s]) => [part, Math.round(t + (s - t) * speed)]));
+}
+
+/** What a base with this work left can do, for damage seen on a photo. */
+export const stateOfSeen = (r: Repairs, t: number): BaseState => stateFrom(r, t, false);
+
+/**
+ * What a side thinks a base it struck can do: from its last look at the base (isr.ts, a photo or a
+ * drone), plus its own crews' reports of strikes since then, taking the usual repair times. It does
+ * not know what the other side repairs first, or what was repaired since.
  */
 export function believedState(w: World, side: Side, baseId: string, t = w.timeS): BaseState {
-  let r: Repairs = {};
+  const look = w.intel[side].contacts[`base:${baseId}`]?.damage;
+  const seen = look && look.s <= t ? look : undefined;
+  let r: Repairs = seen?.repairs ?? {};
   const strikes = Object.values(w.missions)
     .filter((m) => m.side === side && !m.parent && m.report?.baseId === baseId && m.report.parts.length)
-    .map((m) => ({ m, at: m.arriveS[m.targetIndex]! })).filter((x) => x.at <= t).sort((a, b) => a.at - b.at || a.m.id.localeCompare(b.m.id));
+    .map((m) => ({ m, at: m.arriveS[m.targetIndex]! })).filter((x) => x.at <= t && (!seen || x.at > seen.s)).sort((a, b) => a.at - b.at || a.m.id.localeCompare(b.m.id));
   for (const { m, at } of strikes) {
     const size = repairSize(m.aim?.weapon ?? m.equipment);
     for (const p of m.report!.parts) for (let i = 0; i < p.hits; i++) r = addRepair(r, p.name, size, at, false);

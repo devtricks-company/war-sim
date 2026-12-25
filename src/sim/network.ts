@@ -14,6 +14,9 @@
  * - Strikes on launchers and batteries that move: when a sensor of the network sees the group at its new
  *   place before the weapons arrive, weapons with a two-way data link (Tomahawk) and aircraft with Link 16
  *   are sent the new place in flight (src/sim/strike.ts).
+ * - A relay aircraft in sight of the place (the U-2, src/sim/highflight.ts) reaches farther: weapons and
+ *   aircraft are sent a group's new place from farther off, and countries of its network keep sharing
+ *   there when their command post is cut.
  * - Jamming over the target cuts the links: no shared picture there.
  * - Command posts: a network runs through a command post (`network.post`: the coalition's air operations
  *   centre at Al Udeid, Iran's national air defence operations centre). Badly hit, it cuts the network
@@ -30,6 +33,7 @@ import type { Mission, World } from "./missions";
 import { airborne, basePosition, type Contact } from "./recon";
 import { missionAt } from "./missions";
 import { REPAIR_RULES, baseState, believedState, type BaseState } from "./repair";
+import { HIGH_RULES, relayOver } from "./highflight";
 
 export const NETWORK_RULES = {
   /**
@@ -126,6 +130,14 @@ export function linked(w: World, at: number, a: string, b: string): boolean {
   return !lb.alone && la.key === lb.key;
 }
 
+const posAt = (m: Mission, t: number): LatLon => missionAt(m, t).position;
+
+/** Like `linked`, for forces fighting over one place: also when a relay aircraft of their network that sees it passes the data on. */
+export function linkedOver(w: World, at: number, a: string, b: string, p: LatLon): boolean {
+  if (linked(w, at, a, b)) return true;
+  return sameNetwork(a, b) && !linkOf(w, a, at).alone && !linkOf(w, b, at).alone && !!relayOver(w, a, p, at, posAt);
+}
+
 /** The networks a command post runs, and whose countries they link. */
 export function postOf(baseId: string): { network: string; ifCut: "own" | "alone"; countries: string[] } | null {
   let out: { network: string; ifCut: "own" | "alone"; countries: string[] } | null = null;
@@ -162,7 +174,7 @@ export function radarPlaneOver(w: World, country: string, p: LatLon, at: number,
   const keep = (x: Watcher) => { if (!best || x.seenKm > best.seenKm) best = x; };
   for (const m of Object.values(w.missions)) {
     const e = EQUIPMENT_BY_ID.get(m.equipment);
-    if (e?.kind !== "aircraft" || e.role !== "awacs" || !e.sensorRangeKm || !airborne(m, at) || !linked(w, at, country, m.country)) continue;
+    if (e?.kind !== "aircraft" || e.role !== "awacs" || !e.sensorRangeKm || !airborne(m, at) || !linkedOver(w, at, country, m.country, p)) continue;
     if (distanceM(missionAt(m, at).position, p) > e.sensorRangeKm.value * KM) continue;
     keep({ name: e.name, country: m.country, seenKm: Math.min(e.sensorRangeKm.value, NETWORK_RULES.lowSeenKm.radarPlane) });
   }
@@ -170,7 +182,7 @@ export function radarPlaneOver(w: World, country: string, p: LatLon, at: number,
     if (u.count < 1 || u.move) continue;
     const e = EQUIPMENT_BY_ID.get(u.equipment);
     const b = w.deployment.bases[u.base];
-    if (e?.kind !== "aircraft" || e.role !== "awacs" || !e.sensorRangeKm || !b || !linked(w, at, country, u.country) || !open(u)) continue;
+    if (e?.kind !== "aircraft" || e.role !== "awacs" || !e.sensorRangeKm || !b || !linkedOver(w, at, country, u.country, p) || !open(u)) continue;
     if (distanceM(basePosition(b, at), p) > e.combatRadiusKm.value * KM) continue;
     keep({ name: e.name, country: u.country, seenKm: Math.min(e.sensorRangeKm.value, NETWORK_RULES.lowSeenKm.radarPlane) });
   }
@@ -190,18 +202,25 @@ export function warningRadar(w: World, country: string, at = w.timeS): string | 
 export interface Redirect { pos: LatLon; km: number; by: string; seenS: number; how: string }
 
 /**
- * Whether a strike on a hidden group is sent the group's new place in flight: the shooter has a data link
+ * Whether a strike on a hidden group, or on ships at sea, is sent the new place in flight: the shooter has a data link
  * (a weapon with a two-way link, or an aircraft with Link 16), a sensor of its network saw the group
  * somewhere else after the strike was ordered, early enough, and not too far from the old aim point.
  */
 export function redirectFor(w: World, m: Mission, c: Contact | undefined, at: number): Redirect | null {
-  if (!m.aim || !c || c.kind !== "group" || c.goneS !== null || c.destroyedS !== null || c.level !== "identified") return null;
+  if (!m.aim || !c || c.goneS !== null || c.destroyedS !== null) return null;
+  // Hidden groups that are known for sure, and ships at sea that are being tracked.
+  const ships = c.kind === "base" && !!w.deployment.bases[c.id.replace(/^base:/, "")]?.atSea;
+  if (!ships && (c.kind !== "group" || c.level !== "identified")) return null;
   const weapon = EQUIPMENT_BY_ID.get(m.aim.weapon);
   const link = m.kind === "missile" ? (weapon?.kind === "missile" ? weapon.inFlightUpdate : undefined) : undefined;
-  const how = link ? `over the ${weapon!.name}'s satellite data link` : m.kind === "flight" && aircraftLinked(m.country) ? "to the aircraft over Link 16" : null;
-  if (!how || !c.byCountry || !linked(w, at, m.country, c.byCountry)) return null;
-  if (c.seenS <= m.orderedS || c.seenS > at - NETWORK_RULES.updateMin * 60) return null;
+  const relay = relayOver(w, m.country, m.aim.pos, at, posAt);
+  const how = link ? `over the ${weapon!.name}'s satellite data link` : m.kind !== "flight" || !aircraftLinked(m.country) ? null
+    : relay ? `to the ${EQUIPMENT_BY_ID.get(m.equipment)?.name ?? "aircraft"} over ${relay.linkTo(m.equipment)}, relayed by the ${relay.name} (${relay.mission.id})` : "to the aircraft over Link 16";
+  if (!how || !c.byCountry || !(linked(w, at, m.country, c.byCountry) || (relay && sameNetwork(m.country, c.byCountry)))) return null;
+  // Early enough to be sent. Ships that are tracked are seen again every few minutes: where they were a little earlier will do, the weapon's seeker finds them.
+  const early = at - NETWORK_RULES.updateMin * 60;
+  if (c.seenS <= m.orderedS || (c.seenS > early && !(ships && c.firstS <= early))) return null;
   const km = distanceM(c, m.aim.pos) / KM;
-  if (km < 1 || km > NETWORK_RULES.redirectKm) return null;
+  if (km < 1 || km > (relay ? HIGH_RULES.relayRedirectKm : NETWORK_RULES.redirectKm)) return null;
   return { pos: { lat: c.lat, lon: c.lon }, km, by: c.by, seenS: c.seenS, how };
 }

@@ -1,6 +1,6 @@
 import { EQUIPMENT_BY_ID, isControlled, sideOf, type WarSetup } from "../data";
 import { equipmentIcon, type BaseMarker, type MovementMarker } from "../render";
-import { alongRoute, occupiedBases, progress, roomUsed, shipsAt, unitsAt, type Contact, type DBase, type Deployment, type DUnit, type Side } from "../sim";
+import { alongRoute, occupiedBases, progress, roomUsed, seenShipsName, shipsAt, unitsAt, type Contact, type DBase, type Deployment, type DUnit, type Side } from "../sim";
 
 /** Sides whose forces the player may see in full. The other side's bases show, but not what is in them. */
 export function visibleSides(setup: WarSetup): Set<Side> {
@@ -40,15 +40,15 @@ export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string |
     const used = roomUsed(d, b.id);
     const contact = known ? undefined : intel?.[`base:${b.id}`];
     if (!known && (b.built || b.atSea) && !contact) continue;
-    // An enemy group of ships at sea that your strikes left with no ship is gone from the map.
-    if (contact && contact.destroyedS !== null) continue;
+    // An enemy group at sea is gone from the map when your strikes left it with no ship, or when it is back in port or lost from sight.
+    if (contact && (contact.destroyedS !== null || (b.atSea && contact.goneS !== null))) continue;
     const owner = d.countries[b.country]!;
     const pos = contact && (b.built || b.atSea) ? contact : b.move ? alongRoute(b.move.route, progress(b.move, d.timeS)).at : b;
     const seenAircraft = contact?.contents?.reduce((n, c) => n + (isAircraft(c.equipment) ? c.count : 0), 0) ?? 0;
     const badge = !known ? (contact?.contents ? (seenAircraft ? `${seenAircraft}?` : "seen") : "") : b.atSea ? (b.capacity.aircraft || used.aircraft ? `${used.aircraft} ac` : "") : used.aircraft ? `${used.aircraft}` : "";
     out.push({
       id: b.id,
-      name: `${b.name} (${owner.name})${closed.has(b.id) ? known ? ": closed, being repaired" : ": probably closed, being repaired" : ""}`,
+      name: `${b.atSea ? seenShipsName(b.name, contact) : b.name} (${owner.name})${closed.has(b.id) ? known ? ": closed, being repaired" : ": probably closed, being repaired" : ""}`,
       lat: pos.lat,
       lon: pos.lon,
       icon: b.atSea ? "⛴" : ICON[b.kind],

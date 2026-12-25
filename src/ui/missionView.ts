@@ -77,11 +77,11 @@ export function reachRings(w: World, m: Mission, t: number): FlightRing[] {
   return flightReach(w, m, t).map((r) => ({ radiusM: r.rangeKm * 1000, kind: r.kind, label: reachLabel(r) }));
 }
 
-/** "JASSM-ER 926 km", "Jamming 150 km", "Radar 400 km". */
+/** "JASSM-ER 926 km", "Jamming 150 km", "Radar 400 km", "Film 59 km". */
 export function reachLabel(r: Reach): string {
   const km = `${Math.round(r.rangeKm).toLocaleString("en-US")} km`;
   if (r.kind === "jam") return `Jamming ${km}`;
-  if (r.kind === "sensor") return `${r.sensor === "air" ? "Radar" : r.sensor === "sigint" ? "Listening" : "Sensors"} ${km}`;
+  if (r.kind === "sensor") return `${r.fitted ?? (r.sensor === "air" ? "Radar" : r.sensor === "sigint" ? "Listening" : "Sensors")} ${km}`;
   return `${shortName(EQUIPMENT_BY_ID.get(r.equipment)?.name ?? r.equipment)} ${km}`;
 }
 

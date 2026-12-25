@@ -91,7 +91,7 @@ function Welcome() {
 
 const HOW_TO: Record<"attack" | "hold" | "two", [string, string][]> = {
   attack: [
-    ["Find targets", "Press 1 Find targets at the top, pick a drone or spy plane, click a missile base on the map, then Launch. Satellites take photos too."],
+    ["Find targets", "Press 1 Find targets at the top, then Watch next to a missile base. Drones, spy planes and satellites keep that area in sight by themselves."],
     ["Strike", "Press 2 Strike, click what you found (red icons) or an enemy base. The game suggests aircraft and weapons. Press Launch operation."],
     ["Run the clock", "Press ▶ Play at the top right, or Skip ahead. Planning pauses the clock."],
     ["Watch out", "The enemy hides its launchers, sets out dummies and answers your strikes with missiles and drones at your bases. 3 Results shows what happened and why."],
@@ -106,7 +106,7 @@ const HOW_TO: Record<"attack" | "hold" | "two", [string, string][]> = {
   ],
   two: [
     ["Plan in secret", "The screen is covered when it is time to change places. Only the player whose turn it is looks at it."],
-    ["Give orders", "1 Find targets sends drones and spy planes. 2 Strike sends aircraft and missiles. Nothing moves yet."],
+    ["Give orders", "1 Find targets keeps areas in sight with drones and spy planes. 2 Strike sends aircraft and missiles. Nothing moves yet."],
     ["End your turn", "Press End turn at the top right. When both players have done so, the clock runs, and each reads a report of what happened to their side."],
     ["Your goals differ", "The attacker must find and strike launchers in time. The other side holds out, or hits so hard that the attacker must stop."],
     ["Keep going", "Supplies and repairs, on the left, shows damaged bases, stocks and how firm your partners are."],
@@ -182,7 +182,7 @@ function hint(s: ReturnType<typeof useUi.getState>): string {
     return "Hit the same bases again until half of their aim points are hit, keep some missiles back, and check 3 Results to see what got through.";
   }
   const found = Object.values(w.intel[side].contacts).filter((c) => c.kind === "group" && c.cls === "launcher" && c.goneS === null && c.destroyedS === null && !c.struck);
-  if (!yours.some((m) => m.task === "recon") && !found.length) return "Find the launchers first: press 1 Find targets at the top, pick a drone or spy plane, click near an enemy missile base (red, marked M), then Launch.";
+  if (!yours.some((m) => m.task === "recon") && !found.length) return "Find the launchers first: press 1 Find targets at the top, then Watch next to an enemy missile base. Drones and spy planes take turns there by themselves.";
   if (found.length) return `You know of ${found.length} launcher group${found.length === 1 ? "" : "s"} not yet struck. Press 2 Strike and click them (red icons) before they move.`;
   if (flying && !s.playing) return `Your missions are ready. ${go}`;
   return "Keep looking: send more drones and spy planes, and strike the missile bases themselves (2 Strike, then click the base).";

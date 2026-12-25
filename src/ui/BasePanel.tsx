@@ -1,9 +1,10 @@
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, isControlled } from "../data";
-import { SORTIE_RULES, busyCount, cellsLeft, damageSummary, isTired, roomUsed, shipCells, unitsAt, weaponsFor, type DUnit, type World } from "../sim";
+import { BOATS_SEEN, BOATS_UNKNOWN, ISR_RULES, SORTIE_RULES, busyCount, distanceM, isFlotilla, raidArms, raidOf, raidOfGroup, raidProblem, raidTargets, watchesOf, cellsLeft, damageSummary, isTired, roomUsed, seenShipsName, shipCells, unitsAt, weaponsFor, type DUnit, type World } from "../sim";
 import { BaseDamageBlock } from "./Damage";
 import { baseSide, formatClock, formatDuration, visibleSides } from "./deployView";
 import { useState } from "react";
 import { equipmentIcon } from "../render";
+import { RaidBlock } from "./Boats";
 import { BringForces } from "./BringForces";
 import { CargoPlanner, WeaponsHere } from "./CargoPanel";
 import { ago, theatreBox } from "./intelView";
@@ -20,7 +21,7 @@ const ROOM: [keyof ReturnType<typeof roomUsed>, string][] = [
 ];
 
 export function BasePanel() {
-  const { deployment: d, world, setup, selectedBaseId, selectBase, startMove, startSail, startSailShip, movingUnitId, sailingUnitId, flyToPoint, startDraft, startPhoto, intelView, toggleRecon, reconOpen, addStrikeTargetById, openBase, specBase, specId, specContact, hideLaunchers } = useUi();
+  const { deployment: d, world, setup, selectedBaseId, selectBase, startMove, startSail, startSailShip, movingUnitId, sailingUnitId, flyToPoint, startDraft, startPhoto, intelView, openRecon, addWatch, startRaid, addStrikeTargetById, openBase, specBase, specId, specContact, hideLaunchers } = useUi();
   const b = selectedBaseId ? d.bases[selectedBaseId] : undefined;
   if (!b) return null;
   const owner = d.countries[b.country]!;
@@ -28,9 +29,18 @@ export function BasePanel() {
   const everything = specBase === b.id && !specId && !specContact;
   const side = baseSide(d, setup, b);
   const known = !!side && visibleSides(setup).has(side);
+  const shown = known || !b.atSea ? b.name : seenShipsName(b.name, world.intel[intelSideOf({ setup, intelView })].contacts[`base:${b.id}`]);
   const yours = isControlled(setup, owner.mapId);
   const used = roomUsed(d, b.id);
   const { here, inbound } = unitsAt(d, b.id);
+  // An enemy base inside an area you already keep in sight.
+  const watched = !known && watchesOf(world, intelSideOf({ setup, intelView })).some((x) => distanceM(x.at, b) < (ISR_RULES.watchKm / 2) * 1000);
+  // An attack on ships: a flotilla out at sea is a group of its own until it is back in port.
+  const raid = known ? raidOfGroup(world, b.id) : undefined;
+  const boats = shown === BOATS_SEEN || shown === BOATS_UNKNOWN;
+  // Ships of the enemy that your own boats or ships could be sent after.
+  const canRaid = !known && b.atSea && raidTargets(world, intelSideOf({ setup, intelView })).some((x) => x.id === `base:${b.id}`)
+    && Object.values(d.units).some((u) => u.count > 0 && isControlled(setup, u.mapId) && raidArms(u));
   const host = COUNTRY_BY_ID.get(b.hostMapId)?.name;
   const building = b.built && b.readyAtS > d.timeS;
   // Damage so far, from the strikes of the side that fights this base's owner.
@@ -45,18 +55,20 @@ export function BasePanel() {
   return (
     <div className="card base-card">
       <div className="row-between">
-        <div className="big">{b.name}</div>
+        <div className="big">{shown}</div>
         <button className="x" onClick={() => selectBase(null)} aria-label="Close base">×</button>
       </div>
       <div className="muted">
         {b.atSea ? "Group at sea" : BASE_KIND[b.kind]} · {owner.name}{!b.atSea && host && host !== owner.name ? `, in ${host}` : ""}
       </div>
-      {b.atSea && !b.built && b.readyAtS > d.timeS && <p className="status-line warn">In port or in repair: can sail in {formatDuration(b.readyAtS - d.timeS)} ({formatClock(b.readyAtS)}).</p>}
+      {known && b.atSea && !b.built && b.readyAtS > d.timeS && <p className="status-line warn">In port or in repair: can sail in {formatDuration(b.readyAtS - d.timeS)} ({formatClock(b.readyAtS)}).</p>}
       {building && <p className="status-line warn">Being built: ready in {formatDuration(b.readyAtS - d.timeS)} ({formatClock(b.readyAtS)}).</p>}
-      {b.move && <p className="status-line" title={b.move.why}>Sailing: arrives in {formatDuration(b.move.arriveS - d.timeS)} ({formatClock(b.move.arriveS)}).</p>}
+      {known && !raid && b.move && <p className="status-line" title={b.move.why}>Sailing: arrives in {formatDuration(b.move.arriveS - d.timeS)} ({formatClock(b.move.arriveS)}).</p>}
 
       {!known ? (() => {
         const c = world.intel[intelSideOf({ setup, intelView })].contacts[`base:${b.id}`];
+        // Where your side believes it is, never where it really is.
+        const spot = c && (b.atSea || b.built) ? c : b;
         return (
           <>
             {c?.contents ? (
@@ -70,21 +82,25 @@ export function BasePanel() {
                 <p className="hint">This is what was there then. Units may have come or gone since.</p>
               </>
             ) : (
-              <p className="hint">Enemy base. Its position is public, but what is stationed here is unknown until your reconnaissance looks: a satellite photo, a spy plane or a drone.</p>
+              boats ? null : b.atSea ? <p className="hint">Enemy ships at sea, tracked by radar or seen from the coast. What they are is unknown until a sea patrol drone comes near enough, or a drone, a spy plane or a satellite looks.</p>
+                : <p className="hint">Enemy base. Its position is public, but what is stationed here is unknown until your reconnaissance looks: a satellite photo, a spy plane or a drone.</p>
             )}
+            {boats && <p className="hint">Small and fast, on their way to attack ships. Your ships' helicopters and guns fire at them by themselves when they see them. Fighters on patrol nearby do so too.</p>}
             <WorkingOrder b={b} known={false} side={intelSideOf({ setup, intelView })} />
             <BaseDamageBlock b={dmg} dep={world.deployment} mine={false} />
             <StrikesOnTheWay target={`base:${b.id}`} />
             <div className="row">
-              <button className="primary" onClick={() => addStrikeTargetById(`base:${b.id}`)}>Strike this base</button>
-              {!reconOpen && <button onClick={toggleRecon}>Find targets…</button>}
-              <button onClick={() => flyToPoint(b.lat, b.lon, 0.08)}>Zoom in</button>
+              <button className="primary" onClick={() => addStrikeTargetById(`base:${b.id}`)}>{boats ? "Strike these boats" : b.atSea ? "Strike these ships" : "Strike this base"}</button>
+              {canRaid && <button onClick={() => startRaid({ target: `base:${b.id}` })}>Send fast boats…</button>}
+              {watched ? <button onClick={() => openRecon("surveillance")}>Watched: show</button> : <button onClick={() => addWatch({ lat: spot.lat, lon: spot.lon }, shown.replace(/ \(.*\)$/, ""))} title="Drones, spy planes and satellites keep the area around this base in sight">Watch this area</button>}
+              <button onClick={() => flyToPoint(spot.lat, spot.lon, 0.08)}>Zoom in</button>
             </div>
           </>
         );
       })() : (
         <>
           {!everything && <button className="see-all" onClick={() => openBase(b.id)}>Photos, equipment and what it can do</button>}
+          {raid && <RaidBlock r={raid} />}
           <WorkingOrder b={b} known side={side!} />
           <table className="room">
             <tbody>
@@ -105,7 +121,8 @@ export function BasePanel() {
               {here.map((u) => (
                 <UnitRow key={u.id} u={u} yours={yours} moving={movingUnitId === u.id} onMove={(n) => { startMove(u.id, n); backToWar(); }}
                   busy={busyCount(world, u.id)} state={unitState(world, u)}
-                  sail={u.cls === "ship" && !b.move ? shipSail(u, here.length > 1, b.atSea, b.readyAtS > d.timeS, sailingUnitId === u.id, () => startSailShip(u.id)) : undefined}
+                  onAttack={yours && raidArms(u) && !b.atSea ? { why: raidProblem(world, u), go: () => startRaid({ unit: u.id }) } : undefined}
+                  sail={u.cls === "ship" && !b.move && !raid && !isFlotilla(u) ? shipSail(u, here.length > 1, b.atSea, b.readyAtS > d.timeS, sailingUnitId === u.id, () => startSailShip(u.id)) : undefined}
                   onMission={u.cls === "aircraft" ? () => startDraft(u.id, "flight") : u.cls === "space" ? () => startPhoto(u.id) : undefined}
                   missionLabel={u.cls === "space" ? "Photo" : "Mission"}
                   onFire={(u.cls === "launcher" || u.cls === "ship") && weaponsFor(world, u.id).length > 0 ? () => startDraft(u.id, "launch") : undefined}
@@ -128,19 +145,19 @@ export function BasePanel() {
           )}
           {yours && (
             <div className="row">
-              {b.atSea && !b.move && <button className="primary" disabled={b.readyAtS > d.timeS} title={b.readyAtS > d.timeS ? "Not ready to sail yet" : undefined} onClick={() => startSail(b.id)}>Sail group…</button>}
+              {b.atSea && !b.move && !raid && <button className="primary" disabled={b.readyAtS > d.timeS} title={b.readyAtS > d.timeS ? "Not ready to sail yet" : undefined} onClick={() => startSail(b.id)}>Sail group…</button>}
               <button onClick={() => flyToPoint(b.lat, b.lon, 0.004)}>Zoom in</button>
             </div>
           )}
-          {!b.atSea || !b.move ? <BringForces baseId={b.id} /> : null}
-          {(b.kind === "air" || b.atSea) && <WeaponsHere baseId={b.id} />}
+          {!raid && (!b.atSea || !b.move) ? <BringForces baseId={b.id} /> : null}
+          {!raid && (b.kind === "air" || b.atSea) && <WeaponsHere baseId={b.id} />}
           {!b.atSea && b.kind === "air" && (
             <div className="row cargo-row">
               <CargoPlanner baseId={b.id} mode="to" />
               {yours && <CargoPlanner baseId={b.id} mode="from" />}
             </div>
           )}
-          {yours && here.length > 0 && <p className="hint">Drag a unit onto a base on the map, or set how many and press Move, then click the base.{here.some((u) => u.cls === "ship") ? " Every ship can also sail on its own: press its Sail button, then click the sea." : ""}</p>}
+          {yours && !raid && here.length > 0 && <p className="hint">Drag a unit onto a base on the map, or set how many and press Move, then click the base.{here.some(isFlotilla) ? " Fast boats go out as a flotilla: press Attack." : ""}{here.some((u) => u.cls === "ship" && !isFlotilla(u)) ? " Every ship can also sail on its own: press its Sail button, then click the sea." : ""}</p>}
           {!yours && <p className="hint">The computer controls {owner.name}.</p>}
         </>
       )}
@@ -167,20 +184,28 @@ export function shipSail(u: DUnit, others: boolean, atSea: boolean, notReady: bo
 /** What holds a unit back now: tired crews, or a ship with few missiles left. Null when nothing does. */
 function unitState(w: World, u: DUnit): { text: string; why: string } | null {
   if (u.cls === "aircraft" && isTired(w, u.id)) return { text: "crews are tired", why: `They flew about once per aircraft in 24 hours, so every flight that lands now rests ${SORTIE_RULES.restH} hours.` };
+  const raid = u.cls === "ship" ? raidOf(w, u.id) : undefined;
+  if (raid) return { text: raid.phase === "port" ? `${raid.op}: leaves at ${formatClock(raid.departS)}` : raid.op, why: `Going for ${raid.targetName}.` };
+  const resting = w.boats?.restS[u.id] ?? 0;
+  if (resting > w.timeS) return { text: `ready again at ${formatClock(resting)}`, why: "Back from an attack: the crews rest, and the boats take on fuel and new missiles." };
   if (u.cls === "ship" && (w.cellsUsed?.[u.id] ?? 0) > 0) return { text: `${cellsLeft(w, u)} of ${shipCells(u)} missiles left`, why: "A ship cannot reload at sea: it takes on new missiles in a friendly port." };
   return null;
 }
 
-function UnitRow({ u, yours, moving, onMove, busy, state, onMission, onFire, missionLabel, sail, cover }: {
+function UnitRow({ u, yours, moving, onMove, busy, state, onMission, onFire, onAttack, missionLabel, sail, cover }: {
   u: DUnit; yours: boolean; moving: boolean; onMove: (count?: number) => void; busy: number; state: { text: string; why: string } | null; onMission?: (() => void) | undefined; onFire?: (() => void) | undefined; missionLabel: string;
+  /** Fast boats and ships with anti-ship missiles in port: send them out, or why they cannot go. */
+  onAttack?: { why: string | null; go: () => void } | undefined;
   sail?: ShipSail | undefined;
   /** Launchers: hidden or not, and the button to change it. */
   cover?: { text: string; on: boolean; toggle: () => void } | undefined;
 }) {
   const e = EQUIPMENT_BY_ID.get(u.equipment);
+  // Out on an attack, or about to leave for one: no other orders until it is back.
+  const raiding = useUi((st) => !!raidOf(st.world, u.id));
   const openSpec = useUi((st) => st.openSpec);
   const specSelected = useSpecSelected(u.equipment, u.id);
-  const canMove = yours && u.cls !== "space" && !(e?.kind === "ship" && !!e.aircraft);
+  const canMove = yours && u.cls !== "space" && !(e?.kind === "ship" && !!e.aircraft) && !raiding;
   const [n, setN] = useState(u.count);
   const count = Math.max(1, Math.min(u.count, Math.round(n) || 1));
   return (
@@ -196,9 +221,10 @@ function UnitRow({ u, yours, moving, onMove, busy, state, onMission, onFire, mis
       <span className="acts">
         {yours && onMission && <button className="mini go" onClick={onMission} disabled={u.count < 1}>{missionLabel}</button>}
         {yours && onFire && <button className="mini go" onClick={onFire}>Fire</button>}
+        {onAttack && <button className="mini go" onClick={onAttack.go} disabled={!!onAttack.why} title={onAttack.why ?? "Send it out to attack enemy ships at sea"}>Attack</button>}
         {cover && <button className="mini" onClick={cover.toggle} title={cover.on ? "Bring them out: ready to fire at once after one hour, and easier to find" : "Hide them in tunnels and under nets between launches: about half as easy to find, but one hour to come out before firing"}>{cover.on ? "Bring out" : "Hide"}</button>}
         {yours && sail && <button className="mini" onClick={sail.onClick} disabled={sail.disabled} title={sail.title}>{sail.label}</button>}
-        {canMove && u.count > 1 && <input className="count-in" type="number" min={1} max={u.count} value={Math.min(n, u.count)} onChange={(ev) => setN(Number(ev.target.value))} title="How many to move" aria-label="How many to move" />}
+        {canMove && u.count > 1 && !isFlotilla(u) && <input className="count-in" type="number" min={1} max={u.count} value={Math.min(n, u.count)} onChange={(ev) => setN(Number(ev.target.value))} title="How many to move" aria-label="How many to move" />}
         {canMove && <button className="mini" onClick={() => onMove(count < u.count ? count : undefined)}>{moving ? "Pick a base" : "Move"}</button>}
       </span>
     </li>

@@ -14,7 +14,8 @@
 import { EQUIPMENT_BY_ID, FORCES_BY_ISO, isAirWeapon, loadsFor } from "../data";
 import { changeDepot } from "./cargo";
 import { startStock } from "./cover";
-import type { DUnit, SideOf } from "./deployment";
+import { BOAT_RULES } from "./boats";
+import { isFlotilla, type DUnit, type SideOf } from "./deployment";
 import type { World } from "./missions";
 import { addNote } from "./recon";
 import { closedFor } from "./repair";
@@ -39,6 +40,8 @@ const DAY = 24 * H;
 export function shipCells(u: DUnit): number {
   const e = EQUIPMENT_BY_ID.get(u.equipment);
   if (e?.kind !== "ship") return 0;
+  // Ships and boats that carry only anti-ship missiles or rockets: that many each.
+  if (e.antiShip) return Math.round(e.antiShip.perShip.value * u.count);
   return Math.max(1, Math.round(e.missileCells.value * (e.airDefence.length ? SUPPLY_RULES.strikeCells : 1)));
 }
 
@@ -90,7 +93,7 @@ export function supplyTick(w: World, t: number, sideOf: SideOf): World {
       const u = world.deployment.units[id];
       if (used <= 0 || !u || !inPort(world, u, sideOf, t)) continue;
       cells ??= { ...world.cellsUsed };
-      cells[id] = Math.max(0, used - Math.ceil(shipCells(u) / SUPPLY_RULES.portReloadH));
+      cells[id] = Math.max(0, used - Math.ceil(shipCells(u) / (isFlotilla(u) ? BOAT_RULES.restH : SUPPLY_RULES.portReloadH)));
     }
     if (cells) world = { ...world, cellsUsed: cells };
   }

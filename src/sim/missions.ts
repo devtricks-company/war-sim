@@ -9,7 +9,7 @@
  * Speeds, ranges and fuel come from the equipment catalogue. Preparation times, the fuel reserve
  * and how many fighters one tanker serves are game rules in MISSION_RULES.
  */
-import { EQUIPMENT_BY_ID, isAirWeapon, type CheckedForces, type Equipment } from "../data";
+import { EQUIPMENT_BY_ID, isAirWeapon, type CheckedForces, type Equipment, type SwapSensorId } from "../data";
 import { distanceM, intermediate } from "./detmath";
 import {
   RULES as DEPLOY_RULES, advance, carriesAircraft, ferryNeed, initialDeployment, overRoomText, roomUsed, orderGroupMove as deployGroupMove, orderMove as deployMove,
@@ -20,6 +20,7 @@ import { ENGINE_VERSION } from "./engine";
 import { EMPTY_INTEL, RECON_RULES, clockText, intelTick, missionEndS, watchLaunches, type SideIntel } from "./recon";
 import { strikeTick } from "./strike";
 import { ewTick } from "./ew";
+import { isrTick, type IsrState } from "./isr";
 import { weaselTick } from "./weasel";
 import type { DefenceUse, Intercepts } from "./defence";
 import { opponentTick } from "./opponent";
@@ -29,6 +30,9 @@ import { COVER_RULES, earliestFireS, type Cover, type FireMode } from "./cover";
 import type { Mind } from "./opponent";
 import { REPAIR_RULES, baseState, closedReason, repairTick, type OutOfAction, type Repairs } from "./repair";
 import { landingTick } from "./sorties";
+import { HIGH_RULES, fittedSensor, highFlightOf, pilotProblem, sensorWarning, teamFollows, teamReadyS, tooLongForPilot, type FilmFrame, type Landing } from "./highflight";
+import { SEA_RULES, lowUntil, seaPatrolOf, watchLimitH, wayRound, type LowSpell } from "./seapatrol";
+import { boatsTick, raidOf, raidOfGroup, type BoatsState } from "./boats";
 import { cellsLeft, shipCells, supplyTick } from "./supply";
 import { hostProblem, politicsTick, sidesNow, type Left, type Support } from "./politics";
 
@@ -50,7 +54,7 @@ export const MISSION_RULES = {
   fuelRadiusFactor: 2,
   /** Fuel used per hour over a patrol point, as hours flown at cruise speed (it flies slowly, saving fuel). */
   loiterBurn: 0.5,
-  /** Longest patrol or watch over a point, hours. */
+  /** Longest patrol or watch over a point, hours (drones made for longer ones: watchLimitH in seapatrol.ts). */
   maxLoiterH: 12,
 } as const;
 
@@ -129,8 +133,22 @@ export interface Mission {
    * back to the store when it lands (weapons of flights still on the ground go back at once).
    */
   cancelled?: { s: number; why: string; back: boolean };
+  /** The standing watch it flies for (isr.ts), by the watch's id. */
+  watch?: string;
+  /** The contact it left its watch, or its place, to look at. */
+  checking?: string;
   /** Why its aircraft stay on the ground longer than usual after landing (step 11). */
   resting?: string;
+  /** The sensor fitted for this flight, for aircraft that can swap them (highflight.ts). */
+  sensor?: SwapSensorId;
+  /** When a sea patrol drone is low down for a close look (seapatrol.ts). */
+  low?: readonly LowSpell[];
+  /** What a film camera on board has photographed so far, by target id. The truth: the side learns it when the film is developed. */
+  film?: Readonly<Record<string, FilmFrame>>;
+  /** When its film was developed. */
+  filmDone?: number;
+  /** How its landing went, for aircraft that are hard to land. */
+  landing?: Landing;
 }
 
 /**
@@ -218,6 +236,10 @@ export interface World {
   readonly minds?: Readonly<Record<string, Mind>>;
   /** Enemy bases each side's radars saw aircraft or missiles leave, and when last. */
   readonly sources?: Readonly<Record<Side, Readonly<Record<string, number>>>>;
+  /** Bases that a ground team for high-flying aircraft was sent to, and when it is ready there (highflight.ts). */
+  readonly groundTeams?: Readonly<Record<string, number>>;
+  /** Standing watches, and what the sides do with their sensors on their own (isr.ts). */
+  readonly isr?: IsrState;
   /** Damaged parts of bases and when each is repaired, by base id (step 11, repair.ts). */
   readonly repairs?: Readonly<Record<string, Repairs>>;
   /** The base each country repairs first, by ISO3. */
@@ -228,6 +250,8 @@ export interface World {
   readonly cellsUsed?: Readonly<Record<string, number>>;
   /** Every country's stocks at times over the last day, for the use per day. */
   readonly stockLog?: readonly { s: number; stocks: World["stocks"] }[];
+  /** Attacks by fast boats and ships, and the helicopters that hunt them (boats.ts). */
+  readonly boats?: BoatsState;
   /** Support for the war in each country that was hit, by ISO3 (politics.ts). */
   readonly support?: Readonly<Record<string, Support>>;
   /** Countries that left the war. */
@@ -267,9 +291,12 @@ export function step(w: World, seconds: number, sideOf: SideOf = NO_SIDES): Worl
     world = weaselTick(world, t, sides);
     world = intelTick(world, t, sides);
     world = watchLaunches(world, t, sides);
+    // Fast boats sail, fire and are hunted (boats.ts). Their missiles arrive at the next tick.
+    world = boatsTick(world, t, sides);
     world = ewTick(world, t, sides);
     world = landingTick(world, t, tick);
     world = strikeTick(world, t, sides);
+    world = isrTick(world, t, sides);
     world = politicsTick(world, t, sides);
     world = opponentTick(world, t, sidesNow(world, sideOf));
     world = cargoTick(world, t, tick);
@@ -343,6 +370,12 @@ export interface FlightOrder {
   loiterH?: number;
   /** Time on target: arrive exactly then, not earlier (strike packages). */
   tot?: number;
+  /** A turning point on the way there and back, to stay clear of air defence. Only without a tanker. */
+  via?: LatLon;
+  /** Which sensor to fit, for aircraft that can swap them; the first of its type when left out. */
+  sensor?: SwapSensorId;
+  /** Go down over the point for a close look, for sea patrol drones. */
+  low?: boolean;
 }
 
 export interface Plan {
@@ -378,8 +411,8 @@ function checkUnit(w: World, unitId: string, count: number, sideOf: SideOf): Out
 }
 
 /** Plans a flight from the unit's base to a point and back, adding a tanker when the fuel needs it. */
-export function planFlight(w: World, o: FlightOrder, sideOf: SideOf): Outcome<Plan> {
-  const c = checkUnit(w, o.unit, o.count, sideOf);
+export function planFlight(w: World, order: FlightOrder, sideOf: SideOf): Outcome<Plan> {
+  const c = checkUnit(w, order.unit, order.count, sideOf);
   if (!c.ok) return c;
   const { u, side } = c.value;
   const e = EQUIPMENT_BY_ID.get(u.equipment)!;
@@ -388,20 +421,52 @@ export function planFlight(w: World, o: FlightOrder, sideOf: SideOf): Outcome<Pl
   }
   const base = unitBase(w, u)!;
   const home = { lat: base.lat, lon: base.lon };
-  const D = distanceM(home, o.target);
+  // A drone that patrols the sea goes round enemy countries, over a base of its own side.
+  const round = !order.via && seaPatrolOf(u.equipment) ? wayRound(w, side, home, order.target, sideOf) : undefined;
+  const o: FlightOrder = round ? { ...order, via: round } : order;
+  const toTurn = o.via ? distanceM(home, o.via) : 0;
+  const D = o.via ? toTurn + distanceM(o.via, o.target) : distanceM(home, o.target);
   const speed = e.cruiseSpeedKmh.value / 3.6; // m/s
-  const loiterS = o.task === "strike" ? 0 : Math.min(MISSION_RULES.maxLoiterH, Math.max(0.25, o.loiterH ?? 2)) * H;
-  const loiterM = loiterS * speed * MISSION_RULES.loiterBurn;
+  const loiterS = o.task === "strike" ? 0 : Math.min(watchLimitH(u.equipment), Math.max(0.25, o.loiterH ?? 2)) * H;
+  if (o.low && !seaPatrolOf(u.equipment)) return { ok: false, reason: `${e.name} does not go down for a close look.` };
+  const burn = MISSION_RULES.loiterBurn * (o.low && o.task !== "strike" ? SEA_RULES.lowBurn : 1);
+  const loiterM = loiterS * speed * burn;
   const isDrone = e.kind === "drone";
   const F = isDrone ? e.rangeKm.value * 1000 : e.kind === "aircraft" ? MISSION_RULES.fuelRadiusFactor * e.combatRadiusKm.value * 1000 : 0;
   const usable = F * (1 - MISSION_RULES.fuelReserve);
   const warnings: string[] = [];
   if (isDrone && e.enduranceH && (2 * D) / speed + loiterS > e.enduranceH.value * H) {
-    return { ok: false, reason: `${e.name} can stay up about ${Math.round(e.enduranceH.value)} h; this needs ${hm((2 * D) / speed + loiterS)}. Choose a closer point or a shorter watch.` };
+    const most = Math.floor((e.enduranceH.value - (2 * D) / speed / H) * 4) / 4;
+    return { ok: false, reason: `${e.name} can stay up about ${Math.round(e.enduranceH.value)} h; this needs ${hm((2 * D) / speed + loiterS)}. Choose a closer point or a shorter watch${most >= 0.25 && loiterS > most * H ? `: at most ${hm(most * H)} there` : ""}.` };
+  }
+  const hi = highFlightOf(u.equipment);
+  if (hi) {
+    const no = pilotProblem(w, u, o.count) ?? tooLongForPilot(u.equipment, (2 * D) / speed + loiterS);
+    if (no) return { ok: false, reason: no };
   }
   const slow = baseState(w, base.id).slowStart;
-  const prepS = ((isDrone ? MISSION_RULES.dronePrepH : MISSION_RULES.aircraftPrepH) + (slow ? REPAIR_RULES.slowStartH : 0)) * H;
+  // A pilot in a pressure suit breathes pure oxygen first. The ground team may still be on its way.
+  const readyS = ((isDrone ? MISSION_RULES.dronePrepH : MISSION_RULES.aircraftPrepH) + (hi ? hi.oxygenMin.value / 60 : 0) + (slow ? REPAIR_RULES.slowStartH : 0)) * H;
+  const prepS = Math.max(readyS, teamReadyS(w, u) - w.timeS);
+  if (prepS > readyS) warnings.push(`${base.name} has no ground team for it yet: take-off waits until ${clockText(w.timeS + prepS)}.`);
   if (slow) warnings.push(`${base.name} is damaged: getting ready takes ${REPAIR_RULES.slowStartH} h longer.`);
+
+  if (o.via) {
+    if (2 * D + loiterM > usable) return { ok: false, reason: `Too far for the way round enemy ${round ? "countries" : "air defence"}: ${km(2 * D)} km there and back.` };
+    const take = Math.max(w.timeS + prepS, o.tot !== undefined ? o.tot - D / speed : -Infinity);
+    const there = take + D / speed, off = there + loiterS;
+    const turn = [take + toTurn / speed, off + (D - toTurn) / speed] as const;
+    const left = (m: number) => 1 - m / F;
+    const fuel = [1, 1, left(toTurn), left(toTurn), left(D), left(D + loiterM), left(2 * D - toTurn + loiterM), left(2 * D - toTurn + loiterM), left(2 * D + loiterM), left(2 * D + loiterM)];
+    const m = makeMission(w, {
+      kind: "flight", task: o.task, side, u, count: o.count, equipment: u.equipment, wp: [home, o.via, o.target, o.via, home],
+      arrive: [take, turn[0], there, turn[1], off + D / speed], leave: [take, turn[0], off, turn[1], off + D / speed],
+      labels: [base.name, "Turning point", o.task === "strike" ? "Target" : o.task === "patrol" ? "Patrol point" : "Watch point", "Turning point", base.name],
+      targetIndex: 2, minFuel: fuel[9]!, fuel, refuelAt: [], tanker: null, oneWay: false,
+      why: `${km(2 * D)} km there and back at ${Math.round(speed * 3.6)} km/h, round enemy ${round ? "countries" : "air defence"}${loiterS ? `, plus ${hm(loiterS)} over the point` : ""}. Fuel left on landing: ${Math.round(fuel[9]! * 100)}%.`,
+    });
+    return { ok: true, value: { missions: [fitOut(w, m, o, warnings)], warnings, why: m.why }, why: m.why };
+  }
 
   // Without a tanker?
   if (2 * D + loiterM <= usable) {
@@ -416,13 +481,13 @@ export function planFlight(w: World, o: FlightOrder, sideOf: SideOf): Outcome<Pl
       targetIndex: 1, minFuel: fuel[5]!, fuel, refuelAt: [], tanker: null, oneWay: false,
       why: `${km(2 * D)} km there and back at ${Math.round(speed * 3.6)} km/h${loiterS ? ` plus ${hm(loiterS)} over the point` : ""}. Fuel left on landing: ${Math.round(fuel[5]! * 100)}%.`,
     });
-    return { ok: true, value: { missions: [m], warnings, why: m.why }, why: m.why };
+    return { ok: true, value: { missions: [fitOut(w, m, o, warnings)], warnings, why: m.why }, why: m.why };
   }
 
   // Needs a tanker: refuel on the way out and on the way back at the same point.
   if (isDrone || (e.kind === "aircraft" && !e.airRefuel)) {
     // Near enough to fly there and back, but not with that many hours over the point.
-    const stayH = Math.floor(((usable - 2 * D) / (speed * MISSION_RULES.loiterBurn) / H) * 4) / 4;
+    const stayH = Math.floor(((usable - 2 * D) / (speed * burn) / H) * 4) / 4;
     if (stayH >= 0.25) return { ok: false, reason: `Not enough fuel for ${hm(loiterS)} over the point: ${km(D)} km away, ${e.name} can stay about ${hm(stayH * H)} and still get home. Choose a shorter time.` };
     return { ok: false, reason: `Too far: ${e.name} can fly about ${km(usable / 2)} km out and back, the point is ${km(D)} km away, and it cannot refuel in the air.` };
   }
@@ -477,6 +542,22 @@ export function planFlight(w: World, o: FlightOrder, sideOf: SideOf): Outcome<Pl
   return { ok: true, value: { missions: [m, tankerM], warnings, why: m.why }, why: m.why };
 }
 
+/** Seconds a flight stays over its point. */
+const loiterOf = (m: Mission): number => m.leaveS[m.targetIndex]! - m.arriveS[m.targetIndex]!;
+
+/** Puts the chosen sensor on a flight whose type can swap them, and counts the longer time on the ground of high-flying aircraft. */
+function fitOut(w: World, m: Mission, o: FlightOrder, warnings: string[]): Mission {
+  const x = fittedSensor(m.equipment, o.sensor);
+  const out: Mission = {
+    ...m, ...(x ? { sensor: x.id } : {}),
+    ...(o.low && loiterOf(m) > 0 ? { low: [{ fromS: m.arriveS[m.targetIndex]!, toS: m.leaveS[m.targetIndex]! }] } : {}),
+    ...(highFlightOf(m.equipment) ? { freeS: Math.round(m.freeS + HIGH_RULES.extraTurnH * H) } : {}),
+  };
+  const warn = sensorWarning(w, out);
+  if (warn) warnings.push(warn);
+  return out;
+}
+
 function findTanker(w: World, side: Side, at: LatLon, need: number, sideOf: SideOf): { u: DUnit; d: number } | null {
   let best: { u: DUnit; d: number } | null = null;
   for (const u of Object.values(w.deployment.units)) {
@@ -513,7 +594,8 @@ export function weaponsFor(w: World, unitId: string): Equipment[] {
   for (const id of Object.keys(stock).sort()) {
     const e = EQUIPMENT_BY_ID.get(id);
     if (!e || (stock[id] ?? 0) <= 0) continue;
-    if (own?.kind === "ship" && e.kind === "missile" && e.launch === "ship") out.push(e);
+    // Ships with their own kind of anti-ship missile fire that one; fast boats only fire when they go out for an attack (boats.ts).
+    if (own?.kind === "ship" && e.kind === "missile" && !own.boat && (own.antiShip ? own.antiShip.weapon === e.id : e.launch === "ship")) out.push(e);
     else if (u.cls === "launcher" && own?.kind === "missile" && e.kind === "missile" && e.launch === "ground" && e.threat === own.threat) out.push(e);
     else if (u.cls === "launcher" && own?.kind === "drone" && e.kind === "drone" && e.role === "one-way-attack") out.push(e);
     else if (u.cls === "launcher" && own?.id === e.id) out.push(e);
@@ -632,6 +714,8 @@ export interface RetargetOrder {
   target: LatLon;
   /** Hours over the new point for patrol and recon; the old watch time when left out. */
   loiterH?: number;
+  /** Go down over the new point for a close look, for sea patrol drones. */
+  low?: boolean;
 }
 
 /**
@@ -654,7 +738,7 @@ export function retargetable(w: World, id: string): Outcome<Mission> {
 }
 
 /** One leg of a new route: fly to a point, stay there a while, and maybe refuel from a tanker. */
-interface Leg { pos: LatLon; label: string; holdS: number; refuel: boolean }
+interface Leg { pos: LatLon; label: string; holdS: number; refuel: boolean; /** Fuel used while it stays there, as MISSION_RULES.loiterBurn. */ burn?: number }
 
 type Flown =
   | { ok: true; wp: LatLon[]; arrive: number[]; leave: number[]; labels: string[]; fuel: number[]; refuels: number[]; lastRefuelS: number | null }
@@ -670,7 +754,7 @@ function flyLegs(from: LatLon, start: number, f0: number, legs: Leg[], speed: nu
     if (f < reserve - 1e-9) return { ok: false };
     const fa = f;
     let out = t + l.holdS;
-    f -= (l.holdS * speed * MISSION_RULES.loiterBurn) / F;
+    f -= (l.holdS * speed * (l.burn ?? MISSION_RULES.loiterBurn)) / F;
     if (l.refuel) { out = Math.max(out, onStationS); f = 1; refuels.push(i); lastRefuelS = t; }
     wp.push(l.pos); arrive.push(t); leave.push(out); labels.push(l.label); fuel.push(fa, f);
     pos = l.pos; t = out;
@@ -730,6 +814,14 @@ function waitingTanker(w: World, m: Mission, part: FlownPart, t: number): Missio
   return tk && !["landed", "lost", "arrived"].includes(missionAt(tk, t).status) ? tk : undefined;
 }
 
+/** The turn round enemy countries that a sea patrol drone took off with, when it still lies on the way of this leg. */
+function turnLeg(m: Mission, from: LatLon, to: LatLon): Leg[] {
+  const via = seaPatrolOf(m.equipment) ? m.waypoints[m.labels.indexOf("Turning point")] : undefined;
+  if (!via) return [];
+  const a = distanceM(from, via), b = distanceM(via, to);
+  return Math.min(a, b) > 100_000 && a + b <= SEA_RULES.turnAgain * distanceM(from, to) ? [{ pos: via, label: "Turning point", holdS: 0, refuel: false }] : [];
+}
+
 type Picked = { legs: Leg[]; flown: Extract<Flown, { ok: true }>; tanker: Mission | null };
 
 /**
@@ -784,7 +876,9 @@ export function planRetarget(w: World, o: RetargetOrder): Outcome<Plan> {
   const homeName = m.labels[last]!;
   const ti = m.targetIndex;
   const oldLoiterH = (m.leaveS[ti]! - m.arriveS[ti]!) / H;
-  const loiterS = m.task === "strike" ? 0 : Math.min(MISSION_RULES.maxLoiterH, Math.max(0.25, o.loiterH ?? (oldLoiterH || 2))) * H;
+  const loiterS = m.task === "strike" ? 0 : Math.min(watchLimitH(m.equipment), Math.max(0.25, o.loiterH ?? (oldLoiterH || 2))) * H;
+  if (o.low && !seaPatrolOf(m.equipment)) return { ok: false, reason: `${e.name} does not go down for a close look.` };
+  const burn = MISSION_RULES.loiterBurn * (o.low ? SEA_RULES.lowBurn : 1);
 
   // The part already flown, up to where the new orders start.
   const part = flownPart(m, t, "New orders", true);
@@ -794,12 +888,15 @@ export function planRetarget(w: World, o: RetargetOrder): Outcome<Plan> {
   const tkOn = waitingTanker(w, m, part, t);
   const station = tkOn ? m.waypoints[ahead[0]!]! : null;
   const pointLabel = m.task === "strike" ? "Target" : m.task === "patrol" ? "Patrol point" : "Watch point";
-  const point: Leg = { pos: o.target, label: pointLabel, holdS: loiterS, refuel: false };
+  const point: Leg = { pos: o.target, label: pointLabel, holdS: loiterS, refuel: false, burn };
   const homeLeg: Leg = { pos: home, label: homeName, holdS: 0, refuel: false };
   const tankerLeg = (): Leg => ({ pos: station!, label: "Tanker", holdS: 0, refuel: true });
 
   // Straight there and home; else meet the tanker on the way back; else also on the way out (if not met yet).
+  const there = turnLeg(m, from, o.target), back = turnLeg(m, o.target, home);
   const routes: Leg[][] = [[point, homeLeg]];
+  // Round enemy countries first, if the fuel allows.
+  if (there.length || back.length) routes.unshift([...there, point, ...back, homeLeg]);
   if (station) {
     routes.push([point, tankerLeg(), homeLeg]);
     if (ahead.some((i) => i <= ti)) routes.push([tankerLeg(), point, tankerLeg(), homeLeg]);
@@ -813,7 +910,7 @@ export function planRetarget(w: World, o: RetargetOrder): Outcome<Plan> {
     const spare = (f0 - MISSION_RULES.fuelReserve) * F;
     const withTk = station ? ", even with its tanker" : "";
     if (loiterS > 0 && d1 + d2 < spare && !station) {
-      const maxH = Math.floor(((spare - d1 - d2) / (speed * MISSION_RULES.loiterBurn) / H) * 4) / 4;
+      const maxH = Math.floor(((spare - d1 - d2) / (speed * burn) / H) * 4) / 4;
       if (maxH >= 0.25) return { ok: false, reason: `Not enough fuel for ${hm(loiterS)} over the new point: with ${pct(f0)} left it can stay about ${hm(maxH * H)} there and still get home.` };
     }
     return { ok: false, reason: `Too far for the fuel left${withTk}: it has ${pct(f0)} now, the new point is ${km(d1)} km away and ${km(d2)} km from ${homeName}${loiterS ? `, and ${hm(loiterS)} over it uses more` : ""}. Choose a closer point${loiterS ? " or a shorter watch" : ""}.` };
@@ -827,6 +924,8 @@ export function planRetarget(w: World, o: RetargetOrder): Outcome<Plan> {
       return { ok: false, reason: `${e.name} can stay up about ${Math.round(e.enduranceH.value)} h in all; with the new point it would be ${hm(air)}. Choose a closer point or a shorter watch.` };
     }
   }
+  const tooLong = tooLongForPilot(m.equipment, tHome - m.leaveS[0]!);
+  if (tooLong) return { ok: false, reason: tooLong };
   wp.push(...flown.wp); arrive.push(...flown.arrive); leave.push(...flown.leave); labels.push(...flown.labels); fuel.push(...flown.fuel);
   const refuelAt = [...refuelDone, ...flown.refuels.map((i) => passed + i)];
   const targetIndex = passed + chosen.legs.indexOf(point);
@@ -834,8 +933,9 @@ export function planRetarget(w: World, o: RetargetOrder): Outcome<Plan> {
   const d1 = distanceM(from, o.target), d2 = distanceM(o.target, home);
   const tkNote = flown.refuels.length ? ` Refuels from its tanker ${flown.refuels.length > 1 ? "on the way out and back" : "on the way back"}.` : tkOn ? " Its tanker is no longer needed and goes home." : "";
   const why = `New orders at ${clockText(start)}: ${km(d1)} km to the new point${loiterS ? `, ${hm(loiterS)} over it` : ""}, then ${km(d2)} km back to ${homeName}.${tkNote} Fuel left on landing: ${pct(landing)}.`;
+  const spells = [...lowUntil(m, t), ...(o.low && loiterS > 0 ? [{ fromS: Math.round(arrive[targetIndex]!), toS: Math.round(leave[targetIndex]!) }] : [])];
   const next: Mission = {
-    ...m,
+    ...m, ...(m.low || spells.length ? { low: spells } : {}),
     waypoints: wp, arriveS: arrive.map(Math.round), leaveS: leave.map(Math.round), labels, fuel,
     targetIndex, minFuel: Math.min(...fuel), refuelAt, tanker: refuelAt.length ? m.tanker : null,
     freeS: Math.round(tHome + MISSION_RULES.turnaroundH * H),
@@ -869,7 +969,7 @@ export function planHome(w: World, id: string, note: string): Outcome<Mission[]>
   if (now.status === "preparing") {
     const base = m.waypoints[0]!, baseName = m.labels[0]!;
     const stay: Mission = {
-      ...m, waypoints: [base, base], arriveS: [t, t], leaveS: [t, t], labels: [baseName, baseName], targetIndex: 1,
+      ...m, ...(m.low ? { low: [] } : {}), waypoints: [base, base], arriveS: [t, t], leaveS: [t, t], labels: [baseName, baseName], targetIndex: 1,
       fuel: m.fuel ? [1, 1, 1, 1] : null, minFuel: m.fuel ? 1 : null, refuelAt: [], tanker: null, freeS: t,
       why: `${note} It had not taken off: the aircraft stay at ${baseName} and are free again now.`,
     };
@@ -887,6 +987,8 @@ export function planHome(w: World, id: string, note: string): Outcome<Mission[]>
   const station = tkOn ? m.waypoints[part.ahead[0]!]! : null;
   const homeLeg: Leg = { pos: home, label: homeName, holdS: 0, refuel: false };
   const routes: Leg[][] = [[homeLeg]];
+  const turn = turnLeg(m, part.from, home);
+  if (turn.length) routes.unshift([...turn, homeLeg]);
   if (station) routes.push([{ pos: station, label: "Tanker", holdS: 0, refuel: true }, homeLeg]);
   const waitNote = `Waits longer for ${m.name} on its way home.`;
   let { picked } = pickRoute(routes, part, speed, F, tkOn, waitNote);
@@ -902,7 +1004,7 @@ export function planHome(w: World, id: string, note: string): Outcome<Mission[]>
   const tkNote = flown.refuels.length ? " Refuels from its tanker on the way." : tkOn ? " Its tanker is no longer needed and goes home." : "";
   const why = `${note} Turns for home ${km(distanceM(part.from, home))} km from ${homeName} and lands at ${clockText(tHome)}.${tkNote} Fuel left on landing: ${Math.round(landing * 100)}%.`;
   const next: Mission = {
-    ...m,
+    ...m, ...(m.low ? { low: lowUntil(m, t) } : {}),
     // The point where it turned is its last "target": from there on it is returning.
     waypoints: wp, arriveS: arrive.map(Math.round), leaveS: leave.map(Math.round), labels, fuel,
     targetIndex: part.passed - 1, minFuel: Math.min(...fuel), refuelAt, tanker: refuelAt.length ? m.tanker : null,
@@ -966,6 +1068,7 @@ export function orderUnitMove(w: World, unitId: string, toBaseId: string, sideOf
     const closed = closedReason(w, u.base, "aircraft");
     if (closed) return { ok: false, reason: closed };
   }
+  if (raidOf(w, unitId)) return { ok: false, reason: `${u.name} is on an attack. Call it back first, or wait until it is home.` };
   const busy = busyCount(w, unitId);
   const want = Math.min(count ?? u.count, u.count);
   if (want > u.count - busy) {
@@ -983,6 +1086,9 @@ export function orderUnitMove(w: World, unitId: string, toBaseId: string, sideOf
     const t = ferryTankers(out, moved, sideOf);
     if (!t.ok) return t;
     if (t.value) { out = t.value.world; why = t.value.why; }
+    const team = teamFollows(out, moved.equipment, toBaseId, out.deployment.units[moved.id]!.move!.arriveS);
+    out = team.world;
+    why += team.note;
   }
   const over = roomWarning(w, out, toBaseId);
   if (over && !overRoom) return { ok: false, reason: `${over} Confirm to send them anyway.` };
@@ -1109,6 +1215,8 @@ export function arrivalsFor(w: World, toBaseId: string, sideOf: SideOf, canUse: 
 
 /** Sails a group at sea, unless its aircraft are out on missions. */
 export function orderSail(w: World, baseId: string, to: LatLon, sideOf: SideOf): Outcome<World> {
+  const raid = raidOfGroup(w, baseId);
+  if (raid) return { ok: false, reason: `${w.deployment.bases[baseId]?.name} is on an attack and finds its own way. You can call it back.` };
   const air = airborneFrom(w, baseId);
   if (air) return { ok: false, reason: air };
   const r = deployGroupMove({ ...w.deployment, timeS: w.timeS }, baseId, to, sideOf);
@@ -1132,6 +1240,7 @@ function airborneFrom(w: World, baseId: string): string | null {
  */
 export function orderShipSail(w: World, unitId: string, to: LatLon, sideOf: SideOf): Outcome<World> {
   const u = w.deployment.units[unitId];
+  if (u && raidOf(w, unitId)) return { ok: false, reason: `${u.name} is on an attack and finds its own way. You can call it back.` };
   if (u && carriesAircraft(u)) {
     const air = airborneFrom(w, u.base);
     if (air) return { ok: false, reason: air };

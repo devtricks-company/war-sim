@@ -175,6 +175,8 @@ function planMissionCancel(w: World, id: string, note?: string): Outcome<CancelP
     ? `${n} not yet in the air ${it ? "stays" : "stay"} at ${m.labels[0]} and ${it ? "is" : "are"} free again now.`
     : `${n} ${it ? "turns" : "turn"} for home now and ${it ? "lands" : "land"} at ${flight.labels.at(-1)} at ${clockText(flight.arriveS.at(-1)!)}.`];
   if (m.cargo) lines.push(`The ${cargoText} stay at ${fromName}.`);
+  const watch = m.watch && !m.checking ? w.isr?.watches[m.watch] : undefined;
+  if (watch) lines.push(`Your watch over ${watch.name} goes on: another aircraft takes its place. To end it, press Stop next to it in Find targets, Surveillance.`);
   const tk = tankerLine(w, missions);
   if (tk) lines.push(tk);
   return done({ missions, lines, back: cargoBack, ...(ground ? { grounded: [m] } : { turned: [m] }) });

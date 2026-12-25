@@ -1,6 +1,7 @@
+import type { ReactNode } from "react";
 import { EQUIPMENT_BY_ID, cloudChance, isControlled } from "../data";
 import {
-  busyCount, clockText, isCloudy, nextPasses, satellitesOf, sensorOf, stillThere,
+  COVER_RULES, busyCount, clockText, isCloudy, nextPasses, satellitesOf, sensorOf, stillThere, warningSatellite,
   type Contact, type DUnit, type SensorKind,
 } from "../sim";
 import { formatDuration } from "./deployView";
@@ -8,9 +9,10 @@ import { equipmentIcon } from "../render";
 import { ago, knownType, levelText, pointText } from "./intelView";
 import { opensSpec } from "./opensSpec";
 import { TypeIcon } from "./TypeIcon";
-import { intelSideOf, sidesOf, useUi } from "./store";
+import { intelSideOf, sidesOf, useUi, type ReconTab } from "./store";
 import { StrikesOnTheWay } from "./CancelStrike";
 import { SideSwitch } from "./SideSwitch";
+import { HowWeKnow, IntelligenceTop, SeenToggle, SurveillanceTab } from "./Isr";
 
 /** One line on what each way of finding targets is good and bad at. */
 const TRADE: Record<SensorKind, string> = {
@@ -22,7 +24,13 @@ const TRADE: Record<SensorKind, string> = {
 
 const AIRCRAFT_TRADE = "Signals planes (RC-135) hear air defence radars from far away. Spy planes (U-2) photograph a wide area fast. Flying radars (AWACS) see what flies. All can be shot down if they fly within reach of enemy air defence.";
 
-/** The reconnaissance panel: your ways of finding targets, what you have found, and the log. */
+const TABS: { id: ReconTab; label: string; title: string }[] = [
+  { id: "intelligence", label: "Intelligence", title: "What your side knows: everything found, tips to check, and what your strikes did" },
+  { id: "surveillance", label: "Surveillance", title: "Keep an area in sight: drones and spy planes take turns" },
+  { id: "reconnaissance", label: "Reconnaissance", title: "Look at one place once: a satellite photo, a spy plane or a drone" },
+];
+
+/** Find targets, in the three parts of ISR: what you know, the areas you keep in sight, and looking once. */
 export function ReconPanel() {
   const s = useUi();
   if (!s.reconOpen) return null;
@@ -31,6 +39,7 @@ export function ReconPanel() {
   const sides = sidesOf(s.setup);
   const units = Object.values(s.world.deployment.units).filter((u) => sides(u.mapId) === side && isControlled(s.setup, u.mapId));
   const sats = satellitesOf(s.world, side, sides).filter((u) => isControlled(s.setup, u.mapId));
+  const warning = warningSatellite(s.world, side, sides);
   const planes = units.filter((u) => { const e = EQUIPMENT_BY_ID.get(u.equipment); return e?.kind === "aircraft" && !!sensorOf(e); });
   const drones = units.filter((u) => { const e = EQUIPMENT_BY_ID.get(u.equipment); return e?.kind === "drone" && !!sensorOf(e); });
   const contacts = Object.values(intel.contacts).sort((a, b) => b.seenS - a.seenS);
@@ -38,9 +47,8 @@ export function ReconPanel() {
   const bases = contacts.filter((c) => c.kind === "base");
   const destroyed = contacts.filter((c) => c.destroyedS !== null && !c.decoy).length;
   const dummies = contacts.filter((c) => c.decoy).length;
-  const waiting = intel.requests.filter((r) => r.state === "waiting");
+  const waiting = intel.requests.filter((r) => r.state === "waiting" && !r.watch);
   const selected = s.selectedContactId ? intel.contacts[s.selectedContactId] : undefined;
-  const coalition = s.setup[side].name;
 
   return (
     <div className="card recon">
@@ -48,33 +56,51 @@ export function ReconPanel() {
         <div className="big">Find targets</div>
         <button className="x" onClick={s.toggleRecon} aria-label="Close reconnaissance">×</button>
       </div>
-      <div className="muted">What {coalition} knows. Enemy launchers and air defence hide and move; find them before you strike.</div>
       <SideSwitch />
+      <div className="seg recon-tabs" role="tablist" aria-label="Find targets">
+        {TABS.map((x) => <button key={x.id} role="tab" aria-selected={s.reconTab === x.id} aria-checked={s.reconTab === x.id} title={x.title} onClick={() => s.openRecon(x.id)}>{x.label}</button>)}
+      </div>
 
       {selected && <ContactCard c={selected} />}
 
-      <h3 className="sub-h">Send something to look</h3>
-      <AssetGroup title="Satellites" trade={TRADE.satellite} units={sats} action="Photo" onAct={(u) => s.startPhoto(u.id)}
-        line={(u) => { const p = nextPasses(s.world, u.id, { lat: 30, lon: 52 }, 1)[0]; const e = EQUIPMENT_BY_ID.get(u.equipment); return `${e?.kind === "satellite" && e.sensor === "radar" ? "radar" : "camera"} · next pass over the region ${p ? clockText(p.s) : "?"}`; }} />
-      <AssetGroup title="Aircraft" units={planes} action="Send" onAct={(u) => s.startDraft(u.id, "flight")}
-        trade={AIRCRAFT_TRADE}
-        line={(u) => `${u.count - busyCount(s.world, u.id)} of ${u.count} ready · ${sensorLine(u)}`} />
-      <AssetGroup title="Drones" trade={TRADE.imaging} units={drones} action="Send" onAct={(u) => s.startDraft(u.id, "flight")}
-        line={(u) => `${u.count - busyCount(s.world, u.id)} of ${u.count} ready · ${sensorLine(u)}`} />
+      {s.reconTab === "surveillance" && <SurveillanceTab />}
+      {s.reconTab === "intelligence" && <><IntelligenceTop />{foundList()}</>}
+      {s.reconTab === "reconnaissance" && <>
+        <p className="tab-lead">Look at one place, once: before a strike, or to be sure.</p>
+        <AssetGroup title="Satellites" trade={TRADE.satellite} units={sats} action="Photo" onAct={(u) => s.startPhoto(u.id)}
+          line={(u) => { const p = nextPasses(s.world, u.id, { lat: 30, lon: 52 }, 1)[0]; const e = EQUIPMENT_BY_ID.get(u.equipment); return `${e?.kind === "satellite" && e.sensor === "radar" ? "radar" : "camera"} · next pass over the region ${p ? clockText(p.s) : "?"}`; }}>
+          {warning && (
+            <li title={EQUIPMENT_BY_ID.get(warning.equipment)?.summary}>
+              <span className="cnt">{warning.count}</span>
+              <span className="nm">{warning.name}<span className="sub">always on: they see the heat of every ballistic missile launch</span></span>
+            </li>
+          )}
+        </AssetGroup>
+        <AssetGroup title="Aircraft" units={planes} action="Send" onAct={(u) => s.startDraft(u.id, "flight")}
+          trade={AIRCRAFT_TRADE}
+          line={(u) => `${u.count - busyCount(s.world, u.id)} of ${u.count} ready · ${sensorLine(u)}`} />
+        <AssetGroup title="Drones" trade={TRADE.imaging} units={drones} action="Send" onAct={(u) => s.startDraft(u.id, "flight")}
+          line={(u) => `${u.count - busyCount(s.world, u.id)} of ${u.count} ready · ${sensorLine(u)}`} />
 
-      {waiting.length > 0 && (
-        <>
-          <h3 className="sub-h">Photos waiting ({waiting.length})</h3>
-          <ul className="intel-list">
-            {waiting.map((r) => (
-              <li key={r.id} onClick={() => s.flyToPoint(r.point.lat, r.point.lon, 0.12)}>
-                <span className="nm">{EQUIPMENT_BY_ID.get(s.world.deployment.units[r.unit]?.equipment ?? "")?.name} · {pointText(r.point)}<span className="sub">{r.note}</span></span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+        {waiting.length > 0 && (
+          <>
+            <h3 className="sub-h">Photos waiting ({waiting.length})</h3>
+            <ul className="intel-list">
+              {waiting.map((r) => (
+                <li key={r.id} onClick={() => s.flyToPoint(r.point.lat, r.point.lon, 0.12)}>
+                  <span className="nm">{EQUIPMENT_BY_ID.get(s.world.deployment.units[r.unit]?.equipment ?? "")?.name} · {r.check ? `damage at ${s.world.deployment.bases[r.check]?.name.replace(/ \(.*\)$/, "")}` : pointText(r.point)}<span className="sub">{r.note}</span></span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <SeenToggle />
+      </>}
+    </div>
+  );
 
+  function foundList() {
+    return <>
       <h3 className="sub-h">Found: {groups.length} hidden group{groups.length === 1 ? "" : "s"}, {bases.length} base{bases.length === 1 ? "" : "s"} looked into{destroyed ? `, ${destroyed} destroyed` : ""}{dummies ? `, ${dummies} were dummies` : ""}</h3>
       {contacts.length === 0 ? <p className="hint">Nothing yet. Enemy bases whose places are public are on the map, but what is inside them, and where the launchers and air defence hide, is unknown.</p> : (
         <ul className="intel-list">
@@ -96,8 +122,8 @@ export function ReconPanel() {
           {[...intel.log].reverse().slice(0, 25).map((l, i) => <li key={`${l.s}-${i}`}><b>{clockText(l.s)}</b> {l.text}</li>)}
         </ul>
       )}
-    </div>
-  );
+    </>;
+  }
 }
 
 /** A found group in the list: its silhouette ("?" while only suspected). Opens its drawer on the left. */
@@ -119,18 +145,20 @@ function sensorLine(u: DUnit): string {
   const e = EQUIPMENT_BY_ID.get(u.equipment);
   if (e?.kind === "aircraft" && e.electronicWarfare) return `hears radars and radios ${Math.round(s.rangeKm)} km around it, jams ${Math.round(e.electronicWarfare.jamKm.value)} km`;
   if (e?.kind === "aircraft" && e.wildWeasel) return `Wild Weasel: hears radars ${Math.round(s.rangeKm)} km around it, fires HARMs first at those that switch on`;
+  if (e?.kind === "aircraft" && e.swapSensors) return `${e.swapSensors.map((x) => `${x.short.toLowerCase()} ${Math.round(x.rangeKm.value)}`).join(", ")} km${e.listening ? `; hears radars ${Math.round(e.listening.rangeKm.value)} km around it` : ""}`;
+  if (e?.kind === "drone" && e.seaPatrol) return `finds ships ${Math.round(e.seaPatrol.radar.shipKm.value)} km around it${e.listening ? `, hears radars ${Math.round(e.listening.rangeKm.value)} km` : ""}, sees the ground ${Math.round(s.rangeKm)} km, can go down for a close look`;
   const what = s.kind === "sigint" ? "hears radars" : s.kind === "air" ? "sees aircraft" : "sees the ground";
   return `${what} ${Math.round(s.rangeKm)} km around it`;
 }
 
-function AssetGroup({ title, trade, units, action, onAct, line }: {
-  title: string; trade: string; units: DUnit[]; action: string; onAct: (u: DUnit) => void; line: (u: DUnit) => string;
+function AssetGroup({ title, trade, units, action, onAct, line, children }: {
+  title: string; trade: string; units: DUnit[]; action: string; onAct: (u: DUnit) => void; line: (u: DUnit) => string; children?: ReactNode;
 }) {
   return (
     <div className="asset-group">
       <div className="asset-title">{title}</div>
       <p className="hint">{trade}</p>
-      {units.length === 0 ? <p className="hint">None on your side.</p> : (
+      {units.length === 0 && !children ? <p className="hint">None on your side.</p> : (
         <ul className="units">
           {units.map((u) => (
             <li key={u.id} title={EQUIPMENT_BY_ID.get(u.equipment)?.summary}>
@@ -139,6 +167,7 @@ function AssetGroup({ title, trade, units, action, onAct, line }: {
               <span className="acts"><button className="mini go" onClick={() => onAct(u)} disabled={u.count < 1}>{action}</button></span>
             </li>
           ))}
+          {children}
         </ul>
       )}
     </div>
@@ -161,7 +190,7 @@ function ContactCard({ c }: { c: Contact }) {
 
 /** What your side knows of something it found: where, when, by what, whether it is still there, and the button to strike it. */
 export function ContactFacts({ c }: { c: Contact }) {
-  const { world, war, addStrikeTargetById } = useUi();
+  const { world, war, addStrikeTargetById, lookAt } = useUi();
   const still = stillThere(c, world.timeS);
   const over = war?.phase === "ended" || war?.phase === "replay";
   return (
@@ -179,9 +208,11 @@ export function ContactFacts({ c }: { c: Contact }) {
       )}
       {c.struck && <p className="struck-line">Last strike: {c.struck}</p>}
       <StrikesOnTheWay target={c.id} />
-      {!over && <div className="row"><button className="primary" onClick={() => addStrikeTargetById(c.id)} disabled={c.goneS !== null || c.destroyedS !== null}>Strike this</button></div>}
-      {c.level === "suspected" && <p className="hint">Suspected only: a coarse photo, or a missile launch seen from far away. Look again with a drone or a sharper satellite.</p>}
-      {c.level === "located" && <p className="hint">Located from its radar signals only: the position is rough and nobody has seen it.</p>}
+      {!over && <div className="row"><button className="primary" onClick={() => addStrikeTargetById(c.id)} disabled={c.goneS !== null || c.destroyedS !== null}>Strike this</button>{c.destroyedS === null && <button onClick={() => lookAt(c.id)} title="Plan a flight of the drone or spy plane that can be there soonest">Look closer</button>}</div>}
+      {c.level === "suspected" && <p className="hint">Suspected only: the place is rough and nobody has seen clearly what it is. Look again with a drone or a sharper satellite.</p>}
+      {c.level === "located" && c.cls === "air-defence" && <p className="hint">Located from its radar signals only: the position is rough and nobody has seen it.</p>}
+      {c.level === "located" && c.cls === "launcher" && c.firedS !== undefined && <p className="hint">Seen firing from space at {clockText(c.firedS)}: the place is rough. Launchers often move on within {COVER_RULES.backMin} minutes of firing, so look quickly.</p>}
+      <HowWeKnow c={c} />
       {c.contents && (
         c.contents.length === 0 ? <p className="hint">Nothing in the open at the last look.</p> : (
           <ul className="units">

@@ -205,7 +205,7 @@ describe("the computer answers strikes", () => {
     w = step(w, 12 * H, sides);
     let checked = 0;
     for (const iso of RED) {
-      const times = [...new Set(Object.values(w.missions).filter((m) => m.country === iso && m.op).map((m) => m.orderedS))].sort((x, y) => x - y);
+      const times = [...new Set(Object.values(w.missions).filter((m) => m.country === iso && m.op?.startsWith("Wave ")).map((m) => m.orderedS))].sort((x, y) => x - y);
       for (let i = 1; i < times.length; i++) { checked++; expect(times[i]! - times[i - 1]!).toBeGreaterThanOrEqual(FORCES_BY_ISO.get(iso)!.playbook.waves!.gapH * H); }
     }
     expect(checked).toBeGreaterThan(0);

@@ -181,6 +181,27 @@ export const MISSILES: Equipment[] = [
     guidance: "Inertial with radar seeker",
     jammable: true, manoeuvring: false,
   },
+  {
+    id: "nasr-1", kind: "missile", name: "Nasr-1", origin: "IRN", threat: "cruise", launch: "ship", target: "ship",
+    summary: "Small Iranian sea-skimming anti-ship missile, a copy of China's C-704. Two of them arm a fast missile boat.",
+    sources: ["https://en.wikipedia.org/wiki/Nasr-1"],
+    rangeKm: n(35, "https://en.wikipedia.org/wiki/Nasr-1", { date: "2026-12-25" }),
+    speedKmh: n(1000, "https://en.wikipedia.org/wiki/Nasr-1", { date: "2026-12-25", note: "Mach 0.8 to 0.9" }),
+    warheadKg: n(150, "https://en.wikipedia.org/wiki/Nasr-1", { date: "2026-12-25" }),
+    guidance: "Television or radar seeker",
+    jammable: true, manoeuvring: false,
+  },
+  {
+    id: "rocket-107", kind: "missile", name: "107 mm Fadjr-1 rocket", origin: "IRN", threat: "rocket", launch: "ship", target: "ship",
+    summary: "Unguided rocket, fired by the dozen from speedboats at close range. One hit does little to a warship.",
+    sources: [W("Type_63_multiple_rocket_launcher"), "https://admiraltytrilogy.com/scensupp/H002_OriginsHcon2021_IRGCN_Small_Boats_Briefing.pdf"],
+    rangeKm: n(8, W("Type_63_multiple_rocket_launcher"), { date: "2026-12-25" }),
+    speedKmh: n(1380, W("Type_63_multiple_rocket_launcher"), { date: "2026-12-25", note: "385 m/s" }),
+    warheadKg: n(8, W("Type_63_multiple_rocket_launcher"), { estimate: true, date: "2026-12-25", note: "The rocket weighs 18.8 kg, with 1.3 kg of explosive; the whole head is about 8 kg" }),
+    cepM: n(150, W("Type_63_multiple_rocket_launcher"), { estimate: true, date: "2026-12-25", note: "unguided" }),
+    guidance: "None (unguided)",
+    jammable: false, manoeuvring: false,
+  },
   // ---------------------------------------------------------------- Houthis
   {
     id: "burkan-3", kind: "missile", name: "Burkan-3", origin: "YEM", threat: "ballistic", launch: "ground", target: "land",

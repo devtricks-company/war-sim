@@ -1,6 +1,8 @@
 import { EQUIPMENT_BY_ID, loadsFor, type Equipment } from "../data";
-import { DECOY_RULES, EW_RULES, RECON_RULES, busyCount, knownDanger, missionAt, sensorOf, targetFromPoint, weaponChoices, type Mission } from "../sim";
+import { DECOY_RULES, EW_RULES, RECON_RULES, busyCount, knownDanger, missionAt, sensorOf, targetFromPoint, watchLimitH, weaponChoices, type Mission } from "../sim";
 import { formatDuration } from "./deployView";
+import { PilotsLine, SensorChoice, sensorText } from "./HighFlight";
+import { LookChoice, seaText } from "./SeaPatrol";
 import { intelSideOf, isAttack, useUi } from "./store";
 
 /** What a signals or jamming aircraft does over its point, in one or two sentences. */
@@ -32,18 +34,19 @@ export function Planner() {
   // Weapons it can use: against the target picked, or an ordinary target on land until one is.
   const choices = attack && base ? weaponChoices(world, u, draft.strikeTarget ?? targetFromPoint({ lat: base.lat, lon: base.lon })) : [];
   const weapon = draft.weapon ? EQUIPMENT_BY_ID.get(draft.weapon) : undefined;
+  const stayH = watchLimitH(u.equipment);
   const plan = draft.plan;
   const ms = plan?.ok ? plan.value.missions : [];
   const main = attack ? ms.find((m) => m.kind === "flight" && m.role) ?? ms.find((m) => m.kind === "missile") : ms[0];
   const tanker = ms.find((m) => m.kind === "tanker");
   const hit = ms.find((m) => m.aim && !m.aim.released);
   const sensor = sensorOf(e);
-  // Spy planes, signals planes and flying radars only do reconnaissance; armed drones can also strike;
+  // Spy planes, signals planes, flying radars and unarmed drones only do reconnaissance; armed drones can also strike;
   // jamming aircraft jam and listen over a point, or attack a radar with anti-radar missiles.
   // Wild Weasels hunt radars (listen, bait and shoot first), strike, or patrol.
   const ew = e?.kind === "aircraft" ? e.electronicWarfare : undefined;
   const weasel = e?.kind === "aircraft" && !!e.wildWeasel;
-  const tasks = ew ? (["recon", "strike"] as const) : weasel ? (["recon", "strike", "patrol"] as const) : sensor && e?.kind === "aircraft" ? (["recon"] as const) : (["strike", "patrol", "recon"] as const);
+  const tasks = ew ? (["recon", "strike"] as const) : weasel ? (["recon", "strike", "patrol"] as const) : sensor && (e?.kind === "aircraft" || (e?.kind === "drone" && e.role === "isr")) ? (["recon"] as const) : (["strike", "patrol", "recon"] as const);
   const danger = main && draft.task === "recon" ? knownDanger(world, intelSideOf({ setup, intelView }), main) : null;
   const what = draft.mode === "launch" ? (weapon?.kind === "drone" ? "Drones" : "Missiles") : e?.kind === "drone" ? "Drones" : "Aircraft";
   const most = draft.mode === "launch" ? Math.min(choices.find((c) => c.id === draft.weapon)?.stock ?? 0, free * (choices[0]?.per ?? 1)) : free;
@@ -55,6 +58,7 @@ export function Planner() {
         <button className="x" onClick={cancelDraft} aria-label="Cancel">×</button>
       </div>
       <div className="muted">{u.name} · {e?.name} · {free} of {u.count} ready{base ? ` · ${base.name}` : ""}</div>
+      <PilotsLine unitId={u.id} />
 
       {draft.mode === "flight" && (
         <div className="seg small" role="radiogroup" aria-label="Task">
@@ -88,10 +92,12 @@ export function Planner() {
       )}
       {draft.mode === "flight" && draft.task !== "strike" && (
         <label className="field">Hours over the point
-          <input type="number" min={0.25} max={12} step={0.25} value={draft.loiterH}
-            onChange={(ev) => editDraft({ loiterH: Math.max(0.25, Math.min(12, Number(ev.target.value) || 1)) })} />
+          <input type="number" min={0.25} max={stayH} step={0.25} value={draft.loiterH}
+            onChange={(ev) => editDraft({ loiterH: Math.max(0.25, Math.min(stayH, Number(ev.target.value) || 1)) })} />
         </label>
       )}
+      {draft.mode === "flight" && <SensorChoice equipment={u.equipment} />}
+      {draft.mode === "flight" && <LookChoice equipment={u.equipment} task={draft.task} />}
       {draft.mode === "launch" && weapon && (
         <p className="hint">Range {Math.round(weapon.kind === "missile" || weapon.kind === "drone" ? weapon.rangeKm.value : 0).toLocaleString("en-GB")} km{weapon.kind === "missile" ? ` · ${weapon.threat} missile` : " · one-way attack drone"}</p>
       )}
@@ -114,7 +120,7 @@ export function Planner() {
           {tanker && <div className="tanker-line">Needs a tanker: {tanker.count} × {EQUIPMENT_BY_ID.get(tanker.equipment)?.name} from {world.deployment.bases[world.deployment.units[tanker.unit]!.base]?.name}</div>}
           {draft.task === "recon" && draft.mode === "flight" && sensor && (
             <div className="recon-line">
-              {sensor.kind === "imaging" ? `Sees launchers, air defence and what is in bases within ${Math.round(sensor.rangeKm)} km.`
+              {sensor.kind === "imaging" ? sensorText(main) ?? seaText(main) ?? `Sees launchers, air defence and what is in bases within ${Math.round(sensor.rangeKm)} km.`
                 : sensor.kind === "sigint" ? sigintText(e, sensor.rangeKm)
                 : `Sees enemy aircraft, drones and cruise missiles within ${Math.round(sensor.rangeKm)} km.`}
             </div>
@@ -142,6 +148,7 @@ function RetargetPlanner() {
   if (!draft || !m) return null;
   const e = EQUIPMENT_BY_ID.get(m.equipment);
   const now = missionAt(m, world.timeS);
+  const stayH = watchLimitH(m.equipment);
   const plan = draft.plan;
   const next = plan?.ok ? plan.value.missions[0] : undefined;
   const sensor = sensorOf(e);
@@ -157,10 +164,11 @@ function RetargetPlanner() {
       <p className="hint">Now going to: {m.labels[m.targetIndex]} ({m.waypoints[m.targetIndex]!.lat.toFixed(2)}, {m.waypoints[m.targetIndex]!.lon.toFixed(2)}). It turns from where it is and flies home afterwards.</p>
       {m.task !== "strike" && (
         <label className="field">Hours over the new point
-          <input type="number" min={0.25} max={12} step={0.25} value={draft.loiterH}
-            onChange={(ev) => editDraft({ loiterH: Math.max(0.25, Math.min(12, Number(ev.target.value) || 1)) })} />
+          <input type="number" min={0.25} max={stayH} step={0.25} value={draft.loiterH}
+            onChange={(ev) => editDraft({ loiterH: Math.max(0.25, Math.min(stayH, Number(ev.target.value) || 1)) })} />
         </label>
       )}
+      <LookChoice equipment={m.equipment} task={m.task} />
       <div className="row">
         <button onClick={() => setTool("target")}>{draft.target ? "Change the new point" : "Click the new point on the map"}</button>
       </div>
@@ -173,7 +181,7 @@ function RetargetPlanner() {
           {next.minFuel !== null && <div><b>Fuel on landing</b> {Math.round(next.fuel!.at(-1)! * 100)}%</div>}
           {m.task === "recon" && sensor && (
             <div className="recon-line">
-              {sensor.kind === "imaging" ? `Sees launchers, air defence and what is in bases within ${Math.round(sensor.rangeKm)} km.`
+              {sensor.kind === "imaging" ? sensorText(next) ?? seaText(next) ?? `Sees launchers, air defence and what is in bases within ${Math.round(sensor.rangeKm)} km.`
                 : sensor.kind === "sigint" ? sigintText(e, sensor.rangeKm)
                 : `Sees enemy aircraft, drones and cruise missiles within ${Math.round(sensor.rangeKm)} km.`}
             </div>

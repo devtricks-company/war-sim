@@ -10,6 +10,113 @@ import { SourcedSchema } from "../sourced";
 export const ThreatClass = z.enum(["ballistic", "hypersonic", "cruise", "drone", "aircraft", "rocket"]);
 export type ThreatClass = z.infer<typeof ThreatClass>;
 
+/**
+ * A radar that picks out vehicles as they drive (ground moving target indication): which radar, and
+ * where that is published. Drones and spy planes that have one can follow a launcher group that moves.
+ */
+const MovingTargetRadar = z.object({ how: z.string().min(1), source: z.string().url() });
+
+/**
+ * One of the sensors an aircraft can be fitted with before a flight, where only one goes along at a
+ * time (the U-2's nose and camera bay). The `id` says how it sees, which decides the rules for it
+ * (src/sim/highflight.ts): radar works through cloud and at night, a camera needs clear air, and a film
+ * camera needs daylight too and shows nothing until its film is home and developed.
+ */
+export const SwapSensorSchema = z.object({
+  id: z.enum(["radar", "camera", "film"]),
+  name: z.string().min(1),
+  /** A few words for buttons and lists. */
+  short: z.string().min(1),
+  where: z.string().min(1),
+  does: z.string().min(1),
+  source: z.string().url(),
+  rangeKm: SourcedSchema,
+  /** Film: hours after landing until the pictures are ready. */
+  developH: SourcedSchema.optional(),
+});
+export type SwapSensor = z.infer<typeof SwapSensorSchema>;
+export type SwapSensorId = SwapSensor["id"];
+
+/** A plain line about how the aircraft works, for its drawer: the thing, and what it does. */
+const KitLineSchema = z.object({ name: z.string().min(1), does: z.string().min(1), source: z.string().url() });
+export type KitLine = z.infer<typeof KitLineSchema>;
+
+/**
+ * For an aircraft that flies far above all others, close to space (the U-2). What the game does with
+ * it is in src/sim/highflight.ts.
+ */
+const HighFlight = z.object({
+  /** Height it works at, km. */
+  heightKm: SourcedSchema,
+  /** Minutes to 15 km (50,000 ft), and to its working height. */
+  climbFastMin: SourcedSchema,
+  climbMin: SourcedSchema,
+  /** Minutes to come down again. */
+  descendMin: SourcedSchema,
+  /** Room between flying too slow (stall) and too fast (buffet) at that height, knots. */
+  speedMarginKn: SourcedSchema,
+  /** Pressure in the cockpit, as the height of a mountain, km. */
+  cabinKm: SourcedSchema,
+  /** Minutes the pilot breathes pure oxygen before take-off. */
+  oxygenMin: SourcedSchema,
+  /** Longest flight for its one pilot, hours. */
+  maxFlightH: SourcedSchema,
+  /** Pilots for each aircraft of a unit. */
+  pilotsPerAircraft: SourcedSchema,
+  /** Hours a pilot rests before the next high flight, by how long the last one was; longest first. */
+  recovery: z.array(z.object({ flownH: z.number(), restH: SourcedSchema })).min(1),
+  /** Strongest wind across the runway it may take off and land in, knots. */
+  crosswindKn: SourcedSchema,
+  /** What its sensors and other mission equipment may weigh together, kg. */
+  sensorLoadKg: SourcedSchema,
+  /** Bases ("ISO3:base") that have its ground team, chase car and special fuel. */
+  groundTeamAt: z.array(z.string().regex(/^[A-Z]{3}:[a-z0-9-]+$/)).min(1),
+  /** How it flies, and how it takes off and lands, line by line. */
+  flying: z.array(KitLineSchema).min(1),
+  landing: z.array(KitLineSchema).min(1),
+});
+export type HighFlight = z.infer<typeof HighFlight>;
+
+/** Signals receivers an aircraft or drone always carries beside its cameras or radar: they hear enemy radars and radios. */
+const Listening = z.object({ name: z.string().min(1), does: z.string().min(1), where: z.string().min(1), source: z.string().url(), rangeKm: SourcedSchema });
+
+/**
+ * For a drone that searches the sea from far up and goes down to look at what it found (the MQ-4C
+ * Triton). What the game does with it is in src/sim/seapatrol.ts.
+ */
+const SeaPatrol = z.object({
+  /** Height it works at, km, and minutes to climb there and to come down again. */
+  heightKm: SourcedSchema,
+  climbMin: SourcedSchema,
+  descendMin: SourcedSchema,
+  /** The radar that searches the sea all around it. */
+  radar: KitLineSchema.extend({
+    /** Finds ships out to this distance from its working height, km. Lower down the horizon is nearer. */
+    shipKm: SourcedSchema,
+    /** Draws a picture of a ship, good enough to tell its class, out to this distance, km. */
+    classKm: SourcedSchema,
+  }),
+  /** The camera turret for the close look from low down. */
+  camera: KitLineSchema.extend({
+    /** Height it goes down to, km. */
+    lowKm: SourcedSchema,
+    rangeKm: SourcedSchema,
+    /** Its laser marks a target for bombs out to this distance, km. */
+    laserKm: SourcedSchema,
+  }),
+  /** Longest time it stays over one point, hours. Other aircraft: MISSION_RULES.maxLoiterH. */
+  maxWatchH: SourcedSchema,
+  /** People in the ground station who fly it. */
+  groundCrew: SourcedSchema,
+  /** What else it carries, and how it is built for the weather over the sea, line by line. */
+  kit: z.array(KitLineSchema).min(1),
+  size: z.object({
+    wingspanM: SourcedSchema, lengthM: SourcedSchema, tallM: SourcedSchema, emptyKg: SourcedSchema, takeoffKg: SourcedSchema,
+    engine: z.string().min(1), thrustKn: SourcedSchema,
+  }),
+});
+export type SeaPatrol = z.infer<typeof SeaPatrol>;
+
 /** How easy it is to see on radar. Public radar cross-section figures are rough, so only classes. */
 export const Signature = z.enum(["stealth", "reduced", "conventional", "large"]);
 
@@ -45,6 +152,18 @@ export const AircraftSchema = z.object({
   fuelOffloadKg: SourcedSchema.optional(),
   /** For AWACS, signals and ISR aircraft: how far it sees, km. For jamming aircraft: how far its receivers hear radars. */
   sensorRangeKm: SourcedSchema.optional(),
+  movingTargetRadar: MovingTargetRadar.optional(),
+  /** Sensors it can be fitted with, one at a time. The first is fitted when nobody chooses. */
+  swapSensors: z.array(SwapSensorSchema).min(1).optional(),
+  listening: Listening.optional(),
+  /** Radios that pass data between networks that cannot talk to each other: which link reaches which aircraft (no list: all others). */
+  relay: z.object({
+    does: z.string().min(1),
+    source: z.string().url(),
+    rangeKm: SourcedSchema,
+    links: z.array(z.object({ name: z.string().min(1), to: z.array(z.string()).optional() })).min(1),
+  }).optional(),
+  highFlight: HighFlight.optional(),
   /** For jamming aircraft: how far its jamming reaches, how closely it fixes a radar, and what it carries. */
   electronicWarfare: z.object({
     /** Enemy radars and radios within this distance of the aircraft are jammed, km. */
@@ -92,6 +211,9 @@ export const DroneSchema = z.object({
   /** One-way attack drones: warhead, kg. */
   warheadKg: SourcedSchema.optional(),
   sensorRangeKm: SourcedSchema.optional(),
+  movingTargetRadar: MovingTargetRadar.optional(),
+  listening: Listening.optional(),
+  seaPatrol: SeaPatrol.optional(),
 });
 
 export const MissileSchema = z.object({
@@ -150,6 +272,42 @@ export const AirDefenceSchema = z.object({
   interceptorCostUsd: SourcedSchema.optional(),
 });
 
+/** Helicopters a warship flies from its own deck. They hunt small boats (src/sim/boats.ts). */
+const Helicopters = z.object({
+  name: z.string().min(1),
+  count: SourcedSchema,
+  /** Guided missiles against boats that each one carries. */
+  missiles: SourcedSchema,
+  weapon: z.string().min(1),
+  /** How far from the ship they hunt, km. */
+  reachKm: SourcedSchema,
+  source: z.string().url(),
+});
+export type Helicopters = z.infer<typeof Helicopters>;
+
+/**
+ * A small, fast boat that attacks in groups. One unit is a whole flotilla, not one boat: it leaves port,
+ * comes close to enemy ships, fires, and runs home (src/sim/boats.ts).
+ */
+const FastBoat = z.object({
+  /** What one attack looks like for this type, for buttons and lists. */
+  short: z.string().min(1),
+  /** How near the target it fires, km. */
+  fireKm: SourcedSchema,
+  /** How far away its own radar or crew sees a ship, km. */
+  seesKm: SourcedSchema,
+  /** How far from its port it can attack and still get home, km. */
+  reachKm: SourcedSchema,
+  crew: SourcedSchema,
+  lengthM: SourcedSchema,
+  weightT: SourcedSchema,
+  engines: z.string().min(1),
+  kit: z.array(KitLineSchema).min(1),
+  /** How crews of this type fight, in a few sentences. */
+  tactics: z.array(KitLineSchema).min(1),
+});
+export type FastBoat = z.infer<typeof FastBoat>;
+
 export const ShipSchema = z.object({
   ...base,
   kind: z.literal("ship"),
@@ -161,6 +319,10 @@ export const ShipSchema = z.object({
   aircraft: SourcedSchema.optional(),
   /** Air defence fitted, by catalogue id. */
   airDefence: z.array(z.string()),
+  /** The anti-ship missile or rocket it carries, by catalogue id, and how many each ship or boat fires in one attack. */
+  antiShip: z.object({ weapon: z.string().min(1), perShip: SourcedSchema }).optional(),
+  helicopters: Helicopters.optional(),
+  boat: FastBoat.optional(),
 });
 
 export const SatelliteSchema = z.object({
@@ -173,6 +335,17 @@ export const SatelliteSchema = z.object({
   revisitH: SourcedSchema,
   /** Optical satellites see nothing through cloud or at night. */
   blockedByCloud: z.boolean(),
+});
+
+/**
+ * Satellites that watch for the heat of missile launches. They take no photos: they see every
+ * ballistic missile leave, day and night, and tell roughly from where.
+ */
+export const WarningSatelliteSchema = z.object({
+  ...base,
+  kind: z.literal("warning-satellite"),
+  /** How far off the launch place they give can be, km. */
+  launchFixKm: SourcedSchema,
 });
 
 export const RadarSchema = z.object({
@@ -189,6 +362,7 @@ export const EquipmentSchema = z.discriminatedUnion("kind", [
   AirDefenceSchema,
   ShipSchema,
   SatelliteSchema,
+  WarningSatelliteSchema,
   RadarSchema,
 ]);
 

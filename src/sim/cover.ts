@@ -57,7 +57,8 @@ export function coverAt(w: World, t: number): ReadonlyMap<string, CoverNow> {
   const out = new Map<string, CoverNow>();
   const cover = w.cover;
   if (!cover) return out;
-  for (const [id, c] of Object.entries(cover)) out.set(id, { covered: c.on, moves: c.moves, launches: [] });
+  // Asked about a moment before the order to hide was given, that order's move has not happened yet.
+  for (const [id, c] of Object.entries(cover)) out.set(id, { covered: c.on, moves: c.on && c.sinceS > t ? c.moves - 1 : c.moves, launches: [] });
   if (!out.size) return out;
   for (const m of Object.values(w.missions)) {
     const c = m.kind === "missile" && !m.parent ? out.get(m.unit) : undefined;

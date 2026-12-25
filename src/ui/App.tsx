@@ -1,5 +1,6 @@
 import { SpecCard } from "./SpecCard";
 import { BaseDrawer } from "./BaseDrawer";
+import { BoatPlanner } from "./Boats";
 import { Planner } from "./Planner";
 import { PhotoPlanner, ReconPanel } from "./Recon";
 import { StrikePlanner } from "./StrikePlanner";
@@ -42,9 +43,9 @@ export function App() {
       if (e.key === "Escape" && st.roomConfirm) { st.cancelRoomMove(); return; }
       if (e.key === "Escape") {
         if (st.tool === "strike") { st.setTool("select"); return; } // first Esc stops picking, the package stays
-        if (st.draft) st.cancelDraft(); if (st.photoDraft) st.cancelPhoto(); st.setTool("select"); st.clearMarks();
+        if (st.draft) st.cancelDraft(); if (st.photoDraft) st.cancelPhoto(); if (st.raidDraft) st.cancelRaid(); st.setTool("select"); st.clearMarks();
       }
-      if (e.key === " " && !st.draft && !st.photoDraft && !st.strike) { e.preventDefault(); st.setPlaying(!st.playing); return; }
+      if (e.key === " " && !st.draft && !st.photoDraft && !st.raidDraft && !st.strike) { e.preventDefault(); st.setPlaying(!st.playing); return; }
       if (st.resultsOpen) return; // the Results window covers the map
       const t = TOOLS.find((t) => t.key.toLowerCase() === e.key.toLowerCase());
       if (t) st.setTool(t.id);
@@ -77,7 +78,7 @@ export function App() {
 
       {s.leftOpen && <aside className="panel left"><SetupPanel /></aside>}
 
-      <main className={["view", s.specId || s.specBase || (s.specContact && s.world.intel[intelSideOf(s)].contacts[s.specContact]) ? "spec-open" : "", s.draft || s.photoDraft || s.strike || s.reconOpen ? "plan-open" : ""].join(" ")}>
+      <main className={["view", s.specId || s.specBase || (s.specContact && s.world.intel[intelSideOf(s)].contacts[s.specContact]) ? "spec-open" : "", s.draft || s.photoDraft || s.raidDraft || s.strike || s.reconOpen ? "plan-open" : ""].join(" ")}>
         <GlobeCanvas />
         <Notice />
         <WarScreens />
@@ -120,15 +121,16 @@ export function App() {
  * takes the drawer; when it is launched or closed, Find targets comes back.
  */
 function PlanDrawer() {
-  const { draft, photoDraft, strike, reconOpen } = useUi();
-  const planning = !!(draft || photoDraft || strike);
+  const { draft, photoDraft, raidDraft, strike, reconOpen } = useUi();
+  const planning = !!(draft || photoDraft || raidDraft || strike);
   if (!planning && !reconOpen) return null;
   return (
-    <aside className="plan-drawer" role="dialog" aria-label={strike ? "Strike package" : photoDraft ? "Satellite photo" : draft?.mode === "retarget" ? "New target" : draft ? "New mission" : "Find targets"}>
+    <aside className="plan-drawer" role="dialog" aria-label={strike ? "Strike package" : raidDraft ? "Attack ships" : photoDraft ? "Satellite photo" : draft?.mode === "retarget" ? "New target" : draft ? "New mission" : "Find targets"}>
       {planning ? (
         <>
           <StrikePlanner />
           <PhotoPlanner />
+          <BoatPlanner />
           <Planner />
         </>
       ) : <ReconPanel />}

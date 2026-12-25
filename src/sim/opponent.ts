@@ -26,6 +26,8 @@ import { upkeepTick } from "./opponent-supply";
 import { canLeave, supportOf } from "./politics";
 import { believedState } from "./repair";
 import { believedCut, postOf } from "./network";
+import { BOATS_SEEN, BOATS_UNKNOWN } from "./boats";
+import { raidTick } from "./opponent-boats";
 
 export const OPPONENT_RULES = {
   /** How often each country thinks, minutes. Countries take turns, one every five minutes. */
@@ -66,6 +68,8 @@ export interface Mind {
   baseS?: number;
   /** When it last sent a scout or satellite to each place (base id). */
   looked?: Readonly<Record<string, number>>;
+  /** When it last sent boats to attack ships. */
+  raidS?: number;
   /** When it last sent interceptors to an ally. */
   giftS?: number;
 }
@@ -104,6 +108,7 @@ export function opponentTick(w: World, t: number, sideOf: SideOf): World {
     world = standingOrders(world, iso, p, sideOf);
     world = upkeepTick(world, iso, side, sideOf, t);
     world = waveTick(world, iso, side, p, sideOf, t);
+    world = raidTick(world, iso, side, p, sideOf, t);
     world = scoutTick(world, iso, side, p, sideOf, t);
     world = airTick(world, iso, side, p, sideOf, t);
   });
@@ -166,6 +171,8 @@ export function wantedBases(w: World, iso: string, side: Side, p: Playbook, side
     const want = p.wants[(b.atSea ? "ships" : b.kind) as keyof Playbook["wants"]] ?? 0;
     if (want <= 0) continue;
     const contact = w.intel[side].contacts[`base:${b.id}`];
+    // Fast boats are gone before a strike arrives: helicopters, patrols and guns deal with them (boats.ts).
+    if (b.atSea && contact && (contact.name === BOATS_SEEN || contact.name === BOATS_UNKNOWN)) continue;
     if (b.atSea) { if (!contact || contact.goneS !== null || contact.destroyedS !== null || t - contact.seenS > R.shipFreshH * H) continue; }
     else if (b.built && !contact) continue;
     const why: string[] = [];

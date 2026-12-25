@@ -14,6 +14,8 @@
 import { EQUIPMENT_BY_ID } from "../data";
 import { MISSION_RULES, type Mission, type World } from "./missions";
 import { REPAIR_RULES, baseState } from "./repair";
+import { HIGH_RULES, highFlightOf, landingOf } from "./highflight";
+import { addNote } from "./recon";
 
 export const SORTIE_RULES = {
   /** Sorties per aircraft in 24 hours before the unit's crews need a long rest after each flight. */
@@ -46,7 +48,7 @@ export function isTired(w: World, unitId: string, t = w.timeS): boolean {
 export function groundTime(w: World, unitId: string, t = w.timeS): { hours: number; why: string | null } {
   const u = w.deployment.units[unitId];
   const slow = !!u && baseState(w, u.base, t).slowTurn;
-  const turn = MISSION_RULES.turnaroundH * (slow ? REPAIR_RULES.slowTurnFactor : 1);
+  const turn = MISSION_RULES.turnaroundH * (slow ? REPAIR_RULES.slowTurnFactor : 1) + (u && highFlightOf(u.equipment) ? HIGH_RULES.extraTurnH : 0);
   const rest = isTired(w, unitId, t) ? SORTIE_RULES.restH : 0;
   if (rest > turn) return { hours: rest, why: `its crews have flown about once per aircraft in 24 h and need ${SORTIE_RULES.restH} h of rest` };
   return { hours: turn, why: slow ? "the base's fuel store or workshops are damaged" : null };
@@ -55,15 +57,22 @@ export function groundTime(w: World, unitId: string, t = w.timeS): { hours: numb
 /** Flights that land during this tick: how long their aircraft stay on the ground. */
 export function landingTick(w: World, t: number, tickS: number): World {
   let missions: Record<string, Mission> | null = null;
+  let world = w;
   for (const m of Object.values(w.missions)) {
     if (m.kind === "missile" || m.oneWay || m.arriveS.length < 2) continue;
     const down = m.arriveS[m.arriveS.length - 1]!;
     if (down > t || down <= t - tickS || down <= m.leaveS[0]! || (m.lost && m.lost.s <= down)) continue;
-    const g = groundTime(w, m.unit, down);
+    let g = groundTime(w, m.unit, down);
+    // High-flying aircraft are hard to land: now and then one needs repairs afterwards.
+    const landing = landingOf(w, m);
+    if (landing?.hard && g.hours < HIGH_RULES.hardLandingH) {
+      g = { hours: HIGH_RULES.hardLandingH, why: "it hit the runway hard with a wing tip and is being repaired" };
+      world = addNote(world, m.side, t, `${m.name}: hard landing. A wing tip hit the runway; repairs take ${HIGH_RULES.hardLandingH} h. ${landing.why}`);
+    }
     const freeS = Math.round(down + g.hours * H);
-    if (freeS === m.freeS && !g.why) continue;
+    if (freeS === m.freeS && !g.why && !landing) continue;
     missions ??= { ...w.missions };
-    missions[m.id] = { ...m, freeS, ...(g.why ? { resting: g.why } : {}) };
+    missions[m.id] = { ...m, freeS, ...(g.why ? { resting: g.why } : {}), ...(landing ? { landing } : {}) };
   }
-  return missions ? { ...w, missions } : w;
+  return missions ? { ...world, missions } : world;
 }

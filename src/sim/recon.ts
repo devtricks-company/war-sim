@@ -14,13 +14,16 @@
  *   through cloud.
  * - Enemy air defence can shoot down reconnaissance aircraft and drones that fly within its range.
  *
+ * What the side does with these sensors (standing watches, checks of what one sensor heard, launches
+ * seen from space, checks of strike results) is in isr.ts.
+ *
  * Everything is worked out at fixed ticks of game time with rolls keyed by the seed, the tick and
  * the names of what is involved, so the result never depends on how the clock was stepped.
  * Chances and times are game rules in RECON_RULES; sensor ranges come from the catalogue.
  */
 import { EQUIPMENT_BY_ID, cloudChance, countryAt, type Equipment } from "../data";
 import { DEG, dcos, dsin, distanceM } from "./detmath";
-import { occupiedBases, progress, type DBase, type DUnit, type LatLon, type Side, type SideOf } from "./deployment";
+import { isFlotilla, occupiedBases, progress, type DBase, type DUnit, type LatLon, type Side, type SideOf } from "./deployment";
 import { missionAt, type Mission, type World } from "./missions";
 import { DECOY_RULES, decoyNear, decoysUp } from "./decoys";
 import { roll } from "./random";
@@ -29,6 +32,11 @@ import { jamFactor, jamReason } from "./defence";
 import { EW_RULES } from "./ew";
 import { WEASEL_RULES, fixText, htsFix, selfJamOf, weaselKit } from "./weasel";
 import { COVER_RULES, coverAt, decoysOf, movesOf } from "./cover";
+import { ISR_RULES, damageText } from "./isr";
+import { repairsSeen, type Repairs } from "./repair";
+import { HIGH_RULES, clearFor, dodgeOf, filmReadyS, fittedOn, heightKm, highEnough, samReachKm, type FilmFrame } from "./highflight";
+import { SEA_RULES, landSight, listeningOf, seaLook } from "./seapatrol";
+import { BOATS_SEEN, BOAT_RULES, isBoatGroup } from "./boats";
 
 export const RECON_RULES = {
   /** Sensors look, and air defence fires, at multiples of this many game seconds. */
@@ -87,6 +95,15 @@ const KM = 1000;
 // ------------------------------------------------------------------ belief
 
 export type Level = "suspected" | "located" | "identified";
+
+/** What was special about a sighting: seen firing from space, seen driving, or followed as it moved. */
+export type SeenHow = "launch" | "moving" | "followed";
+
+/** One step in how a contact became known. */
+export interface Sighted { s: number; by: string; level: Level; errorKm: number; how?: SeenHow }
+
+/** The damage a look at a base showed: when, by what, the share of the base hit, and the work left on each part. */
+export interface DamageSeen { s: number; by: string; share: number; repairs: Repairs }
 const LEVELS: readonly Level[] = ["suspected", "located", "identified"];
 
 export interface Contact {
@@ -126,6 +143,12 @@ export interface Contact {
    * at sea whose last ship was put out of action. It is no longer drawn on the map or offered as a target.
    */
   destroyedS: number | null;
+  /** How it became known, oldest first: the last few steps that added something. */
+  history?: readonly Sighted[];
+  /** For bases: the damage at the last look sharp enough to show it. */
+  damage?: DamageSeen;
+  /** For launchers: when a satellite last saw them fire. Launchers that fired often move on soon after. */
+  firedS?: number;
   /** Found out to be dummy launchers (then destroyedS is set too: nothing there to strike). */
   decoy?: true;
 }
@@ -140,6 +163,10 @@ export interface PhotoRequest {
   /** What happened on the last pass. */
   note: string;
   doneS: number | null;
+  /** Asked for by a standing watch (isr.ts), by its id. */
+  watch?: string;
+  /** Asked for to check the result of a strike on this base. */
+  check?: string;
 }
 
 export interface LogEntry { s: number; text: string }
@@ -174,8 +201,18 @@ export function sensorOf(e: Equipment | undefined): Sensor | null {
   return null;
 }
 
-type SatClass = "fine" | "radar" | "coarse";
-function satClass(e: Equipment): SatClass {
+/** What a flight looks at the ground with, listens or searches the air with: the reach of the sensor fitted for this flight when its type can swap them. */
+export function flightSensor(m: Mission): Sensor | null {
+  const s = sensorOf(EQUIPMENT_BY_ID.get(m.equipment));
+  const x = s ? fittedOn(m) : undefined;
+  return s && x ? { ...s, rangeKm: x.rangeKm.value } : s;
+}
+
+/** Whether a flight sends pictures of the ground as it takes them: with film on board it brings them home instead. */
+export const looksLive = (m: Mission): boolean => flightSensor(m)?.kind === "imaging" && fittedOn(m)?.id !== "film";
+
+export type SatClass = "fine" | "radar" | "coarse";
+export function satClass(e: Equipment): SatClass {
   if (e.kind !== "satellite") return "coarse";
   if (e.sensor === "radar") return "radar";
   return e.resolutionM.value <= 2 ? "fine" : "coarse";
@@ -198,8 +235,8 @@ export interface Target {
   pos: LatLon;
   /** Air defence radars are switched on: signals aircraft can hear them. */
   emits: boolean;
-  /** Can shoot at aircraft: range and chance per shot from the catalogue. */
-  sam: { rangeKm: number; pk: number; name: string } | null;
+  /** Can shoot at aircraft: range, ceiling and chance per shot from the catalogue. */
+  sam: { rangeKm: number; maxAltKm: number; pk: number; name: string } | null;
   /** A real base built before the war: its position is public. */
   publicSite: boolean;
   cls: GroupClass | null;
@@ -207,6 +244,8 @@ export interface Target {
   covered?: boolean;
   /** Dummy launchers. The other side does not know until a closer look or a strike tells. */
   decoy?: boolean;
+  /** Where it was one look earlier, when it has just moved (only when asked for). */
+  from?: LatLon;
 }
 
 export type GroupClass = "launcher" | "air-defence";
@@ -270,16 +309,19 @@ function sitePos(seed: number, unitId: string, g: number, k: number, b: DBase, c
   return out;
 }
 
-function samOf(e: Equipment | undefined): Target["sam"] {
+export function samOf(e: Equipment | undefined): Target["sam"] {
   if (e?.kind !== "air-defence") return null;
   const env = e.envelopes.find((v) => v.threat === "aircraft");
-  return env ? { rangeKm: env.rangeKm.value, pk: env.pk.value, name: e.name } : null;
+  return env ? { rangeKm: env.rangeKm.value, maxAltKm: e.maxAltitudeKm.value, pk: env.pk.value, name: e.name } : null;
 }
 
 const other = (s: Side): Side => (s === "A" ? "B" : "A");
 
-/** Everything of the side's enemies that can be found, where it really is at time t. Truth: never send this to the screen. */
-export function enemyTargets(w: World, side: Side, sideOf: SideOf, t: number): Target[] {
+/**
+ * Everything of the side's enemies that can be found, where it really is at time t. Truth: never send
+ * this to the screen. With `moves`, groups that moved since the look before say where they came from.
+ */
+export function enemyTargets(w: World, side: Side, sideOf: SideOf, t: number, moves = false): Target[] {
   const enemy = other(side);
   const d = w.deployment;
   const out: Target[] = [];
@@ -289,14 +331,20 @@ export function enemyTargets(w: World, side: Side, sideOf: SideOf, t: number): T
   };
   const cover = coverAt(w, t);
   // Which hiding place a group is in: the regular moves, plus the times its unit moved because it hides.
-  const siteOf = (unitId: string, g: number, cls: GroupClass) => siteIndex(w.seed, unitId, g, cls, t) + 100_000 * movesOf(w.seed, cover.get(unitId), unitId, g);
+  const siteOf = (unitId: string, g: number, cls: GroupClass, at = t, c = cover) => siteIndex(w.seed, unitId, g, cls, at) + 100_000 * movesOf(w.seed, c.get(unitId), unitId, g);
+  const before = t - RECON_RULES.tickS;
+  const coverBefore = moves ? coverAt(w, before) : null;
+  const cameFrom = (unitId: string, g: number, k: number, b: DBase, cls: GroupClass): { from?: LatLon } => {
+    const was = coverBefore ? siteOf(unitId, g, cls, before, coverBefore) : k;
+    return was === k ? {} : { from: sitePos(w.seed, unitId, g, was, b, cls) };
+  };
   const occupied = occupiedBases(d);
   for (const b of Object.values(d.bases)) {
     if (!isEnemy(b.country)) continue;
     if (b.atSea && !occupied.has(b.id)) continue; // a group whose last ship has left: nothing there
     out.push({
       id: `base:${b.id}`, kind: "base", country: b.country, baseId: b.id, unitId: null, equipment: null, count: 0,
-      name: b.name, pos: basePosition(b, t), emits: false, sam: null, publicSite: !b.built && !b.atSea, cls: null,
+      name: isBoatGroup(d, b.id) ? BOATS_SEEN : b.name, pos: basePosition(b, t), emits: false, sam: null, publicSite: !b.built && !b.atSea, cls: null,
     });
   }
   for (const u of Object.values(d.units)) {
@@ -317,7 +365,7 @@ export function enemyTargets(w: World, side: Side, sideOf: SideOf, t: number): T
         id, kind: "group", country: u.country, baseId: b.id, unitId: u.id, equipment: u.equipment, count,
         name: `${e?.name ?? u.equipment} ${cls === "launcher" ? "launchers" : "battery"}`,
         pos: sitePos(w.seed, u.id, g, k, b, cls), emits: on, sam: on ? samOf(e) : null, publicSite: false, cls,
-        ...(cover.get(u.id)?.covered ? { covered: true } : {}),
+        ...(cover.get(u.id)?.covered ? { covered: true } : {}), ...cameFrom(u.id, g, k, b, cls),
       });
     });
   }
@@ -330,11 +378,12 @@ export function enemyTargets(w: World, side: Side, sideOf: SideOf, t: number): T
       const b = u ? d.bases[u.base] : undefined;
       if (!u || !b || u.move || w.decoysHit?.[id]) continue;
       const count = Math.max(1, groupSizes(u, w.losses).find((n) => n > 0) ?? 1);
+      const k = siteOf(u.id, g, "launcher");
       out.push({
         id, kind: "group", country, baseId: b.id, unitId: u.id, equipment: u.equipment, count,
         name: `${EQUIPMENT_BY_ID.get(u.equipment)?.name ?? u.equipment} launchers`,
-        pos: sitePos(w.seed, u.id, g, siteOf(u.id, g, "launcher"), b, "launcher"), emits: false, sam: null, publicSite: false, cls: "launcher", decoy: true,
-        ...(cover.get(u.id)?.covered ? { covered: true } : {}),
+        pos: sitePos(w.seed, u.id, g, k, b, "launcher"), emits: false, sam: null, publicSite: false, cls: "launcher", decoy: true,
+        ...(cover.get(u.id)?.covered ? { covered: true } : {}), ...cameFrom(u.id, g, k, b, "launcher"),
       });
     }
   }
@@ -347,7 +396,8 @@ function baseContents(w: World, baseId: string): Contact["contents"] {
   for (const u of Object.values(w.deployment.units)) {
     if (u.base !== baseId || u.move || u.count < 1 || u.cls === "space") continue;
     if (groupClassOf(u) && !w.deployment.bases[baseId]?.atSea) continue;
-    list.push({ name: u.name, equipment: u.equipment, count: u.count });
+    // Nobody can tell from outside which flotilla a few small boats belong to.
+    list.push({ name: isFlotilla(u) ? eqName(u.equipment) : u.name, equipment: u.equipment, count: u.count });
   }
   return list;
 }
@@ -480,7 +530,7 @@ export function airborne(m: Mission, t: number): boolean {
 }
 
 /** A working copy of one side's intelligence, changed during a tick. */
-class Book {
+export class Book {
   contacts: Record<string, Contact>;
   log: LogEntry[];
   requests: PhotoRequest[];
@@ -507,44 +557,73 @@ export function addNote(w: World, side: Side, t: number, text: string): World {
   return { ...w, intel: { ...w.intel, [side]: book.done() } };
 }
 
-interface Sighting {
+export interface Sighting {
   level: Level;
   pos: LatLon;
   errorKm: number;
   by: string;
   byCountry?: string;
+  how?: SeenHow;
+  /** Too coarse to show damage at a base. */
+  coarse?: boolean;
+  /** Ships followed on radar since the last look: what is known about them still holds. */
+  tracked?: true;
+  /** What to call it while nobody knows what it is. */
+  unnamed?: string;
+  /** Seen on film: what was at a base, and its damage, when the picture was taken. */
+  asOf?: Pick<FilmFrame, "contents" | "damage">;
+}
+
+/** Adds a sighting to how a contact became known, unless it adds nothing (seen again, no better than before). */
+function withStep(old: Contact | undefined, x: Sighted, moved: boolean): readonly Sighted[] {
+  const list = old?.history ?? [];
+  const last = list.at(-1);
+  // Two aircraft that saw the same thing at the same moment are one step.
+  if (last && last.s === x.s && last.how === x.how && last.errorKm <= x.errorKm) return list;
+  if (last && !moved && !x.how && LEVELS.indexOf(x.level) <= LEVELS.indexOf(last.level) && last.errorKm <= x.errorKm) return list;
+  return [...list, x].slice(-ISR_RULES.historyLength);
 }
 
 const eqName = (id: string | null) => (id ? EQUIPMENT_BY_ID.get(id)?.name ?? id : "");
 
+/** The damage a sharp look at a base shows at time t. */
+const damageNow = (w: World, baseId: string, by: string, t: number): DamageSeen => ({ s: t, by, share: w.damage[baseId] ?? 0, repairs: repairsSeen(w, baseId, t) });
+
 /** Records a sighting. Returns "new", "updated" or null when nothing changed. */
-function see(book: Book, w: World, tg: Target, s: Sighting, t: number): "new" | "updated" {
+export function see(book: Book, w: World, tg: Target, s: Sighting, t: number): "new" | "updated" {
   const old = book.contacts[tg.id];
-  const moved = old ? distanceM(old, s.pos) > (old.errorKm + s.errorKm) * KM + 1000 : false;
+  const moved = old && !s.tracked ? distanceM(old, s.pos) > (old.errorKm + s.errorKm) * KM + 1000 : false;
   const keep = old && !moved && !old.goneS ? LEVELS.indexOf(old.level) : -1;
   const level = LEVELS[Math.max(keep, LEVELS.indexOf(s.level))]!;
   let name: string;
-  if (tg.kind === "base") name = tg.name;
+  if (tg.kind === "base") name = s.unnamed ?? tg.name;
   else if (level === "identified") name = `${tg.name} (${tg.count})`;
   else if (level === "located" && tg.emits) name = `${eqName(tg.equipment)} radar`;
+  else if (level === "located" && tg.cls === "launcher") name = tg.name;
   else name = tg.cls === "air-defence" ? "Possible air defence site" : "Possible launcher group";
-  const sharper = !old || moved || old.goneS !== null || s.errorKm <= old.errorKm;
+  const sharper = !old || moved || s.tracked || old.goneS !== null || s.errorKm <= old.errorKm;
   const c: Contact = {
     id: tg.id, kind: tg.kind, country: tg.country, name,
     equipment: level === "suspected" ? old?.equipment ?? null : tg.equipment,
     count: level === "identified" ? tg.count : old?.count ?? null,
     lat: sharper ? s.pos.lat : old!.lat, lon: sharper ? s.pos.lon : old!.lon, errorKm: sharper ? s.errorKm : old!.errorKm,
     firstS: old?.firstS ?? t, seenS: t, by: s.by, ...(s.byCountry ? { byCountry: s.byCountry } : {}), level,
-    contents: tg.kind === "base" && s.level === "identified" ? baseContents(w, tg.baseId) : old?.contents ?? null,
+    contents: tg.kind === "base" && s.level === "identified" ? (s.asOf ? s.asOf.contents : baseContents(w, tg.baseId)) : old?.contents ?? null,
     goneS: null, cls: tg.cls, struck: old?.struck ?? null, destroyedS: null,
+    history: withStep(old, { s: t, by: s.by, level: s.level, errorKm: s.errorKm, ...(s.how ? { how: s.how } : {}) }, moved || !!old?.goneS),
   };
+  const damage = s.asOf ? s.asOf.damage : tg.kind === "base" && s.level === "identified" && !s.coarse ? damageNow(w, tg.baseId, s.by, t) : null;
+  if (damage) c.damage = damage;
+  else if (old?.damage) c.damage = old.damage;
+  const firedS = s.how === "launch" ? t : old?.firedS;
+  if (firedS !== undefined) c.firedS = firedS;
   book.contacts[tg.id] = c;
   book.changed = true;
   return old ? "updated" : "new";
 }
 
 /** A position near the truth, off by up to errorKm, the same every time for this look. */
-function blur(seed: number, p: LatLon, errorKm: number, ...key: (string | number)[]): LatLon {
+export function blur(seed: number, p: LatLon, errorKm: number, ...key: (string | number)[]): LatLon {
   const r = errorKm * Math.sqrt(roll(seed, "blur-r", ...key));
   const a = roll(seed, "blur-a", ...key) * 2 * Math.PI;
   return { lat: p.lat + (r * dsin(a)) / 111.2, lon: p.lon + (r * dcos(a)) / (111.2 * dcos(p.lat * DEG)) };
@@ -554,18 +633,18 @@ function blur(seed: number, p: LatLon, errorKm: number, ...key: (string | number
  * Whether this flight or photo sees that a launcher group it just found is a dummy (one roll for each
  * flight or photo). If so, the contact is marked and leaves the map: there is nothing to strike.
  */
-function seenThrough(book: Book, w: World, tg: Target, looker: string, t: number, who: string | null): boolean {
-  if (!tg.decoy || roll(w.seed, "dummy", looker, tg.id) >= COVER_RULES.seeThrough) return false;
+function seenThrough(book: Book, w: World, tg: Target, looker: string, t: number, who: string | null, chance: number = COVER_RULES.seeThrough): boolean {
+  if (!tg.decoy || roll(w.seed, "dummy", looker, tg.id) >= chance) return false;
   book.contacts[tg.id] = { ...book.contacts[tg.id]!, name: "Dummy launchers", decoy: true, destroyedS: t };
   if (who) book.note(t, `${who} saw that launchers near ${baseName(w, tg)} are dummies. Taken off the map.`);
   return true;
 }
 
-/** A look at an area found nothing where we believed a group was: it has moved. */
-function checkGone(book: Book, targets: Target[], center: LatLon, radiusKm: number, t: number, by: string) {
+/** A look at an area found nothing where we believed a group was: it has moved. `clear` says whether the sensor sees a place at all. */
+function checkGone(book: Book, targets: Target[], center: LatLon, radiusKm: number, t: number, by: string, clear: (p: LatLon) => boolean = () => true) {
   for (const c of Object.values(book.contacts)) {
     if (c.kind !== "group" || c.goneS !== null || c.destroyedS !== null || c.seenS >= t) continue;
-    if (distanceM(c, center) > radiusKm * KM) continue;
+    if (distanceM(c, center) > radiusKm * KM || !clear(c)) continue;
     const tg = targets.find((x) => x.id === c.id);
     if (tg && distanceM(tg.pos, c) <= (c.errorKm + 1) * KM) continue;
     book.contacts[c.id] = { ...c, goneS: t };
@@ -573,51 +652,147 @@ function checkGone(book: Book, targets: Target[], center: LatLon, radiusKm: numb
   }
 }
 
-/** One look by an aircraft or drone. */
-function look(book: Book, w: World, m: Mission, t: number, targets: Target[]) {
+/**
+ * One look by an aircraft or drone. An aircraft with a film camera learns nothing now: what it
+ * photographed goes on `film`, by target, until the film is developed.
+ */
+function look(book: Book, w: World, m: Mission, t: number, targets: Target[], film: (f: FilmFrame) => void) {
   const e = EQUIPMENT_BY_ID.get(m.equipment);
-  const sensor = sensorOf(e);
-  if (!sensor || (sensor.kind !== "imaging" && sensor.kind !== "sigint")) return;
+  const sensor = flightSensor(m);
+  if (!e || !sensor || (sensor.kind !== "imaging" && sensor.kind !== "sigint") || !highEnough(m, t)) return;
   const pos = missionAt(m, t).position;
-  const by = e!.name;
+  const fitted = fittedOn(m);
+  // Receivers that fly along with the cameras or radar (the U-2's signals pods, the Triton's).
+  const hearsKm = listeningOf(m.equipment)?.rangeKm.value ?? 0;
+  const by = fitted ? `${e.name} (${fitted.short.toLowerCase()})` : e.name;
   for (const tg of targets) {
-    if (distanceM(pos, tg.pos) > sensor.rangeKm * KM) continue;
+    const d = distanceM(pos, tg.pos) / KM;
     if (sensor.kind === "sigint") {
-      const known = book.contacts[tg.id];
-      const fresh = known && known.goneS === null && known.seenS > t - H;
-      const fromBase = `${Math.round(distanceM(tg.pos, w.deployment.bases[tg.baseId] ?? tg.pos) / KM)} km from ${baseName(w, tg)}`;
-      const ew = e!.kind === "aircraft" ? e!.electronicWarfare : undefined;
-      if (weaselKit(m.equipment)) { hts(book, w, m, tg, t, by, fromBase); continue; }
-      if (tg.kind === "group" && tg.cls === "launcher") {
-        // A jamming aircraft's receivers also hear launcher crews' radios: a rough position only, worth a closer look by a drone.
-        if (!ew || known || tg.covered || tg.decoy || roll(w.seed, "radio", m.id, tg.id, t) >= EW_RULES.radioFind) continue;
-        see(book, w, tg, { level: "suspected", pos: blur(w.seed, tg.pos, EW_RULES.radioErrorKm, "radio", m.id, tg.id, t), errorKm: EW_RULES.radioErrorKm, by }, t);
-        book.note(t, `${by} (${m.id}) heard radio traffic like a missile launcher crew's about ${fromBase} (within ${EW_RULES.radioErrorKm} km). Send a drone to look.`);
-        continue;
-      }
-      if (!tg.emits) continue;
-      // Jamming aircraft fix radars more closely than signals aircraft, to aim anti-radar missiles.
-      const fixKm = ew ? ew.fixKm.value : RECON_RULES.sigintErrorKm;
-      if (fresh && distanceM(known, tg.pos) <= known.errorKm * KM && known.errorKm <= fixKm) continue;
-      const find = ew ? EW_RULES.listenFind : RECON_RULES.sigintFind;
-      if (roll(w.seed, "sigint", m.id, tg.id, t) >= find) continue;
-      const r = see(book, w, tg, { level: "located", pos: blur(w.seed, tg.pos, fixKm, m.id, tg.id, t), errorKm: fixKm, by }, t);
-      const danger = tg.sam ? ` It can fire at aircraft up to ${Math.round(tg.sam.rangeKm)} km away.` : "";
-      if (r === "new" || known?.goneS || (known && known.errorKm > fixKm)) book.note(t, `${by} (${m.id}) heard a ${eqName(tg.equipment)} radar ${fromBase} (within ${fixKm} km).${danger}`);
+      if (d <= sensor.rangeKm) hear(book, w, m, e, tg, t);
       continue;
     }
-    const cloud = isCloudy(w.seed, tg.pos.lat, tg.pos.lon, t);
-    const p = (tg.kind === "base" ? 1 : RECON_RULES.imagingFind) * (cloud ? RECON_RULES.imagingCloudFactor : 1);
+    if (hearsKm && d <= hearsKm && tg.kind === "group") hear(book, w, m, e, tg, t);
+    if (tg.from && fitted?.id !== "film" && follow(book, w, m, e, sensor.rangeKm, pos, tg, t)) continue;
+    if (d > sensor.rangeKm) continue;
+    // Sea patrol drones look at ships in their own way (seaLook), and at land by radar, or by camera from low down.
+    const sea = landSight(m, t, d);
+    if (sea && w.deployment.bases[tg.baseId]?.atSea) continue;
     const before = book.contacts[tg.id];
+    // Told roughly where to look by another sensor (a launch seen from space, a radio heard): it finds the group sooner.
+    const cued = isTip(before, t);
+    // Each of the sensors that can be swapped sees in its own way; others see worse under cloud.
+    const sight = sea ? (sea === "camera" ? SEA_RULES.lowFind : HIGH_RULES.find.radar) : fitted ? HIGH_RULES.find[fitted.id] * (clearFor(w, fitted.id, tg.pos, t) ? 1 : 0) : isCloudy(w.seed, tg.pos.lat, tg.pos.lon, t) ? RECON_RULES.imagingCloudFactor : 1;
+    const p = tg.kind === "base" ? Math.min(1, sight) : RECON_RULES.imagingFind * (cued ? ISR_RULES.cuedFind : 1) * sight;
     if (before?.decoy || roll(w.seed, "look", m.id, tg.id, t) >= p) continue;
     // Under cover: this flight either can make it out in this hiding place, or it cannot, however long it looks.
-    if (tg.covered && roll(w.seed, "cover", m.id, tg.id, tg.pos.lat.toFixed(3), tg.pos.lon.toFixed(3)) >= COVER_RULES.find) continue;
-    see(book, w, tg, { level: "identified", pos: tg.pos, errorKm: 0.2, by, byCountry: m.country }, t);
-    if (seenThrough(book, w, tg, m.id, t, `${by} (${m.id})`)) continue;
+    const through = Math.max(sea ? (sea === "camera" ? SEA_RULES.lowCover : HIGH_RULES.cover.radar) : fitted ? HIGH_RULES.cover[fitted.id] : COVER_RULES.find, cued ? ISR_RULES.cuedCover : 0);
+    if (tg.covered && roll(w.seed, "cover", m.id, tg.id, tg.pos.lat.toFixed(3), tg.pos.lon.toFixed(3)) >= through) continue;
+    if (fitted?.id === "film") {
+      const base = tg.kind === "base";
+      film({ s: t, tg, contents: base ? baseContents(w, tg.baseId) : null, damage: base ? damageNow(w, tg.baseId, by, t) : null });
+      continue;
+    }
+    see(book, w, tg, { level: "identified", pos: tg.pos, errorKm: 0.2, by: sea ? `${e.name} (${sea})` : by, byCountry: m.country }, t);
+    if (seenThrough(book, w, tg, sea === "camera" ? `${m.id}-low` : m.id, t, `${e.name} (${m.id})`, sea ? (sea === "camera" ? SEA_RULES.lowDummy : HIGH_RULES.dummy.radar) : fitted ? HIGH_RULES.dummy[fitted.id] : COVER_RULES.seeThrough)) continue;
     const news = describeNews(w, tg, before, book.contacts[tg.id]!);
-    if (news) book.note(t, `${by} (${m.id}) ${news}`);
+    if (news) book.note(t, `${e.name} (${m.id}) ${news}`);
   }
-  if (sensor.kind === "imaging") checkGone(book, targets, pos, sensor.rangeKm, t, by);
+  if (sensor.kind === "imaging" && fitted?.id !== "film") checkGone(book, targets, pos, sensor.rangeKm, t, e.name, fitted ? (p) => clearFor(w, fitted.id, p, t) : undefined);
+}
+
+/** One look by an aircraft's signals receivers at something in their reach: the radars of air defence, and for some the radios of launcher crews. */
+function hear(book: Book, w: World, m: Mission, e: Equipment, tg: Target, t: number) {
+  const by = e.name;
+  const known = book.contacts[tg.id];
+  const fresh = known && known.goneS === null && known.seenS > t - H;
+  const fromBase = `${Math.round(distanceM(tg.pos, w.deployment.bases[tg.baseId] ?? tg.pos) / KM)} km from ${baseName(w, tg)}`;
+  const ew = e.kind === "aircraft" ? e.electronicWarfare : undefined;
+  if (weaselKit(m.equipment)) { hts(book, w, m, tg, t, by, fromBase); return; }
+  if (tg.kind === "group" && tg.cls === "launcher") {
+    // The receivers of jamming aircraft, the U-2 and the Triton also hear launcher crews' radios: a rough position only, worth a closer look by a drone.
+    const radios = !!ew || !!listeningOf(m.equipment);
+    if (!radios || known || tg.covered || tg.decoy || roll(w.seed, "radio", m.id, tg.id, t) >= EW_RULES.radioFind) return;
+    see(book, w, tg, { level: "suspected", pos: blur(w.seed, tg.pos, EW_RULES.radioErrorKm, "radio", m.id, tg.id, t), errorKm: EW_RULES.radioErrorKm, by }, t);
+    book.note(t, `${by} (${m.id}) heard radio traffic like a missile launcher crew's about ${fromBase} (within ${EW_RULES.radioErrorKm} km). Send a drone to look.`);
+    return;
+  }
+  if (!tg.emits) return;
+  // Jamming aircraft fix radars more closely than signals aircraft, to aim anti-radar missiles.
+  const fixKm = ew ? ew.fixKm.value : RECON_RULES.sigintErrorKm;
+  if (fresh && distanceM(known, tg.pos) <= known.errorKm * KM && known.errorKm <= fixKm) return;
+  const find = ew ? EW_RULES.listenFind : RECON_RULES.sigintFind;
+  if (roll(w.seed, "sigint", m.id, tg.id, t) >= find) return;
+  const r = see(book, w, tg, { level: "located", pos: blur(w.seed, tg.pos, fixKm, m.id, tg.id, t), errorKm: fixKm, by }, t);
+  const danger = tg.sam ? ` It can fire at aircraft up to ${Math.round(tg.sam.rangeKm)} km away.` : "";
+  if (r === "new" || known?.goneS || (known && known.errorKm > fixKm)) book.note(t, `${by} (${m.id}) heard a ${eqName(tg.equipment)} radar ${fromBase} (within ${fixKm} km).${danger}`);
+}
+
+const list = (xs: readonly string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+
+/** The film of a flight is developed: what was on it counts from when it was taken, unless something newer is known. */
+function develop(book: Book, w: World, m: Mission, t: number) {
+  const e = EQUIPMENT_BY_ID.get(m.equipment)!;
+  const by = `${e.name} (film)`;
+  const frames = Object.values(m.film ?? {}).sort((a, b) => a.s - b.s || a.tg.id.localeCompare(b.tg.id));
+  const bases: string[] = [];
+  let groups = 0, dummies = 0;
+  for (const f of frames) {
+    const old = book.contacts[f.tg.id];
+    const newer = !!old && Math.max(old.seenS, old.goneS ?? 0, old.destroyedS ?? 0) >= f.s;
+    if (!newer) see(book, w, f.tg, { level: "identified", pos: f.tg.pos, errorKm: 0.2, by, byCountry: m.country, asOf: f }, f.s);
+    // A dummy stays a dummy, wherever it has been moved since.
+    if (f.tg.decoy && !old?.decoy) { if (seenThrough(book, w, f.tg, m.id, t, null, HIGH_RULES.dummy.film)) dummies++; continue; }
+    if (newer) continue;
+    if (f.tg.kind === "base") bases.push(`${f.tg.name}${f.damage?.share ? ` (${Math.round(f.damage.share * 100)}% hit)` : ""}`);
+    else groups++;
+  }
+  const found = [
+    ...(bases.length ? [`what stood at ${list(bases)}`] : []),
+    ...(groups ? [`${groups} launcher or air defence ${groups === 1 ? "group" : "groups"} (most will have moved since)`] : []),
+    ...(dummies ? [`${dummies} dummy launcher ${dummies === 1 ? "group" : "groups"}, taken off the map`] : []),
+  ];
+  const span = frames.length ? ` taken ${clockText(frames[0]!.s)} to ${clockText(frames.at(-1)!.s)}` : "";
+  book.note(t, `The film of ${e.name} (${m.id})${span} is developed. ${found.length ? `It shows ${list(found)}.` : "Nothing new on it."}`);
+}
+
+/** A fresh, rough fix of a hidden launcher group, worth a closer look: heard on the radio, seen firing from space, or seen driving. */
+export function isTip(c: Contact | undefined, t: number): boolean {
+  return !!c && c.kind === "group" && c.cls === "launcher" && c.goneS === null && c.destroyedS === null && c.errorKm > 1 && t - c.seenS <= ISR_RULES.tipMin * 60;
+}
+
+/**
+ * A group has just moved. A drone or spy plane that had it in sight may follow it to its new place,
+ * more surely with a radar that sees moving vehicles. Such a radar can also notice a group it did not
+ * know of while it drives. Returns whether it did either.
+ */
+function follow(book: Book, w: World, m: Mission, e: Equipment, rangeKm: number, pos: LatLon, tg: Target, t: number): boolean {
+  const from = tg.from!;
+  const c = book.contacts[tg.id];
+  if (c?.decoy) return false;
+  // Another aircraft of the side has just followed it.
+  if (c && c.seenS === t && c.goneS === null && c.errorKm <= 1 && distanceM(c, tg.pos) <= (c.errorKm + 1) * KM) return true;
+  const fitted = fittedOn(m);
+  // An aircraft that swaps its sensors follows vehicles by radar only when the radar is the one on board.
+  const radar = (e.kind === "drone" || e.kind === "aircraft") && !!e.movingTargetRadar && (!fitted || fitted.id === "radar");
+  const at = `near ${baseName(w, tg)}`;
+  const inSight = !!c && c.goneS === null && c.destroyedS === null && c.errorKm <= 1 && t - c.seenS <= ISR_RULES.followFreshMin * 60
+    && distanceM(c, from) <= (c.errorKm + 1) * KM && distanceM(pos, from) <= rangeKm * KM;
+  if (inSight) {
+    if (distanceM(pos, tg.pos) > (rangeKm + ISR_RULES.followKm) * KM) return false;
+    // A sea patrol drone sees through cloud by radar; low down, its camera keeps hold of what it has in view.
+    const sea = landSight(m, t, distanceM(pos, from) / KM);
+    const p = radar || sea === "camera" ? ISR_RULES.followRadar : sea ? ISR_RULES.followCamera : ISR_RULES.followCamera * (isCloudy(w.seed, from.lat, from.lon, t) ? (fitted ? 0 : RECON_RULES.imagingCloudFactor) : 1);
+    if (roll(w.seed, "follow", m.id, tg.id, t) >= p) return false;
+    see(book, w, tg, { level: c.level, pos: tg.pos, errorKm: 0.2, by: e.name, byCountry: m.country, how: "followed" }, t);
+    book.note(t, `${e.name} (${m.id}) followed ${c.name} ${at} ${Math.max(1, Math.round(distanceM(from, tg.pos) / KM))} km to a new place.`);
+    return true;
+  }
+  if (!radar || Math.min(distanceM(pos, from), distanceM(pos, tg.pos)) > rangeKm * KM || roll(w.seed, "moving", m.id, tg.id, t) >= ISR_RULES.noticeMoving) return false;
+  const errorKm = ISR_RULES.movingErrorKm;
+  const r = see(book, w, tg, { level: "suspected", pos: blur(w.seed, tg.pos, errorKm, "moving", m.id, tg.id, t), errorKm, by: e.name, byCountry: m.country, how: "moving" }, t);
+  const what = tg.cls === "air-defence" ? "an air defence battery" : "missile launchers";
+  if (r === "new" || c?.goneS || (c && t - c.seenS > H)) book.note(t, `${e.name} (${m.id}) saw vehicles driving ${at} on its radar, perhaps ${what}.`);
+  return true;
 }
 
 /**
@@ -655,6 +830,8 @@ function hts(book: Book, w: World, m: Mission, tg: Target, t: number, by: string
 /** What is worth telling the player about a sighting: a first look inside a base, or a group found (or found again after it moved). */
 function describeNews(w: World, tg: Target, before: Contact | undefined, after: Contact): string | null {
   if (tg.kind === "base") {
+    // Struck since the last look: how bad it is now.
+    if (after.damage && after.damage.share !== (before?.damage?.share ?? 0)) return `checked the damage at ${tg.name}: ${damageText(after.damage)}`;
     if (before?.contents) return null;
     const list = after.contents ?? [];
     return list.length
@@ -666,10 +843,12 @@ function describeNews(w: World, tg: Target, before: Contact | undefined, after: 
   return `found ${tg.count} ${tg.name.replace(/ (launchers|battery)$/, (x) => x)} ${km} km from ${baseName(w, tg)}${before?.goneS ? " (it had moved)" : ""}.`;
 }
 
-export function baseName(w: World, tg: Target): string {
-  const b = w.deployment.bases[tg.baseId];
-  return b ? b.name.replace(/ \(.*\)$/, "") : tg.baseId;
+/** A base's name without what stands in brackets behind it. */
+export function baseNameOf(w: World, baseId: string): string {
+  return w.deployment.bases[baseId]?.name.replace(/ \(.*\)$/, "") ?? baseId;
 }
+
+export const baseName = (w: World, tg: Target): string => baseNameOf(w, tg.baseId);
 
 /** Satellite passes in this tick: takes the queued photos it can. */
 function passes(book: Book, w: World, side: Side, sideOf: SideOf, t: number, targets: () => Target[]) {
@@ -680,36 +859,47 @@ function passes(book: Book, w: World, side: Side, sideOf: SideOf, t: number, tar
     if (e.kind !== "satellite") continue;
     const cls = satClass(e);
     let frames = RECON_RULES.framesPerPass;
-    book.requests = book.requests.map((r) => {
-      if (r.unit !== u.id || r.state !== "waiting" || frames <= 0) return r;
+    // Photos somebody asked for come first, then checks of strikes, then the standing watches.
+    const rank = (r: PhotoRequest) => (r.watch ? 2 : r.check ? 1 : 0);
+    const queue = book.requests.filter((r) => r.unit === u.id && r.state === "waiting").sort((a, b) => rank(a) - rank(b));
+    const taken = new Map<string, PhotoRequest>();
+    for (const r of queue) if (frames > 0) taken.set(r.id, shoot(r));
+    book.requests = book.requests.map((r) => taken.get(r.id) ?? r);
+    function shoot(r: PhotoRequest): PhotoRequest {
+      if (e.kind !== "satellite") return r;
       if (e.blockedByCloud && !isDaylight(t, r.point.lon)) {
         return { ...r, note: `Night at the point on the ${clockText(t)} pass. Waiting for a daylight pass.` };
       }
       frames--;
       if (e.blockedByCloud && isCloudy(w.seed, r.point.lat, r.point.lon, t)) {
-        book.note(t, `${e.name} photo spoiled by cloud (${clockText(t)}). It will try again on the next pass.`);
+        if (!r.watch) book.note(t, `${e.name} photo${r.check ? ` to check the damage at ${baseNameOf(w, r.check)}` : ""} spoiled by cloud (${clockText(t)}). It will try again on the next pass.`);
         return { ...r, note: `Cloud over the point on the ${clockText(t)} pass. Trying again on the next pass.` };
       }
       const radius = RECON_RULES.satFrameKm[cls];
       const all = targets();
       const found: string[] = [];
+      // For a standing watch only what was not known before is news.
+      let news = false;
       for (const tg of all) {
         if (distanceM(r.point, tg.pos) > radius * KM) continue;
+        const old = book.contacts[tg.id];
         if (book.contacts[tg.id]?.decoy) continue;
         if (tg.kind === "group" && roll(w.seed, "sat", r.id, tg.id, t) >= RECON_RULES.satFind[cls] * (tg.covered ? COVER_RULES.find : 1)) continue;
         const coarse = cls === "coarse" && tg.kind === "group";
         const res = see(book, w, tg, coarse
           ? { level: "suspected", pos: blur(w.seed, tg.pos, RECON_RULES.coarseErrorKm, r.id, tg.id), errorKm: RECON_RULES.coarseErrorKm, by: e.name }
-          : { level: "identified", pos: tg.pos, errorKm: 0.2, by: e.name, byCountry: u.country }, t);
+          : { level: "identified", pos: tg.pos, errorKm: 0.2, by: e.name, byCountry: u.country, ...(cls === "coarse" ? { coarse: true } : {}) }, t);
         const c = book.contacts[tg.id]!;
-        if (!coarse && seenThrough(book, w, tg, r.id, t, null)) { found.push("dummy launchers, not real ones"); continue; }
-        found.push(tg.kind === "base" ? `${c.name} (${c.contents?.length ? c.contents.map((x) => `${x.count} × ${eqName(x.equipment)}`).join(", ") : "nothing in the open"})` : `${c.name}${res === "new" ? ", new" : ""}`);
+        if (!coarse && seenThrough(book, w, tg, r.id, t, null)) { found.push("dummy launchers, not real ones"); news = true; continue; }
+        const hit = c.damage && c.damage.s === t && c.damage.share > 0 ? `; damage: ${damageText(c.damage)}` : "";
+        news ||= tg.kind === "base" ? !old?.contents || (!!hit && old.damage?.share !== c.damage!.share) : res === "new" || old!.goneS !== null || old!.level !== c.level || distanceM(old!, c) > (old!.errorKm + 1) * KM;
+        found.push(tg.kind === "base" ? `${c.name} (${c.contents?.length ? c.contents.map((x) => `${x.count} × ${eqName(x.equipment)}`).join(", ") : "nothing in the open"}${hit})` : `${c.name}${res === "new" ? ", new" : ""}`);
       }
       checkGone(book, all, r.point, radius, t, e.name);
       const text = found.length ? `Photo taken ${clockText(t)}: ${found.join(", ")}.` : `Photo taken ${clockText(t)}: nothing found within ${radius} km.`;
-      book.note(t, `${e.name}: ${text}`);
+      if (!r.watch || news) book.note(t, `${e.name}: ${text}`);
       return { ...r, state: "done" as const, doneS: t, note: text };
-    });
+    }
   }
 }
 
@@ -746,7 +936,7 @@ export function watchLaunches(w: World, t: number, sideOf: SideOf): World {
     for (const g of groups) {
       if (sideOfBase(g) !== other(side)) continue;
       const pos = basePosition(g, t);
-      const near = own.map((b) => ({ b, km: distanceM(b, pos) / KM })).filter((x) => x.km <= RECON_RULES.coastWatchKm).sort((x, y) => x.km - y.km)[0];
+      const near = own.map((b) => ({ b, km: distanceM(b, pos) / KM })).filter((x) => x.km <= (isBoatGroup(w.deployment, g.id) ? BOAT_RULES.coastWatchKm : RECON_RULES.coastWatchKm)).sort((x, y) => x.km - y.km)[0];
       const from = seen.get(g.id);
       if (!near && !from) continue;
       targets ??= new Map(enemyTargets(world, side, sideOf, t).map((x) => [x.id, x]));
@@ -754,9 +944,11 @@ export function watchLaunches(w: World, t: number, sideOf: SideOf): World {
       if (!tg) continue; // no ship left there
       const old = book.contacts[tg.id];
       const errorKm = RECON_RULES.seaErrorKm;
+      // Something with a closer look has them in sight: nothing new.
+      if (old && old.goneS === null && old.errorKm < errorKm && t - old.seenS <= SEA_RULES.trackMin * 60) continue;
       see(book, w, tg, { level: "located", pos: blur(w.seed, pos, errorKm, "sea", side, g.id, t), errorKm, by: near ? "Coast watch" : "Radar" }, t);
       if (!old || t - old.seenS > 12 * H) {
-        book.note(t, near ? `Coast watch saw ${g.name} ${Math.round(near.km)} km from ${near.b.name}.` : `Radar followed ${eqName(from!.equipment)} back to ${g.name} at sea.`);
+        book.note(t, near ? `Coast watch saw ${tg.name} ${Math.round(near.km)} km from ${near.b.name}.` : `Radar followed ${eqName(from!.equipment)} back to ${tg.name} at sea.`);
       }
     }
     if (book.changed) world = { ...world, intel: { ...world.intel, [side]: book.done() } };
@@ -778,16 +970,18 @@ function shots(w: World, side: Side, t: number, targets: Target[]): Shot[] {
     if (!e || (e.kind !== "aircraft" && e.kind !== "drone")) continue;
     const pos = missionAt(m, t).position;
     const sig = RECON_RULES.signatureFactor[e.signature];
+    const height = heightKm(m, t);
+    const dodge = dodgeOf(m, height);
     for (const tg of targets) {
-      if (!tg.sam || distanceM(pos, tg.pos) > tg.sam.rangeKm * KM) continue;
+      if (!tg.sam || distanceM(pos, tg.pos) >= samReachKm(tg.sam, height) * KM) continue;
       const jam = jamFactor(w, m, pos, t);
       const lured = decoyNear(lures, tg.pos, tg.sam.rangeKm) ? DECOY_RULES.vsAircraft : 1;
-      const p = tg.sam.pk * sig * RECON_RULES.engageShare * jam * lured;
+      const p = tg.sam.pk * sig * RECON_RULES.engageShare * jam * lured * dodge;
       const r = roll(w.seed, "shot", m.id, tg.id, t);
       if (r >= p) continue;
       out.push({
         missionId: m.id, target: tg,
-        why: `Shot down by ${tg.sam.name} near ${baseName(w, tg)} at ${clockText(t)}. Chance ${pct(tg.sam.pk)} per missile × ${pct(sig)} for a ${e.signature} radar signature × ${pct(RECON_RULES.engageShare)} that a shot is taken${jam < 1 ? ` × ${pct(jam)} for ${jamReason(w, m, pos, t)}` : ""}${lured < 1 ? ` × ${pct(lured)} for the decoys it was also tracking` : ""} = ${pct(p)}. Roll ${Math.round(r * 100)}: hit.`,
+        why: `Shot down by ${tg.sam.name} near ${baseName(w, tg)} at ${clockText(t)}. Chance ${pct(tg.sam.pk)} per missile × ${pct(sig)} for a ${e.signature} radar signature × ${pct(RECON_RULES.engageShare)} that a shot is taken${jam < 1 ? ` × ${pct(jam)} for ${jamReason(w, m, pos, t)}` : ""}${lured < 1 ? ` × ${pct(lured)} for the decoys it was also tracking` : ""}${dodge > 1 ? ` × ${pct(dodge)} because it cannot dodge at ${height!.toFixed(1)} km, a few knots from its stall` : ""} = ${pct(p)}. Roll ${Math.round(r * 100)}: hit.`,
       });
       break;
     }
@@ -805,13 +999,25 @@ export function intelTick(w: World, t: number, sideOf: SideOf): World {
     const sats = satellitesOf(world, side, sideOf).some((u) => satellitePasses(world, u.id, t - RECON_RULES.tickS, 1)[0] === t)
       && world.intel[side].requests.some((r) => r.state === "waiting");
     const reconUp = t % (RECON_RULES.engageEveryMin * 60) === 0 && Object.values(world.missions).some((m) => m.side === side && m.kind === "flight" && airborne(m, t));
-    if (!platforms.length && !sats && !reconUp) continue;
+    // Film of flights that landed long enough ago.
+    const films = Object.values(world.missions).filter((m) => m.side === side && m.film && t >= (filmReadyS(m) ?? Infinity));
+    if (!platforms.length && !sats && !reconUp && !films.length) continue;
     let cache: Target[] | null = null;
-    const targets = () => (cache ??= enemyTargets(world, side, sideOf, t));
+    const targets = () => (cache ??= enemyTargets(world, side, sideOf, t, platforms.length > 0));
     const book = new Book(world.intel[side]);
-    for (const m of platforms) look(book, world, m, t, targets());
-    if (sats) passes(book, world, side, sideOf, t, targets);
     let missions = world.missions;
+    for (const m of platforms) {
+      const shot: Record<string, FilmFrame> = {};
+      look(book, world, m, t, targets(), (f) => { shot[f.tg.id] = f; });
+      seaLook(book, world, m, t, targets());
+      if (Object.keys(shot).length || (!m.film && fittedOn(m)?.id === "film")) missions = { ...missions, [m.id]: { ...m, film: { ...m.film, ...shot } } };
+    }
+    if (sats) passes(book, world, side, sideOf, t, targets);
+    for (const m of films) {
+      develop(book, world, m, t);
+      const { film: _film, ...rest } = missions[m.id]!;
+      missions = { ...missions, [m.id]: { ...rest, filmDone: t } };
+    }
     let units = world.deployment.units;
     let enemyBook: Book | null = null;
     if (reconUp) {
@@ -829,9 +1035,10 @@ export function intelTick(w: World, t: number, sideOf: SideOf): World {
           if (u) units = { ...units, [u.id]: { ...u, count: Math.max(0, u.count - 1) } };
           book.note(t, `${m.name}: one ${e?.name ?? "aircraft"} lost. ${s.why}`);
         } else {
-          missions = { ...missions, [m.id]: { ...m, lost: { s: t, pos, why: s.why }, freeS: t } };
+          const { film, ...rest } = m;
+          missions = { ...missions, [m.id]: { ...rest, lost: { s: t, pos, why: s.why }, freeS: t } };
           if (u) units = { ...units, [u.id]: { ...u, count: Math.max(0, u.count - m.count) } };
-          book.note(t, `${m.name} lost. ${s.why}`);
+          book.note(t, `${m.name} lost${film ? ", and its film with it" : ""}. ${s.why}`);
         }
         // Firing gives the battery away, roughly.
         if (!book.contacts[s.target.id] || book.contacts[s.target.id]!.goneS !== null) {
@@ -864,17 +1071,19 @@ export function knownEnemyBases(w: World, side: Side, sideOf: SideOf): KnownBase
     if (!c || sideOf(c.mapId) !== other(side)) continue;
     const contact = intel.contacts[`base:${b.id}`] ?? null;
     if (!b.built && !b.atSea) out.push({ baseId: b.id, contact });
-    else if (contact && contact.destroyedS === null) out.push({ baseId: b.id, contact }); // a group of ships we sank is gone
+    else if (contact && contact.destroyedS === null && contact.goneS === null) out.push({ baseId: b.id, contact }); // a group of ships we sank is gone
   }
   return out;
 }
 
 /** Chance a hidden group is still where it was seen, from how long ago that was. Groups move every relocateH hours at random moments. */
 export function stillThere(c: Contact, t: number): number {
-  if (c.destroyedS !== null) return 0;
+  if (c.destroyedS !== null || c.goneS !== null) return 0;
   if (c.kind === "base") return 1;
-  if (c.goneS !== null) return 0;
-  return Math.max(0, 1 - (t - c.seenS) / (RECON_RULES.relocateH[c.cls ?? "launcher"] * H));
+  // Seen firing, and not seen again since launchers that hide would have moved on.
+  const moveOnS = c.firedS === undefined ? null : c.firedS + COVER_RULES.backMin * 60;
+  const scoot = moveOnS !== null && t >= moveOnS && c.seenS < moveOnS ? ISR_RULES.scootStay : 1;
+  return scoot * Math.max(0, 1 - (t - c.seenS) / (RECON_RULES.relocateH[c.cls ?? "launcher"] * H));
 }
 
 /** Something of the enemy's in the air that a radar sees now: what it is, how many fly together, and where it is heading. */
@@ -931,20 +1140,21 @@ export function knownDanger(w: World, side: Side, m: Mission, fromS = m.leaveS[0
   const e = EQUIPMENT_BY_ID.get(m.equipment);
   if (!e || (e.kind !== "aircraft" && e.kind !== "drone") || m.kind !== "flight") return { risk: 0, threats: [] };
   const sig = RECON_RULES.signatureFactor[e.signature];
-  const sams: { c: Contact; rangeKm: number; p: number; name: string }[] = [];
+  const sams: { c: Contact; sam: NonNullable<Target["sam"]>; p: number; name: string }[] = [];
   for (const c of Object.values(w.intel[side].contacts)) {
     if (c.kind !== "group" || c.goneS !== null || c.destroyedS !== null || !c.equipment) continue;
     const s = samOf(EQUIPMENT_BY_ID.get(c.equipment));
-    if (s) sams.push({ c, rangeKm: s.rangeKm, p: s.pk * sig * RECON_RULES.engageShare * selfJamOf(m) * stillThere(c, w.timeS), name: s.name });
+    if (s) sams.push({ c, sam: s, p: s.pk * sig * RECON_RULES.engageShare * selfJamOf(m) * stillThere(c, w.timeS), name: s.name });
   }
   let survive = 1;
   const names = new Set<string>();
   const every = RECON_RULES.engageEveryMin * 60;
   for (let t = Math.ceil(Math.max(m.leaveS[0]!, fromS) / every) * every; t < m.arriveS[m.arriveS.length - 1]!; t += every) {
     const pos = missionAt(m, t).position;
+    const height = heightKm(m, t);
     for (const s of sams) {
-      if (distanceM(pos, s.c) > s.rangeKm * KM) continue;
-      survive *= 1 - s.p;
+      if (distanceM(pos, s.c) >= samReachKm(s.sam, height) * KM) continue;
+      survive *= 1 - Math.min(1, s.p * dodgeOf(m, height));
       names.add(s.name);
     }
   }

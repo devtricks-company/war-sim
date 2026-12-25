@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, FORCES, ISO3_TO_NUMERIC, PHOTOS, isControlled, loadsFor, type Equipment, type Sourced, type WarSetup } from "../data";
-import { DECOY_RULES, EW_RULES, MISSION_RULES, WEASEL_RULES, airPicture, carriesAircraft, gameChanceNote, harmsLeft, missionAt, retargetable, unitsAt, type Contact, type DUnit, type Mission } from "../sim";
+import { DECOY_RULES, EW_RULES, MISSION_RULES, WEASEL_RULES, airPicture, carriesAircraft, gameChanceNote, harmsLeft, isFlotilla, missionAt, raidOf, retargetable, unitsAt, type Contact, type DUnit, type Mission } from "../sim";
 import { shipSail } from "./BasePanel";
 import { formatClock, formatDuration } from "./deployView";
 import { equipmentIcon } from "../render";
@@ -12,16 +12,29 @@ import { intelSideOf, ownTarget, sidesOf, useUi } from "./store";
 import { MissionCancel } from "./CancelStrike";
 import { photoFromBase } from "./baseView";
 import { PhotoCredit } from "./PhotoCredit";
+import { HighFlightRows, HighFlightSpecs } from "./HighFlight";
+import { AttackShips, HelicopterLine, RaidBlock, ShipSpecs } from "./Boats";
+import { SeaPatrolRows, SeaPatrolSpecs } from "./SeaPatrol";
 
 /**
  * Orders for one of your ships, right in its drawer: sail it on its own, sail its whole group, or
  * send it to join another group or a port.
  */
 function ShipOrders({ u }: { u: DUnit }) {
-  const { deployment: d, setup, startSailShip, startSail, startMove, sailingUnitId, sailingBaseId, movingUnitId } = useUi();
+  const { deployment: d, world, setup, startSailShip, startSail, startMove, sailingUnitId, sailingBaseId, movingUnitId } = useUi();
   if (u.cls !== "ship" || u.move || !isControlled(setup, u.mapId)) return null;
   const b = d.bases[u.base];
   if (!b) return null;
+  const raid = raidOf(world, u.id);
+  if (raid) return <RaidBlock r={raid} />;
+  if (isFlotilla(u)) {
+    return (
+      <div className="row spec-orders">
+        <AttackShips u={u} />
+        <button onClick={() => startMove(u.id)} title="Then click a port on the map">{movingUnitId === u.id ? "Click a port" : "Move to another port…"}</button>
+      </div>
+    );
+  }
   if (b.move) return <p className="hint">Sailing with {b.name}: arrives {formatClock(b.move.arriveS)}.</p>;
   const here = unitsAt(d, b.id).here;
   const others = here.length > 1;
@@ -35,6 +48,7 @@ function ShipOrders({ u }: { u: DUnit }) {
         <button className="primary" onClick={sail.onClick} disabled={sail.disabled} title={sail.title}>{sail.label}</button>
         {b.atSea && others && <button onClick={() => startSail(b.id)} disabled={notReady}>{sailingBaseId === b.id ? "Click the sea" : "Sail whole group…"}</button>}
         {!carriesAircraft(u) && <button onClick={() => startMove(u.id)} title="Then click a group at sea or a port on the map">{movingUnitId === u.id ? "Click a group or port" : "Join a group or port…"}</button>}
+        {!b.atSea && <AttackShips u={u} />}
       </div>
     </>
   );
@@ -47,18 +61,18 @@ const FIELDS: [string, string][] = [
   ["maxSpeedKmh", "Top speed, km/h"], ["cruiseSpeedKmh", "Cruise speed, km/h"], ["speedKmh", "Speed near target, km/h"],
   ["maxSpeedKn", "Top speed, knots"], ["combatRadiusKm", "Combat radius, km"], ["rangeKm", "Range, km"],
   ["enduranceH", "Endurance, hours"], ["airRefuel", "Refuels in the air"], ["fuelOffloadKg", "Fuel it can give, kg"], ["payloadKg", "Cargo it carries, kg"],
-  ["sensorRangeKm", "Sees out to, km"], ["radarRangeKm", "Radar range, km"], ["maxAltitudeKm", "Highest intercept, km"],
+  ["sensorRangeKm", "Sees out to, km"], ["movingTargetRadar", "Follows moving vehicles"], ["radarRangeKm", "Radar range, km"], ["maxAltitudeKm", "Highest intercept, km"],
   ["warheadKg", "Warhead, kg"], ["weightKg", "Weight, kg"], ["cepM", "Accuracy (half land within), m"], ["guidance", "Guidance"],
   ["jammable", "Can be jammed"], ["manoeuvring", "Manoeuvres to dodge"], ["inFlightUpdate", "New target in flight"],
   ["launchersPerBattery", "Launchers per battery"], ["interceptorsPerLauncher", "Interceptors per launcher"],
   ["reloadMin", "Reload, minutes"], ["interceptorCostUsd", "Cost per interceptor, US$"],
-  ["missileCells", "Missile cells"], ["aircraft", "Aircraft on board"],
+  ["missileCells", "Missile cells or launchers"], ["aircraft", "Aircraft on board"],
   ["sensor", "Sensor"], ["resolutionM", "Sees detail down to, m"], ["revisitH", "Passes over the same place every, hours"],
-  ["blockedByCloud", "Blind in cloud and at night"],
+  ["blockedByCloud", "Blind in cloud and at night"], ["launchFixKm", "Places a missile launch within, km"],
 ];
 
 const KIND: Record<Equipment["kind"], string> = {
-  aircraft: "Aircraft", drone: "Drone", missile: "Missile or bomb", "air-defence": "Air defence system", ship: "Ship", satellite: "Satellite", radar: "Radar",
+  aircraft: "Aircraft", drone: "Drone", missile: "Missile or bomb", "air-defence": "Air defence system", ship: "Ship", satellite: "Satellite", "warning-satellite": "Missile-warning satellite", radar: "Radar",
 };
 
 const isSourced = (v: unknown): v is Sourced => typeof v === "object" && v !== null && "value" in v && "source" in v;
@@ -139,7 +153,8 @@ export function SpecCard() {
         {unit && !mission && (
           <div className="spec-block">
             <h3 className="sub-h">This unit</h3>
-            <p>{unit.name}: {unit.count} at {deployment.bases[unit.move?.to ?? unit.base]?.name}{unit.move ? ` (on the way, arrives ${formatClock(unit.move.arriveS)})` : ""}.</p>
+            <p>{unit.name}: {unit.count} at {deployment.bases[unit.move?.to ?? unit.base]?.name === unit.name ? "sea" : deployment.bases[unit.move?.to ?? unit.base]?.name}{unit.move ? ` (on the way, arrives ${formatClock(unit.move.arriveS)})` : ""}.</p>
+            <HelicopterLine u={unit} />
             <ShipOrders u={unit} />
           </div>
         )}
@@ -223,6 +238,9 @@ export function SpecCard() {
             <p className="hint">In the game: 1. Its HTS pod hears enemy air defence radars that are on and fixes them, roughly at first when it is alone, closer with every new bearing ({Math.round(WEASEL_RULES.soloShrink * 100)}% of the error each time), and at once with a second aircraft. 2. Fly it at the edge of a battery's reach as bait: when the radar switches on to fire at your aircraft, it fires {EW_RULES.harmPair} HARMs first, and the crew switches the radar off for {EW_RULES.quietH} hour before it can shoot. The HARMs fly on to the fix: a fix within {WEASEL_RULES.weaponGradeKm} km still hits the radar; a rough one misses. 3. Strike the fix with bombs to destroy the launchers for good: its targeting pod finds the site and guides bombs dropped over it. 4. Its own jamming pod leaves enemy air defence {Math.round(WEASEL_RULES.selfJam * 100)}% of its chance against it. Air-to-air combat is not in the game yet.</p>
           </>
         )}
+        {e.kind === "aircraft" && <HighFlightSpecs e={e} />}
+        {e.kind === "drone" && <SeaPatrolSpecs e={e} />}
+        {e.kind === "ship" && <ShipSpecs e={e} />}
         {defences.length > 0 && <p className="hint">Air defence on board: {defences.map((d) => EQUIPMENT_BY_ID.get(d)?.name ?? d).join(", ")}.</p>}
         {loads.length > 0 && (
           <>
@@ -261,7 +279,7 @@ function ContactBlock({ c }: { c: Contact }) {
 
 /** Something found but not identified yet: no photo or figures, because your side does not know what it is. */
 function UnknownContact({ c }: { c: Contact }) {
-  const { closeSpec, reconOpen, toggleRecon } = useUi();
+  const { closeSpec } = useUi();
   return (
     <aside className="spec-drawer" role="dialog" aria-label={`${c.name}, not identified yet`}>
       <div className="spec-drawer-head">
@@ -276,7 +294,6 @@ function UnknownContact({ c }: { c: Contact }) {
       </div>
       <div className="spec-drawer-body" key={c.id}>
         <p>Your side does not know which type this is, so there is no photo or specification yet. They appear here as soon as a drone, a spy plane or a sharp satellite photo identifies it.</p>
-        {!reconOpen && <div className="row"><button onClick={toggleRecon}>Find targets…</button></div>}
         <ContactBlock c={c} />
       </div>
     </aside>
@@ -326,6 +343,7 @@ function MissionBlock({ m }: { m: Mission }) {
   const ew = eq?.kind === "aircraft" ? eq.electronicWarfare : undefined;
   const weasel = eq?.kind === "aircraft" ? eq.wildWeasel : undefined;
   const listens = !!ew || !!weasel;
+  const watch = m.watch ? world.isr?.watches[m.watch] : undefined;
   const airborne = s.status === "outbound" || s.status === "holding" || s.status === "returning";
   const harms = listens ? Object.values(world.missions).filter((x) => x.firedBy === m.id) : [];
   const heard = listens ? world.intel[m.side].log.filter((l) => l.text.includes(`(${m.id}) heard a`)).length : 0;
@@ -339,14 +357,17 @@ function MissionBlock({ m }: { m: Mission }) {
       <table className="spec-table">
         <tbody>
           <tr><td>Status</td><td>{status}</td></tr>
+          <HighFlightRows m={m} />
+          <SeaPatrolRows m={m} />
           {unit && <tr><td>From</td><td>{unit.name}</td></tr>}
           <tr><td>How many</td><td>{m.count}</td></tr>
-          {s.status !== "lost" && s.status !== "landed" && s.status !== "arrived" && <tr><td>Next</td><td>{s.status === "holding" ? `Leaves ${m.labels[s.next]?.toLowerCase()}` : m.labels[s.next]} in {formatDuration(s.etaS)}</td></tr>}
+          {s.status !== "lost" && s.status !== "landed" && s.status !== "arrived" && <tr><td>Next</td><td>{s.status === "preparing" && m.kind === "flight" ? "Takes off" : s.status === "holding" ? `Leaves ${m.labels[s.next]?.toLowerCase()}` : m.labels[s.next]} in {formatDuration(s.etaS)}</td></tr>}
           {m.aim && <tr><td>Target</td><td>{m.aim.name}</td></tr>}
           {m.aim?.weapon && <tr><td>Weapons</td><td>{m.aim.weapons} × {EQUIPMENT_BY_ID.get(m.aim.weapon)?.name ?? m.aim.weapon}</td></tr>}
           {m.cargo && <tr><td>Cargo</td><td>{m.cargo.amount} × {EQUIPMENT_BY_ID.get(m.cargo.weapon)?.name}</td></tr>}
           {toTarget > 0 && <tr><td>{m.labels[m.targetIndex]}</td><td>in {formatDuration(toTarget)} ({formatClock(m.arriveS[m.targetIndex]!)})</td></tr>}
           {s.fuel !== null && <tr><td>Fuel</td><td>{Math.round(s.fuel * 100)}%</td></tr>}
+          {watch && <tr><td>{m.checking ? "Left its watch" : "On watch"}</td><td>{m.checking ? `over ${watch.name}, to look at ${world.intel[m.side].contacts[m.checking]?.name ?? "launchers"} nearby` : `over ${watch.name}; another aircraft takes over before it leaves`}</td></tr>}
           {firedBy && <tr><td>Fired by</td><td>{firedBy.name}</td></tr>}
           {ew && <tr><td>Jamming</td><td>{airborne ? `Enemy radars and radios within ${Math.round(ew.jamKm.value)} km (green ring)` : "Only while in the air"}</td></tr>}
           {weasel && <tr><td>Fixing radars</td><td>{m.count >= 2 ? `${m.count} aircraft share bearings over Link 16: about ${Math.round(weasel.teamFixKm.value * 1000)} m at once` : `One aircraft alone: about ${weasel.soloFixKm.value} km at first, closer with every bearing`}</td></tr>}

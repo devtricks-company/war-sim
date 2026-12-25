@@ -1,5 +1,5 @@
 /**
- * Makes one satellite picture of each friendly base on land, for the base drawer. The pictures come from NASA's
+ * Makes one satellite picture of each friendly base on land, and of the ports of Iran's boats, for the base drawer. The pictures come from NASA's
  * Harmonized Landsat Sentinel-2 data (30 m per pixel, free to use), served by NASA EOSDIS GIBS.
  *
  * One pass can be cloudy, so each picture is built from all Sentinel-2 passes in SINCE..SINCE + DAYS: every
@@ -39,7 +39,9 @@ const PLACES: Record<string, [lat: number, lon: number]> = {
   "khasab": [26.171, 56.241], "ahmed-al-jaber": [28.935, 47.792], "mina-al-ahmadi": [29.07, 48.15],
   "dhahran": [26.265, 50.152], "tabuk": [28.371, 36.625], "khamis": [18.297, 42.804], "taif": [21.485, 40.544],
   "riyadh": [24.69, 46.72], "ras-tanura": [26.706, 50.053], "abqaiq": [25.935, 49.666],
-  "prince-hassan": [32.161, 37.149], caoc: [25.104, 51.336],
+  "prince-hassan": [32.161, 37.149], caoc: [25.104, 51.336], "sigonella": [37.402, 14.922], "mayport": [30.392, -81.424],
+  // The ports of Iran's fast attack boats, for a player who commands Iran.
+  "jask": [25.65, 57.772], "bushehr-naval": [28.879, 50.838], "bandar-lengeh": [26.548, 54.885],
 };
 
 const LAYER = "HLS_S30_Nadir_BRDF_Adjusted_Reflectance";

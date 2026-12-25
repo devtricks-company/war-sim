@@ -116,16 +116,244 @@ base, hide within 40 to 60 km of it and move every 8 to 12 hours, so what you sa
 - **Satellites** (Photo button): a photo on the next pass that can see the point. Optical satellites
   are blind at night and under cloud (the clouds on the map are the game's weather). Radar satellites
   see through both. A photo covers 10 to 30 km.
-- **Aircraft**: RC-135 hears air defence radars 400 km away and fixes them to about 5 km. U-2 sees
-  160 km wide. AWACS and E-2D show enemy aircraft, drones and cruise missiles around them.
+- **Aircraft**: RC-135 hears air defence radars 400 km away and fixes them to about 5 km. The U-2 sees
+  180 km around it by radar and hears radars 280 km away (see "The U-2 Dragon Lady"). AWACS and E-2D show enemy aircraft, drones and cruise missiles around them.
 - **Drones**: watch a point for hours and see launchers move, but fly slowly and can be shot down.
 - Enemy air defence shoots at reconnaissance flights in its reach; every loss says why, with the numbers.
-- **1 Find targets** in the top bar opens the list of what you found, how sure you are, how old it is, and the log.
+- **1 Find targets** in the top bar opens the three parts of finding targets (see the next section): what you know, the areas you keep in sight, and looking once.
 - **Click enemy equipment** (found launchers and air defence, enemy missiles and aircraft on your radars, or
   the icons of what was seen at an enemy base) to open its photo, specifications and what your side knows
   about it in the drawer on the left. A "?" is not identified yet: its type shows once a sensor has seen it.
 
 Chances and times are in `RECON_RULES`; cloud by latitude is in `src/data/weather.ts`.
+
+## Intelligence, surveillance and reconnaissance (engine 0.29.0)
+
+`src/sim/recon.ts` says what one sensor sees at one moment. `src/sim/isr.ts` is what a side does with
+all its sensors together. **1 Find targets** has one tab for each part (`src/ui/Isr.tsx`, `Recon.tsx`).
+
+**Surveillance: keep an area in sight.**
+- Press **Watch** next to an area, **Watch this area** in the panel of an enemy base, or **Watch
+  another place** and click the map. A watch covers 45 km around its middle, up to 8 watches at once.
+- One drone or spy plane is over the area at a time. The next one is sent by itself, so that it
+  arrives 10 minutes before the last one leaves. The staff picks the aircraft that sees most of the
+  area, stays longest and is there soonest. Satellites photograph the area on every pass.
+- Watch flights stay as far back as their sensors allow. They go round air defence the side knows of
+  and round places where an aircraft was shot down in the last 24 hours (`FlightOrder.via`, a turning
+  point). If the chance of a loss is still above 40%, nobody goes and the watch says why. After two
+  losses in 12 hours it waits 6 hours.
+- **Moving launchers are followed.** A launcher group that drives to a new place while an aircraft
+  has it in sight stays on the map: 85% of the time with a radar that sees moving vehicles (MQ-9A,
+  RQ-4B, U-2S), 60% with cameras alone, less through cloud. Such a radar also notices vehicles it did
+  not know of, only as "suspected" and within 2 km.
+- **Colour the map by what we have seen** paints what your sensors saw now, in the last 2 hours and
+  in the last 8 hours. The rest is where you know nothing.
+
+**Reconnaissance: look once.** Satellite photos and single flights, as before. New: **Look closer** on
+anything you found plans a flight of the aircraft that can be there soonest.
+
+**Intelligence: what it all means.**
+- **Launches seen from space.** The US missile-warning satellites (SBIRS) see the heat of every
+  ballistic missile launch. The launchers that fired appear at once, within 5 km (estimate). Drones
+  and cruise missiles are too cool to be seen. Launchers that hide move on about 30 minutes after
+  they fire, so the map trusts such a find for half an hour and then only 40%.
+- **Launchers to check now** lists rough finds of the last 30 minutes: launches seen from space, radio
+  traffic heard by a Growler, vehicles seen driving. A flight on watch within reach leaves to look by
+  itself (at most 45 minutes away), and another aircraft takes over its watch. An aircraft that knows
+  where to look finds a hidden group twice as fast.
+- **What your strikes did.** After a strike on a base, the next satellite that can see it takes a
+  photo of the damage (this can be turned off). Until then you have only your crews' reports. The
+  photo shows how much was hit and what is being repaired, not what the enemy repairs first.
+- **How we know** on each find shows every step: heard, seen from space, seen driving, seen clearly.
+- Enemy drones and spy planes your radars see are listed with the base they watch.
+
+The same rules hold for both sides. The computer's scouts check tips and its satellites check strikes,
+but standing watches are only for countries a person commands. Iran has no missile-warning satellites.
+
+New satellites in the catalogue: Topaz radar satellites and SBIRS (USA), and TEE-01B, a Chinese-built
+camera satellite that Iran's Revolutionary Guards bought in orbit (reported on 15 April 2026; whether
+they can still use it is not published, so it is an estimate). Sources are in `src/data/equipment/space.ts`.
+
+**Balance.** Measured over 48 test wars of 3 days. With these rules and the old goal of 65 launchers
+the attacker won too often: 35 wars with the scripted player (26 before) and 41 computer against
+computer (30 before). The goal is now 75 launchers, and the results are back where they were: 26 and
+31. The 7-day war did not change (computer against computer 9 of 16, before and after), so its goals stay.
+
+## The U-2 Dragon Lady (engine 0.30.0)
+
+Jay asked for it on 25 Dec 2026, with a description of how the real aircraft flies, sees and lands. The
+figures are in the catalogue with their sources (`highFlight`, `swapSensors`, `listening` and `relay` of
+`u-2s` in `src/data/equipment/aircraft.ts`); the rules are in `src/sim/highflight.ts`, and how much each
+thing matters is a game value in `HIGH_RULES`.
+
+**Flying at the edge of space.**
+- It climbs to 15 km in 20 minutes and to 21.3 km (70,000 ft) in an hour (the hour is an estimate). Its
+  sensors, receivers and radio relay work from 15 km up.
+- Air defence whose ceiling is lower cannot fire at it: Tor-M1 (10 km) and Hawk. S-300, Bavar-373 and
+  3rd Khordad can. Up there only a few knots lie between too slow and too fast ("coffin corner"), so it
+  cannot dodge: their shots hit 1.25 times as often.
+- One pilot in a pressure suit: an hour of pure oxygen before take-off, at most 12 hours in the air, and
+  13 to 72 hours of rest after a flight (AFMAN 11-2U-2V3). With 3 pilots for each aircraft (estimate) a
+  unit that flies day and night runs out of rested pilots. The planner says how many are left.
+
+**Sensors: one for each flight.** The planner has a choice of three. It takes the camera when the sky
+over the point stays clear, else the radar; the player can take another.
+
+| Sensor | Sees | Works | In the game |
+| --- | --- | --- | --- |
+| ASARS-2 radar | 180 km | always | follows launchers that drive |
+| SYERS-2 camera | 120 km | day and night, clear sky | finds hidden groups 1.5 times as often |
+| Optical Bar Camera (film) | 59 km (estimate) | by day, clear sky | 2.4 times as often, and sees every dummy, but only 12 hours after landing; lost with the aircraft |
+
+- Its signals receivers fly along with each of them: they hear enemy radars, and sometimes launcher
+  crews' radios, within 280 km.
+- What film shows counts from the time of the picture. It does not overwrite anything newer.
+
+**Data link in the sky.** With a U-2 within 350 km of the target, strike aircraft (over MADL for the
+F-35, IFDL for the F-22, Link 16 for the others) and Tomahawks are sent the new place of a launcher group
+that moved up to 80 km, instead of 40 km. Countries of its network keep sharing when their command post
+is hit. "Why?" names the link and the U-2. The bridge between F-22 and F-35 was shown in tests in 2021
+(Project Hydra); the game treats it as ready for use.
+
+**Take-off and landing.** About 3 in 100 landings are hard ones: twice as many after 9 hours in the air
+or in bad weather, five times on a damaged runway. The aircraft then needs 24 hours of repair. After
+every flight it stands an hour longer than other aircraft. Only Al Dhafra, Akrotiri and Osan have its
+ground team, chase car and special fuel; at another base it can fly 12 hours after it arrives.
+
+**On the screen** (`src/ui/HighFlight.tsx`). Its drawer has four sections: flying, sensors, data link,
+take-off and landing. For a flight it says what it is doing now, step by step (oxygen, take-off with the
+pogos dropping, climb, coffin corner, descent, landing with the chase car), its height, its sensor, when
+the film can be seen, and how it landed. Two rings go with it on the map: its sensor and its receivers.
+
+**Watches.** The pilot's 12 hours cut a U-2 watch over western Iran from 12 to about 9 hours. When the
+staff picks an aircraft for a watch, one that also listens counts 1.25 times, and one that is less
+likely to be shot down counts more.
+
+**Different from the description Jay gave.** The cockpit was changed on all aircraft by 2013: it is now
+kept at 4.6 km (15,000 ft) instead of 9 km. Beale flew its last film mission on 24 Jun 2022; the camera is
+still listed for detachments abroad, so it stays in the game.
+
+**Balance.** Unchanged over 48 test wars of 3 days: the scripted player wins 26 (26 before), computer
+against computer 30 (31 before). The 7-day war: computer against
+computer 10 of 16 (9 before).
+
+## The MQ-4C Triton (engine 0.31.0)
+
+Jay asked for it on 25 Dec 2026, with a description of the drone. The figures are in the catalogue with
+their sources (`seaPatrol` and `listening` of `mq-4c` in `src/data/equipment/drones.ts`); the rules are in
+`src/sim/seapatrol.ts`, and how much each thing matters is a game value in `SEA_RULES`. Any drone with
+these fields gets the same rules.
+
+**Searching the sea from high up.**
+- It works at 16 km. Tor (10 km) cannot reach it there. Hawk, S-300, Bavar-373 and 3rd Khordad can.
+- Every five minutes its AN/ZPY-3 radar looks for enemy ships at sea out to 500 km all around it, by day and
+  night and through cloud (chance 50% each time). Ships it finds stay on the map and move with the real
+  ones. They send no AIS signal, so they stand out from merchant ships, which the game does not have.
+- Within 200 km (estimate) the radar draws a picture of the ship (ISAR) that tells what it is. Its receivers
+  can tell it too, from the ship's own radars, within 300 km (estimate). Until then the map says only
+  "Ships without an AIS signal": no name, no contents.
+- Tomahawks and strike aircraft on their way to ships that are tracked are sent the new place.
+- Over land it hears radars like the U-2, and its radar sees what is within 100 km (estimate).
+
+**Going down for a close look.** "Go down to look" in the planner, or when giving a new target.
+- It comes down to 3 km (estimate) over the point, below the clouds; de-icing and a stronger body are what
+  allow that. Its MTS-B camera finds hidden groups within 30 km 1.8 times as often, and tells dummies 95
+  times in 100.
+- Its laser measures the place of a launcher group within 15 km while it drives, so bombs still find it.
+- The price: every kind of air defence reaches it, the horizon for ships is only about 245 km away, and it
+  burns 1.5 times the fuel.
+
+**Long flights.** 27 hours in the air, up to 24 of them over one place (other aircraft: 12). The crew of
+five sits in a ground station and changes shifts. It flies round enemy countries by itself, with a turn
+over a base of its own side (`wayRound`): on the way out, to a new target and on the way home (`turnLeg`).
+
+**Where they are.** Sigonella in Sicily (2, estimate), Mayport in Florida (6, estimate) and Guam (2,
+estimate). From Sigonella it can stay about 10 hours over the Gulf of Oman; moved to Al Dhafra, all day.
+
+**Watches at sea.** "1 Find targets", Surveillance, suggests a watch off the nearest enemy naval base, and
+"Watch another place" works on water. Only such drones keep a watch at sea; over land the other aircraft do.
+A computer that has them keeps one out there too, so ships a player sails for the other side can be found.
+
+**On the screen** (`src/ui/SeaPatrol.tsx`). The drawer has its sensors, the close look, its kit, crew, size
+and engine. For a flight it says what it is doing, its height, how far each sensor reaches now, and which
+enemy ships are in sight. Rings on the map show ships, land, listening and, low down, the camera.
+
+Not in the game: signals intelligence of radios beyond what the U-2 does (the Pentagon's testers say its
+worth is still unknown), and merchant ships.
+
+**Good to know.** Since engine 0.32.0 the computer that commands Iran sends its frigate and its fast boats
+out to attack ships (next section), so there is something to find at sea in every war.
+
+**Balance.** Unchanged over 48 test wars of 3 days: the scripted player wins 26 (26 before), computer against
+computer 31 (30 before). The 7-day war: computer against computer 12 of 16 (10 before).
+
+## Fast attack boats (engine 0.32.0)
+
+Jay asked on 25 Dec 2026 to add Iran's fast attack boats. The two types are in
+`src/data/equipment/ships.ts` (`boat`, `antiShip`), the flotillas and their ports in
+`src/data/countries/irn.ts`, the rules in `src/sim/boats.ts`, and how much each thing matters is a game
+value in `BOAT_RULES`. The same rules hold for both sides, and for any ship that gets these fields.
+
+**What Iran has.** Two kinds of boat of the Revolutionary Guard Navy:
+
+| | Peykaap II / Zolfaghar missile boat | Seraj-1 rocket speedboat |
+|---|---|---|
+| Speed | 52 knots | 46 to 72 knots, sources differ |
+| Fires | 2 anti-ship missiles (Nasr-1, 35 km, 150 kg warhead) | 11 unguided 107 mm rockets (8 km) |
+| Comes within (estimate) | 24 km | 5 km |
+| Goes out by sea (estimate) | 270 km | 220 km |
+| In the game | 16: Bandar Abbas 6, Jask 6, Bushehr 4 | 80: Bandar Abbas 30, Jask 20, Bandar Lengeh 30 |
+
+The numbers are estimates. Before the war Iran had about 31 missile boats of these types and thousands of small boats (IISS).
+In April 2026 the US said about half of the fast boats were destroyed; the Wall Street Journal reported that more than 60% were left.
+Three naval ports are new: Jask, Bushehr naval base and Bandar Lengeh.
+
+**A flotilla is one unit.** It stays together, takes one ship's place in port, and does not stay at sea: the
+boats carry little fuel. It can move to another port, but it goes to sea only for an attack.
+
+**An attack** (`orderRaid`): press **Attack** next to a flotilla in port, or **Send fast boats** on enemy ships
+at sea, then choose who goes.
+- The boats leave half an hour after the order and follow the sea lanes to where their side last saw the
+  ships. They keep up 70% of their top speed. Flotillas that go together leave at different times, so that all
+  fire at the same moment.
+- Once they see the ships and are near enough they fire everything, turn round and run home. Then they rest
+  8 hours in port and take on new missiles.
+- If the ships are gone they look around for half an hour and go home. They also turn back when 70% of the
+  boats are lost, or when the fuel is only enough for the way home. **Call back** does it by hand.
+- Their missiles meet the ships' air defence like any other salvo. One rocket in ten hits, and a hit counts
+  only 8% of a missile hit, by its 8 kg warhead.
+- Warships with anti-ship missiles go out the same way: Iran's frigate fires its 4 Noor missiles from about
+  80% of their range.
+
+**How boats are found.** They lie low in the water. Warships see them from about 25 km, their helicopters from
+about 60 km, sea patrol drones from 150 km (real ships: 500), the coast watch from 40 km. The other side
+sees "Fast attack boats", or "Small boats without an AIS signal", never which flotilla it is.
+
+**How they are stopped**, all by itself, every five minutes:
+1. Fighters and strike aircraft on patrol within 100 km: 2 shots each, 60%.
+2. Helicopters from the ships: half of them are ready at once, a Hellfire sinks a boat 70 times in 100, and
+   they are back with new missiles after about an hour and a half. Destroyers carry one MH-60R with 4 Hellfires, carriers
+   8 Seahawks, assault ships 4 AH-1Z Vipers (estimates).
+3. The guns of the ships within 8 km: 2 boats each, 50%.
+
+This follows what happened on 4 May 2026, when helicopters sank six boats that went for two US destroyers in
+the strait and no ship was hit ([Stars and Stripes](https://www.stripes.com/theaters/middle_east/2026-05-05/destroyers-attacked-iran-persian-gulf-hormuz-21580965.html)).
+In port, boats are hit like ships: one hit on the piers sinks one boat.
+
+**The computer** (`src/sim/opponent-boats.ts`, `boats` in the playbook): two hours after Iran was first struck it goes for
+the most wanted ships that it saw in the last two hours, with up to 4 flotillas at once, missile boats first, and waits at least 12 hours
+before the next attack. The frigate goes out on its own.
+
+**On the screen** (`src/ui/Boats.tsx`). Attacks are listed in Operations with a **Call back** button. The drawer of a
+boat says how it fights, how it survives and how it is stopped; the drawer of a warship says whether its
+helicopters are ready.
+
+Not in the game: boats that lay mines or stop merchant ships, torpedoes, submarines, and drones from boats.
+
+**Balance.** About the same over 48 test wars of 3 days: the scripted player wins 22 (26 before), computer against
+computer 31 (31 before). The 7-day war: computer against computer 12 of 16 (12 before). In a typical war the
+first attack puts at most two hits on the destroyers in the Gulf of Oman and costs Iran most of the speedboats that
+went along; a second attack without speedboats is usually sunk on the way.
 
 ## Strike planning
 
@@ -707,7 +935,7 @@ The photos are freely licensed pictures from Wikimedia Commons (public domain, C
 OGL): the lead picture of each type's English Wikipedia article (`scripts/photo-articles.json`).
 Each shows its author and licence under it. `npm run fetch-photos` rebuilds `public/photos` and
 `src/data/photos.ts`; Wikimedia limits requests from cloud servers, so run it on your own computer.
-104 of the 109 types have a photo; the rest show their silhouette.
+105 of the 116 types have a photo; the rest show their silhouette.
 
 ## Everything at a friendly base
 

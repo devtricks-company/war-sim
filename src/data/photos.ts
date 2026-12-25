@@ -521,6 +521,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
     "page": "https://commons.wikimedia.org/wiki/File:%D9%86%D8%A7%D9%88%D8%B4%DA%A9%D9%86_%D8%AF%DB%8C%D9%84%D9%85%D8%A7%D9%86.jpg"
   },
+  "mq-4c": {
+    "file": "photos/mq-4c.jpg",
+    "title": "File:240702-N-OR652-148 (8516600).jpg",
+    "author": "U.S. Navy photo by LT Alex Delgado",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:240702-N-OR652-148_(8516600).jpg"
+  },
   "mq-9a": {
     "file": "photos/mq-9a.jpg",
     "title": "File:MQ-9 Reaper UAV (cropped).jpg",
@@ -536,6 +544,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "CC BY 2.0",
     "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
     "page": "https://commons.wikimedia.org/wiki/File:Norwegian_Advanced_Surface_to_Air_Missile_System.jpg"
+  },
+  "nasr-1": {
+    "file": "photos/nasr-1.jpg",
+    "title": "File:Firing Nasr-1 Missile from a truck launcher.jpg",
+    "author": "Mohammad Sadegh Heydari",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Firing_Nasr-1_Missile_from_a_truck_launcher.jpg"
   },
   "nimitz": {
     "file": "photos/nimitz.jpg",
@@ -601,6 +617,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": null,
     "page": "https://commons.wikimedia.org/wiki/File:U-s-service-members-stand-by-a-patriot-missile-battery-in-gaziantep-turkey.jpg"
   },
+  "peykaap": {
+    "file": "photos/peykaap.jpg",
+    "title": "File:رژه مشترک دریایی ۳۱ شهریور - بندرعباس (4).jpg",
+    "author": "Morteza Akhoondi.",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:%D8%B1%DA%98%D9%87_%D9%85%D8%B4%D8%AA%D8%B1%DA%A9_%D8%AF%D8%B1%DB%8C%D8%A7%DB%8C%DB%8C_%DB%B3%DB%B1_%D8%B4%D9%87%D8%B1%DB%8C%D9%88%D8%B1_-_%D8%A8%D9%86%D8%AF%D8%B1%D8%B9%D8%A8%D8%A7%D8%B3_(4).jpg"
+  },
   "prsm": {
     "file": "photos/prsm.jpg",
     "title": "File:Precision Strike Missile (PrSM) Increment 1 Limited User Test.jpg",
@@ -640,6 +664,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "Public domain",
     "licenseUrl": null,
     "page": "https://commons.wikimedia.org/wiki/File:RC-135_Rivet_Joint_in_flight.jpg"
+  },
+  "rocket-107": {
+    "file": "photos/rocket-107.jpg",
+    "title": "File:H12 Type 63 multiple rocket launcher.JPG",
+    "author": "Bình Giang",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:H12_Type_63_multiple_rocket_launcher.JPG"
   },
   "rq-4b": {
     "file": "photos/rq-4b.jpg",
@@ -696,6 +728,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "CC BY 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
     "page": "https://commons.wikimedia.org/wiki/File:Sejjil_missile_launch_-_November_2008_(21).jpg"
+  },
+  "seraj": {
+    "file": "photos/seraj.jpg",
+    "title": "File:2019 Sacred Defence Week parade (1053).jpg",
+    "author": "Hossein Ostovar",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2019_Sacred_Defence_Week_parade_(1053).jpg"
   },
   "shahab-3": {
     "file": "photos/shahab-3.jpg",

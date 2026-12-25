@@ -17,13 +17,14 @@ const WHAT: Record<DamageWhat, string> = {
 
 /** Radars, and batteries hit by an anti-radar missile, are repaired after a day or two. */
 const KNOCKED: Partial<Record<DamageWhat, string>> = { radar: "knocked out", "air-defence": "air defence batteries lost their radar" };
-const fate = (what: DamageWhat, back: boolean) => (back ? KNOCKED[what] : undefined) ?? WHAT[what];
+const isBoat = (id: string) => { const e = EQUIPMENT_BY_ID.get(id); return e?.kind === "ship" && !!e.boat; };
+const fate = (d: { what: DamageWhat; equipment: string }, back: boolean) => (back ? KNOCKED[d.what] : undefined) ?? (isBoat(d.equipment) ? "sunk" : WHAT[d.what]);
 
 /** One destroyed item in words: "2 × F-4E Phantom II destroyed on the ground (F-4 squadron, Iran)". */
 function destroyedLine(d: DamageReport["destroyed"][number], dep: Deployment): string {
   const unit = dep.units[d.unit]?.name;
-  if (d.what === "ship") return `${unit ?? eq(d.equipment)} (${eq(d.equipment)}, ${country(d.country)}) ${WHAT.ship}`;
-  return `${d.count} × ${eq(d.equipment)} ${fate(d.what, d.backS !== undefined)}${d.backS !== undefined ? ` until about ${clockText(d.backS)}` : ""}${unit ? ` (${unit}, ${country(d.country)})` : ""}`;
+  if (d.what === "ship" && !isBoat(d.equipment)) return `${unit ?? eq(d.equipment)} (${eq(d.equipment)}, ${country(d.country)}) ${WHAT.ship}`;
+  return `${d.count} × ${eq(d.equipment)} ${fate(d, d.backS !== undefined)}${d.backS !== undefined ? ` until about ${clockText(d.backS)}` : ""}${unit ? ` (${unit}, ${country(d.country)})` : ""}`;
 }
 
 /** What one strike or salvo did, item by item: hits, parts of the base, equipment lost, ships damaged, weapons lost in stores. */
@@ -65,7 +66,7 @@ export function DamageTotals({ sum, dep, title, empty }: { sum: DamageSummary; d
           <div className="muted">{sum.strikes} strike{sum.strikes === 1 ? "" : "s"} or salvo{sum.strikes === 1 ? "" : "s"} landed, {sum.hits} hit{sum.hits === 1 ? "" : "s"}.</div>
           {sum.destroyed.length + sum.damaged.length + sum.stores.length > 0 ? (
             <ul className="dmg-list">
-              {sum.destroyed.map((d) => <li key={`${d.what}:${d.equipment}:${d.back}`} className={d.back ? "hurt" : "gone"}>{`${d.count} × ${eq(d.equipment)} ${fate(d.what, d.back)}${d.back ? " for a day or two" : ""}`}</li>)}
+              {sum.destroyed.map((d) => <li key={`${d.what}:${d.equipment}:${d.back}`} className={d.back ? "hurt" : "gone"}>{`${d.count} × ${eq(d.equipment)} ${fate(d, d.back)}${d.back ? " for a day or two" : ""}`}</li>)}
               {sum.damaged.map((d) => <li key={d.unit} className="hurt">{dep.units[d.unit]?.name ?? eq(d.equipment)} damaged ({d.hits} of {d.outAt} hits)</li>)}
               {sum.stores.map((st) => <li key={st.weapon} className="gone">{st.count} × {eq(st.weapon)} destroyed in weapons stores</li>)}
             </ul>

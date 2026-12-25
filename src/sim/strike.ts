@@ -15,7 +15,7 @@
  */
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, countryAt, isAirWeapon, loadsFor, type Equipment } from "../data";
 import { distanceM, intermediate } from "./detmath";
-import { carriesAircraft, shipsAt, type DUnit, type LatLon, type Outcome, type Side, type SideOf } from "./deployment";
+import { carriesAircraft, isFlotilla, shipsAt, type DUnit, type LatLon, type Outcome, type Side, type SideOf } from "./deployment";
 import {
   busyCount, launch, planFlight, planLaunch, weaponsFor,
   type Aim, type DamageReport, type DamageWhat, type Mission, type Plan, type StrikeRole, type World,
@@ -30,6 +30,8 @@ import { afterHits, ownerThatLeft } from "./politics";
 import { cellsLeft, shipCells } from "./supply";
 import { cutUntil, postOf, redirectFor } from "./network";
 import { weaselKit } from "./weasel";
+import { SEA_RULES, laserOn, seenShipsName } from "./seapatrol";
+import { BOAT_RULES } from "./boats";
 import { DECOY_RULES, JOINT_RULES, decoyEndS, decoyFlightS, decoyRelease, isDecoy } from "./decoys";
 
 export const STRIKE_RULES = {
@@ -131,7 +133,7 @@ export function targetFromBase(w: World, side: Side, baseId: string): StrikeTarg
   if (!b) return null;
   const c = w.intel[side].contacts[`base:${baseId}`];
   const pos = c && (b.built || b.atSea) ? { lat: c.lat, lon: c.lon } : { lat: b.lat, lon: b.lon };
-  return { id: `base:${baseId}`, name: b.name, pos, kind: "base", baseKind: b.kind, cls: null, count: null, errorKm: c?.errorKm ?? 0.2 };
+  return { id: `base:${baseId}`, name: seenShipsName(b.name, c), pos, kind: "base", baseKind: b.kind, cls: null, count: null, errorKm: c?.errorKm ?? 0.2 };
 }
 
 export function targetFromPoint(p: LatLon): StrikeTarget {
@@ -911,7 +913,7 @@ const pickWeighted = <T,>(items: readonly T[], weight: (x: T) => number, r: numb
 };
 
 /** How one weapon of a country performs: chance to hit its aim point when the target is there, aim points per hit, and why. */
-export function weaponEffect(weaponId: string, country: string, bomb: boolean): { p: number; points: number; why: string; lethalM: number | null } {
+export function weaponEffect(weaponId: string, country: string, bomb: boolean): { p: number; points: number; why: string; lethalM: number | null; light?: true } {
   const weapon = EQUIPMENT_BY_ID.get(weaponId);
   const antiRadar = weapon?.kind === "missile" && weapon.target === "radar";
   const base = antiRadar ? STRIKE_RULES.pHitAntiRadar : STRIKE_RULES.pHit;
@@ -927,11 +929,19 @@ export function weaponEffect(weaponId: string, country: string, bomb: boolean): 
   return { p, points, why, lethalM };
 }
 
+/** The same for rockets fired at ships at sea. */
+function rocketEffect(warheadKg: number): ReturnType<typeof weaponEffect> & { light: true } {
+  const p = BOAT_RULES.rocketHit, points = Math.round(Math.min(1, warheadKg / BOAT_RULES.fullHitKg) * 100) / 100;
+  return { p, points, lethalM: null, light: true, why: `${Math.round(p * 100)}% per rocket that arrives: they are unguided and fired from a moving boat; each hit counts as ${points} of a missile hit` };
+}
+
 function resolve(w: World, m: Mission, at: number, sideOf: SideOf, weapons: number, defended: string): World {
   const aim = m.aim!;
   const weapon = EQUIPMENT_BY_ID.get(aim.weapon);
   const antiRadar = weapon?.kind === "missile" && weapon.target === "radar";
-  const perf = weaponEffect(aim.weapon, m.country, m.kind === "flight");
+  // Unguided rockets fired at ships from a moving boat: few hit, and each counts only by its small warhead.
+  const atShips = !!w.deployment.bases[aim.targetId.replace(/^base:/, "")]?.atSea;
+  const perf = weapon?.kind === "missile" && weapon.threat === "rocket" && atShips ? rocketEffect(weapon.warheadKg.value) : weaponEffect(aim.weapon, m.country, m.kind === "flight");
   const p = perf.p;
   const target = enemyTargets(w, m.side, sideOf, at).find((x) => x.id === aim.targetId);
   let located = 1;
@@ -946,15 +956,20 @@ function resolve(w: World, m: Mission, at: number, sideOf: SideOf, weapons: numb
     const r = target.decoy ? null : redirectFor(w, m, w.intel[m.side].contacts[aim.targetId], at);
     if (r) sent = ` The group had moved ${Math.round(r.km)} km; ${r.by} saw it there at ${clockText(r.seenS)}, and the new place was sent ${r.how}.`;
     const d = distanceM(target.pos, r?.pos ?? aim.pos) / KM;
+    // A sea patrol drone low over the group measures its place by laser, and bombers of its network get it before they drop.
+    const laser = !antiRadar && !target.decoy && m.kind === "flight" && d > STRIKE_RULES.hitKm && d <= SEA_RULES.laserFollowKm ? laserOn(w, m.country, m.side, target, at) : null;
     // A Wild Weasel's targeting pod, pointed at the fix, finds an air defence site nearby and guides bombs dropped over it onto it.
     const podKm = !antiRadar && !r && !target.decoy && target.cls === "air-defence" && m.kind === "flight" ? weaselKit(m.equipment)?.podKm.value ?? 0 : 0;
     if (antiRadar && target.emits && d <= STRIKE_RULES.antiRadarKm) located = 1;
     else if (d <= STRIKE_RULES.hitKm) located = 1;
+    else if (laser) { located = 1; sent = ` The group had driven ${d.toFixed(1)} km. The ${laser.name} (${laser.id}) kept it in view and measured its new place by laser for the bombers.`; }
     else if (d <= podKm) { located = 1; sent = ` Its targeting pod found the battery ${d.toFixed(1)} km from the fix and the bombs were guided onto it.`; }
     else if (d <= STRIKE_RULES.nearKm) { located = STRIKE_RULES.nearShare; where = `the group was ${d.toFixed(1)} km from the aim point`; }
     else { located = 0; where = `the group was ${Math.round(d)} km from where it was believed to be`; }
   } else if (w.deployment.bases[target.baseId]?.atSea) {
-    const d = distanceM(target.pos, aim.pos) / KM;
+    const r = redirectFor(w, m, w.intel[m.side].contacts[aim.targetId], at);
+    if (r) sent = ` The ships had sailed ${Math.round(r.km)} km; ${r.by} tracked them, and their new place was sent ${r.how}.`;
+    const d = distanceM(target.pos, r?.pos ?? aim.pos) / KM;
     if (d > STRIKE_RULES.shipSeekKm) { located = 0; where = `the ships had sailed ${Math.round(d)} km from the aim point`; }
   }
   let hits = 0;
@@ -1042,12 +1057,17 @@ function resolve(w: World, m: Mission, at: number, sideOf: SideOf, weapons: numb
         } else if (part.effect === "ships") {
           const on = here.filter((u) => u.cls === "ship" && unitNow(u.id).count > 0);
           const u = pickWeighted(on, () => 1, r2);
-          if (u) {
-            const n = (shipHits[u.id] ?? 0) + 1;
+          if (u && isFlotilla(u)) {
+            // A small boat is gone with one hit.
+            const cur = unitNow(u.id);
+            units = { ...units, [u.id]: { ...cur, count: cur.count - 1 } };
+            destroy(u, 1, "ship");
+          } else if (u) {
+            const n = Math.round(((shipHits[u.id] ?? 0) + (perf.light ? perf.points : 1)) * 100) / 100;
             const out = carriesAircraft(u) ? STRIKE_RULES.carrierHitsOut : STRIKE_RULES.shipHitsOut;
             shipHits = { ...shipHits, [u.id]: n };
             report.damaged = report.damaged.filter((x) => x.unit !== u.id);
-            if (n >= out) { const cur = unitNow(u.id); units = { ...units, [u.id]: { ...cur, count: 0 } }; destroy(u, 1, "ship"); }
+            if (n >= out - 0.005) { const cur = unitNow(u.id); units = { ...units, [u.id]: { ...cur, count: 0 } }; destroy(u, 1, "ship"); }
             else report.damaged.push({ unit: u.id, country: u.country, equipment: u.equipment, hits: n, outAt: out });
           }
         } else if (part.effect === "store") {
@@ -1119,13 +1139,15 @@ export function groundKillOf(weapon: Equipment | undefined): number {
   return cep !== undefined && cep <= STRIKE_RULES.preciseCepM ? STRIKE_RULES.groundKillPrecise : STRIKE_RULES.groundKill;
 }
 
+const boatType = (id: string): boolean => { const e = EQUIPMENT_BY_ID.get(id); return e?.kind === "ship" && !!e.boat; };
+
 /** Equipment a strike destroyed, in words: "2 F-4E Phantom II destroyed on the ground, USS X put out of action". */
 export function destroyedText(r: DamageReport): string {
   const out: string[] = [];
   for (const d of r.destroyed) {
     const name = eqName(d.equipment);
     if (d.what === "aircraft") out.push(`${d.count} ${name} destroyed on the ground`);
-    else if (d.what === "ship") out.push(`${name} put out of action`);
+    else if (d.what === "ship") out.push(boatType(d.equipment) ? `${d.count} ${name}${d.count === 1 ? "" : "s"} sunk` : `${name} put out of action`);
     else if (d.what === "radar") out.push(`${d.count} ${name} knocked out for about ${REPAIR_RULES.radarBackH} h`);
   }
   for (const d of r.damaged) out.push(`${eqName(d.equipment)} damaged`);
@@ -1194,6 +1216,14 @@ export function damageSummary(w: World, by: Side): DamageSummary {
     for (const d of r.destroyed) { const x = bd.destroyed.find((y) => y.unit === d.unit && y.what === d.what && (y.backS === undefined) === (d.backS === undefined)); if (x) { x.count += d.count; if (d.backS) x.backS = Math.max(x.backS ?? 0, d.backS); } else bd.destroyed.push({ ...d }); }
     for (const st of r.stores) { const x = bd.stores.find((y) => y.country === st.country && y.weapon === st.weapon); if (x) x.count += st.count; else bd.stores.push({ ...st }); }
     bases.set(r.baseId, bd);
+  }
+  // Fast boats sunk by helicopters, patrols and guns (boats.ts).
+  for (const r of Object.values(w.boats?.raids ?? {})) {
+    const count = r.side === by ? 0 : r.sunk.reduce((n, x) => n + x.count, 0);
+    const equipment = w.deployment.units[r.unit]?.equipment;
+    if (count < 1 || !equipment) continue;
+    const row = destroyed.get(`ship:${equipment}:false`) ?? { equipment, what: "ship" as const, count: 0, back: false };
+    destroyed.set(`ship:${equipment}:false`, { ...row, count: row.count + count });
   }
   for (const bd of bases.values()) bd.parts.sort((x, y) => y.hits - x.hits || x.name.localeCompare(y.name));
   return {

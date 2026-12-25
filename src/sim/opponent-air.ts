@@ -23,6 +23,7 @@ import { addNote, clockText, knownDanger, missionEndS, requestPhoto, sensorOf, s
 import {
   knownSamsCovering, orderPackage, planPackage, suggestPackage, targetFromBase, targetFromContact, type PackageStyle, type StrikeTarget, type UnitFilter,
 } from "./strike";
+import { SEA_RULES, seaPatrolOf, seaSpots } from "./seapatrol";
 import { weaselKit } from "./weasel";
 
 export const AIR_RULES = {
@@ -80,17 +81,38 @@ function placesToLook(w: World, iso: string, side: Side, p: Playbook, sideOf: Si
   return out.filter((x) => x.value > 0).sort((a, b) => b.value - a.value || a.id.localeCompare(b.id));
 }
 
+/** Keeps one sea patrol drone out over the water off an enemy naval base, if the country has any. */
+function seaTick(w: World, iso: string, side: Side, p: Playbook, sideOf: SideOf, t: number): World {
+  const units = Object.values(w.deployment.units).filter((u) => u.country === iso && !u.move && seaPatrolOf(u.equipment) && u.count - busyCount(w, u.id, t) > 0).sort((a, b) => a.id.localeCompare(b.id));
+  if (!units.length) return w;
+  const out = Object.values(w.missions).filter((m) => m.side === side && m.kind === "flight" && !m.lost && seaPatrolOf(m.equipment) && flying(m, t));
+  if (out.some((m) => m.leaveS[m.targetIndex]! > t + SEA_RULES.computerNextH * H)) return w;
+  for (const spot of seaSpots(w, side, sideOf).slice(0, AIR_RULES.tryPlaces)) {
+    for (const u of units) {
+      for (const loiterH of SEA_RULES.computerStayH) {
+        const r = planFlight(w, { unit: u.id, count: 1, task: "recon", target: spot.at, loiterH }, sideOf);
+        if (!r.ok) continue;
+        if (knownDanger(w, side, r.value.missions[0]!).risk > (p.air?.maxRisk ?? AIR_RULES.scoutRisk)) break;
+        return launch(w, r.value);
+      }
+    }
+  }
+  return w;
+}
+
 /** Sends a scout, and asks a satellite for a photo, if there is something worth looking at. */
 export function scoutTick(w0: World, iso: string, side: Side, p: Playbook, sideOf: SideOf, t: number): World {
-  let w = { ...w0, timeS: t };
-  const mine = Object.values(w.deployment.units).filter((u) => u.country === iso && !u.move && u.count > 0).sort((a, b) => a.id.localeCompare(b.id));
+  const w1 = p.scouts > 0 ? seaTick({ ...w0, timeS: t }, iso, side, p, sideOf, t) : { ...w0, timeS: t };
+  const done = Object.keys(w1.missions).length > Object.keys(w0.missions).length ? { ...w1, timeS: w0.timeS } : w0;
+  let w = w1;
+  const mine = Object.values(w.deployment.units).filter((u) => u.country === iso && !u.move && u.count > 0 && !seaPatrolOf(u.equipment)).sort((a, b) => a.id.localeCompare(b.id));
   const sats = mine.filter((u) => u.cls === "space" && EQUIPMENT_BY_ID.get(u.equipment)?.kind === "satellite" && !w.intel[side].requests.some((r) => r.unit === u.id && r.state === "waiting"));
-  const watching = Object.values(w.missions).filter((m) => m.side === side && m.task === "recon" && flying(m, t));
+  const watching = Object.values(w.missions).filter((m) => m.side === side && m.task === "recon" && flying(m, t) && !seaPatrolOf(m.equipment));
   const out = watching.filter((m) => m.country === iso).length;
   const drones = out < p.scouts ? mine.filter((u) => ["imaging", "sigint"].includes(sensorOf(EQUIPMENT_BY_ID.get(u.equipment))?.kind ?? "") && !weaselKit(u.equipment) && u.count - busyCount(w, u.id, t) > 0) : [];
-  if (!sats.length && !drones.length) return w0;
+  if (!sats.length && !drones.length) return done;
   const places = placesToLook(w, iso, side, p, sideOf, t);
-  if (!places.length) return w0;
+  if (!places.length) return done;
   let looked = { ...mindOf(w, iso).looked };
 
   let sent = false;
@@ -114,7 +136,7 @@ export function scoutTick(w0: World, iso: string, side: Side, p: Playbook, sideO
     looked = { ...looked, [`${place.id}`]: t };
     sent = true;
   }
-  return sent ? { ...remember(w, iso, { looked }), timeS: w0.timeS } : w0;
+  return sent ? { ...remember(w, iso, { looked }), timeS: w0.timeS } : done;
 }
 
 /** The best scout for a place: far-seeing and soon there. It stays back as far as its sensor lets it see the whole place. */

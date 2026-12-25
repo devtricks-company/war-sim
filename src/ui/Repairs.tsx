@@ -31,6 +31,7 @@ export function WorkingOrder({ b, known, side }: { b: DBase; known: boolean; sid
   const { world, setup, repairFirst } = useUi();
   const s = known ? baseState(world, b.id) : believedState(world, side, b.id);
   const mine = isControlled(setup, world.deployment.countries[b.country]?.mapId ?? "");
+  const look = known ? undefined : world.intel[side].contacts[`base:${b.id}`]?.damage;
   const stuck = known ? leftHost(world, b, side) : null;
   const post = <PostLine b={b} known={known} side={side} />;
   if (!s.parts.length) return <>{post}{stuck ? <p className="status-line warn">{stuck}</p> : null}</>;
@@ -53,7 +54,7 @@ export function WorkingOrder({ b, known, side }: { b: DBase; known: boolean; sid
             ? <><span className="tag">Repaired first: {REPAIR_RULES.firstFactor} times as fast</span><button className="mini" onClick={() => repairFirst(b.country, null)}>Stop</button></>
             : <button onClick={() => repairFirst(b.country, b.id)} title={`Its repairs go ${REPAIR_RULES.firstFactor} times as fast. Each country can repair one base first.`}>Repair this base first</button>}
         </div>
-      )) : <p className="hint">Worked out from your own strikes and usual repair times. The enemy may repair this base first and be faster.</p>}
+      )) : <p className="hint">{look ? `From the look at ${formatClock(look.s)} by ${look.by}, and your strikes since then.` : "Worked out from your own strikes; no photo of the damage yet."} It counts with usual repair times. The enemy may repair this base first and be faster.</p>}
     </div>
   );
 }

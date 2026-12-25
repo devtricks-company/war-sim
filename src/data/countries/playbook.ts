@@ -42,6 +42,15 @@ export const PlaybookSchema = z.object({
      */
     joint: z.boolean().default(false),
   }).optional(),
+  /** Attacks on enemy ships with its fast boats, and with other ships that carry anti-ship missiles. */
+  boats: z.object({
+    /** Hours after its side is first struck before the first attack. */
+    answerH: z.number().min(0),
+    /** Shortest time between two attacks, hours. */
+    gapH: z.number().min(1),
+    /** Most flotillas in one attack. */
+    flotillas: z.number().int().min(1),
+  }).optional(),
   /** Drones and spy planes it keeps out looking at the same time. */
   scouts: z.number().int().min(0),
   /** Keeps its launchers under cover between waves, and moves them after they fire. */
@@ -79,6 +88,7 @@ export function playbookLines(book: PlaybookInput, nameOf: (iso: string) => stri
     if (p.waves.dronesFirstMin) out.push(`Drones arrive ${p.waves.dronesFirstMin} minutes before the missiles, to use up interceptors.`);
     if (p.waves.reserve) out.push(`Keeps ${pct(p.waves.reserve)} of its missiles back.`);
   }
+  if (p.boats) out.push(`Attacks enemy ships that come within reach with its fast boats, at least ${p.boats.gapH} h apart: up to ${p.boats.flotillas} flotillas, timed to arrive together. A warship with anti-ship missiles goes out on its own.`);
   if (p.posture !== "defend") {
     const kinds = Object.entries(p.wants).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => KIND_WORDS[k] ?? k);
     const who = Object.entries(p.against).filter(([, v]) => v > 1).sort((a, b) => b[1] - a[1]).map(([k]) => nameOf(k));

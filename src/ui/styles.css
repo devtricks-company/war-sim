@@ -326,6 +326,48 @@ button.mini.go { border-color: #ffe08a88; color: #ffe08a; }
 .contact-card { border: 1px solid #ff9a8866; border-radius: 4px; padding: 8px; margin: 8px 0; font-size: 12px; }
 .contact-card p { margin: 6px 0 0; }
 .recon-line { color: #9ef0ff; }
+
+/* ISR: the three parts of Find targets, standing watches and the coverage map (25 Dec 2026) */
+.seg.recon-tabs { margin: 8px 0 10px; }
+.seg.recon-tabs button { font-size: 12px; padding: 6px 2px; flex: auto; }
+.seg.recon-tabs button[aria-checked="true"] { background: #12463e; color: #d8fff3; box-shadow: inset 0 -2px 0 #46f0be; }
+.tab-lead { font-size: 12.5px; color: #c9d8e2; margin: 0 0 8px; line-height: 1.45; }
+.as-link { background: none; border: 0; padding: 0; margin: 0; height: auto; min-width: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.as-link:hover { text-decoration: underline; background: none; }
+.watch-card { border: 1px solid #2a4a5c; border-left: 3px solid #5b7a8c; border-radius: 4px; padding: 7px 8px; margin: 6px 0; font-size: 12px; display: flex; flex-direction: column; gap: 4px; }
+.watch-card.on { border-left-color: #46f0be; }
+.watch-card.trouble { border-left-color: #ffc857; }
+.watch-name { font-weight: 700; font-size: 13px; }
+.watch-line { color: #b8cad6; line-height: 1.4; }
+.watch-line .as-link { color: #dbe8ef; text-decoration: underline dotted #5b7a8c; }
+.watch-line.now { color: #bff7e4; }
+.watch-line.tip { color: #ffe08a; }
+.watch-found { color: var(--muted); font-size: 11.5px; }
+.watch-ideas .nm.as-link { flex: 1; }
+.mini-icon { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: 5px; vertical-align: -5px; color: #9ef0ff; }
+.mini-icon svg { width: 18px; height: 18px; display: block; }
+.intel-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.intel-tiles > div { border: 1px solid var(--line); border-radius: 4px; padding: 6px 7px; display: flex; flex-direction: column; font-size: 11.5px; line-height: 1.3; }
+.intel-tiles b { font-size: 19px; line-height: 1.15; color: #fff; }
+.intel-tiles .sub { color: var(--muted); font-size: 10.5px; }
+.intel-list.tips li { align-items: center; }
+.intel-list.tips .nm { flex: 1; }
+.intel-list.checks { max-height: 200px; }
+.check-line, .seen-toggle label { display: flex; gap: 7px; align-items: center; font-size: 12px; color: #c9d8e2; margin-top: 8px; cursor: pointer; }
+.seen-toggle { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 4px; }
+.seen-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; font-size: 11px; color: var(--muted); margin-top: 6px; }
+.seen-legend .k { width: 12px; height: 12px; border-radius: 2px; display: inline-block; margin-left: 5px; border: 1px solid #ffffff22; }
+.seen-legend .k.now { background: #46f0be99; margin-left: 0; }
+.seen-legend .k.h2 { background: #40aaff88; }
+.seen-legend .k.h8 { background: #7882ff66; }
+.seen-legend .k.none { background: transparent; }
+.how-know { margin-top: 8px; font-size: 12px; }
+.how-know summary { cursor: pointer; color: #9ef0ff; }
+.how-know ol { margin: 4px 0 0; padding-left: 18px; color: #c9d8e2; }
+.how-know li { margin: 2px 0; }
+.how-know li b { color: var(--muted); font-weight: 600; }
+.base-marker.watch-mark .icon { background: #0c2f2a; border-color: #46f0be; border-radius: 50%; width: 18px; height: 18px; font-size: 11px; color: #46f0be; }
+.base-marker.watch-mark.trouble .icon { border-color: #ffc857; background: #3a3014; }
 .passes { list-style: none; margin: 0 0 4px; padding: 0; }
 .passes li.no { color: var(--muted); text-decoration: line-through; }
 .clouds-toggle { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
@@ -777,3 +819,26 @@ div.mood { font-size: 12px; line-height: 1.4; margin: 4px 0; }
 .mood-list.theirs li { grid-template-columns: 1fr auto; }
 .mood-list.theirs li > .mood { grid-column: 2; }
 .see-all { height: auto; min-height: 28px; padding: 5px 10px; line-height: 1.3; }
+
+/* The U-2: choice of its sensor in the planner, and what it is doing now in its drawer. */
+.sensor-choice { margin-top: 8px; }
+.sensor-choice .seg.small { margin: 4px 0; }
+.spec-table.weasel-kit .muted { font-size: inherit; }
+.spec-table tr.now td { background: #12344a; color: #d9f4ff; vertical-align: top; }
+
+/* Attacks by fast boats: who goes, and how an attack is doing. */
+.unit-icon.plain svg { width: 100%; height: 100%; display: block; }
+.unit-icon.ops-icon.plain { display: inline-block; }
+.boat-rows li { display: block; }
+.boat-rows li.off { opacity: 0.6; }
+.boat-rows label { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.boat-rows li.off label { cursor: default; }
+.boat-rows input { margin: 6px 0 0; flex: none; }
+.boat-rows .nm { flex: 1; min-width: 0; }
+.boat-rows .why-not { color: #ffc857; }
+.plain-list, .raid-log { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12px; line-height: 1.45; }
+.plain-list li, .raid-log li { padding: 2px 0; }
+.raid-log { margin-bottom: 8px; }
+.raid-log .when { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.raid-block .big-ish { font-size: 13px; line-height: 1.35; }
+.raid-block .spec-table td:first-child { width: 30%; }

@@ -35,6 +35,11 @@ const WEASEL_READ = "2026-12-24";
 const F16_DEC = "https://www.itamilradar.com/2026/12/14/us-f-16s-head-to-the-middle-east-after-stopover-at-aviano-air-base/";
 const LOSSES = "https://www.globalmilitary.net/conflicts/iran-2026/";
 const NAVY_DEC = "https://news.usni.org/2026/12/18/fulfill-the-demands-of-our-country";
+/** Where the Tritons are: the loss of one and the size of the fleet, and the flight of another to Sicily. */
+const TRITON_APR = "https://www.stripes.com/theaters/middle_east/2026-04-17/drone-persian-gulf-navy-triton-sigonella-21404402.html";
+const TRITON_DEC = "https://www.itamilradar.com/2026/12/12/us-navy-mq-4c-triton-approaches-sigonella-after-transatlantic-flight-from-jacksonville/";
+/** The day the pages about radar and missile-warning satellites were read. */
+const ISR_READ = "2026-12-25";
 /** Today's split of a reported total between bases. */
 const LAND = "Game estimate: 253 US combat aircraft on land around Iran (OSINT count, 15 Dec 2026), split between bases";
 const WARUSE = "Game estimate after ten months of war: stock before the war, less what was used, plus new production";
@@ -64,6 +69,7 @@ export const USA: CountryForces = {
     { id: "al-asad", name: "Al Asad Air Base", lat: 33.786, lon: 42.441, kind: "air", host: "IRQ", source: OA("ORAA") },
     { id: "erbil", name: "Erbil Air Base", lat: 36.236, lon: 43.947, kind: "air", host: "IRQ", source: OA("ORER") },
     { id: "israel-thaad", name: "THAAD site in Israel", lat: 31.2, lon: 35.0, kind: "air-defence", host: "ISR", source: NE, note: "Approximate; the real site is not public." },
+    { id: "sigonella", name: "Naval Air Station Sigonella (Triton drones)", lat: 37.402, lon: 14.922, kind: "air", host: "ITA", source: OA("LICZ") },
     { id: "akrotiri", name: "RAF Akrotiri (UK base used by US aircraft)", lat: 34.59, lon: 32.988, kind: "air", host: "CYP", source: OA("LCRA") },
     { id: "diego-garcia", name: "Diego Garcia", lat: -7.313, lon: 72.411, kind: "air", host: "IOT", source: OA("FJDG"), note: "Bomber base 3,800 km from Iran." },
     { id: "lincoln-csg", name: "USS Abraham Lincoln (Bremerton, in maintenance)", lat: 47.55, lon: -122.5, kind: "naval", atSea: true, readyInDays: 300, source: CARRIERS_DEC, note: `Moved to its new home port, Bremerton, on 12 Dec 2026 and starts a long maintenance period. ${READY}: about 10 months.` },
@@ -83,6 +89,7 @@ export const USA: CountryForces = {
     { id: "elmendorf", name: "Joint Base Elmendorf-Richardson, Alaska (F-22)", lat: 61.251, lon: -149.806, kind: "air", source: OA("PAED") },
     { id: "eielson", name: "Eielson Air Force Base, Alaska (F-35A)", lat: 64.666, lon: -147.101, kind: "air", source: OA("PAEI") },
     { id: "fort-bliss", name: "Fort Bliss (Army air defence)", lat: 31.813, lon: -106.422, kind: "army", source: W("Fort_Bliss") },
+    { id: "mayport", name: "Naval Station Mayport (home of the Tritons)", lat: 30.392, lon: -81.424, kind: "air", source: OA("KNRB") },
     { id: "norfolk", name: "Naval Station Norfolk", lat: 36.946, lon: -76.313, kind: "naval", source: W("Naval_Station_Norfolk") },
     { id: "san-diego", name: "Naval Base San Diego", lat: 32.684, lon: -117.129, kind: "naval", source: W("Naval_Base_San_Diego") },
     { id: "pearl-harbor", name: "Joint Base Pearl Harbor-Hickam, Hawaii", lat: 21.355, lon: -157.95, kind: "naval", source: W("Joint_Base_Pearl_Harbor\u2013Hickam") },
@@ -159,6 +166,7 @@ export const USA: CountryForces = {
     { id: "kc46", name: "KC-46A tankers", equipment: "kc-46a", base: "prince-sultan", count: dec(20, 30, INSS_DEC, "Game estimate: share of the 207 tankers in Europe and the Middle East") },
     { id: "rc135", name: "RC-135 Rivet Joint", equipment: "rc-135", base: "al-udeid", count: r(2, 4, W("Boeing_RC-135"), { estimate: true }) },
     { id: "u2", name: "U-2S", equipment: "u-2s", base: "al-dhafra", count: r(2, 4, W("Lockheed_U-2"), { estimate: true }) },
+    { id: "triton", name: "MQ-4C Triton detachment (Sigonella)", equipment: "mq-4c", base: "sigonella", count: r(1, 3, TRITON_DEC, { estimate: true, date: ISR_READ, note: "A detachment of VUP-19 that has flown over the Gulf from Sicily since its stay at Al Dhafra ended in May 2026. One was lost over the Gulf on 9 Apr 2026; another arrived on 12 Dec 2026. The number is not published" }) },
     { id: "rq4", name: "RQ-4B Global Hawk", equipment: "rq-4b", base: "al-dhafra", count: r(2, 4, W("Northrop_Grumman_RQ-4_Global_Hawk"), { estimate: true }) },
     { id: "mq9", name: "MQ-9A Reaper", equipment: "mq-9a", base: "ali-al-salem", count: dec(10, 20, LOSSES, "Game estimate: about 50 MQ-9s were lost in the war, 8 US drones in Nov 2026 alone; replacements keep arriving") },
     // Bombers
@@ -174,6 +182,9 @@ export const USA: CountryForces = {
     { id: "patriot-jor", name: "Patriot battery, Jordan", equipment: "patriot-pac3", base: "muwaffaq-salti", count: r(1, 2, W("MIM-104_Patriot"), { estimate: true }) },
     // Space
     { id: "kh11", name: "KH-11 reconnaissance satellites", equipment: "kh-11", base: "home", count: r(4, 5, W("KH-11_KENNEN"), { estimate: true }) },
+    // Added with ISR (Jay asked, 25 Dec 2026).
+    { id: "topaz", name: "Topaz radar satellites", equipment: "topaz", base: "home", count: n(5, W("Future_Imagery_Architecture"), { estimate: true, date: ISR_READ, note: "Five launched from 2010 to 2018; whether all still work is not published" }) },
+    { id: "sbirs", name: "SBIRS missile-warning satellites", equipment: "sbirs", base: "home", count: n(6, "https://www.airandspaceforces.com/weapons/sbirs/", { date: ISR_READ, note: "Six satellites in high fixed orbits, plus sensors on others" }) },
     // Outside the region (home, Europe, Pacific). Can be sent to the war; it takes hours for aircraft and days or weeks for ships.
     { id: "b2-home", name: "B-2A Spirit wing", equipment: "b-2a", base: "whiteman", count: est(12, 16, W("Northrop_B-2_Spirit"), "19 in service; no B-2s seen at Diego Garcia in early Dec 2026, so all are at home; some in maintenance") },
     { id: "b52-home", name: "B-52H wings", equipment: "b-52h", base: "barksdale", count: est(24, 34, W("Boeing_B-52_Stratofortress"), "76 in service; the six at Fairford, UK, went home in Jul 2026") },
@@ -193,6 +204,8 @@ export const USA: CountryForces = {
     { id: "ddg-norfolk", name: "Atlantic Fleet destroyers", equipment: "arleigh-burke", base: "norfolk", count: est(6, 10, W("Naval_Station_Norfolk"), "Game estimate: destroyers ready to sail, not counting ones in repair") },
     { id: "ddg-sandiego", name: "Pacific Fleet destroyers (San Diego)", equipment: "arleigh-burke", base: "san-diego", count: est(6, 10, W("Naval_Base_San_Diego"), "Game estimate: destroyers ready to sail, not counting ones in repair") },
     { id: "ddg-pearl", name: "Pacific Fleet destroyers (Pearl Harbor)", equipment: "arleigh-burke", base: "pearl-harbor", count: est(4, 8, W("Joint_Base_Pearl_Harbor\u2013Hickam"), "Game estimate: destroyers ready to sail") },
+    { id: "triton-home", name: "VUP-19 Triton squadron", equipment: "mq-4c", base: "mayport", count: r(4, 8, TRITON_APR, { estimate: true, date: ISR_READ, note: "The Navy had about 20 Tritons in Apr 2026, some still in test or training; how many are ready at Mayport is not published" }) },
+    { id: "triton-guam", name: "MQ-4C Triton detachment (Guam)", equipment: "mq-4c", base: "andersen", count: r(1, 3, TRITON_APR, { estimate: true, date: ISR_READ, note: "On Guam since 2020 for the Pacific" }) },
     { id: "b52-guam", name: "B-52H bomber rotation (Guam)", equipment: "b-52h", base: "andersen", count: est(4, 6, W("Andersen_Air_Force_Base"), "Bombers rotate through Guam") },
     { id: "cvn77", name: "USS George H.W. Bush", equipment: "nimitz", base: "bush-csg", count: n(1, FLEET_DEC, { date: DEC }) },
     { id: "cvw-bush-f18", name: "Bush air wing: F/A-18E/F", equipment: "fa-18ef", base: "bush-csg", count: n(44, W("Nimitz-class_aircraft_carrier"), { estimate: true, note: CVW, date: DEC }) },
@@ -294,7 +307,9 @@ export const USA: CountryForces = {
   strengths: [
     "Stealth aircraft (F-35, B-2, and F-22s at home) that Iran's battered air defence cannot reliably see.",
     "About 200 tankers in Europe and the Middle East: aircraft can reach anywhere in Iran.",
-    "Satellites, U-2s, RC-135s and drones: the best picture of the battlefield by far.",
+    "Photo and radar satellites, U-2s, RC-135s and drones: the best picture of the battlefield by far.",
+    "MQ-4C Tritons search the sea for a day at a time, 500 km all around them.",
+    "Missile-warning satellites (SBIRS) see every ballistic missile launch, and roughly where it came from.",
     "Ship-based SM-3 and SM-6 add a layer of missile defence that can move.",
     "The GBU-57 is the only bomb able to reach Fordow.",
   ],

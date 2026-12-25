@@ -43,9 +43,11 @@ export function networkLines(c: Country, all: readonly Country[]): string[] {
   lines.push(planes.length
     ? `Radar planes: ${list(planes)}. Where one watches, its air defence fires at low-flying cruise missiles and drones as far as it reaches, and its fighters get there in time.`
     : "No radar planes: its air defence and fighters see low-flying cruise missiles and drones only about 40 km away, hidden by the curve of the Earth.");
-  lines.push(radars.length
+  const heat = nodes((e) => e.kind === "warning-satellite", false);
+  lines.push((radars.length
     ? `Early-warning radars: ${list(radars)}. Long-range air defence sees ballistic missiles early.`
-    : "No early-warning radar: long-range air defence sees ballistic missiles late, with three quarters of its chance.");
+    : "No early-warning radar: long-range air defence sees ballistic missiles late, with three quarters of its chance.")
+    + (heat.length ? ` From space: ${list(heat)}. They see every enemy ballistic missile launch and mark the launchers that fired, roughly.` : ""));
   const redirect: string[] = [];
   if (c.network.aircraftLink) redirect.push("its strike aircraft (over Link 16)");
   for (const s of c.stocks) {

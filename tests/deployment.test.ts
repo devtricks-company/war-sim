@@ -16,8 +16,9 @@ const refused = (o: { ok: boolean; reason?: string }) => (o.ok ? "" : o.reason!)
 describe("starting deployment", () => {
   it("puts every unit of every country file at its base", () => {
     const d = start();
-    // Every ship is its own unit: a unit of three destroyers in a country file is three ships in the game.
-    const total = FORCES.reduce((n, c) => n + c.units.reduce((m, u) => m + (EQUIPMENT_BY_ID.get(u.equipment)?.kind === "ship" ? Math.max(1, Math.round(u.count.value)) : 1), 0), 0);
+    // Every ship is its own unit: a unit of three destroyers in a country file is three ships in the game. A flotilla of fast boats stays one unit.
+    const units = (u: { equipment: string; count: { value: number } }) => { const e = EQUIPMENT_BY_ID.get(u.equipment); return e?.kind === "ship" && !e.boat ? Math.max(1, Math.round(u.count.value)) : 1; };
+    const total = FORCES.reduce((n, c) => n + c.units.reduce((m, u) => m + units(u), 0), 0);
     expect(Object.keys(d.units).length).toBe(total);
     for (const u of Object.values(d.units)) expect(d.bases[u.base], u.id).toBeDefined();
   });

@@ -13,6 +13,24 @@ const HTS_AF = "https://www.af.mil/About-Us/Fact-Sheets/Display/Article/104602/h
 const WEASEL_DEC = "https://www.armyrecognition.com/news/aerospace-news/2026/u-s-sends-f-16cj-wild-weasels-to-the-middle-east-to-target-iranian-radars-and-missile-defenses";
 const WEASEL_READ = "2026-12-24";
 
+/** The U-2 in detail (added 25 Dec 2026, Jay asked): Air Force manual, fact sheets and unit news, and the FAS sensor table. */
+const U2 = {
+  read: "2026-12-25",
+  manual: "https://static.e-publishing.af.mil/production/1/af_a3/publication/afman11-2u-2v3/afman11-2u-2v3.pdf",
+  factSheet: "https://www.af.mil/About-Us/Fact-Sheets/Display/Article/104560/u-2stu-2s/",
+  airman: "https://airmanmagazine.af.mil/Features/Display/Article/2594126",
+  fas: "https://irp.fas.org/program/collect/u-2.htm",
+  fasStorm: "https://irp.fas.org/program/collect/u2ds/part04.htm",
+  beale: "https://www.beale.af.mil/News/Article-Display/Article/3825542/the-eyes-and-ears-of-the-u-2/",
+  film: "https://www.beale.af.mil/News/Article-Display/Article/958154/a-timeless-task/",
+  hydra: "https://www.twz.com/40380/f-22-and-f-35-datalinks-finally-talk-freely-with-each-other-thanks-to-a-u-2-flying-translator",
+  corner: "https://migflug.com/afterburner/coffin-corner-aerodynamics-stall-mach-high-altitude/",
+  cabin: "https://www.edwards.af.mil/News/AFMC-News/Article/804153/u-2-program-office-helps-eliminate-dcs/",
+  suit: "https://www.twz.com/air/dressing-for-success-at-70000-feet-aboard-the-u-2-dragon-lady",
+  wiki: "https://en.wikipedia.org/wiki/Lockheed_U-2",
+} as const;
+const u2 = (value: number, source: string, note?: string, estimate = false) => n(value, source, { date: U2.read, ...(note ? { note } : {}), ...(estimate ? { estimate } : {}) });
+
 export const AIRCRAFT: Equipment[] = [
   {
     id: "f-35a", kind: "aircraft", name: "F-35A Lightning II", origin: "USA", role: "strike", carrier: false, signature: "stealth",
@@ -356,12 +374,76 @@ export const AIRCRAFT: Equipment[] = [
   },
   {
     id: "u-2s", kind: "aircraft", name: "U-2S Dragon Lady", origin: "USA", role: "isr", carrier: false, signature: "conventional",
-    summary: "Very high altitude spy plane with cameras and radar that look far into enemy territory.",
-    sources: [W("Lockheed_U-2")],
+    summary: "Spy plane that works like a powered glider: it cruises above 21 km, over the weather, other aircraft and short-ranged air defence. Its radar or camera, its signals receivers and its radio relay see and reach far from up there.",
+    sources: [W("Lockheed_U-2"), U2.factSheet, U2.fas],
     maxSpeedKmh: n(805, W("Lockheed_U-2")),
     cruiseSpeedKmh: n(kn(413), W("Lockheed_U-2")),
-    combatRadiusKm: n(Math.round(kn(6090) / 2), W("Lockheed_U-2"), { note: "half of the 6,090 nmi range" }),
+    combatRadiusKm: n(Math.round(kn(6090) / 2), W("Lockheed_U-2"), { note: "half of the 6,090 nmi (7,000 mile) range" }),
     airRefuel: false,
-    sensorRangeKm: n(160, W("Lockheed_U-2"), { estimate: true, note: "side-looking radar and cameras from 70,000 ft" }),
+    sensorRangeKm: u2(180, U2.fas, "with the ASARS-2 radar; see its sensors for the others. Until 25 Dec 2026 this was an estimate of 160 km"),
+    movingTargetRadar: { how: "ASARS-2 radar", source: "https://www.twz.com/news-features/radar-developed-for-u-2-to-go-on-army-intel-gathering-bizjets" },
+    swapSensors: [
+      {
+        id: "radar", name: "ASARS-2 radar", short: "Radar", where: "Nose", source: U2.beale,
+        does: "Draws the ground with radar pulses, through cloud and smoke and in the dark, and sees vehicles that drive.",
+        rangeKm: u2(180, U2.fas),
+      },
+      {
+        id: "camera", name: "SYERS-2 camera", short: "Camera", where: "Nose", source: U2.beale,
+        does: "Sharp pictures in 10 colour and heat bands, by day and night, but not through cloud.",
+        rangeKm: u2(120, U2.fas, "published for the first SYERS"),
+      },
+      {
+        id: "film", name: "Optical Bar Camera", short: "Film", where: "Q-bay, behind the cockpit", source: U2.film,
+        does: "Sweeps from side to side and puts a wide strip of country on 3 km of film, sharper than anything else. Daylight and clear sky only, and nothing to see until the film is home and developed.",
+        rangeKm: u2(59, U2.fasStorm, "32 nmi to each side, published for the similar IRIS III camera", true),
+        developH: u2(12, U2.film, "the whole process takes about 12 hours. Beale flew its last film mission on 24 Jun 2022; the camera is still listed for detachments abroad"),
+      },
+    ],
+    listening: {
+      name: "Signals receivers", where: "Pods under the wings", source: U2.beale,
+      does: "Hear enemy radars and radios and work out where they are. They fly along with every sensor.",
+      rangeKm: u2(280, U2.fas, "SENIOR GLASS, RUBY and SPEAR receivers; the range of today's ASIP is not published"),
+    },
+    relay: {
+      source: U2.hydra,
+      does: "Sends what it sees to the ground at once, and passes data between fighters whose own data links cannot talk to each other. The link between F-22 and F-35 was shown in tests in 2021 (Project Hydra).",
+      rangeKm: u2(350, U2.fasStorm, "line of sight to a ground station: about 220 miles"),
+      links: [{ name: "MADL", to: ["f-35a", "f-35b", "f-35c"] }, { name: "IFDL", to: ["f-22a"] }, { name: "Link 16" }],
+    },
+    highFlight: {
+      heightKm: u2(21.34, U2.factSheet, "above 70,000 ft"),
+      climbFastMin: u2(20, U2.airman, "about 20 minutes to 50,000 ft (15 km)"),
+      climbMin: u2(60, U2.airman, "to 70,000 ft; only the first 20 minutes are published", true),
+      descendMin: u2(40, U2.airman, "not published", true),
+      speedMarginKn: n(5.5, U2.corner, { date: U2.read, range: [5, 11], note: "5 to 6 knots at worst; the Air Force's own magazine says 13 mph (11 knots)" }),
+      cabinKm: u2(4.6, U2.cabin, "15,000 ft since all aircraft were changed by Nov 2013; 29,500 ft (9 km) before"),
+      oxygenMin: u2(60, U2.suit, "one hour of pure oxygen against decompression sickness; the manual demands it for cockpits without the 2013 change"),
+      maxFlightH: u2(12, U2.manual, "normal duty period of the pilot; commanders may allow more, and the record is 14 hours (31 Jul 2025)"),
+      pilotsPerAircraft: u2(3, U2.manual, "not published", true),
+      recovery: [
+        { flownH: 9, restH: u2(72, U2.manual, "9 hours or longer") },
+        { flownH: 6.6, restH: u2(48, U2.manual, "6.6 to 8.9 hours") },
+        { flownH: 2.5, restH: u2(36, U2.manual, "2.5 to 6.5 hours") },
+        { flownH: 0, restH: u2(13, U2.manual, "under 2.5 hours") },
+      ],
+      crosswindKn: u2(15, U2.manual, "dry or wet runway"),
+      sensorLoadKg: u2(2268, U2.factSheet, "5,000 lb"),
+      groundTeamAt: ["USA:al-dhafra", "ARE:al-dhafra", "USA:akrotiri", "USA:osan"],
+      flying: [
+        { name: "Glider wings", does: "31 to 32 m from tip to tip, about twice the length of its body (19 m). They carry it in very thin air.", source: U2.wiki },
+        { name: "One engine", does: "A General Electric F118 without afterburner, 17,000 lb of thrust: about 11,000 km without refuelling.", source: U2.factSheet },
+        { name: "Special fuel (JPTS)", does: "Does not freeze in the cold up there. Few bases have it.", source: U2.wiki },
+        { name: "Coffin corner", does: "At its height, too slow and too fast are only a few knots apart, so the autopilot flies. It cannot hurry or turn hard.", source: U2.corner },
+        { name: "Pressure suit", does: "The pilot flies alone in a space suit, because the cockpit is only partly pressurised.", source: U2.wiki },
+      ],
+      landing: [
+        { name: "Bicycle wheels", does: "One main wheel set in front and one behind, to save weight.", source: U2.wiki },
+        { name: "Pogos", does: "Small wheels under the wings keep it level on the runway and drop off at take-off.", source: U2.wiki },
+        { name: "Chase car", does: "A second U-2 pilot races behind it at landing and calls out the height, because the pilot cannot see the runway well.", source: U2.manual },
+        { name: "Landing stall", does: "The wings float over the runway. About half a metre up the pilot stalls it on purpose, so that it drops onto its wheels.", source: U2.wiki },
+        { name: "Wing-tip skids", does: "Titanium skids on which it tips over when it stops, until the crew puts the pogos back.", source: U2.wiki },
+      ],
+    },
   },
 ];

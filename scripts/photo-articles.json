@@ -66,6 +66,7 @@
  "mirage-2000-9": "Dassault_Mirage_2000",
  "mohajer-6": "Qods_Mohajer-6",
  "moudge": "Moudge-class_frigate",
+ "mq-4c": "File:240702-N-OR652-148 (8516600).jpg",
  "mq-9a": "General_Atomics_MQ-9_Reaper",
  "nasams": "NASAMS",
  "nimitz": "Nimitz-class_aircraft_carrier",
@@ -93,6 +94,7 @@
  "sejjil": "Sejjil",
  "shahab-3": "Shahab-3",
  "shahed-129": "Shahed_129",
+ "sbirs": "Space-Based_Infrared_System",
  "shahed-136": "HESA_Shahed_136",
  "shahed-238": "Shahed_238",
  "sm-2": "RIM-66_Standard",
@@ -111,5 +113,9 @@
  "u-2s": "Lockheed_U-2",
  "wasp-lhd": "Wasp-class_amphibious_assault_ship",
  "wing-loong-2": "CAIG_Wing_Loong_II",
- "zolfaghar": "Zolfaghar_(missile)"
+ "zolfaghar": "Zolfaghar_(missile)",
+ "peykaap": "Peykaap_II-class_missile_boat",
+ "seraj": "Seraj-class_speedboat",
+ "nasr-1": "Nasr-1",
+ "rocket-107": "Type_63_multiple_rocket_launcher"
 }

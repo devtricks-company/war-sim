@@ -141,6 +141,8 @@ export const RULES = {
   airliftKmh: 750,
   /** Ships: hours to sail and share of top speed used in transit. They follow sea lanes around land (searoute.ts). */
   shipPrepH: 4,
+  /** Fast boats that move to another port are ready to leave sooner. */
+  boatPrepH: 1,
   shipSpeedShare: 0.75,
 } as const;
 
@@ -156,12 +158,19 @@ export function classOf(e: Equipment): UnitClass {
     case "air-defence":
     case "radar": return "air-defence";
     case "ship": return "ship";
-    case "satellite": return "space";
+    case "satellite":
+    case "warning-satellite": return "space";
   }
 }
 
 const capKey = (cls: UnitClass): keyof Capacity | null =>
   cls === "aircraft" ? "aircraft" : cls === "launcher" ? "launchers" : cls === "air-defence" ? "airDefence" : cls === "ship" ? "ships" : null;
+
+/** Whether a unit is a flotilla of small, fast boats: one unit with many boats, which goes out only for attacks (boats.ts). */
+export const isFlotilla = (u: DUnit): boolean => { const e = EQUIPMENT_BY_ID.get(u.equipment); return e?.kind === "ship" && !!e.boat; };
+
+/** Room a unit takes at a base: a flotilla of small boats lies at one pier, like one ship. */
+const roomFor = (u: DUnit): number => (isFlotilla(u) ? Math.min(1, u.count) : u.count);
 
 /** Turns the approved country files into the starting deployment (where everything is on the date the country files describe). */
 export function initialDeployment(countries: readonly CheckedForces[]): Deployment {
@@ -186,7 +195,7 @@ export function initialDeployment(countries: readonly CheckedForces[]): Deployme
         id: `${c.id}:${u.id}`, country: c.id, mapId: c.mapId, name: u.name, equipment: u.equipment,
         count, cls: classOf(e), base: `${c.id}:${u.base}`, move: null,
       };
-      if (unit.cls !== "ship" || count === 1) { units[unit.id] = unit; continue; }
+      if (unit.cls !== "ship" || count === 1 || isFlotilla(unit)) { units[unit.id] = unit; continue; }
       // Every ship is its own unit, so each one shows on the map and takes its own orders.
       for (let k = 1; k <= count; k++) {
         const id = `${unit.id}.${k}`;
@@ -200,7 +209,7 @@ export function initialDeployment(countries: readonly CheckedForces[]): Deployme
     const k = capKey(u.cls);
     if (!k) continue;
     const l = load.get(u.base) ?? { aircraft: 0, launchers: 0, airDefence: 0, ships: 0 };
-    l[k] += u.count;
+    l[k] += roomFor(u);
     load.set(u.base, l);
   }
   for (const b of Object.values(bases)) {
@@ -236,7 +245,7 @@ export function roomUsed(d: Deployment, baseId: string): Capacity {
   for (const u of Object.values(d.units)) {
     const there = u.move ? u.move.to === baseId : u.base === baseId;
     const k = capKey(u.cls);
-    if (there && k) used[k] += u.count;
+    if (there && k) used[k] += roomFor(u);
   }
   return used;
 }
@@ -310,6 +319,7 @@ export function stationProblem(u: DUnit, b: DBase): string | null {
     case "air-defence":
       return b.atSea ? "Land air defence batteries cannot be based at sea." : null;
     case "ship":
+      if (b.atSea && isFlotilla(u)) return `${u.name} stays in port between attacks: small boats carry little fuel and cannot stay at sea.`;
       return b.atSea || b.kind === "naval" ? null : `${b.name} is not a port. Ships go to naval bases or groups at sea.`;
   }
 }
@@ -379,8 +389,9 @@ export function planMove(d: Deployment, unitId: string, toBaseId: string, sideOf
     const sea = seaRoute(a, b);
     if (!sea) return { ok: false, reason: `${u.name} cannot reach ${to.name} by sea.` };
     route = sea.points;
-    h = RULES.shipPrepH + sea.lengthM / 1000 / kmh;
-    why = `about ${km(sea.lengthM)} km by sea${passagesText(sea.passages)} at ${Math.round(kn * RULES.shipSpeedShare)} knots, plus ${RULES.shipPrepH} h to sail`;
+    const prepH = isFlotilla(u) ? RULES.boatPrepH : RULES.shipPrepH;
+    h = prepH + sea.lengthM / 1000 / kmh;
+    why = `about ${km(sea.lengthM)} km by sea${passagesText(sea.passages)} at ${Math.round(kn * RULES.shipSpeedShare)} knots, plus ${prepH} h to sail`;
   } else if (from.hostMapId === to.hostMapId) {
     h = RULES.roadSetupH + (dist * RULES.roadFactor) / 1000 / RULES.roadKmh;
     why = `about ${km(dist * RULES.roadFactor)} km by road at ${RULES.roadKmh} km/h, plus ${RULES.roadSetupH} h to pack up and set up`;
@@ -410,8 +421,8 @@ export function roomProblem(d: Deployment, u: DUnit, to: DBase): string | null {
   const k = capKey(u.cls);
   if (!k) return null;
   const used = roomUsed(d, to.id)[k];
-  if (used + u.count <= to.capacity[k]) return null;
-  return `${to.name} has room for ${to.capacity[k]} ${ROOM_LABEL[k]} and already has ${used} there or on the way. ${u.name} has ${u.count}.`;
+  if (used + roomFor(u) <= to.capacity[k]) return null;
+  return `${to.name} has room for ${to.capacity[k]} ${ROOM_LABEL[k]} and already has ${used} there or on the way. ${u.name} has ${roomFor(u)}.`;
 }
 
 /** Room that would be used past the limit at a base, in words, or null if all fits. */
@@ -499,7 +510,7 @@ export function orderGroupMove(d: Deployment, baseId: string, to: LatLon, sideOf
  * Moves ships out of where they are (a group at sea or a port) into a new group at sea at the same
  * place, which can then sail on its own. Deterministic ids: "ISO3:sea-N", the first free N.
  */
-function formGroup(d: Deployment, unitIds: readonly string[], from: DBase, name: string): { d: Deployment; id: string } {
+export function formGroup(d: Deployment, unitIds: readonly string[], from: DBase, name: string): { d: Deployment; id: string } {
   const country = d.units[unitIds[0]!]!.country;
   let n = 1;
   while (d.bases[`${country}:sea-${n}`]) n++;
@@ -526,6 +537,7 @@ export function sailShipAlone(d: Deployment, unitId: string, to: LatLon, sideOf:
   const u = d.units[unitId];
   if (!u) return { ok: false, reason: "Unknown unit." };
   if (u.cls !== "ship") return { ok: false, reason: `${u.name} is not a ship.` };
+  if (isFlotilla(u)) return { ok: false, reason: `${u.name} carries little fuel and cannot stay at sea. Send it to attack ships: it goes out, fires and comes back.` };
   if (u.count < 1) return { ok: false, reason: `${u.name} is lost.` };
   if (u.move) return { ok: false, reason: `${u.name} is already on its way to ${d.bases[u.move.to]?.name}. Wait until it arrives.` };
   const from = d.bases[u.base];

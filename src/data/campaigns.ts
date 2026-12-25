@@ -69,8 +69,9 @@ export const GULF_CAMPAIGN: Campaign = {
     ],
   },
   goals: [
-    // 80 of about 835 when the war began on 27 Feb 2026; 65 of about 680 keeps the same share for Dec 2026.
-    { kind: "launchers", count: 65 },
+    // 80 of about 835 when the war began on 27 Feb 2026; 65 of about 680 kept the same share for Dec 2026.
+    // 75 since launches are seen from space and moving launchers are followed (engine 0.29.0): as hard as before.
+    { kind: "launchers", count: 75 },
     { kind: "bases", baseKinds: ["missile"], count: 3, share: 0.5 },
     { kind: "defend", count: 6, countVsPerson: 12, share: 0.5 },
     { kind: "aircraft", max: 25 },

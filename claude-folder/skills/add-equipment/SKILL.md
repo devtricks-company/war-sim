@@ -26,7 +26,8 @@ Equipment is data, not code. One entry per type, in `src/data/equipment/`, check
    - Air defence: engagement range and altitude per threat class, chance to hit per threat class,
      launchers per battery, interceptors per launcher, reload time, radar range.
    - Sensors and satellites: what they detect (emitting radars, air picture, ground images),
-     range, revisit time, weather limits.
+     range, revisit time, weather limits. Drones and aircraft whose radar follows moving vehicles get
+     `movingTargetRadar`; satellites that see missile launches are kind `warning-satellite`.
    Leave out detail the game does not use.
 6. **Same rules for every side.** Do not round one country's systems up and another's down.
 7. **Test.** Run `npx vitest run` (the schema test loads every file). Add a test when the entry

@@ -10,9 +10,9 @@ const NUMERIC: Record<string, string> = {
 };
 
 describe("equipment catalogue", () => {
-  it("has 60-120 entries with unique ids", () => {
+  it("has 60-140 entries with unique ids", () => {
     expect(EQUIPMENT.length).toBeGreaterThanOrEqual(60);
-    expect(EQUIPMENT.length).toBeLessThanOrEqual(120);
+    expect(EQUIPMENT.length).toBeLessThanOrEqual(140);
     expect(EQUIPMENT_BY_ID.size).toBe(EQUIPMENT.length);
   });
   it("gives every entry at least one source", () => {

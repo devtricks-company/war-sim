@@ -5,7 +5,8 @@ import { mountGlobe } from "../render";
 import { countryFills, labelClasses } from "./colors";
 import { baseMarkers, movementMarkers } from "./deployView";
 import { launchDemoMissions } from "./demo";
-import { contactMarkers, intelRings, theatreBox } from "./intelView";
+import { coverageNow } from "./coverageView";
+import { contactMarkers, intelRings, theatreBox, watchMarkers } from "./intelView";
 import { interceptPlayer } from "./interceptView";
 import { missionDots, missionRoutes, shownSides } from "./missionView";
 import { intelSideOf, useUi } from "./store";
@@ -80,12 +81,13 @@ export function GlobeCanvas() {
       const lastIntel = last ? last.world.intel[intelSideOf(last)] : null;
       const minute = Math.floor(s.world.timeS / 600) !== (last ? Math.floor(last.world.timeS / 600) : -1);
       if (!last || s.deployment !== last.deployment || s.setup !== last.setup || s.selectedBaseId !== last.selectedBaseId
-        || intel !== lastIntel || s.selectedContactId !== last.selectedContactId || minute || s.intelView !== last.intelView || s.specUnit !== last.specUnit || s.specContact !== last.specContact || s.world.repairs !== last.world.repairs || s.world.repairFirst !== last.world.repairFirst) {
-        view.setBases([...baseMarkers(s.deployment, s.setup, s.selectedBaseId, intel.contacts, s.specUnit, closedBases(s)), ...contactMarkers(s)]);
+        || intel !== lastIntel || s.selectedContactId !== last.selectedContactId || minute || s.intelView !== last.intelView || s.specUnit !== last.specUnit || s.specContact !== last.specContact || s.world.repairs !== last.world.repairs || s.world.repairFirst !== last.world.repairFirst || s.world.isr !== last.world.isr) {
+        view.setBases([...baseMarkers(s.deployment, s.setup, s.selectedBaseId, intel.contacts, s.specUnit, closedBases(s)), ...contactMarkers(s), ...watchMarkers(s)]);
       }
-      if (!last || intel !== lastIntel || s.draft !== last.draft || s.photoDraft !== last.photoDraft || s.strike !== last.strike || minute || s.world.missions !== last.world.missions || s.intelView !== last.intelView) {
+      if (!last || intel !== lastIntel || s.draft !== last.draft || s.photoDraft !== last.photoDraft || s.strike !== last.strike || minute || s.world.missions !== last.world.missions || s.intelView !== last.intelView || s.world.isr !== last.world.isr) {
         view.setIntelRings(intelRings(s));
       }
+      if (!last ? s.showSeen : s.showSeen !== last.showSeen || (s.showSeen && (minute || s.intelView !== last.intelView || s.setup !== last.setup))) view.setCoverage(coverageNow(s));
       const block = Math.floor(s.world.timeS / (RECON_RULES.weatherBlockH * 3600));
       if (!last || s.showClouds !== last.showClouds || s.setup !== last.setup || block !== Math.floor(last.world.timeS / (RECON_RULES.weatherBlockH * 3600))) {
         const box = theatreBox(s);

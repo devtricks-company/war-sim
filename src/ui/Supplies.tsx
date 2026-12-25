@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { EQUIPMENT_BY_ID, FORCES_BY_ISO, isControlled, sideOf, type Side } from "../data";
 import {
   REPAIR_RULES, SUPPLY_RULES, alliesWith, baseState, busyCount, canLeave, cargoBaseProblem, cellsLeft, isInterceptor, isTransport, moodOf, perAircraft, planCargo,
-  shipCells, startStock, supplyRows, supportOf, type Mood, type SupplyRow, type World,
+  BOAT_RULES, shipCells, startStock, supplyRows, supportOf, type Mood, type SupplyRow, type World,
 } from "../sim";
 import { formatClock, formatDuration } from "./deployView";
 import { stateLine } from "./Repairs";
@@ -109,7 +109,7 @@ export function SuppliesPanel() {
           <ul className="supply-list">
             {ships.map((u) => <li key={u.id}><div className="row-between"><button className="link" onClick={() => s.selectBase(u.base)}>{u.name}</button><span>{cellsLeft(w, u)} of {shipCells(u)} left</span></div></li>)}
           </ul>
-          <p className="muted">Ships cannot reload at sea. In a friendly port with working piers a ship is full again after {SUPPLY_RULES.portReloadH} hours.</p>
+          <p className="muted">Ships cannot reload at sea. In a friendly port with working piers a ship is full again after {SUPPLY_RULES.portReloadH} hours, and fast boats after {BOAT_RULES.restH}.</p>
         </>
       )}
 
