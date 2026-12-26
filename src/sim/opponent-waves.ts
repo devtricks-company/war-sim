@@ -6,7 +6,7 @@
  * weapons as it needs to do real damage, uses the shortest-ranged missile that reaches (keeping the
  * long-ranged ones), keeps a reserve, and can let its drones arrive first to use up interceptors.
  */
-import { EQUIPMENT_BY_ID, FORCES_BY_ISO, type Equipment, type Playbook } from "../data";
+import { EQUIPMENT_BY_ID, forceOf, type Equipment, type Playbook } from "../data";
 import { startStock } from "./cover";
 import { distanceM } from "./detmath";
 import type { Side, SideOf } from "./deployment";
@@ -48,7 +48,7 @@ export function waveTick(w: World, iso: string, side: Side, p: Playbook, sideOf:
 export function fireWave(w0: World, iso: string, sideOf: SideOf, t: number): World {
   const country = w0.deployment.countries[iso];
   const side = country ? sideOf(country.mapId) : undefined;
-  const p = FORCES_BY_ISO.get(iso)?.playbook;
+  const p = forceOf(w0, iso)?.playbook;
   if (!country || !side || !p?.waves) return w0;
   const w = { ...w0, timeS: t };
   const all = wantedBases(w, iso, side, p, sideOf, t);
@@ -60,7 +60,7 @@ export function fireWave(w0: World, iso: string, sideOf: SideOf, t: number): Wor
     .map((u) => ({ u, free: u.count - busyCount(w, u.id, t) })).filter((x) => x.free > 0)
     .sort((a, b) => b.free - a.free || a.u.id.localeCompare(b.u.id));
   const used: Record<string, number> = {};
-  const spare = (e: Equipment) => Math.floor((w.stocks[iso]?.[e.id] ?? 0) - (used[e.id] ?? 0) - startStock(iso, e.id) * p.waves!.reserve);
+  const spare = (e: Equipment) => Math.floor((w.stocks[iso]?.[e.id] ?? 0) - (used[e.id] ?? 0) - startStock(w, iso, e.id) * p.waves!.reserve);
   const chosen: { target: Wanted; need: number }[] = [];
   const orders: { unit: string; weapon: Equipment; count: number; target: Wanted }[] = [];
   for (const { u, free } of units) {

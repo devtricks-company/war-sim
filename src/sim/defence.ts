@@ -23,7 +23,7 @@ import { selfJamOf } from "./weasel";
 import { COVER_RULES, fireModeOf, startStock } from "./cover";
 import { closedFor } from "./repair";
 import { NETWORK_RULES, fliesLow, linkOf, radarPlaneOver, warningRadar, type Link, type Watcher } from "./network";
-import { FORCES_BY_ISO } from "../data";
+import { forceOf } from "../data";
 
 export const DEFENCE_RULES = {
   /**
@@ -163,7 +163,7 @@ function picture(w: World, p: LatLon, at: number, low: boolean, jammed: boolean)
 /** Every system of the defending side that can fire at this threat class over this point, outermost first. */
 function defendersAt(w: World, defSide: Side, sideOf: SideOf, p: LatLon, threat: ThreatClass, fighters: Defender[], at: number, pic: Picture): Defender[] {
   const out: Defender[] = [...fighters];
-  const cloudy = isCloudy(w.seed, p.lat, p.lon, at);
+  const cloudy = isCloudy(w, p.lat, p.lon, at);
   const add = (key: string, e: Equipment, batteries: number, country: string, pos: LatLon, where: string) => {
     if (e.kind !== "air-defence" || batteries < 1) return;
     const env = e.envelopes.find((v) => v.threat === threat);
@@ -345,8 +345,8 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
     if (cheapThreat && COVER_RULES.holdLayers.includes(d.layer)
       && defenders.some((x) => COVER_RULES.cheapLayers.includes(x.layer) && ready(x) > 0 && channelFree(x))) return "cheap";
     const left = stocks[d.country]?.[d.stockId];
-    const guarded = !!targetBase && targetBase.country === d.country && (targetBase.atSea || !!FORCES_BY_ISO.get(d.country)?.playbook.guards.some((k) => k === targetBase.kind));
-    return left !== undefined && left <= startStock(d.country, d.stockId) * COVER_RULES.keepShare && (cheapThreat || !guarded) ? "last" : null;
+    const guarded = !!targetBase && targetBase.country === d.country && (targetBase.atSea || !!forceOf(w, d.country)?.playbook.guards.some((k) => k === targetBase.kind));
+    return left !== undefined && left <= startStock(w, d.country, d.stockId) * COVER_RULES.keepShare && (cheapThreat || !guarded) ? "last" : null;
   };
   for (let i = 0; i < n; i++) {
     if (roll(w.seed, "rel", m.id, i) >= DEFENCE_RULES.reliability) { failed++; intercepts.failed.push(i); continue; }

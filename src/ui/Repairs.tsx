@@ -7,8 +7,8 @@ import { baseSide, formatClock, formatDuration, visibleSides } from "./deployVie
 import { intelSideOf, useUi, type UiState } from "./store";
 
 /** What a damaged part means for the base, in a few words. */
-function effectOf(p: PartState, b: DBase): string {
-  if (postOf(b.id) && (NETWORK_RULES.postParts as readonly string[]).includes(p.name)) return "carries the network";
+function effectOf(w: World, p: PartState, b: DBase): string {
+  if (postOf(w, b.id) && (NETWORK_RULES.postParts as readonly string[]).includes(p.name)) return "carries the network";
   if (p.closedUntilS !== null) {
     const stops = REPAIR_RULES.parts[p.name]?.stops;
     return stops === "aircraft" ? "no take-offs" : stops === "launcher" ? "launchers cannot fire" : "ships cannot reload";
@@ -43,7 +43,7 @@ export function WorkingOrder({ b, known, side }: { b: DBase; known: boolean; sid
       <ul className="repair-list">
         {s.parts.map((p) => (
           <li key={p.name}>
-            <span className="nm">{p.name}<span className="sub">{effectOf(p, b)}</span></span>
+            <span className="nm">{p.name}<span className="sub">{effectOf(world, p, b)}</span></span>
             <span className="when" title={formatClock(p.doneS)}>{formatDuration(p.doneS - world.timeS)}</span>
           </li>
         ))}
@@ -65,7 +65,7 @@ export function WorkingOrder({ b, known, side }: { b: DBase; known: boolean; sid
  */
 function PostLine({ b, known, side }: { b: DBase; known: boolean; side: "A" | "B" }) {
   const { world } = useUi();
-  const post = postOf(b.id);
+  const post = postOf(world, b.id);
   if (!post) return null;
   const until = known ? cutUntil(world, b.id, world.timeS) : believedCut(world, side, b.id, world.timeS);
   const cut = post.ifCut === "alone" ? "each of its batteries fights alone, with its own radar" : "the partners stop sharing what their sensors see";

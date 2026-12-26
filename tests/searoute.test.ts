@@ -57,7 +57,6 @@ describe("sea routes", () => {
   it("the quick land check agrees with the map", () => {
     let differ = 0;
     for (let lat = -60.13; lat < 72; lat += 1.37) for (let lon = -179.7; lon < 180; lon += 1.13) {
-      if (Math.abs(lat + 16.5) < 1) continue; // countryAt reads a thin band around the world at Fiji's latitude as land
       if (!!countryAt(lat, lon) !== isLand({ lat, lon })) differ++;
     }
     expect(differ).toBe(0);

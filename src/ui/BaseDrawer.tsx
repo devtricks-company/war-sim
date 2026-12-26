@@ -48,7 +48,7 @@ export function BaseDrawer() {
       <div className="spec-drawer-head">
         <div>
           <div className="big">{b.name}</div>
-          <div className="muted">{b.atSea ? "Group at sea" : BASE_KIND[b.kind]} · {owners.join(" and ")}{!b.atSea && host && !owners.includes(host) ? `, in ${host}` : ""}</div>
+          <div className="muted">{b.atSea ? "Group at sea" : BASE_KIND[b.kind]} · {owners.join(" and ")}{!b.atSea && host && !owners.includes(host) ? `, in ${b.occupied ? "occupied " : ""}${host}` : ""}</div>
         </div>
         <button className="x" onClick={closeSpec} aria-label="Close">×</button>
       </div>

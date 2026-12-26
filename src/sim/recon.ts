@@ -21,7 +21,7 @@
  * the names of what is involved, so the result never depends on how the clock was stepped.
  * Chances and times are game rules in RECON_RULES; sensor ranges come from the catalogue.
  */
-import { EQUIPMENT_BY_ID, cloudChance, countryAt, type Equipment } from "../data";
+import { EQUIPMENT_BY_ID, cloudChance, countryAt, heldAt, regionOf, skyOver, type Equipment, type HeldLand } from "../data";
 import { DEG, dcos, dsin, distanceM } from "./detmath";
 import { isFlotilla, occupiedBases, progress, type DBase, type DUnit, type LatLon, type Side, type SideOf } from "./deployment";
 import { missionAt, type Mission, type World } from "./missions";
@@ -34,7 +34,7 @@ import { WEASEL_RULES, fixText, htsFix, selfJamOf, weaselKit } from "./weasel";
 import { COVER_RULES, coverAt, decoysOf, movesOf } from "./cover";
 import { ISR_RULES, damageText } from "./isr";
 import { repairsSeen, type Repairs } from "./repair";
-import { HIGH_RULES, clearFor, dodgeOf, filmReadyS, fittedOn, heightKm, highEnough, samReachKm, type FilmFrame } from "./highflight";
+import { HIGH_RULES, clearFor, dodgeOf, filmReadyS, fittedOn, heightKm, hiddenBy, highEnough, samReachKm, type FilmFrame } from "./highflight";
 import { SEA_RULES, landSight, listeningOf, seaLook } from "./seapatrol";
 import { BOATS_SEEN, BOAT_RULES, isBoatGroup } from "./boats";
 
@@ -236,7 +236,7 @@ export interface Target {
   /** Air defence radars are switched on: signals aircraft can hear them. */
   emits: boolean;
   /** Can shoot at aircraft: range, ceiling and chance per shot from the catalogue. */
-  sam: { rangeKm: number; maxAltKm: number; pk: number; name: string } | null;
+  sam: { rangeKm: number; maxAltKm: number; pk: number; name: string; /** How far off it hits attack drones, and others as small, km. */ droneKm?: number } | null;
   /** A real base built before the war: its position is public. */
   publicSite: boolean;
   cls: GroupClass | null;
@@ -290,9 +290,9 @@ export function siteIndex(seed: number, unitId: string, g: number, cls: GroupCla
   return Math.floor((t + phase) / period);
 }
 
-/** Where a hiding place is: a random point on land in the host country, within the hide radius of the base. */
-function sitePos(seed: number, unitId: string, g: number, k: number, b: DBase, cls: GroupClass): LatLon {
-  const key = `${seed}|${unitId}|${g}|${k}|${b.id}|${b.lat}|${b.lon}`;
+/** Where a hiding place is: a random point on land in the host country, within the hide radius of the base and on its side of a front line. */
+function sitePos(seed: number, unitId: string, g: number, k: number, b: DBase, cls: GroupClass, held: readonly HeldLand[] | undefined): LatLon {
+  const key = `${seed}|${unitId}|${g}|${k}|${b.id}|${b.lat}|${b.lon}|${held?.length ?? 0}`;
   const hit = siteCache.get(key);
   if (hit) return hit;
   const R = RECON_RULES.hideRadiusKm[cls];
@@ -302,7 +302,7 @@ function sitePos(seed: number, unitId: string, g: number, k: number, b: DBase, c
     const a = roll(seed, "site-a", unitId, g, k, i) * 2 * Math.PI;
     const lat = b.lat + (r * dsin(a)) / 111.2;
     const lon = b.lon + (r * dcos(a)) / (111.2 * dcos(b.lat * DEG));
-    if (countryAt(lat, lon)?.id === b.hostMapId) { out = { lat, lon }; break; }
+    if (countryAt(lat, lon)?.id === b.hostMapId && !!heldAt(held, lat, lon) === !!b.occupied) { out = { lat, lon }; break; }
   }
   if (siteCache.size > 50_000) siteCache.clear();
   siteCache.set(key, out);
@@ -312,7 +312,8 @@ function sitePos(seed: number, unitId: string, g: number, k: number, b: DBase, c
 export function samOf(e: Equipment | undefined): Target["sam"] {
   if (e?.kind !== "air-defence") return null;
   const env = e.envelopes.find((v) => v.threat === "aircraft");
-  return env ? { rangeKm: env.rangeKm.value, maxAltKm: e.maxAltitudeKm.value, pk: env.pk.value, name: e.name } : null;
+  const drone = e.envelopes.find((v) => v.threat === "drone");
+  return env ? { rangeKm: env.rangeKm.value, maxAltKm: e.maxAltitudeKm.value, pk: env.pk.value, name: e.name, ...(drone ? { droneKm: drone.rangeKm.value } : {}) } : null;
 }
 
 const other = (s: Side): Side => (s === "A" ? "B" : "A");
@@ -324,6 +325,7 @@ const other = (s: Side): Side => (s === "A" ? "B" : "A");
 export function enemyTargets(w: World, side: Side, sideOf: SideOf, t: number, moves = false): Target[] {
   const enemy = other(side);
   const d = w.deployment;
+  const held = regionOf(w).held;
   const out: Target[] = [];
   const isEnemy = (country: string) => {
     const c = d.countries[country];
@@ -336,7 +338,7 @@ export function enemyTargets(w: World, side: Side, sideOf: SideOf, t: number, mo
   const coverBefore = moves ? coverAt(w, before) : null;
   const cameFrom = (unitId: string, g: number, k: number, b: DBase, cls: GroupClass): { from?: LatLon } => {
     const was = coverBefore ? siteOf(unitId, g, cls, before, coverBefore) : k;
-    return was === k ? {} : { from: sitePos(w.seed, unitId, g, was, b, cls) };
+    return was === k ? {} : { from: sitePos(w.seed, unitId, g, was, b, cls, held) };
   };
   const occupied = occupiedBases(d);
   for (const b of Object.values(d.bases)) {
@@ -364,7 +366,7 @@ export function enemyTargets(w: World, side: Side, sideOf: SideOf, t: number, mo
       out.push({
         id, kind: "group", country: u.country, baseId: b.id, unitId: u.id, equipment: u.equipment, count,
         name: `${e?.name ?? u.equipment} ${cls === "launcher" ? "launchers" : "battery"}`,
-        pos: sitePos(w.seed, u.id, g, k, b, cls), emits: on, sam: on ? samOf(e) : null, publicSite: false, cls,
+        pos: sitePos(w.seed, u.id, g, k, b, cls, held), emits: on, sam: on ? samOf(e) : null, publicSite: false, cls,
         ...(cover.get(u.id)?.covered ? { covered: true } : {}), ...cameFrom(u.id, g, k, b, cls),
       });
     });
@@ -372,7 +374,7 @@ export function enemyTargets(w: World, side: Side, sideOf: SideOf, t: number, mo
   // Dummy launchers, set out around the same bases and moved about like the real ones.
   for (const country of Object.keys(d.countries).sort()) {
     if (!isEnemy(country)) continue;
-    for (const { unit, g } of decoysOf(country)) {
+    for (const { unit, g } of decoysOf(w, country)) {
       const id = `grp:${unit}#${g}`;
       const u = d.units[unit];
       const b = u ? d.bases[u.base] : undefined;
@@ -382,7 +384,7 @@ export function enemyTargets(w: World, side: Side, sideOf: SideOf, t: number, mo
       out.push({
         id, kind: "group", country, baseId: b.id, unitId: u.id, equipment: u.equipment, count,
         name: `${EQUIPMENT_BY_ID.get(u.equipment)?.name ?? u.equipment} launchers`,
-        pos: sitePos(w.seed, u.id, g, k, b, "launcher"), emits: false, sam: null, publicSite: false, cls: "launcher", decoy: true,
+        pos: sitePos(w.seed, u.id, g, k, b, "launcher", held), emits: false, sam: null, publicSite: false, cls: "launcher", decoy: true,
         ...(cover.get(u.id)?.covered ? { covered: true } : {}), ...cameFrom(u.id, g, k, b, "launcher"),
       });
     }
@@ -414,9 +416,10 @@ export function solarHour(t: number, lon: number): number {
   return (((clockHour(t) - RECON_RULES.clockUtcOffsetH + lon / 15) % 24) + 24) % 24;
 }
 
-export function isDaylight(t: number, lon: number): boolean {
+export function isDaylight(t: number, lon: number, w: Pick<World, "region"> = {}, lat = 0): boolean {
   const h = solarHour(t, lon);
-  return h >= RECON_RULES.daylight[0] && h < RECON_RULES.daylight[1];
+  const [rise, set] = skyOver(w, lat, lon).daylight ?? RECON_RULES.daylight;
+  return h >= rise && h < set;
 }
 
 /** Share of a sum 0.6·U + 0.4·V of two uniform numbers that lies below x: turns the blend back into a uniform number. */
@@ -431,22 +434,23 @@ function blendCdf(x: number): number {
 
 /**
  * Whether a place is under cloud at a time. Large patches (3 degrees) blended with small ones
- * (1 degree), new every few hours, with the chance of cloud for the latitude from src/data/weather.ts.
+ * (1 degree), new every few hours, with the chance of cloud for the latitude from the region's data file.
  */
-export function isCloudy(seed: number, lat: number, lon: number, t: number): boolean {
+export function isCloudy(w: Pick<World, "seed" | "region">, lat: number, lon: number, t: number): boolean {
+  const seed = w.seed;
   const block = Math.floor(t / (RECON_RULES.weatherBlockH * H));
   const fi = Math.floor(lat), fj = Math.floor(lon);
   const ci = Math.floor(fi / 3), cj = Math.floor(fj / 3);
   const v = 0.6 * roll(seed, "cloud3", block, ci, cj) + 0.4 * roll(seed, "cloud1", block, fi, fj);
-  return blendCdf(v) < cloudChance(fi + 0.5);
+  return blendCdf(v) < cloudChance(fi + 0.5, skyOver(w, fi + 0.5, fj + 0.5).clouds);
 }
 
 /** Cloudy one-degree squares inside a box, for the map. Weather is public: both sides see it. */
-export function cloudCells(seed: number, t: number, box: { s: number; n: number; w: number; e: number }): LatLon[] {
+export function cloudCells(w: Pick<World, "seed" | "region">, t: number, box: { s: number; n: number; w: number; e: number }): LatLon[] {
   const out: LatLon[] = [];
   for (let lat = Math.floor(box.s); lat < box.n; lat++) {
     for (let lon = Math.floor(box.w); lon < box.e; lon++) {
-      if (isCloudy(seed, lat + 0.5, lon + 0.5, t)) out.push({ lat: lat + 0.5, lon: lon + 0.5 });
+      if (isCloudy(w, lat + 0.5, lon + 0.5, t)) out.push({ lat: lat + 0.5, lon: lon + 0.5 });
     }
   }
   return out;
@@ -480,7 +484,7 @@ export function nextPasses(w: World, unitId: string, point: LatLon, count = 4): 
   const e = EQUIPMENT_BY_ID.get(w.deployment.units[unitId]?.equipment ?? "");
   const optical = e?.kind === "satellite" && e.blockedByCloud;
   return satellitePasses(w, unitId, w.timeS, count).map((s) => {
-    const daylight = isDaylight(s, point.lon);
+    const daylight = isDaylight(s, point.lon, w, point.lat);
     return { s, daylight, usable: !optical || daylight };
   });
 }
@@ -681,7 +685,7 @@ function look(book: Book, w: World, m: Mission, t: number, targets: Target[], fi
     // Told roughly where to look by another sensor (a launch seen from space, a radio heard): it finds the group sooner.
     const cued = isTip(before, t);
     // Each of the sensors that can be swapped sees in its own way; others see worse under cloud.
-    const sight = sea ? (sea === "camera" ? SEA_RULES.lowFind : HIGH_RULES.find.radar) : fitted ? HIGH_RULES.find[fitted.id] * (clearFor(w, fitted.id, tg.pos, t) ? 1 : 0) : isCloudy(w.seed, tg.pos.lat, tg.pos.lon, t) ? RECON_RULES.imagingCloudFactor : 1;
+    const sight = sea ? (sea === "camera" ? SEA_RULES.lowFind : HIGH_RULES.find.radar) : fitted ? HIGH_RULES.find[fitted.id] * (clearFor(w, fitted.id, tg.pos, t) ? 1 : 0) : isCloudy(w, tg.pos.lat, tg.pos.lon, t) ? RECON_RULES.imagingCloudFactor : 1;
     const p = tg.kind === "base" ? Math.min(1, sight) : RECON_RULES.imagingFind * (cued ? ISR_RULES.cuedFind : 1) * sight;
     if (before?.decoy || roll(w.seed, "look", m.id, tg.id, t) >= p) continue;
     // Under cover: this flight either can make it out in this hiding place, or it cannot, however long it looks.
@@ -781,7 +785,7 @@ function follow(book: Book, w: World, m: Mission, e: Equipment, rangeKm: number,
     if (distanceM(pos, tg.pos) > (rangeKm + ISR_RULES.followKm) * KM) return false;
     // A sea patrol drone sees through cloud by radar; low down, its camera keeps hold of what it has in view.
     const sea = landSight(m, t, distanceM(pos, from) / KM);
-    const p = radar || sea === "camera" ? ISR_RULES.followRadar : sea ? ISR_RULES.followCamera : ISR_RULES.followCamera * (isCloudy(w.seed, from.lat, from.lon, t) ? (fitted ? 0 : RECON_RULES.imagingCloudFactor) : 1);
+    const p = radar || sea === "camera" ? ISR_RULES.followRadar : sea ? ISR_RULES.followCamera : ISR_RULES.followCamera * (isCloudy(w, from.lat, from.lon, t) ? (fitted ? 0 : RECON_RULES.imagingCloudFactor) : 1);
     if (roll(w.seed, "follow", m.id, tg.id, t) >= p) return false;
     see(book, w, tg, { level: c.level, pos: tg.pos, errorKm: 0.2, by: e.name, byCountry: m.country, how: "followed" }, t);
     book.note(t, `${e.name} (${m.id}) followed ${c.name} ${at} ${Math.max(1, Math.round(distanceM(from, tg.pos) / KM))} km to a new place.`);
@@ -867,11 +871,11 @@ function passes(book: Book, w: World, side: Side, sideOf: SideOf, t: number, tar
     book.requests = book.requests.map((r) => taken.get(r.id) ?? r);
     function shoot(r: PhotoRequest): PhotoRequest {
       if (e.kind !== "satellite") return r;
-      if (e.blockedByCloud && !isDaylight(t, r.point.lon)) {
+      if (e.blockedByCloud && !isDaylight(t, r.point.lon, w, r.point.lat)) {
         return { ...r, note: `Night at the point on the ${clockText(t)} pass. Waiting for a daylight pass.` };
       }
       frames--;
-      if (e.blockedByCloud && isCloudy(w.seed, r.point.lat, r.point.lon, t)) {
+      if (e.blockedByCloud && isCloudy(w, r.point.lat, r.point.lon, t)) {
         if (!r.watch) book.note(t, `${e.name} photo${r.check ? ` to check the damage at ${baseNameOf(w, r.check)}` : ""} spoiled by cloud (${clockText(t)}). It will try again on the next pass.`);
         return { ...r, note: `Cloud over the point on the ${clockText(t)} pass. Trying again on the next pass.` };
       }
@@ -972,8 +976,9 @@ function shots(w: World, side: Side, t: number, targets: Target[]): Shot[] {
     const sig = RECON_RULES.signatureFactor[e.signature];
     const height = heightKm(m, t);
     const dodge = dodgeOf(m, height);
+    const hidden = hiddenBy(w, m);
     for (const tg of targets) {
-      if (!tg.sam || distanceM(pos, tg.pos) >= samReachKm(tg.sam, height) * KM) continue;
+      if (!tg.sam || distanceM(pos, tg.pos) >= samReachKm(tg.sam, height, hidden) * KM) continue;
       const jam = jamFactor(w, m, pos, t);
       const lured = decoyNear(lures, tg.pos, tg.sam.rangeKm) ? DECOY_RULES.vsAircraft : 1;
       const p = tg.sam.pk * sig * RECON_RULES.engageShare * jam * lured * dodge;
@@ -981,7 +986,7 @@ function shots(w: World, side: Side, t: number, targets: Target[]): Shot[] {
       if (r >= p) continue;
       out.push({
         missionId: m.id, target: tg,
-        why: `Shot down by ${tg.sam.name} near ${baseName(w, tg)} at ${clockText(t)}. Chance ${pct(tg.sam.pk)} per missile × ${pct(sig)} for a ${e.signature} radar signature × ${pct(RECON_RULES.engageShare)} that a shot is taken${jam < 1 ? ` × ${pct(jam)} for ${jamReason(w, m, pos, t)}` : ""}${lured < 1 ? ` × ${pct(lured)} for the decoys it was also tracking` : ""}${dodge > 1 ? ` × ${pct(dodge)} because it cannot dodge at ${height!.toFixed(1)} km, a few knots from its stall` : ""} = ${pct(p)}. Roll ${Math.round(r * 100)}: hit.`,
+        why: `Shot down by ${tg.sam.name} near ${baseName(w, tg)} at ${clockText(t)}. Chance ${pct(tg.sam.pk)} per missile × ${pct(sig)} for a ${e.signature} radar signature${hidden === "low" ? ` (it flew low, and was seen ${Math.round(distanceM(pos, tg.pos) / KM)} km off)` : ""} × ${pct(RECON_RULES.engageShare)} that a shot is taken${jam < 1 ? ` × ${pct(jam)} for ${jamReason(w, m, pos, t)}` : ""}${lured < 1 ? ` × ${pct(lured)} for the decoys it was also tracking` : ""}${dodge > 1 ? ` × ${pct(dodge)} because it cannot dodge at ${height!.toFixed(1)} km, a few knots from its stall` : ""} = ${pct(p)}. Roll ${Math.round(r * 100)}: hit.`,
       });
       break;
     }
@@ -1140,6 +1145,7 @@ export function knownDanger(w: World, side: Side, m: Mission, fromS = m.leaveS[0
   const e = EQUIPMENT_BY_ID.get(m.equipment);
   if (!e || (e.kind !== "aircraft" && e.kind !== "drone") || m.kind !== "flight") return { risk: 0, threats: [] };
   const sig = RECON_RULES.signatureFactor[e.signature];
+  const hidden = hiddenBy(w, m);
   const sams: { c: Contact; sam: NonNullable<Target["sam"]>; p: number; name: string }[] = [];
   for (const c of Object.values(w.intel[side].contacts)) {
     if (c.kind !== "group" || c.goneS !== null || c.destroyedS !== null || !c.equipment) continue;
@@ -1153,7 +1159,7 @@ export function knownDanger(w: World, side: Side, m: Mission, fromS = m.leaveS[0
     const pos = missionAt(m, t).position;
     const height = heightKm(m, t);
     for (const s of sams) {
-      if (distanceM(pos, s.c) >= samReachKm(s.sam, height) * KM) continue;
+      if (distanceM(pos, s.c) >= samReachKm(s.sam, height, hidden) * KM) continue;
       survive *= 1 - Math.min(1, s.p * dodgeOf(m, height));
       names.add(s.name);
     }

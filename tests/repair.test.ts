@@ -135,12 +135,12 @@ describe("how often aircraft fly", () => {
 
 describe("supplies", () => {
   it("each country gets its deliveries every morning, whole missiles only, adding up to the yearly rate", () => {
-    const day = (iso: string, id: string, n: number) => Array.from({ length: n }, (_, d) => deliveriesOn(iso, d).find((x) => x.equipment === id)?.count ?? 0).reduce((a, b) => a + b, 0);
+    const day = (iso: string, id: string, n: number) => Array.from({ length: n }, (_, d) => deliveriesOn({}, iso, d).find((x) => x.equipment === id)?.count ?? 0).reduce((a, b) => a + b, 0);
     const kwt = FORCES.find((f) => f.id === "KWT")!.supply!.find((s) => s.equipment === "patriot-pac3")!.perDay.value;
     expect(Math.abs(day("KWT", "patriot-pac3", 100) - kwt * 100)).toBeLessThanOrEqual(1);
     const w = game();
     const before = w.stocks["IRN"]!["shahed-136"]!;
-    const next = nextDelivery("IRN", "shahed-136", 0)!;
+    const next = nextDelivery({}, "IRN", "shahed-136", 0)!;
     expect(next.s).toBe(SUPPLY_RULES.deliverAtH * H);
     const after = step(w, 7 * H, sides);
     expect(after.stocks["IRN"]!["shahed-136"]).toBe(before + next.count);

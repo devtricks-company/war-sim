@@ -28,7 +28,7 @@ import { EW_RULES, harmsLeft } from "./ew";
 import { changeDepot, weaponStock } from "./cargo";
 import { aircraftLinked, linked } from "./network";
 import { decoyNear, decoysUp } from "./decoys";
-import { heightKm, samReachKm } from "./highflight";
+import { heightKm, hiddenBy, samReachKm } from "./highflight";
 
 export const WEASEL_RULES = {
   /** Chance per five-minute look that the HTS pod picks up a radar that is on, within its range. */
@@ -109,7 +109,7 @@ export function htsFix(w: World, m: Mission, tg: Target, t: number, known: Conta
   const before = usableFix(known, tg);
   const partner = m.count >= 2 ? null : weasels(w, m.side, t).find((x) => x.mission.id !== m.id
     && distanceM(x.pos, tg.pos) <= x.hearKm * KM
-    && (x.mission.country === m.country || (aircraftLinked(m.country) && aircraftLinked(x.mission.country) && linked(w, t, m.country, x.mission.country))))?.mission ?? null;
+    && (x.mission.country === m.country || (aircraftLinked(w, m.country) && aircraftLinked(w, x.mission.country) && linked(w, t, m.country, x.mission.country))))?.mission ?? null;
   if (m.count >= 2 || partner) return { errorKm: Math.min(best, before ?? best), team: true, partner, before };
   const soloBest = best * WEASEL_RULES.soloBestFactor;
   const errorKm = before === null ? kit.soloFixKm.value : before <= soloBest ? before : Math.max(soloBest, before * WEASEL_RULES.soloShrink);
@@ -143,13 +143,13 @@ export function weaselTick(w: World, t: number, sideOf: SideOf): World {
       .sort((a, b) => a.id.localeCompare(b.id));
     if (!fixes.length) continue;
     const truth = new Map(enemyTargets(world, side, sideOf, t).map((x) => [x.id, x]));
-    const flights = Object.values(world.missions).filter((m) => m.side === side && airborne(m, t)).map((m) => ({ m, pos: missionAt(m, t).position, height: heightKm(m, t) }));
+    const flights = Object.values(world.missions).filter((m) => m.side === side && airborne(m, t)).map((m) => ({ m, pos: missionAt(m, t).position, height: heightKm(m, t), hidden: hiddenBy(world, m) }));
     const lures = decoysUp(world, side, t);
     for (const c of fixes) {
       const tg = truth.get(c.id);
       if (!tg?.sam || !tg.emits) continue;
       // Its radar is on to track an aircraft of the side within its reach, or decoys it takes for aircraft.
-      const tracked = flights.filter((f) => distanceM(f.pos, tg.pos) < samReachKm(tg.sam!, f.height) * KM);
+      const tracked = flights.filter((f) => distanceM(f.pos, tg.pos) < samReachKm(tg.sam!, f.height, f.hidden) * KM);
       const lured = decoyNear(lures, tg.pos, tg.sam.rangeKm);
       if (!tracked.length && !lured) continue;
       const j = weasels(world, side, t)

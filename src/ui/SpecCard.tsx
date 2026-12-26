@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, FORCES, ISO3_TO_NUMERIC, PHOTOS, isControlled, loadsFor, type Equipment, type Sourced, type WarSetup } from "../data";
+import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, regionOf, ISO3_TO_NUMERIC, PHOTOS, isControlled, loadsFor, type Equipment, type Region, type Sourced, type WarSetup } from "../data";
 import { DECOY_RULES, EW_RULES, MISSION_RULES, WEASEL_RULES, airPicture, carriesAircraft, gameChanceNote, harmsLeft, isFlotilla, missionAt, raidOf, retargetable, unitsAt, type Contact, type DUnit, type Mission } from "../sim";
 import { shipSail } from "./BasePanel";
 import { formatClock, formatDuration } from "./deployView";
@@ -115,7 +115,7 @@ export function SpecCard() {
   const loads = loadsFor(e.id);
   const defences = "airDefence" in e ? e.airDefence : [];
   const photo = PHOTOS[e.id];
-  const users = operators(e.id);
+  const users = operators(e.id, regionOf(world));
   const enemyTrack = !!mission && !shownSides({ setup, war }).has(mission.side);
   // Opened from a base: the way back to it, and this type photographed there (or in that country's service).
   const fromBase = specBase && !mission && !contact ? deployment.bases[specBase] : undefined;
@@ -256,7 +256,7 @@ export function SpecCard() {
             <table className="spec-table">
               <tbody>{users.map((x) => <tr key={x.country}><td>{x.name}</td><td>{x.count.toLocaleString("en-GB")}{x.estimate ? " (est.)" : ""}</td></tr>)}</tbody>
             </table>
-            <p className="hint">Numbers at the start of the game (20 Dec 2026, ten months into the war){visibleNote(setup)}.</p>
+            <p className="hint">Numbers at the start of the game ({regionOf(world).dated}){visibleNote(setup)}.</p>
           </>
         )}
         {e.note && <p className="hint">{e.note}</p>}
@@ -398,9 +398,9 @@ const STATUS: Record<string, string> = {
 };
 
 /** Countries in the game that have this equipment, from the published figures (not where it is now). */
-function operators(id: string): { country: string; name: string; count: number; estimate: boolean }[] {
+function operators(id: string, region: Region): { country: string; name: string; count: number; estimate: boolean }[] {
   const out: { country: string; name: string; count: number; estimate: boolean }[] = [];
-  for (const c of FORCES) {
+  for (const c of region.forces) {
     let n = 0, est = false;
     for (const u of c.units) if (u.equipment === id) { n += Math.round(u.count.value); est ||= !!u.count.estimate; }
     for (const st of c.stocks) if (st.equipment === id) { n += Math.round(st.count.value); est ||= !!st.count.estimate; }

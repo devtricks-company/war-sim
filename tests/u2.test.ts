@@ -140,7 +140,7 @@ describe("its sensors: one is fitted for each flight", () => {
       const m = planned(w, { sensor: "camera" });
       const p = m.waypoints[m.targetIndex]!;
       let cloud = false;
-      for (let t = at(m); t < m.leaveS[m.targetIndex]!; t += H / 2) cloud ||= isCloudy(w.seed, p.lat, p.lon, t);
+      for (let t = at(m); t < m.leaveS[m.targetIndex]!; t += H / 2) cloud ||= isCloudy(w, p.lat, p.lon, t);
       expect(sensorWarning(w, m) !== null, `seed ${seed}`).toBe(cloud);
       expect(bestSensor(w, m), `seed ${seed}`).toBe(cloud ? "radar" : "camera");
       if (cloud) { cloudy++; expect(sensorWarning(w, m)).toMatch(/cloud over the point/); } else clear++;
@@ -163,7 +163,7 @@ describe("its sensors: one is fitted for each flight", () => {
       const seenWith = (sensor: "radar" | "camera") => {
         const f = flown(w, { sensor, loiterH: 2, target });
         const after = step(f.w, at(f.w.missions[f.id]!) + 2 * H, sides);
-        return Object.values(after.intel.A.contacts).filter((c) => distanceM(c, target) < 40_000 && isCloudy(w.seed, c.lat, c.lon, c.seenS) && /U-2S.*\((radar|camera)\)/.test(c.by)).length;
+        return Object.values(after.intel.A.contacts).filter((c) => distanceM(c, target) < 40_000 && isCloudy(w, c.lat, c.lon, c.seenS) && /U-2S.*\((radar|camera)\)/.test(c.by)).length;
       };
       expect(seenWith("camera"), `seed ${seed}`).toBe(0);
       expect(seenWith("radar"), `seed ${seed}`).toBeGreaterThan(0);
@@ -294,7 +294,7 @@ describe("take-off and landing", () => {
       const m = planned(w, { target: GULF, loiterH: 2 });
       const l = landingOf(w, m)!;
       expect(l).toEqual(landingOf(w, m));
-      expect(l.chance).toBeCloseTo(isCloudy(w.seed, m.waypoints.at(-1)!.lat, m.waypoints.at(-1)!.lon, down(m)) ? 0.06 : 0.03);
+      expect(l.chance).toBeCloseTo(isCloudy(w, m.waypoints.at(-1)!.lat, m.waypoints.at(-1)!.lon, down(m)) ? 0.06 : 0.03);
       n++;
       if (l.hard) hard++;
     }

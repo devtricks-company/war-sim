@@ -1,4 +1,4 @@
-import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, sideOf } from "../data";
+import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, regionOf, sideOf } from "../data";
 import { equipmentIcon, flightIcon, type BaseMarker, type IntelRing, type MissionDot } from "../render";
 import { ISR_RULES, airPicture, enemyTargets, flightSensor, sensorOf, stillThere, watchRadiusKm, watchesOf, type Contact, type LatLon, type Sighted, type World } from "../sim";
 import { formatDuration, visibleSides } from "./deployView";
@@ -143,6 +143,12 @@ export function theatreBox(s: State): { s: number; n: number; w: number; e: numb
   }
   if (!box) return null;
   return { s: Math.max(-80, box.s - 4), n: Math.min(80, box.n + 4), w: box.w - 4, e: box.e + 4 };
+}
+
+/** The middle of the war, for "next pass over the region": the region's own, and in free play that of the countries on a side. */
+export function warMiddle(s: State): LatLon {
+  const r = regionOf(s.world), box = r.parts ? theatreBox(s) : null;
+  return box ? { lat: (box.s + box.n) / 2, lon: (box.w + box.e) / 2 } : r.view;
 }
 
 export function pointText(p: LatLon): string {

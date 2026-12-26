@@ -7,7 +7,7 @@ describe("equipment photos", () => {
     for (const [id, p] of Object.entries(PHOTOS)) {
       expect(EQUIPMENT_BY_ID.has(id), id).toBe(true);
       expect(existsSync(`public/${p.file}`), p.file).toBe(true);
-      expect(p.license, id).toMatch(/^(public domain|pd|cc0|cc by|attribution|ogl)/i);
+      expect(p.license, id).toMatch(/^(public domain|pd|cc0|cc by|attribution|ogl|godl-india)/i);
       expect(p.page, id).toMatch(/^https:\/\/commons\.wikimedia\.org\//);
     }
   });

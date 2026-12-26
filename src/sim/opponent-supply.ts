@@ -81,9 +81,9 @@ function gifts(w: World, iso: string, side: Side, sideOf: SideOf, t: number): Wo
   if (!planes) return w;
   const wants: { taker: string; weapon: string; share: number }[] = [];
   for (const [weapon, left] of Object.entries(w.stocks[iso] ?? {})) {
-    if (!isInterceptor(weapon) || left <= startStock(iso, weapon) * UPKEEP_RULES.giveAbove) continue;
+    if (!isInterceptor(weapon) || left <= startStock(w, iso, weapon) * UPKEEP_RULES.giveAbove) continue;
     for (const taker of alliesWith(w, iso, weapon, sideOf)) {
-      const start = startStock(taker, weapon);
+      const start = startStock(w, taker, weapon);
       const share = start > 0 ? (w.stocks[taker]?.[weapon] ?? 0) / start : 0;
       if (share < UPKEEP_RULES.needBelow) wants.push({ taker, weapon, share });
     }

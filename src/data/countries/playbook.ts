@@ -26,7 +26,7 @@ export const PlaybookSchema = z.object({
     /** Share of its starting missiles it keeps back to the end. */
     reserve: z.number().min(0).max(1),
   }).optional(),
-  /** Air strikes it plans itself, against what its side has found. */
+  /** Air strikes it plans itself, against what its side has found. With posture answer: only after its side was struck. */
   air: z.object({
     /** Shortest time between two strikes, hours. */
     gapH: z.number().min(1),
@@ -41,6 +41,11 @@ export const PlaybookSchema = z.object({
      * aircraft and Wild Weasels waiting, stealth aircraft bombing), with whatever of these it has.
      */
     joint: z.boolean().default(false),
+    /**
+     * Escorts and radar hunters stay at home when their chance of being shot down (from what it knows) is
+     * higher than this. Left out: they always go along, which only suits an enemy with little long-range air defence.
+     */
+    supportRisk: z.number().min(0).max(1).optional(),
   }).optional(),
   /** Attacks on enemy ships with its fast boats, and with other ships that carry anti-ship missiles. */
   boats: z.object({
@@ -81,8 +86,9 @@ export function playbookLines(book: PlaybookInput, nameOf: (iso: string) => stri
   const out: string[] = [];
   const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
   if (p.posture === "defend") out.push(p.joins ? "Defends. Its aircraft join strikes that an ally run by the computer plans." : "Defends only. It does not strike.");
-  if (p.air) out.push(`Plans its own air strikes, at least ${p.air.gapH} h apart: up to ${p.air.groups} launcher groups its side has found, and a base about every ${p.air.baseGapH} h.`);
+  if (p.air) out.push(`${p.posture === "answer" ? `Once its side is struck, it plans air strikes of its own after ${p.waves?.answerH ?? 1} h or more` : "Plans its own air strikes"}, at least ${p.air.gapH} h apart: up to ${p.air.groups} launcher groups its side has found, and a base about every ${p.air.baseGapH} h.`);
   if (p.air?.joint) out.push("Strikes targets behind air defence it knows of with joint attacks: decoys go in first, jamming aircraft and Wild Weasels wait outside the air defence's reach, and stealth aircraft bomb. Launchers get one only if it still arrives before they are likely to move; a joint attack takes longer to be ready.");
+  if (p.air?.supportRisk !== undefined) out.push(`Leaves escorts and radar hunters at home when air defence it knows of would shoot down more than ${pct(p.air.supportRisk)} of them.`);
   if (p.waves) {
     out.push(`${p.posture === "answer" ? `Answers a strike on its side after ${p.waves.answerH} h or more` : "Fires"} with waves of missiles and drones, at least ${p.waves.gapH} h apart: about ${pct(p.waves.share)} of its launchers at up to ${p.waves.targets} target${p.waves.targets === 1 ? "" : "s"}.`);
     if (p.waves.dronesFirstMin) out.push(`Drones arrive ${p.waves.dronesFirstMin} minutes before the missiles, to use up interceptors.`);

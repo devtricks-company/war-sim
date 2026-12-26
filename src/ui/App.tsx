@@ -8,7 +8,7 @@ import { ResultsDialog } from "./Results";
 import { RoomConfirm } from "./RoomConfirm";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatClock } from "./deployView";
-import { COUNTRY_BY_ID, FORCES, FORCES_BY_MAP_ID, isControlled } from "../data";
+import { COUNTRY_BY_ID, forceOnMap, heldAt, isControlled, regionOf } from "../data";
 import type { Deployment } from "../sim";
 import { CapabilitySheets } from "./CapabilitySheet";
 import { DetailsPanel, fmtLL } from "./DetailsPanel";
@@ -65,6 +65,7 @@ export function App() {
     return () => clearInterval(id);
   }, []);
 
+  const held = s.hover.point && s.hover.countryId ? heldAt(regionOf(s.world).held, s.hover.point.lat, s.hover.point.lon) : undefined;
   return (
     <div className={cls}>
       <header className="topbar">
@@ -91,7 +92,7 @@ export function App() {
         <MapTools />
         <div className="map-help">
           Drag to turn · scroll to zoom · Esc cancels a tool
-          {s.hover.point && <span className="cursor"> · {fmtLL(s.hover.point)} · {s.hover.countryId ? COUNTRY_BY_ID.get(s.hover.countryId)?.name : "Sea"}</span>}
+          {s.hover.point && <span className="cursor"> · {fmtLL(s.hover.point)} · {s.hover.countryId ? COUNTRY_BY_ID.get(s.hover.countryId)?.name : "Sea"}{held && ` (held by ${COUNTRY_BY_ID.get(held.by)?.name})`}</span>}
         </div>
         <div className="map-credit">
           {s.photos.credit && <div>{s.photos.credit}</div>}
@@ -142,7 +143,7 @@ function PlanDrawer() {
 function MainActions() {
   const s = useUi();
   const war = s.setup.A.countries.length > 0 && s.setup.B.countries.length > 0;
-  const sheet = () => s.openSheet(s.sheetId ? null : (s.selectedId && FORCES_BY_MAP_ID.has(s.selectedId) ? s.selectedId : FORCES[0]!.mapId));
+  const sheet = () => s.openSheet(s.sheetId ? null : (s.selectedId && forceOnMap(s.world, s.selectedId) ? s.selectedId : regionOf(s.world).forces[0]!.mapId));
   if (!war) return <nav className="main-actions"><button onClick={sheet} aria-pressed={!!s.sheetId} title="Each country's forces: aircraft, missiles, air defence, bases">Country forces</button></nav>;
   const side = intelSideOf(s);
   const found = Object.values(s.world.intel[side].contacts).filter((c) => c.kind === "group" && c.goneS === null && c.destroyedS === null).length;

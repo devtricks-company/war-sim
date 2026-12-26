@@ -7,8 +7,8 @@
  * No country names in this file (CLAUDE.md rule 5): everything comes from the country files.
  */
 import {
-  EQUIPMENT_BY_ID, ISO3_TO_NUMERIC, countryAt,
-  type Base as DataBase, type CheckedForces, type Equipment,
+  EQUIPMENT_BY_ID, ISO3_TO_NUMERIC, countryAt, heldAt,
+  type Base as DataBase, type CheckedForces, type Equipment, type HeldLand,
 } from "../data";
 import { distanceM } from "./detmath";
 import { passagesText, seaRoute } from "./searoute";
@@ -50,6 +50,8 @@ export interface DBase {
   lon: number;
   kind: DataBase["kind"];
   atSea: boolean;
+  /** On land its owner holds inside the host country in a war: ground units drive there from home. */
+  occupied?: true;
   /** Built by the player during the game. */
   built: boolean;
   /** Game time when a built base is ready, or when a group in port or in repair can sail. 0 when ready. */
@@ -183,7 +185,7 @@ export function initialDeployment(countries: readonly CheckedForces[]): Deployme
       bases[`${c.id}:${b.id}`] = {
         id: `${c.id}:${b.id}`, country: c.id,
         hostMapId: b.host ? (ISO3_TO_NUMERIC[b.host] ?? b.host) : c.mapId,
-        name: b.name, lat: b.lat, lon: b.lon, kind: b.kind, atSea: !!b.atSea,
+        name: b.name, lat: b.lat, lon: b.lon, kind: b.kind, atSea: !!b.atSea, ...(b.occupied ? { occupied: true as const } : {}),
         built: false, readyAtS: b.atSea && b.readyInDays ? Math.round(b.readyInDays * 24 * H) : 0, capacity: { ...RULES.baseRoom[b.kind] }, move: null,
       };
     }
@@ -392,7 +394,7 @@ export function planMove(d: Deployment, unitId: string, toBaseId: string, sideOf
     const prepH = isFlotilla(u) ? RULES.boatPrepH : RULES.shipPrepH;
     h = prepH + sea.lengthM / 1000 / kmh;
     why = `about ${km(sea.lengthM)} km by sea${passagesText(sea.passages)} at ${Math.round(kn * RULES.shipSpeedShare)} knots, plus ${prepH} h to sail`;
-  } else if (from.hostMapId === to.hostMapId) {
+  } else if (from.hostMapId === to.hostMapId || from.occupied || to.occupied) {
     h = RULES.roadSetupH + (dist * RULES.roadFactor) / 1000 / RULES.roadKmh;
     why = `about ${km(dist * RULES.roadFactor)} km by road at ${RULES.roadKmh} km/h, plus ${RULES.roadSetupH} h to pack up and set up`;
   } else {
@@ -565,15 +567,19 @@ export function sailShipAlone(d: Deployment, unitId: string, to: LatLon, sideOf:
   return { ok: true, why: r.why + note, value: r.value };
 }
 
-/** Builds a new forward base for a country at a point on land. Ready after RULES.buildHours. */
-export function orderBuildBase(d: Deployment, country: string, at: LatLon, sideOf: SideOf): Outcome<Deployment> {
+/** Builds a new forward base for a country at a point on land. Ready after RULES.buildHours. `heldLand`: the region's land held by another country. */
+export function orderBuildBase(d: Deployment, country: string, at: LatLon, sideOf: SideOf, heldLand?: readonly HeldLand[]): Outcome<Deployment> {
   const me = d.countries[country];
   if (!me) return { ok: false, reason: "Unknown country." };
   const mySide = sideOf(me.mapId);
   if (!mySide) return { ok: false, reason: `${me.name} is not in the war. Put it in a coalition first.` };
   const host = countryAt(at.lat, at.lon);
   if (!host) return { ok: false, reason: "That point is at sea. Bases are built on land." };
-  if (sideOf(host.id) !== mySide) return { ok: false, reason: `${host.name} is not on your side, so it will not let ${me.name} build a base there.` };
+  // Behind a front line the land belongs to one country and is held by another: only the holder can build there.
+  const held = heldAt(heldLand, at.lat, at.lon);
+  const holder = held && Object.values(d.countries).find((c) => c.mapId === held.by);
+  if (held && held.by !== me.mapId) return { ok: false, reason: `${holder?.name ?? "The enemy"} holds this part of ${host.name}. Choose a point on your side of the front line.` };
+  if (!held && sideOf(host.id) !== mySide) return { ok: false, reason: `${host.name} is not on your side, so it will not let ${me.name} build a base there.` };
   const built = Object.values(d.bases).filter((b) => b.built && b.country === country).length;
   if (built >= RULES.maxBuiltPerCountry) return { ok: false, reason: `${me.name} has already built ${built} bases, the most allowed.` };
   for (const b of Object.values(d.bases)) {
@@ -585,8 +591,8 @@ export function orderBuildBase(d: Deployment, country: string, at: LatLon, sideO
   while (d.bases[`${country}:built-${n}`]) n++;
   const id = `${country}:built-${n}`;
   const base: DBase = {
-    id, country, hostMapId: host.id, name: `${me.name} forward base ${n} (${host.name})`,
-    lat: at.lat, lon: at.lon, kind: "air", atSea: false, built: true,
+    id, country, hostMapId: host.id, name: `${me.name} forward base ${n} (${held ? "occupied " : ""}${host.name})`,
+    lat: at.lat, lon: at.lon, kind: "air", atSea: false, ...(held ? { occupied: true as const } : {}), built: true,
     readyAtS: d.timeS + RULES.buildHours * H, capacity: { ...RULES.builtRoom }, move: null,
   };
   const why = `Ready in ${hours(RULES.buildHours)}. Room for ${RULES.builtRoom.aircraft} aircraft, ${RULES.builtRoom.launchers} launchers and ${RULES.builtRoom.airDefence} air defence batteries.`;

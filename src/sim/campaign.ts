@@ -85,7 +85,8 @@ function basesHit(w: World, side: Side, sideOf: SideOf, share: number, kinds: st
   for (const b of Object.values(w.deployment.bases)) {
     const c = w.deployment.countries[b.country];
     if (!c || sideOf(c.mapId) !== side) continue;
-    if (kinds && !kinds.includes(b.kind)) continue;
+    // A goal for ports means places on land: a ship hit at sea is not one of them.
+    if (kinds && (b.atSea || !kinds.includes(b.kind))) continue;
     if ((w.damage[b.id] ?? 0) >= share) n++;
   }
   return n;
@@ -141,7 +142,7 @@ function attackerStatus(w: World, c: Campaign, sideOf: SideOf, startS: number): 
       }
       case "coalition": {
         const n = leftOf(w, me).length;
-        const could = Object.entries(w.deployment.countries).filter(([iso, x]) => sideOf(x.mapId) === me && canLeave(iso)).length;
+        const could = Object.entries(w.deployment.countries).filter(([iso, x]) => sideOf(x.mapId) === me && canLeave(w, iso)).length;
         return { kind: g.kind, limit: true, text: `No more than ${g.max} of your ${could} partners leave the war`, now: `${n} of ${g.max}`, progress: Math.min(1, n / g.max), met: n <= g.max, broken: n > g.max };
       }
     }

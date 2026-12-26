@@ -14,6 +14,11 @@ export const BaseSchema = z.object({
   kind: z.enum(["air", "naval", "missile", "air-defence", "army", "command", "nuclear", "oil"]),
   /** ISO alpha-3 of the host when the base is in another country (US forces at Al Dhafra: "ARE"). */
   host: z.string().length(3).optional(),
+  /**
+   * The base stands on land its owner holds inside `host` in a war, not by agreement (Russia's bases in Crimea):
+   * the screen says "in occupied Ukraine", and ground units drive there from home.
+   */
+  occupied: z.literal(true).optional(),
   /** A group at sea (a carrier strike group) rather than a fixed place. It moves with its ships. */
   atSea: z.boolean().optional(),
   /** A group at sea that is in port or in repair: days from the start of the war before it can sail. */
@@ -124,6 +129,11 @@ export const CountrySchema = z.object({
   playbook: PlaybookSchema,
   politics: PoliticsSchema,
   network: NetworkSchema,
+  /**
+   * Its fighters and strike aircraft fly low the whole way, because the enemy's long-range air defence
+   * covers the land they fly over: ground radars see them only from close by (src/sim/highflight.ts).
+   */
+  lowFlight: z.object({ how: z.string().min(1), source: z.string().url() }).optional(),
   /** What has happened in the war up to `asOf`, already counted in the numbers (until 20 Dec 2026 this was what changed after the eve of the war). */
   sinceThen: z.array(z.string()),
   sources: z.array(z.object({ title: z.string(), url: z.string().url(), date: z.string() })).min(1),

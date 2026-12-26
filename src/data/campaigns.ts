@@ -21,6 +21,8 @@ export type GoalDef =
 
 export interface Campaign {
   id: string;
+  /** The region it is fought in (regions/index.ts). */
+  region: string;
   name: string;
   /** How long it is and what it is like, for the choice at the start. */
   length: string;
@@ -44,6 +46,7 @@ export interface Campaign {
 
 export const GULF_CAMPAIGN: Campaign = {
   id: "gulf-1",
+  region: "gulf",
   name: "Gulf war game",
   length: "3 days",
   about: "Strike hard and fast.",
@@ -111,9 +114,6 @@ export const GULF_WEEK: Campaign = {
     { kind: "coalition", max: 2 },
   ],
 };
-
-export const CAMPAIGNS: readonly Campaign[] = [GULF_CAMPAIGN, GULF_WEEK];
-export const CAMPAIGN_BY_ID: ReadonlyMap<string, Campaign> = new Map(CAMPAIGNS.map((c) => [c.id, c]));
 
 /** The same war with other people in command: who the player is, who controls what, and the limits that go with it. */
 export function campaignFor(c: Campaign, player: Side, control: Control, twoPlayers = false): Campaign {

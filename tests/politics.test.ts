@@ -22,7 +22,7 @@ describe("how long a country stays in the war", () => {
   it("every country has a start value with a reason; the leaders never leave", () => {
     for (const f of FORCES) {
       expect(f.politics.why.length, f.id).toBeGreaterThan(15);
-      expect(canLeave(f.id)).toBe(!["USA", "ISR", "IRN"].includes(f.id));
+      expect(canLeave({}, f.id)).toBe(!["USA", "ISR", "IRN"].includes(f.id));
     }
   });
 
@@ -133,7 +133,7 @@ describe("interceptors for an ally", () => {
     expect(gift?.cargo).toMatchObject({ gift: "KWT", weapon: "patriot-pac3" });
     expect(gift!.cargo!.amount).toBeLessThanOrEqual(w.stocks["USA"]!["patriot-pac3"]! * UPKEEP_RULES.giveShare);
     expect(Object.keys(upkeepTick(helped, "USA", "A", sides, H).missions)).toHaveLength(Object.keys(helped.missions).length); // not again at once
-    expect(startStock("KWT", "patriot-pac3")).toBeGreaterThan(5);
+    expect(startStock({}, "KWT", "patriot-pac3")).toBeGreaterThan(5);
     const gone = hitKuwait(w, LEAVES + 1);
     let left = gone;
     for (let i = 0; i < 12; i++) left = upkeepTick(left, "USA", "A", sidesNow(gone, sides), i * 1800);
@@ -155,7 +155,7 @@ describe("the screen", () => {
   const begin = (control: typeof GULF_EXAMPLE.control, id = "gulf-7") => { st().startWar(id, { player: "A", control }); st().beginWar(); };
 
   it("offers a short and a long war", () => {
-    expect(CAMPAIGNS.map((c) => c.lengthH)).toEqual([72, 168]);
+    expect(CAMPAIGNS.filter((c) => c.region === "gulf").map((c) => c.lengthH)).toEqual([72, 168]);
     st().startWar("gulf-7", { player: "B", control: { mode: "B" } });
     expect(st().war!.campaign.goals.find((g) => g.kind === "defend")).toMatchObject({ count: 20 });
     expect(st().war!.status.leftS).toBe(168 * H);

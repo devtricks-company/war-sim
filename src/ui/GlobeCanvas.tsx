@@ -1,8 +1,8 @@
 import { closedBases } from "./Repairs";
 import { useEffect, useRef } from "react";
-import { COUNTRY_BY_ID } from "../data";
+import { COUNTRY_BY_ID, heldOutline, regionOf, sideOf } from "../data";
 import { mountGlobe } from "../render";
-import { countryFills, labelClasses } from "./colors";
+import { NEUTRAL_COLOR, SIDE_COLORS, countryFills, labelClasses } from "./colors";
 import { baseMarkers, movementMarkers } from "./deployView";
 import { launchDemoMissions } from "./demo";
 import { coverageNow } from "./coverageView";
@@ -72,6 +72,12 @@ export function GlobeCanvas() {
           labelClasses: labelClasses(s.setup),
         });
       }
+      if (!last || s.setup !== last.setup || s.world.region !== last.world.region) {
+        view.setHeld((regionOf(s.world).held ?? []).map((h) => {
+          const by = sideOf(s.setup, h.by);
+          return { outline: heldOutline(h), front: h.front.map(([lat, lon]) => ({ lat, lon })), color: by ? SIDE_COLORS[by].ai : NEUTRAL_COLOR, label: h.name, labelAt: h.labelAt };
+        }));
+      }
       if (!last || s.measure !== last.measure || s.rings !== last.rings) view.setOverlays({ measure: s.measure, rings: s.rings });
       if (s.flyTo && s.flyTo !== last?.flyTo) view.flyTo(s.flyTo.target, s.flyTo.altitude);
       if (!last || s.mapStyle !== last.mapStyle) view.setStyle(s.mapStyle);
@@ -82,7 +88,7 @@ export function GlobeCanvas() {
       const minute = Math.floor(s.world.timeS / 600) !== (last ? Math.floor(last.world.timeS / 600) : -1);
       if (!last || s.deployment !== last.deployment || s.setup !== last.setup || s.selectedBaseId !== last.selectedBaseId
         || intel !== lastIntel || s.selectedContactId !== last.selectedContactId || minute || s.intelView !== last.intelView || s.specUnit !== last.specUnit || s.specContact !== last.specContact || s.world.repairs !== last.world.repairs || s.world.repairFirst !== last.world.repairFirst || s.world.isr !== last.world.isr) {
-        view.setBases([...baseMarkers(s.deployment, s.setup, s.selectedBaseId, intel.contacts, s.specUnit, closedBases(s)), ...contactMarkers(s), ...watchMarkers(s)]);
+        view.setBases([...baseMarkers(s.deployment, s.setup, s.selectedBaseId, intel.contacts, s.specUnit, closedBases(s), !s.war), ...contactMarkers(s), ...watchMarkers(s)]);
       }
       if (!last || intel !== lastIntel || s.draft !== last.draft || s.photoDraft !== last.photoDraft || s.strike !== last.strike || minute || s.world.missions !== last.world.missions || s.intelView !== last.intelView || s.world.isr !== last.world.isr) {
         view.setIntelRings(intelRings(s));
@@ -91,7 +97,7 @@ export function GlobeCanvas() {
       const block = Math.floor(s.world.timeS / (RECON_RULES.weatherBlockH * 3600));
       if (!last || s.showClouds !== last.showClouds || s.setup !== last.setup || block !== Math.floor(last.world.timeS / (RECON_RULES.weatherBlockH * 3600))) {
         const box = theatreBox(s);
-        view.setClouds(s.showClouds && box ? cloudCells(s.world.seed, s.world.timeS, box) : [], 1);
+        view.setClouds(s.showClouds && box ? cloudCells(s.world, s.world.timeS, box) : [], 1);
       }
       if (!last || s.deployment !== last.deployment || s.setup !== last.setup || s.specUnit !== last.specUnit) {
         view.setMovements(movementMarkers(s.deployment, s.setup, s.specUnit));

@@ -202,6 +202,8 @@ export interface Aim {
 
 export interface World {
   readonly engineVersion: string;
+  /** The part of the world the war is fought in (src/data/regions): its country files, clouds and daylight. */
+  readonly region?: string;
   readonly seed: number;
   readonly timeS: number;
   readonly deployment: Deployment;
@@ -259,7 +261,8 @@ export interface World {
   readonly left?: Readonly<Record<string, Left>>;
 }
 
-export function createGame(seed: number, countries: readonly CheckedForces[]): World {
+/** The start of a war: every unit at its base. `region` is where it is fought; the countries are normally that region's. */
+export function createGame(seed: number, countries: readonly CheckedForces[], region = "gulf"): World {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new RangeError(`bad seed ${seed}`);
   const stocks: Record<string, Record<string, number>> = {};
   for (const c of countries) {
@@ -267,7 +270,29 @@ export function createGame(seed: number, countries: readonly CheckedForces[]): W
     for (const s of c.stocks) stocks[c.id]![s.equipment] = Math.round(s.count.value);
   }
   const deployment = initialDeployment(countries);
-  return { engineVersion: ENGINE_VERSION, seed, timeS: 0, deployment, missions: {}, stocks, depots: initialDepots(deployment, stocks), nextId: 1, intel: { A: EMPTY_INTEL, B: EMPTY_INTEL }, losses: {}, damage: {}, defence: {}, ai: [], waves: { A: { n: 0, lastS: null }, B: { n: 0, lastS: null } }, shipHits: {}, quiet: {}, stockLog: [{ s: 0, stocks }] };
+  return { engineVersion: ENGINE_VERSION, region, seed, timeS: 0, deployment, missions: {}, stocks, depots: initialDepots(deployment, stocks), nextId: 1, intel: { A: EMPTY_INTEL, B: EMPTY_INTEL }, losses: {}, damage: {}, defence: {}, ai: [], waves: { A: { n: 0, lastS: null }, B: { n: 0, lastS: null } }, shipHits: {}, quiet: {}, stockLog: [{ s: 0, stocks }] };
+}
+
+/**
+ * Brings every country and base that this world does not have yet into it, as they stand at the start of a
+ * game, and moves it to a region that has them all. For free play after a war: what the war did stays as it is.
+ */
+export function widen(w: World, countries: readonly CheckedForces[], region: string): World {
+  const all = createGame(w.seed, countries, region);
+  const d = w.deployment, more = all.deployment;
+  const added = new Set(Object.keys(more.bases).filter((id) => !d.bases[id]));
+  const pick = <T>(from: Readonly<Record<string, T>>, keep: (id: string, x: T) => boolean) => Object.fromEntries(Object.entries(from).filter(([id, x]) => keep(id, x)));
+  return {
+    ...w, region,
+    deployment: {
+      ...d,
+      countries: { ...more.countries, ...d.countries },
+      bases: { ...d.bases, ...pick(more.bases, (id) => added.has(id)) },
+      units: { ...d.units, ...pick(more.units, (id, u) => added.has(u.base) && !d.units[id]) },
+    },
+    stocks: Object.fromEntries(Object.entries(all.stocks).map(([iso, s]) => [iso, { ...s, ...w.stocks[iso] }])),
+    depots: { ...w.depots, ...pick(all.depots, (id) => added.has(id)) },
+  };
 }
 
 const NO_SIDES: SideOf = () => undefined;
@@ -608,8 +633,8 @@ export function weaponsFor(w: World, unitId: string): Equipment[] {
     if (!e || (stock[id] ?? 0) <= 0) continue;
     // Ships with their own kind of anti-ship missile fire that one; fast boats only fire when they go out for an attack (boats.ts).
     if (own?.kind === "ship" && e.kind === "missile" && !own.boat && (own.antiShip ? own.antiShip.weapon === e.id : e.launch === "ship")) out.push(e);
-    else if (u.cls === "launcher" && own?.kind === "missile" && e.kind === "missile" && e.launch === "ground" && e.threat === own.threat) out.push(e);
-    else if (u.cls === "launcher" && own?.kind === "drone" && e.kind === "drone" && e.role === "one-way-attack") out.push(e);
+    else if (u.cls === "launcher" && own?.kind === "missile" && e.kind === "missile" && e.launch === "ground" && e.threat === own.threat && (own.id === e.id || (!own.ownLauncher && !e.ownLauncher))) out.push(e);
+    else if (u.cls === "launcher" && own?.kind === "drone" && e.kind === "drone" && e.role === "one-way-attack" && (own.id === e.id || (!own.ownLauncher && !e.ownLauncher))) out.push(e);
     else if (u.cls === "launcher" && own?.id === e.id) out.push(e);
   }
   return out;

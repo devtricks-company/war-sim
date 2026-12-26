@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { EQUIPMENT_BY_ID, FORCES_BY_ISO, isControlled, sideOf, type Side } from "../data";
+import { EQUIPMENT_BY_ID, forceOf, isControlled, sideOf, type Side } from "../data";
 import {
   REPAIR_RULES, SUPPLY_RULES, alliesWith, baseState, busyCount, canLeave, cargoBaseProblem, cellsLeft, isInterceptor, isTransport, moodOf, perAircraft, planCargo,
   BOAT_RULES, shipCells, startStock, supplyRows, supportOf, type Mood, type SupplyRow, type World,
@@ -44,10 +44,10 @@ export function SupplyCard() {
   const closed = bases.filter((x) => x.s.closedUntilS !== null).length;
   const low = isos.filter((iso) => !w.left?.[iso]).flatMap((iso) => lowRows(w, iso).map((r) => ({ iso, r })));
   const moods = isos.map((iso) => ({ iso, mood: moodOf(w, iso) }));
-  const shaky = moods.filter((m) => canLeave(m.iso) && (m.mood === "wavering" || (m.mood === "worried" && supportOf(w, m.iso) < (FORCES_BY_ISO.get(m.iso)?.politics.support ?? 100))));
+  const shaky = moods.filter((m) => canLeave(w, m.iso) && (m.mood === "wavering" || (m.mood === "worried" && supportOf(w, m.iso) < (forceOf(w, m.iso)?.politics.support ?? 100))));
   const left = moods.filter((m) => m.mood === "left");
   const name = (iso: string) => w.deployment.countries[iso]!.name;
-  const partners = isos.some(canLeave);
+  const partners = isos.some((x) => canLeave(w, x));
   return (
     <>
       <h2>Supplies and repairs</h2>
@@ -70,7 +70,7 @@ export function SuppliesPanel() {
   const w = s.world;
   const side = intelSideOf(s);
   const isos = countriesOf(w, s.setup, side);
-  const enemies = countriesOf(w, s.setup, side === "A" ? "B" : "A").filter(canLeave);
+  const enemies = countriesOf(w, s.setup, side === "A" ? "B" : "A").filter((x) => canLeave(w, x));
   const bases = damagedBases(w, isos);
   const ships = Object.values(w.deployment.units).filter((u) => u.cls === "ship" && u.count > 0 && (w.cellsUsed?.[u.id] ?? 0) > 0 && isos.includes(u.country));
   return (
@@ -113,7 +113,7 @@ export function SuppliesPanel() {
         </>
       )}
 
-      {isos.some(canLeave) && <><h3>Your partners</h3><Moods isos={isos.filter(canLeave)} own />
+      {isos.some((x) => canLeave(w, x)) && <><h3>Your partners</h3><Moods isos={isos.filter((x) => canLeave(w, x))} own />
         <p className="muted">Hits on their soil make them doubt, also hits on allied bases there. So do your own strikes on oil or nuclear sites. Left alone for half a day, they calm down. A country that leaves takes its bases with it.</p></>}
       {enemies.length > 0 && <><h3>The enemy's partners</h3><Moods isos={enemies} own={false} /></>}
     </div>
@@ -128,7 +128,7 @@ function Moods({ isos, own }: { isos: readonly string[]; own: boolean }) {
         const mood = moodOf(w, iso);
         const v = supportOf(w, iso);
         return (
-          <li key={iso} title={FORCES_BY_ISO.get(iso)?.politics.why}>
+          <li key={iso} title={forceOf(w, iso)?.politics.why}>
             <span className="nm">{w.deployment.countries[iso]!.name}</span>
             {own && mood !== "left" && <span className="bar"><span className={mood} style={{ width: `${v}%` }} /></span>}
             <span className={`mood ${mood}`}>{mood === "left" ? `Left ${formatClock(w.left![iso]!.s)}` : `${MOOD[mood]}${own ? ` ${n0(v)}` : ""}`}</span>
@@ -183,7 +183,7 @@ function GiftPlanner({ iso }: { iso: string }) {
   const name = (x: string) => w.deployment.countries[x]!.name;
   // Every system it can share, with the allies that use it, the emptiest first.
   const options = useMemo(() => (!open ? [] : Object.entries(w.stocks[iso] ?? {}).filter(([id, n]) => n > 0 && isInterceptor(id))
-    .flatMap(([weapon]) => alliesWith(w, iso, weapon, sides).map((to) => ({ key: `${weapon}|${to}`, weapon, to, left: w.stocks[to]?.[weapon] ?? 0, start: startStock(to, weapon) })))
+    .flatMap(([weapon]) => alliesWith(w, iso, weapon, sides).map((to) => ({ key: `${weapon}|${to}`, weapon, to, left: w.stocks[to]?.[weapon] ?? 0, start: startStock(w, to, weapon) })))
     .sort((a, b) => a.left / Math.max(1, a.start) - b.left / Math.max(1, b.start) || a.key.localeCompare(b.key))), [open, w, iso, setup]);
   if (!open) return <button onClick={() => setOpen(true)}>Send interceptors to an ally…</button>;
   const o = options.find((x) => x.key === pick) ?? options[0];
@@ -227,9 +227,9 @@ function GiftPlanner({ iso }: { iso: string }) {
 /** For the country card: how firm this country is in the war, or when it left. */
 export function moodLine(w: World, mapId: string, inWar: boolean): ReactNode {
   const iso = Object.keys(w.deployment.countries).find((k) => w.deployment.countries[k]!.mapId === mapId);
-  if (!iso || !canLeave(iso)) return null;
+  if (!iso || !canLeave(w, iso)) return null;
   const mood = moodOf(w, iso);
   if (mood === "left") return <div className="mood left">Left the war on {formatClock(w.left![iso]!.s)}. Its forces no longer fight, and nobody may attack it.</div>;
   if (!inWar) return null;
-  return <div className="muted" title={FORCES_BY_ISO.get(iso)?.politics.why}>In the war: <span className={`mood ${mood}`}>{MOOD[mood].toLowerCase()}</span></div>;
+  return <div className="muted" title={forceOf(w, iso)?.politics.why}>In the war: <span className={`mood ${mood}`}>{MOOD[mood].toLowerCase()}</span></div>;
 }

@@ -13,7 +13,7 @@
  *
  * Numbers that are game rules live in STRIKE_RULES. Weapon loads come from src/data/equipment/loadouts.ts.
  */
-import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, countryAt, isAirWeapon, loadsFor, type Equipment } from "../data";
+import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, countryAt, isAirWeapon, loadsFor, type Equipment, type Load } from "../data";
 import { distanceM, intermediate } from "./detmath";
 import { carriesAircraft, isFlotilla, shipsAt, type DUnit, type LatLon, type Outcome, type Side, type SideOf } from "./deployment";
 import {
@@ -190,6 +190,24 @@ export interface PackagePlan {
 /** Weapons against ordinary targets: from far off first, or bombs first. */
 const STANDOFF_FIRST: readonly string[] = ["jassm-er", "storm-shadow", "rampage", "lora", "gbu-31", "gbu-39", "gbu-38"];
 const BOMBS_FIRST: readonly string[] = ["gbu-31", "jassm-er", "storm-shadow", "rampage", "lora", "gbu-39", "gbu-38"];
+/** Every weapon with a set place in the orders here and in weaponsForTarget. Other weapons of the catalogue come after them: fittingWeapons. */
+const PLACED: ReadonlySet<string> = new Set([...STANDOFF_FIRST, "agm-88", "gbu-57", "harpoon"]);
+/** What a weapon must be made for (its `target` in the catalogue) to be used against a type of target, best first. */
+const FITS: Partial<Record<TargetType | "radar-only", readonly string[]>> = {
+  "radar-only": ["radar"], radar: ["radar", "land"], ship: ["ship"], bunker: ["bunker", "land"],
+};
+
+/**
+ * The weapons of a load that have no set place, by what the catalogue says they are for: longest reach
+ * first, or shortest first when bombs go first. So a new region brings its own weapons as data only.
+ */
+function fittingWeapons(loads: readonly Load[], type: TargetType | "radar-only", standoffFirst: boolean): string[] {
+  const fits = FITS[type] ?? ["land"];
+  return loads.flatMap((l) => {
+    const e = PLACED.has(l.weapon) || isDecoy(l.weapon) ? undefined : EQUIPMENT_BY_ID.get(l.weapon);
+    return e?.kind === "missile" && fits.includes(e.target) ? [{ id: e.id, fit: fits.indexOf(e.target), km: e.rangeKm.value }] : [];
+  }).sort((a, b) => a.fit - b.fit || (standoffFirst ? b.km - a.km : a.km - b.km) || a.id.localeCompare(b.id)).map((x) => x.id);
+}
 
 /** Weapons a unit can use against a type of target, best first, with how many each aircraft carries. */
 export function weaponsForTarget(w: World, u: DUnit, type: TargetType | "radar-only", standoffFirst: boolean): { id: string; per: number }[] {
@@ -206,17 +224,17 @@ export function weaponsForTarget(w: World, u: DUnit, type: TargetType | "radar-o
     : type === "ship" ? ["harpoon", ...(standoffFirst ? STANDOFF_FIRST : BOMBS_FIRST)]
     : type === "radar" ? ["agm-88", "gbu-39", "gbu-38", "jassm-er", "gbu-31", "storm-shadow", "rampage", "lora"]
     : standoffFirst ? STANDOFF_FIRST : BOMBS_FIRST;
-  return order.flatMap((id) => { const l = loads.find((x) => x.weapon === id); return l ? [{ id, per: l.perAircraft.value }] : []; });
+  return [...order, ...fittingWeapons(loads, type, standoffFirst)].flatMap((id) => { const l = loads.find((x) => x.weapon === id); return l ? [{ id, per: l.perAircraft.value }] : []; });
 }
 
 function free(w: World, u: DUnit): number {
   return u.count - busyCount(w, u.id);
 }
 
-/** Whether a weapon is an anti-ship missile. */
-function hitsShips(id: string): boolean {
+/** Whether a weapon is made for one kind of target only: anti-ship missiles, missiles against radars. */
+function madeFor(id: string, target: "ship" | "radar"): boolean {
   const e = EQUIPMENT_BY_ID.get(id);
-  return e?.kind === "missile" && e.target === "ship";
+  return e?.kind === "missile" && e.target === target;
 }
 
 /** Known enemy air defence that reaches a point. */
@@ -331,7 +349,7 @@ export function weaponChoices(w: World, u: DUnit, t: StrikeTarget): { id: string
     const best = weaponsForTarget(w, u, type, false).map((x) => x.id);
     const rank = (id: string) => (best.includes(id) ? best.indexOf(id) : best.length);
     return loadsFor(e.id)
-      .filter((l) => weaponStock(w, u, l.weapon) >= l.perAircraft.value && (l.weapon !== "agm-88" || type === "radar") && (type === "ship" || !hitsShips(l.weapon)))
+      .filter((l) => weaponStock(w, u, l.weapon) >= l.perAircraft.value && (type === "radar" || !madeFor(l.weapon, "radar")) && (type === "ship" || !madeFor(l.weapon, "ship")))
       .sort((a, b) => rank(a.weapon) - rank(b.weapon) || a.weapon.localeCompare(b.weapon))
       .map((l) => ({ id: l.weapon, per: l.perAircraft.value, stock: weaponStock(w, u, l.weapon) }));
   }
@@ -1103,7 +1121,7 @@ function resolve(w: World, m: Mission, at: number, sideOf: SideOf, weapons: numb
       if (b?.atSea && lostText) effect = lostText;
       else if (lostText) effect += `; ${lostText}`;
       // The command post of a network: enough hits cut the network until it is repaired.
-      const post = postOf(target.baseId);
+      const post = postOf(w, target.baseId);
       if (post && cutUntil(w, target.baseId, at) === null && cutUntil({ ...w, repairs: { ...w.repairs, [target.baseId]: repairs! } }, target.baseId, at) !== null) {
         effect += `; ${post.network} is cut until it is repaired: ${post.ifCut === "alone" ? "each battery now fights alone, with its own radar" : "the partners no longer share what their sensors see"}`;
       }

@@ -194,6 +194,17 @@ export interface Coverage {
   readonly cells: Uint8Array;
 }
 
+/** Land that one side holds in another country: shaded, with the front line dashed along its edge. */
+export interface HeldArea {
+  /** Closed outline, [lon, lat], and the part of it that is the front line. */
+  readonly outline: readonly (readonly [number, number])[];
+  readonly front: readonly LatLon[];
+  /** Colour of the side that holds it. */
+  readonly color: string;
+  readonly label: string;
+  readonly labelAt: LatLon;
+}
+
 export type MapStyle = "map" | "satellite";
 
 export interface GlobeView {
@@ -201,6 +212,8 @@ export interface GlobeView {
   /** Plain map colours, or satellite imagery with coalition colours laid over it. */
   setStyle(style: MapStyle): void;
   setOverlays(o: Overlays): void;
+  /** Land held on the other side of a front line. Empty when the war has none. */
+  setHeld(areas: readonly HeldArea[]): void;
   /** Smoothly moves the camera above a point. Altitude in Earth radii. */
   flyTo(target: LatLon, altitude: number): void;
   setCursor(cursor: string): void;
@@ -233,6 +246,10 @@ const CITY_ORDER = CITIES.map((_, i) => i).sort(
   (a, b) => CITIES[b]!.capital - CITIES[a]!.capital || CITIES[b]!.population - CITIES[a]!.population,
 );
 const LAND = "#34444f";
+/** How strongly held land is shaded: on the plain map, on satellite pictures, and over the street map of a city. */
+const HELD_SHADE = { map: 0.78, satellite: 0.42, streets: 0.12 } as const;
+/** The label of held land is left out from higher up than this, in Earth radii: it would cover the country. */
+const HELD_LABEL_ALT = 0.9;
 const MIN_ALT = 0.00003; // about 190 m above the ground, close enough to see houses on photos
 const MAX_ALT = 5;
 export const START_VIEW = { target: { lat: 27, lon: 46 }, altitude: 1.15 } as const;
@@ -286,6 +303,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
     streets.setStyle(photosShowing ? "photos" : sat ? "satellite" : "map");
     photos.setEnabled(style === "satellite");
     if (lastPaint) drawCountries(lastPaint);
+    shadeHeld();
   };
   const outline = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffffff }));
   scene.add(outline);
@@ -293,6 +311,15 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
 
   const borders = new THREE.LineSegments(ringSegments(COUNTRIES, 1.0004), bordersMat);
   scene.add(borders);
+  const heldGroup = new THREE.Group();
+  scene.add(heldGroup);
+  const heldLabels: { el: HTMLSpanElement; at: THREE.Vector3 }[] = [];
+  const shadeHeld = () => {
+    for (const child of heldGroup.children) {
+      const mat = (child as THREE.Mesh).material;
+      if (mat instanceof THREE.MeshBasicMaterial) mat.opacity = streetsShowing || photosShowing ? HELD_SHADE.streets : style === "satellite" && imagery ? HELD_SHADE.satellite : HELD_SHADE.map;
+    }
+  };
   const grid = buildGrid();
   scene.add(grid);
   scene.add(buildAtmosphere());
@@ -357,7 +384,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   // (up to 4 km) would put the camera under them, so they shrink with the camera's height.
   const raised: [THREE.Object3D, number][] = [
     [patchGroup, 1.00005], [photos.group, 1.0001], [fills.mesh, 1.0002], [grid, 1.0003],
-    [streets.group, 1.00025], [borders, 1.0004], [outline, 1.0006], [cloudGroup, 1.001], [overlayGroup, 1.0015],
+    [streets.group, 1.00025], [heldGroup, 1.00035], [borders, 1.0004], [outline, 1.0006], [cloudGroup, 1.001], [overlayGroup, 1.0015],
   ];
   const FULL_GAPS_ABOVE = 0.003; // about 19 km
   const placeLayers = (alt: number) => {
@@ -611,8 +638,9 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       if (o.ahead) (o.el.firstElementChild as HTMLElement | null)?.style.setProperty("transform", `rotate(${turn.toFixed(0)}deg)`);
     }
 
-    for (const o of overlayLabels) {
-      if (o.at.dot(cam) < 1.0) { o.el.style.display = "none"; continue; }
+    for (const o of [...heldLabels, ...overlayLabels]) {
+      const high = camera.position.length() - 1 > HELD_LABEL_ALT && heldLabels.includes(o);
+      if (o.at.dot(cam) < 1.0 || high) { o.el.style.display = "none"; continue; }
       projected.copy(o.at).project(camera);
       o.el.style.display = "";
       o.el.style.transform = `translate(${(((projected.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - projected.y) / 2) * h).toFixed(1)}px) translate(-50%, -130%)`;
@@ -653,12 +681,14 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
     placeLayers(alt);
     camera.far = alt + 3;
     camera.updateProjectionMatrix();
+    if (imagery && patchGroup.visible) { const at = vecToLatLon(camera.position); imagery.near(at.lat, at.lon); }
     streets.update(camera, container.clientHeight || 800, vecToLatLon(camera.position));
     if (streets.showing !== streetsShowing) {
       streetsShowing = streets.showing;
       // The world map's coastlines are too coarse for a city view, so they fade.
       bordersMat.opacity = streetsShowing ? 0.12 : fillMat.transparent ? 0.6 : 0.55;
       if (lastPaint) drawCountries(lastPaint);
+      shadeHeld();
       handlers.onStreets?.(streetsShowing ? STREETS_CREDIT : null);
     }
     photos.update(camera, container.clientHeight || 800, vecToLatLon(camera.position));
@@ -817,11 +847,10 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       style = next;
       if (next === "satellite" && !imagery && !imageryLoading) {
         imageryLoading = true;
-        loadImagery("./imagery/", latLonToVec, renderer.capabilities.getMaxAnisotropy())
+        loadImagery("./imagery/", latLonToVec, renderer.capabilities.getMaxAnisotropy(), (m) => { patchGroup.add(m); dirty = true; })
           .then((im) => {
             if (disposed) return im.dispose();
             imagery = im;
-            for (const m of im.patches) patchGroup.add(m);
             handlers.onImagery?.({ credit: im.credit });
             applyStyle();
           })
@@ -835,6 +864,33 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       drawCountries(p);
       labelClasses = p.labelClasses;
       hoveredId = p.hoveredId;
+      dirty = true;
+    },
+    setHeld(areas) {
+      for (const child of [...heldGroup.children]) {
+        heldGroup.remove(child);
+        (child as THREE.Mesh).geometry.dispose();
+        if (child instanceof THREE.Mesh) (child.material as THREE.Material).dispose();
+      }
+      for (const l of heldLabels) l.el.remove();
+      heldLabels.length = 0;
+      for (const a of areas) {
+        const pos: number[] = [];
+        const pts = a.outline.slice(0, -1).map(([lon, lat]) => new THREE.Vector2(lon, lat));
+        for (const tri of THREE.ShapeUtils.triangulateShape(pts, [])) subdivide(pts[tri[0]!]!, pts[tri[1]!]!, pts[tri[2]!]!, pos, 0, 1.00035);
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+        heldGroup.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: a.color, transparent: true, depthWrite: false, side: THREE.DoubleSide })));
+        const front = line(a.front, FRONT_MAT, 1.00055);
+        front.computeLineDistances();
+        heldGroup.add(front);
+        const el = document.createElement("span");
+        el.className = "overlay-label held";
+        el.textContent = a.label;
+        labelLayer.appendChild(el);
+        heldLabels.push({ el, at: latLonToVec(a.labelAt.lat, a.labelAt.lon, 1) });
+      }
+      shadeHeld();
       dirty = true;
     },
     setOverlays(o) {
@@ -1164,6 +1220,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   }
 }
 
+const FRONT_MAT = new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.0022, gapSize: 0.0014 });
 const ROUTE_A_MAT = new THREE.LineBasicMaterial({ color: 0x6fa8ff, transparent: true, opacity: 0.55 });
 const ROUTE_B_MAT = new THREE.LineBasicMaterial({ color: 0xff8a75, transparent: true, opacity: 0.55 });
 const SELECTED_ROUTE_MAT = new THREE.LineBasicMaterial({ color: 0xffe08a });
@@ -1315,8 +1372,8 @@ const MEASURE_MAT = new THREE.LineBasicMaterial({ color: 0x9ef0ff });
 const MOVE_A_MAT = new THREE.LineDashedMaterial({ color: 0x8fc1ff, dashSize: 0.004, gapSize: 0.003 });
 const MOVE_B_MAT = new THREE.LineDashedMaterial({ color: 0xff9a88, dashSize: 0.004, gapSize: 0.003 });
 
-function line(points: readonly LatLon[], mat: THREE.LineBasicMaterial | THREE.LineDashedMaterial): THREE.Line {
-  const v = points.map((p) => latLonToVec(p.lat, p.lon, 1.0015));
+function line(points: readonly LatLon[], mat: THREE.LineBasicMaterial | THREE.LineDashedMaterial, radius = 1.0015): THREE.Line {
+  const v = points.map((p) => latLonToVec(p.lat, p.lon, radius));
   return new THREE.Line(new THREE.BufferGeometry().setFromPoints(v), mat);
 }
 
@@ -1371,7 +1428,7 @@ function buildFills(): { mesh: THREE.Mesh; ranges: Map<string, [number, number]>
  * Whether an edge is split depends only on that edge, so two triangles that share an edge always
  * split it the same way. That leaves no cracks between them.
  */
-function subdivide(a: THREE.Vector2, b: THREE.Vector2, c: THREE.Vector2, out: number[], depth = 0): void {
+function subdivide(a: THREE.Vector2, b: THREE.Vector2, c: THREE.Vector2, out: number[], depth = 0, radius = 1.0002): void {
   const long = (p: THREE.Vector2, q: THREE.Vector2) => depth < 12 && p.distanceTo(q) > MAX_EDGE_DEG;
   const mid = (p: THREE.Vector2, q: THREE.Vector2) => p.clone().add(q).multiplyScalar(0.5);
   const lab = long(a, b), lbc = long(b, c), lca = long(c, a);
@@ -1379,23 +1436,23 @@ function subdivide(a: THREE.Vector2, b: THREE.Vector2, c: THREE.Vector2, out: nu
   const d = depth + 1;
   if (n === 0) {
     for (const p of [a, b, c]) {
-      const v = latLonToVec(p.y, p.x, 1.0002);
+      const v = latLonToVec(p.y, p.x, radius);
       out.push(v.x, v.y, v.z);
     }
   } else if (n === 3) {
     const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);
-    subdivide(a, ab, ca, out, d); subdivide(ab, b, bc, out, d);
-    subdivide(ca, bc, c, out, d); subdivide(ab, bc, ca, out, d);
+    subdivide(a, ab, ca, out, d, radius); subdivide(ab, b, bc, out, d, radius);
+    subdivide(ca, bc, c, out, d, radius); subdivide(ab, bc, ca, out, d, radius);
   } else if (n === 1) {
     // Rotate so the long edge is (p, q).
     const [p, q, r] = lab ? [a, b, c] : lbc ? [b, c, a] : [c, a, b];
     const m = mid(p, q);
-    subdivide(p, m, r, out, d); subdivide(m, q, r, out, d);
+    subdivide(p, m, r, out, d, radius); subdivide(m, q, r, out, d, radius);
   } else {
     // Two long edges: rotate so they are (p, q) and (q, r); (r, p) stays whole.
     const [p, q, r] = !lca ? [a, b, c] : !lab ? [b, c, a] : [c, a, b];
     const pq = mid(p, q), qr = mid(q, r);
-    subdivide(pq, q, qr, out, d); subdivide(p, pq, qr, out, d); subdivide(p, qr, r, out, d);
+    subdivide(pq, q, qr, out, d, radius); subdivide(p, pq, qr, out, d, radius); subdivide(p, qr, r, out, d, radius);
   }
 }
 

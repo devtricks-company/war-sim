@@ -101,7 +101,7 @@ describe("dummy launchers", () => {
     const all = enemyTargets(w, "A", sides, 0).filter((g) => g.cls === "launcher" && g.country === "IRN");
     const dummies = all.filter((g) => g.decoy);
     expect(dummies).toHaveLength(book("IRN").decoys);
-    expect(decoysOf("IRN")).toHaveLength(book("IRN").decoys);
+    expect(decoysOf({}, "IRN")).toHaveLength(book("IRN").decoys);
     for (const d of dummies) expect(all.some((g) => !g.decoy && g.name === d.name)).toBe(true);
     const real = Object.values(w.deployment.units).filter((u) => u.cls === "launcher" && RED.includes(u.country)).reduce((n, u) => n + u.count, 0);
     expect(launcherCount(w, "B", sides).total).toBe(real);
@@ -109,7 +109,7 @@ describe("dummy launchers", () => {
 
   it("a strike on them destroys nothing that counts, says so, and takes them off the map", () => {
     const w0 = game();
-    const d = decoysOf("IRN")[0]!;
+    const d = decoysOf({}, "IRN")[0]!;
     const id = `grp:${d.unit}#${d.g}`;
     let hit = false;
     for (let seed = 1; seed <= 8 && !hit; seed++) {

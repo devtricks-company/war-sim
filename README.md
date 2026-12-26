@@ -76,6 +76,143 @@ Exact versions, no `^`, so every install is the same. `package-lock.json` pins t
 - In the game: **Country forces** in the top bar (the capability sheets), or click a country and choose **Open capability sheet**. Hover a number to see its source; "est." marks our own estimate.
 - `approved` in each country file holds the date Jay approved its sheet, or `null` while waiting.
 
+## Regions: a war anywhere (step 12)
+
+A region is data: `src/data/regions/<name>.ts`, one line in `src/data/regions/index.ts`. The start screen
+asks "Where is the war?" and lists every region there. A region file holds:
+
+| Field | What it is |
+|---|---|
+| `forces` | The country files that fight there. Another region can use another version of a country: `inPlay(USA, ["kadena"], { network, politics, ... })` keeps some bases with their units and replaces whole fields |
+| `campaigns` | Its wars: sides, goals, length, briefing. `attacker` says which side must reach the goals |
+| `view` | Where the map opens |
+| `clouds`, `daylight` | How often the sky is cloudy by latitude, and sunrise and sunset in local sun time |
+| `dated`, `sinceHeading` | What the numbers describe, for the equipment drawer and the capability sheets |
+
+A world remembers its region (`World.region`), and the engine reads country files, clouds and daylight from
+it (`forceOf(w, iso)`, `regionOf(w)`). A war loads only the countries of its region. The Gulf war gives
+exactly the same results as before step 12: three wars of 48 hours were compared number by number.
+
+`tests/regions.test.ts` checks every region: equipment and bases exist, bases stand in the right country,
+ports reach each other by sea, command posts are there, goals can be reached, and the computer can play
+both sides. Satellite pictures: one line per region in `scripts/fetch-imagery.ts`; the game loads only the
+pictures near the middle of the map.
+
+### India and Pakistan (step 12)
+
+Data only: `src/data/regions/south-asia.ts` (two wars), `countries/ind.ts`, `countries/pak.ts`,
+`equipment/south-asia.ts` (57 types), loads in `equipment/loadouts.ts`, and lane points along the coast from Makran to
+Karwar in `sealanes.ts`. The engine needed one rule for it: a country that answers can also answer with
+air strikes, once its side has been struck (`opponent-air.ts`).
+
+- **Dated 20 December 2026.** Squadrons, bases and ships come from the pages listed on both capability
+  sheets. How many batteries and launchers stand at which place, and almost all stocks, are estimates and marked so.
+  India's units in the south and east are in the file too: they can be brought forward.
+- **Left out on purpose:** nuclear weapons and every missile known to carry them (Agni, Prithvi,
+  Shaheen, Ghauri, Babur, Ra'ad and others; a test checks this), and ground war. Cities are never a target.
+- **Not modelled:** fighters shooting at each other, submarines, Pakistan's jamming aircraft, Afghanistan's border,
+  China. The aircraft goal counts drones too, and most losses are drones and fighters shot down by air defence.
+- **The TB2 has no fuel tanks** in the game although it can stay up long enough: its radio link sets its reach.
+- **Kashmir** is drawn as Natural Earth has it, by who holds which part. The game takes no side.
+- **Goals:** 3 days: 50 of 166 launchers, 4 air bases badly hit, at most 5 own bases and 50 aircraft.
+  7 days: 65 launchers, 9 air bases, at most 11 own bases and 80 aircraft.
+- **Balance, computer against computer:** India wins 7 of 16 three-day wars (seeds 1 to 16) and 6 of 12 seven-day wars
+  (seeds 1 to 12). Lost wars end through each of the three ways: aircraft, own bases, time. Nobody has played it by
+  hand to the end yet. A script that plays India and leaves out every strike with a flight at more than 20% risk wins 4 of 8
+  short wars; the same script taking every strike the game suggests wins none: it loses too many aircraft.
+
+### The Taiwan Strait (step 12)
+
+Data only: `src/data/regions/taiwan.ts` (two wars, and the US forces that fight here), `countries/chn.ts`,
+`twn.ts`, `jpn.ts`, `phl.ts`, `aus.ts`, `equipment/taiwan.ts` (84 types), loads in `equipment/loadouts.ts`,
+lane points around Taiwan, China's coast, Japan and Luzon in `sealanes.ts`, and a satellite picture of East Asia.
+The engine needed two small rules for it, both the same for every country and without effect on the Gulf war:
+a missile type can say that only its own launcher fires it (`ownLauncher`), and a goal for naval bases counts
+ports on land, not ships hit at sea (`campaign.ts`).
+
+- **A made-up war with today's forces, dated 20 December 2026.** There is no war there. China starts it: it gathers a
+  landing fleet in its ports and fires at Taiwan and Okinawa. The coalition (US, Taiwan, Japan, the Philippines,
+  Australia) has to hit the ports and find the launchers. Bases, squadrons and ships come from the pages listed on
+  each capability sheet. China publishes very little: how many missiles, launchers and aircraft stand at which place, and
+  almost all stocks, are estimates and marked so.
+- **Left out on purpose:** nuclear weapons (the part of the DF-26 force that carries them is not counted, and a test
+  checks the names), attacks on cities, and the landing itself: troops crossing the strait are for step 14.
+- **Not modelled:** submarines and mines, fighters shooting at each other, a blockade, attacks on satellites and
+  computer networks. South Korea is neutral. US carriers are where they are today: none in Asia is ready to sail.
+- **Simplified:** all Japanese Type 12 launchers get the longer range of the Type 25; the network of all partners hangs
+  on one command post for each side (Yokota, Nanjing, Hengshan for Taiwan), which is a game rule.
+- **Japan and the Philippines can leave** when their soil is hit often, and their bases go with them.
+- **Goals:** 3 days: 4 naval bases badly hit and 20 of 370 launchers, at most 8 own bases (13 against a person) and
+  40 aircraft. 7 days: 6 naval bases, 38 launchers, at most 14 own bases (20), 80 aircraft and 1 partner.
+- **Balance, computer against computer, seeds 1 to 16:** the coalition wins 9 of 16 three-day wars and 7 of 16
+  seven-day wars. Lost wars end through too many own bases hit or through time. Nobody has played it by hand to the end yet.
+
+### The Baltic (step 12)
+
+Data only: `src/data/regions/baltic.ts` (two wars), `countries/usa-europe.ts` (the US forces in Europe), `pol.ts`,
+`deu.ts`, `swe.ts`, `fin.ts`, `dnk.ts`, `est.ts`, `lva.ts`, `ltu.ts`, `rus.ts`, `blr.ts`, `equipment/baltic.ts` (59 types),
+loads in `equipment/loadouts.ts`, lane points from Portugal through the Great Belt to Kronstadt in `sealanes.ts`, and a
+satellite picture. The Italian and Belgian fighters at Šiauliai are units of Lithuania, where they stand.
+
+- **A made-up war with today's forces, dated 20 December 2026.** No such war is being fought, and the game leaves open who
+  began it. NATO has to find the missile and drone launchers around Kaliningrad, Luga, Smolensk, Oryol and Osipovichi
+  and hit the bases they fire from. Russia keeps only the part of its forces that faces the Baltic; what fights in Ukraine is left out.
+  Stocks, launchers per place and serviceable aircraft are mostly estimates and marked so.
+- **Winter:** cloud 70 to 80% of the time, daylight from 8:45 to 15:15 (local sun time). Radar finds more than cameras.
+- **Left out on purpose:** nuclear weapons on both sides (a test checks the names), attacks on cities, ground war.
+- **Not modelled:** submarines and mines, fighters shooting at each other, cutting undersea cables, France and
+  Britain's own forces (the US aircraft at Lakenheath are in), Norway.
+- **Two networks:** NATO's hangs on the air operations centre at Uedem, Russia's and Belarus's on the command post at Pushkin.
+  A country whose link is cut keeps its own. That is a game rule.
+- **Goals:** 3 days: 4 of 93 launchers and 4 of 6 missile bases, at most 8 own bases badly hit (16 against a person)
+  and 45 aircraft. 7 days: 7 launchers, 5 missile bases, at most 16 own bases (26), 100 aircraft and 1 partner.
+- **Balance, seeds 1 to 16, computer against computer:** NATO wins 7 three-day wars and 10 seven-day wars. A simple
+  scripted player wins 3 of 10 three-day wars; most of the others end through too many aircraft lost. Nobody has played it
+  by hand to the end yet.
+- **Shared changes, the same for every region:** a playbook can have `air.supportRisk` (below), and the map now knows
+  the right country between 65 and 69 degrees north (before, Lapland and open sea there read as Russia).
+- **Crimea** is drawn as part of Ukraine, as the UN General Assembly does (resolution 68/262). Natural Earth draws who
+  holds a place and gives it to Russia (`withCrimeaInUkraine` in `src/data/world.ts`).
+
+### Russia and Ukraine (step 12)
+
+`src/data/regions/ukraine.ts` (two wars and the front line), `countries/ukr.ts`, `countries/rus-ukraine.ts` (Russia as it
+fights there; `rus.ts` stays the part that faces the Baltic), `equipment/ukraine.ts` (22 types), loads in
+`equipment/loadouts.ts`, and lane points in the Black Sea in `sealanes.ts`.
+
+- **The only war in the game that is really being fought**, dated 20 December 2026 and read on 26 December. It starts as
+  the first holiday truce ends. Every briefing says that Russia began it by invading Ukraine on 24 February 2022, that the game
+  shows only its long-range part, and that it is no prediction.
+- **Ukraine is the attacker in the game** (side A): it has to find launchers and hit air bases. Russia strikes too, from the
+  first hour. That is about goals, not about who began the war.
+- **The map:** Ukraine is drawn as it is in law, with Crimea (UN General Assembly, resolution 68/262). The part that Russia
+  holds is shaded, with the front line dashed. We drew the line from the towns in the daily reports of the Institute for the Study
+  of War: exact to 10 or 20 km at best, and it does not move.
+- **Left out on purpose:** nuclear weapons (a test checks the names), the ground war, and what both sides do to things that
+  are not military: homes and power plants in Ukraine, oil refineries and factories in Russia.
+- **Not modelled:** submarines, sea drones, short-range drones and glide bombs at the front, fighters shooting at each other,
+  Oreshnik and Zircon missiles, Russia's coastal missiles, partisans.
+- **Secret things are game positions.** Air bases are where everybody knows they are. Batteries, launch areas and where
+  Ukraine's F-16s and Patriots stand are chosen by us, and nearly all stocks are estimates, marked so on the sheets.
+- **Goals:** 3 days: 16 of 215 launchers and 5 air bases badly hit, at most 8 own bases (14 against a person) and 40
+  aircraft, drones included. 7 days: 20 launchers, 8 air bases, at most 14 own bases (20) and 65 aircraft.
+- **Balance, seeds 1 to 16, computer against computer:** Ukraine wins 9 three-day wars and 9 seven-day wars. A simple
+  scripted player wins 7 of 12 three-day wars. Nobody has played it by hand to the end yet.
+- **How it compares with the real war** (seeds 1 to 4): Ukraine stops about 70% of the Geran-2, two in three jet
+  Gerans, three in four cruise missiles and one in five ballistic missiles. Reported for October 2026: 89% of the propeller drones and 66% of the jets.
+
+What it added to the engine. Each is data that a file can switch on, and the other wars give the same results as before:
+
+- **Held land** (`held` in a region file, `src/data/held.ts`): who holds which part of a country behind a front line. The
+  map shades it; only the holder can build a base there; hidden launchers and batteries stay on their own side. Bases on it are
+  `occupied` in the country file, and their owner's trucks drive there from home.
+- **Jets that fly low** (`lowFlight` in a country file, `hiddenAs` in `src/sim/highflight.ts`): where long-range air defence
+  covers everything, fighters and strike aircraft stay under the radar. Ground batteries see them from 40 km, as they see
+  cruise missiles. What that costs (fuel, reach of their missiles) is left out, and so is a radar plane guiding the battery.
+- **Small drones** (`small` in the catalogue): air defence reaches a Raybird or an Orlan-10 no farther off than an attack drone.
+- **Drones with their own crews** (`ownLauncher`, until now only for missiles): FP-1 crews launch
+  FP-1s and no other kind from the country's stock.
+
 ## Bases and deployment
 
 - Countries in the war show their bases on the map (✈ air base, ⚓ port, M missiles, D air defence, ⛴ group at sea). The number is how many aircraft are there. Enemy bases show, but not what is in them.
@@ -602,6 +739,8 @@ as sentences under "How the computer plays it". The engine only reads the playbo
   then. It does not send a flight whose chance of being shot down, from what it knows, is too high.
   The United States sends a joint attack (decoys, Growlers, Wild Weasels, F-35s) at targets behind air
   defence it knows of (engine 0.28.0, see "Joint attacks").
+- **Escorts stay home when they would be lost** (`air.supportRisk` in the playbook, used in the Baltic and Taiwan wars): cruise
+  missiles are fired from far away, so escorts and radar hunters that known air defence would probably shoot down are left out.
 - **Targets by value** (`wantedBases` in `src/sim/opponent.ts`): how much it wants that kind of base and that
   country, aircraft seen there, launches seen from there, damage already done, and how much of its fire got
   through before. Never cities, oil or nuclear sites. Ships at sea only while it knows where they are.
@@ -876,13 +1015,47 @@ Open the game and press **Play the war** (`src/data/campaigns.ts`, `src/sim/camp
   was, next to what you believed), and **Share this war as a link**. The link holds the war's orders
   (`src/sim/orders.ts`); the engine plays them again and gets exactly the same war. Opening it shows
   the result, with "Play this war yourself".
-- "Free play" on the start screen is the sandbox from the earlier steps.
+- "Free play" on the start screen has no goals: you pick the sides yourself, from every country in the
+  game (see below).
+
+### Free play: the forces of every country
+
+Free play is not in one region: its world (`src/data/regions/world.ts`) has the forces of all 33
+countries of all regions at once (Jay asked 26 Dec 2026), so Poland can fight beside Ukraine, or India
+against China. The map shows the bases of countries on no side in grey, with their main equipment. A
+click opens what is stationed there and puts the country on a side; **Add a country…** in the setup
+panel does the same, and **Load an example war…** takes the sides of any region's war.
+
+- A country with one file is taken as it is. The United States and Russia have a file in several
+  regions; `together` puts them into one, counts what stands in two files once, and takes the larger
+  stock. It is approved when all the sheets it is made of are.
+- The US shares one network with its partners in every region. Belarus shares Russia's.
+- Clouds and daylight at a place are those of the nearest region (`skyOver`).
+- **Leave for free play** in a war goes on with that war and brings in the countries that were not in it
+  (`widen` in `src/sim/missions.ts`). The wars themselves still load only their own countries.
+
+### Cuba and Venezuela (free play)
+
+Jay asked for both on 26 December 2026. They are the region `src/data/regions/caribbean.ts`, with
+`countries/cub.ts`, `countries/ven.ts`, `countries/usa-caribbean.ts` (Florida, Puerto Rico, Guantánamo Bay) and
+`equipment/caribbean.ts` (14 types). The region has no war of its own yet, so it is in `PARTS` of `world.ts` (free
+play) but not in `REGIONS` (start screen). To give it one: add campaigns and the line in `index.ts`.
+
+- **Dated 26 December 2026.** How much of Cuba's equipment still works is secret, and what the US raid of 3 January
+  2026 destroyed in Venezuela was never listed: most numbers are ranges and marked as estimates.
+- **Cuba** has no fighter that flies. It has old air defence, mostly around Havana, Styx missiles on trucks and
+  ships, and rockets near Guantánamo Bay. It answers when it is struck. US officials say that it has 300 drones, Cuba says
+  it has none: the game gives it about 60, marked as disputed.
+- **Venezuela** has Su-30MK2 fighters, S-300VM, Buk and Pechora batteries in a network of their own. Since the raid
+  its new government works with the US, so a war between them is made up; the sheet says so.
+- **Left out**: Cuba's MiGs, L-39 jets and helicopters, Venezuela's K-8 and Tucano jets, its submarines and the Tor
+  batteries that only one source names.
 
 ## Satellite imagery
 
 `public/imagery/` holds NASA Blue Marble: Next Generation imagery (public domain), downloaded from
-NASA EOSDIS GIBS by `scripts/fetch-imagery.ts`: the whole Earth at about 10 km per pixel and the
-Middle East at about 1 km per pixel. The game ships these files itself, so it never depends on
+NASA EOSDIS GIBS by `scripts/fetch-imagery.ts`: the whole Earth at about 10 km per pixel and each
+region at about 1 km per pixel. The game ships these files itself, so it never depends on
 another company's map server. Credit is shown on screen in satellite view.
 
 ## Street map

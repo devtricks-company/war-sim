@@ -1,7 +1,7 @@
 /** What the photo scripts share: how to ask Wikimedia for a picture, and which licences we accept. */
 
-/** Free licences whose only condition is credit (or share-alike): shown under each photo. */
-export const FREE = /^(public domain|pd\b|pd-|cc0|cc by(-sa)? [\d.]+|attribution\b|ogl\b)/i;
+/** Free licences whose only condition is credit (or share-alike): shown under each photo. OGL and GODL-India are the open licences of the British and Indian governments. */
+export const FREE = /^(public domain|pd\b|pd-|cc0|cc by(-sa)? [\d.]+|attribution\b|ogl\b|godl-india)/i;
 
 /**
  * Wikimedia asks scripts to say who runs them. Set WIKIMEDIA_CONTACT to an email address or a web page.

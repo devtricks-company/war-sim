@@ -1,4 +1,4 @@
-import { FORCES_BY_MAP_ID, isControlled } from "../data";
+import { forceOnMap, isControlled } from "../data";
 import { COVER_RULES, coverAt, fireModeOf, type DUnit, type World } from "../sim";
 import { formatDuration } from "./deployView";
 import { useUi } from "./store";
@@ -23,7 +23,7 @@ export function coverText(w: World, id: string): string {
 export function StandingOrders({ mapIds }: { mapIds: readonly string[] }) {
   const s = useUi();
   const w = s.world;
-  const isos = mapIds.filter((id) => isControlled(s.setup, id)).flatMap((id) => { const f = FORCES_BY_MAP_ID.get(id); return f ? [f.id] : []; });
+  const isos = mapIds.filter((id) => isControlled(s.setup, id)).flatMap((id) => { const f = forceOnMap(w, id); return f ? [f.id] : []; });
   if (!isos.length) return null;
   const units = Object.values(w.deployment.units).filter((u) => isos.includes(u.country) && canHide(w, u));
   const hidden = units.filter((u) => w.cover?.[u.id]?.on);

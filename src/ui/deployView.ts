@@ -25,16 +25,17 @@ export function baseSide(d: Deployment, setup: WarSetup, b: DBase): Side | undef
 /**
  * Base markers for countries in the war. Enemy bases show only when your side knows of them: real
  * bases are public, but a base built during the war or a group at sea must be found first, and then
- * shows where it was seen. What is inside shows once a sensor has looked.
+ * shows where it was seen. What is inside shows once a sensor has looked. With `neutrals` (free play, to
+ * pick sides from) the bases of countries on no side show too, in grey, with their main equipment.
  */
-export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string | null, intel?: Readonly<Record<string, Contact>>, specUnit: string | null = null, closed: ReadonlySet<string> = new Set()): BaseMarker[] {
+export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string | null, intel?: Readonly<Record<string, Contact>>, specUnit: string | null = null, closed: ReadonlySet<string> = new Set(), neutrals = false): BaseMarker[] {
   const seen = visibleSides(setup);
   const out: BaseMarker[] = [];
   const occupied = occupiedBases(d);
   for (const b of Object.values(d.bases)) {
     const side = baseSide(d, setup, b);
-    if (!side) continue;
-    const known = seen.has(side);
+    if (!side && !neutrals) continue;
+    const known = !side || seen.has(side);
     // A group of your own whose last ship has left is gone. (An enemy one still shows where it was seen.)
     if (known && b.atSea && !occupied.has(b.id)) continue;
     const used = roomUsed(d, b.id);
@@ -53,7 +54,7 @@ export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string |
       lon: pos.lon,
       icon: b.atSea ? "⛴" : ICON[b.kind],
       cls: [
-        `side-${side.toLowerCase()}`,
+        side ? `side-${side.toLowerCase()}` : "neutral",
         isControlled(setup, owner.mapId) ? "yours" : "",
         b.id === selectedId ? "selected" : "",
         b.readyAtS > d.timeS ? "building" : "",
@@ -62,9 +63,9 @@ export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string |
       ].join(" "),
       badge,
       ...(known ? mainIcon(d, b) : {}),
-      ...(known && b.atSea ? formation(d, b, specUnit) : {}),
+      ...(known && side && b.atSea ? formation(d, b, specUnit) : {}),
       ...(!known && b.atSea ? seenShipIcon(contact) : {}),
-      priority: (b.id === selectedId ? 1e6 : 0) + (b.atSea ? 5000 : 0) + (b.kind === "air" ? 1000 : 0) + used.aircraft + used.ships * 10 + used.airDefence,
+      priority: (b.id === selectedId ? 1e6 : 0) - (side ? 0 : 1e5) + (b.atSea ? 5000 : 0) + (b.kind === "air" ? 1000 : 0) + used.aircraft + used.ships * 10 + used.airDefence,
     });
   }
   return out;

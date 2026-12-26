@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { COUNTRY_BY_ID, isControlled, type Side } from "../data";
+import { COUNTRY_BY_ID, REGIONS, isControlled, regionOf, sideOf, type Side } from "../data";
 import { SIDE_COLORS } from "./colors";
 import { ENGINE_VERSION, leftOf } from "../sim";
 import { StandingOrders } from "./StandingOrders";
@@ -15,7 +15,8 @@ const BRUSHES: { id: Brush; label: string }[] = [
 ];
 
 export function SetupPanel() {
-  const { setup, brush, setBrush, loadExample, clearSetup, setControl, war, turns, startTurns, setTurnHours, freePlay, startWar, resetDeployment } = useUi();
+  const { setup, brush, setBrush, loadExample, clearSetup, setControl, war, turns, startTurns, setTurnHours, freePlay, startWar, resetDeployment, world } = useUi();
+  const countries = regionOf(world).forces;
   const mode = setup.control.mode;
   const empty = setup.A.countries.length + setup.B.countries.length === 0;
   if (war) {
@@ -35,7 +36,7 @@ export function SetupPanel() {
         {(["A", "B"] as const).map((side) => <WarSide key={side} side={side} />)}
         <div className="row wrap panel-foot">
           <button onClick={() => startWar(war.campaign.id)}>Start again</button>
-          <button onClick={freePlay}>Leave for free play</button>
+          <button onClick={() => freePlay()}>Leave for free play</button>
         </div>
         <div className="version">engine {ENGINE_VERSION}</div>
       </>
@@ -45,8 +46,12 @@ export function SetupPanel() {
   return (
     <>
       <h2>War setup</h2>
-      <div className="row">
-        <button className="primary" onClick={loadExample}>Load example war</button>
+      <p className="hint">The forces of {countries.length} countries are on the map. Grey bases belong to countries on no side.</p>
+      <div className="row setup-pick">
+        <select value="" onChange={(e) => loadExample(e.target.value)} aria-label="Load an example war">
+          <option value="" disabled>Load an example war…</option>
+          {REGIONS.map((r) => <option key={r.id} value={r.id}>{r.name}: {r.campaigns[0]!.setup.A.name} against {r.campaigns[0]!.setup.B.name}</option>)}
+        </select>
         <button onClick={clearSetup} disabled={empty}>Clear</button>
       </div>
 
@@ -133,7 +138,7 @@ function WarSide({ side }: { side: Side }) {
 }
 
 function Coalition({ side }: { side: Side }) {
-  const { setup, turns, renameCoalition, assignCountry, toggleCountryControl, select, selectedId, flyToCountry } = useUi();
+  const { setup, turns, world, renameCoalition, assignCountry, toggleCountryControl, select, selectedId, flyToCountry } = useUi();
   const c = setup[side];
   return (
     <section className="coalition" style={{ borderColor: SIDE_COLORS[side].you }}>
@@ -146,7 +151,7 @@ function Coalition({ side }: { side: Side }) {
         onChange={(e) => renameCoalition(side, e.target.value)}
       />
       {c.countries.length === 0 ? (
-        <p className="empty">Choose "Side {side}" above, then click countries on the map.</p>
+        <p className="empty">Choose "Side {side}" above, then click countries on the map. Or add them here.</p>
       ) : (
         <ul>
           {c.countries.map((id) => {
@@ -165,6 +170,17 @@ function Coalition({ side }: { side: Side }) {
             );
           })}
         </ul>
+      )}
+      {!turns && (
+        <select className="add-country" value="" onChange={(e) => { assignCountry(e.target.value, side); select(e.target.value); flyToCountry(e.target.value); }} aria-label={`Add a country to side ${side}`}>
+          <option value="" disabled>Add a country…</option>
+          {(regionOf(world).parts ?? [regionOf(world)]).map((r, i, all) => (
+            // A country of several regions (the United States, Russia) stands under the first one.
+            <optgroup key={r.id} label={r.name}>
+              {r.forces.filter((f) => !sideOf(setup, f.mapId) && !all.slice(0, i).some((q) => q.forces.some((x) => x.id === f.id))).map((f) => <option key={f.id} value={f.mapId}>{f.name}</option>)}
+            </optgroup>
+          ))}
+        </select>
       )}
     </section>
   );

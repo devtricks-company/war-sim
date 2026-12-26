@@ -202,6 +202,10 @@ export const DroneSchema = z.object({
   ...base,
   kind: z.literal("drone"),
   role: z.enum(["isr", "strike", "isr-strike", "one-way-attack"]),
+  /** So small that air defence sees it no farther off than it sees attack drones. */
+  small: z.literal(true).optional(),
+  /** One-way drones: launched only by its own crews and rails. Left out: any crew of the country can launch it. */
+  ownLauncher: z.literal(true).optional(),
   signature: Signature,
   maxSpeedKmh: SourcedSchema,
   cruiseSpeedKmh: SourcedSchema,
@@ -244,6 +248,11 @@ export const MissileSchema = z.object({
   jammable: z.boolean(),
   /** Manoeuvres in flight to dodge interceptors. */
   manoeuvring: z.boolean(),
+  /**
+   * Fired only from its own launcher. Left out: any ground launcher of the country that fires the same
+   * class of missile can fire it (a brigade with several types that share trucks).
+   */
+  ownLauncher: z.literal(true).optional(),
   /** Can be sent a new target in flight over a two-way data link: how, and where that is published. */
   inFlightUpdate: z.object({ how: z.string().min(1), source: z.string().url() }).optional(),
   /**

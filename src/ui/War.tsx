@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CAMPAIGNS, COUNTRY_BY_ID, isControlled, type Side } from "../data";
+import { COUNTRY_BY_ID, REGIONS, isControlled, regionOf, type Region, type Side } from "../data";
 import { baseState, closedFor, enemyTargets, launcherCount, leftOf, aircraftLost, unitsAt, warStatus } from "../sim";
 import { SIDE_COLORS } from "./colors";
 import { formatClock, formatDuration } from "./deployView";
@@ -27,16 +27,26 @@ export function WarScreens() {
 
 type Who = "A" | "B" | "some" | "two";
 
-/** The start screen: one click starts the war; who you command can be changed first. */
+/** The start screen: one click starts the war; where it is, who you command and how long it is can be changed first. */
 function Welcome() {
-  const { startWar, freePlay } = useUi();
-  const [c, setWar] = useState(CAMPAIGNS[0]!);
-  const [who, setWho] = useState<Who>("A");
-  const [side, setSide] = useState<Side>("A");
-  const [picked, setPicked] = useState<readonly string[]>([c.setup.A.countries[0]!]);
+  const { startWar, freePlay, showRegion } = useUi();
+  const [c, setWar] = useState(REGIONS[0]!.campaigns[0]!);
+  const region = regionOf(c);
+  const [who, setWho] = useState<Who>(c.player);
+  const [side, setSide] = useState<Side>(c.player);
+  const [picked, setPicked] = useState<readonly string[]>([c.setup[c.player].countries[0]!]);
   const [hours, setHours] = useState(3);
   const names: Record<Who, string> = { A: c.setup.A.name, B: c.setup.B.name, some: "Only some countries", two: "Two players" };
   const pickSide = (x: Side) => { setSide(x); setPicked([c.setup[x].countries[0]!]); };
+  const pickRegion = (r: Region) => {
+    const next = r.campaigns.find((x) => x.length === c.length) ?? r.campaigns[0]!;
+    setWar(next);
+    setWho(who === "some" || who === "two" ? who : next.player);
+    setSide(next.player);
+    setPicked([next.setup[next.player].countries[0]!]);
+    showRegion(r.id);
+  };
+  const attacks = c.attacker, holds = attacks === "A" ? "B" : "A";
   const start = () => startWar(c.id, who === "two" ? { player: "A", control: { mode: "A" }, turnHours: hours }
     : who === "some" ? { player: side, control: picked.length === c.setup[side].countries.length ? { mode: side } : { mode: "countries", countries: [...picked] } }
     : { player: who, control: { mode: who } });
@@ -45,6 +55,15 @@ function Welcome() {
       <div className="war-card">
         <div className="war-title">War Sim</div>
         <p>A coalition war game with real countries and their published forces, played on a globe. You see only what your side has found.</p>
+        {REGIONS.length > 1 && (
+          <>
+            <h3>Where is the war?</h3>
+            <div className="who-grid" role="radiogroup" aria-label="Where is the war?">
+              {REGIONS.map((r) => <button key={r.id} role="radio" aria-checked={r.id === region.id} onClick={() => pickRegion(r)}>{r.name}</button>)}
+            </div>
+            <p className="muted">{region.about}</p>
+          </>
+        )}
         <h3>Who do you command?</h3>
         <div className="who-grid" role="radiogroup" aria-label="Who do you command?">
           {(["A", "B", "some", "two"] as const).map((x) => (
@@ -53,8 +72,8 @@ function Welcome() {
             </button>
           ))}
         </div>
-        {who === "A" && <p className="muted">You attack: find the enemy's launchers and strike them. The computer plays the other side. The best choice for a first war.</p>}
-        {who === "B" && <p className="muted">You hold out: hide your launchers and hit back with missiles and drones. The computer attacks you. Harder.</p>}
+        {who === attacks && <p className="muted">You attack: find the enemy's launchers and strike them. The computer plays the other side. The best choice for a first war.</p>}
+        {who === holds && <p className="muted">You hold out: hide your launchers and hit back with missiles and drones. The computer attacks you. Harder.</p>}
         {who === "some" && (
           <>
             <div className="seg small" role="radiogroup" aria-label="Side">
@@ -79,11 +98,11 @@ function Welcome() {
         )}
         <h3>How long is the war?</h3>
         <div className="who-grid" role="radiogroup" aria-label="How long is the war?">
-          {CAMPAIGNS.map((x) => <button key={x.id} role="radio" aria-checked={x.id === c.id} onClick={() => setWar(x)}>{x.length}</button>)}
+          {region.campaigns.map((x) => <button key={x.id} role="radio" aria-checked={x.id === c.id} onClick={() => setWar(x)}>{x.length}</button>)}
         </div>
         <p className="muted">{c.about}</p>
         <button className="primary big-btn" onClick={start}>Play the war: {c.name}{who === "two" ? "" : ` · about ${c.playMin} minutes`}</button>
-        <button className="big-btn" onClick={freePlay}>Free play: set up your own war, no goals</button>
+        <button className="big-btn" onClick={() => freePlay(region.id)}>Free play: every country in the game, your own sides, no goals</button>
       </div>
     </div>
   );

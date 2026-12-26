@@ -11,7 +11,7 @@
  *
  * The record of the stock every six hours (World.stockLog) gives the use per day and the days left.
  */
-import { EQUIPMENT_BY_ID, FORCES_BY_ISO, isAirWeapon, loadsFor } from "../data";
+import { EQUIPMENT_BY_ID, forceOf, isAirWeapon, loadsFor } from "../data";
 import { changeDepot } from "./cargo";
 import { startStock } from "./cover";
 import { BOAT_RULES } from "./boats";
@@ -62,9 +62,9 @@ export function inPort(w: World, u: DUnit, sideOf: SideOf, t = w.timeS): boolean
 export interface Delivery { equipment: string; count: number }
 
 /** What reaches a country on the morning of day `day` (0 is the first day of the war). */
-export function deliveriesOn(country: string, day: number): Delivery[] {
+export function deliveriesOn(w: Pick<World, "region">, country: string, day: number): Delivery[] {
   const out: Delivery[] = [];
-  for (const s of FORCES_BY_ISO.get(country)?.supply ?? []) {
+  for (const s of forceOf(w, country)?.supply ?? []) {
     // Less than one a day comes as one every few days.
     const count = Math.floor((day + 1) * s.perDay.value + 1e-9) - Math.floor(day * s.perDay.value + 1e-9);
     if (count > 0) out.push({ equipment: s.equipment, count });
@@ -102,7 +102,7 @@ export function supplyTick(w: World, t: number, sideOf: SideOf): World {
     for (const iso of Object.keys(world.deployment.countries).sort()) {
       const side = sideOf(world.deployment.countries[iso]!.mapId);
       if (!side) continue;
-      const list = deliveriesOn(iso, day);
+      const list = deliveriesOn(w, iso, day);
       if (!list.length) continue;
       for (const { equipment, count } of list) {
         world = { ...world, stocks: { ...world.stocks, [iso]: { ...world.stocks[iso], [equipment]: (world.stocks[iso]?.[equipment] ?? 0) + count } } };
@@ -134,10 +134,10 @@ export interface SupplyRow {
 }
 
 /** When the next delivery of a weapon reaches a country, and how many. */
-export function nextDelivery(country: string, equipment: string, t: number): { count: number; s: number } | null {
+export function nextDelivery(w: Pick<World, "region">, country: string, equipment: string, t: number): { count: number; s: number } | null {
   const first = Math.floor((t - SUPPLY_RULES.deliverAtH * H) / DAY) + 1;
   for (let day = Math.max(0, first); day < first + 60; day++) {
-    const d = deliveriesOn(country, day).find((x) => x.equipment === equipment);
+    const d = deliveriesOn(w, country, day).find((x) => x.equipment === equipment);
     if (d) return { count: d.count, s: day * DAY + SUPPLY_RULES.deliverAtH * H };
   }
   return null;
@@ -148,14 +148,14 @@ export function supplyRows(w: World, country: string): SupplyRow[] {
   const then = w.stockLog?.[0];
   const hours = then ? (w.timeS - then.s) / H : w.timeS / H;
   return Object.entries(w.stocks[country] ?? {}).map(([equipment, left]) => {
-    const start = startStock(country, equipment);
+    const start = startStock(w, country, equipment);
     const before = then ? then.stocks[country]?.[equipment] ?? 0 : start;
     const perDay = hours > 0 ? Math.max(0, ((before - left) / Math.max(hours, SUPPLY_RULES.logEveryH)) * 24) : 0;
     return {
       equipment, left, start, perDay,
       daysLeft: perDay > 0 ? left / perDay : null,
       low: left <= start * SUPPLY_RULES.lowShare || (perDay > 0 && left / perDay < 1.5),
-      next: nextDelivery(country, equipment, w.timeS),
+      next: nextDelivery(w, country, equipment, w.timeS),
     };
   }).filter((r) => r.start > 0 || r.left > 0);
 }

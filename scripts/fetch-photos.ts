@@ -9,7 +9,7 @@
  * only those: `npm run fetch-photos -- typhoon gbu-31`. Needs en.wikipedia.org and upload.wikimedia.org.
  * Polite to the API: titles go 50 at a time, with waits and retries when it says "too many requests".
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
 import { FREE, USER_AGENT, sleep, thumbUrl } from "./wikimedia.ts";
 
@@ -110,6 +110,9 @@ async function main() {
     if (!file || !meta) { console.log(`- ${id}: no free photo`); continue; }
     const entry = { file: `photos/${id}.jpg`, title: file, author: meta.author, license: meta.license, licenseUrl: meta.licenseUrl, page: meta.page };
     if (existsSync(`${OUT}/${id}.jpg`) && (PHOTOS_BEFORE[id] as { title?: string } | undefined)?.title === file) { out[id] = entry; console.log(`= ${id}: kept`); continue; }
+    // Types that share a picture (one missile fired from trucks, ships and aircraft) take it from the type that has it.
+    const twin = Object.entries(out).find(([other, p]) => (p as { title?: string }).title === file && existsSync(`${OUT}/${other}.jpg`))?.[0];
+    if (twin) { copyFileSync(`${OUT}/${twin}.jpg`, `${OUT}/${id}.jpg`); out[id] = entry; writeList(out); console.log(`= ${id}: the picture of ${twin}`); continue; }
     try {
       const buf = Buffer.from(await (await get(meta.url, true)).arrayBuffer());
       await sharp(buf).resize({ width: WIDTH, withoutEnlargement: true }).jpeg({ quality: 78, mozjpeg: true }).toFile(`${OUT}/${id}.jpg`);

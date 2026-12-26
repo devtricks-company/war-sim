@@ -28,10 +28,10 @@ describe("who shares a live picture", () => {
       expect(c.network.source, c.id).toMatch(/^https:\/\//);
       expect(networkLines(c, FORCES).length, c.id).toBe(c.network.post ? 5 : 4);
     }
-    for (const c of ["ISR", "ARE", "QAT", "BHR", "KWT", "SAU", "JOR"]) expect(sameNetwork("USA", c), c).toBe(true);
+    for (const c of ["ISR", "ARE", "QAT", "BHR", "KWT", "SAU", "JOR"]) expect(sameNetwork({}, "USA", c), c).toBe(true);
     // Oman keeps apart, and Iran's partners fight with their own sensors.
-    for (const c of ["OMN", "YEM", "IRQ", "LBN"]) expect(sameNetwork(c, c === "OMN" ? "USA" : "IRN"), c).toBe(false);
-    expect(sameNetwork("IRN", "USA")).toBe(false);
+    for (const c of ["OMN", "YEM", "IRQ", "LBN"]) expect(sameNetwork({}, c, c === "OMN" ? "USA" : "IRN"), c).toBe(false);
+    expect(sameNetwork({}, "IRN", "USA")).toBe(false);
   });
 
   it("early warning reaches every country of the network, and no one outside it", () => {
@@ -138,9 +138,9 @@ describe("command posts", () => {
     for (const c of ["OMN", "YEM", "IRQ", "LBN"]) expect(FORCES.find((x) => x.id === c)!.network.post, c).toBeNull();
     expect(w.deployment.bases["USA:caoc"]?.kind).toBe("command");
     expect(w.deployment.bases["IRN:ad-hq"]?.kind).toBe("command");
-    expect(postOf("USA:caoc")?.countries.length).toBe(8);
-    expect(postOf("IRN:ad-hq")).toMatchObject({ network: "Iran's air defence network", ifCut: "alone", countries: ["IRN"] });
-    expect(postOf("USA:al-udeid")).toBeNull();
+    expect(postOf({}, "USA:caoc")?.countries.length).toBe(8);
+    expect(postOf({}, "IRN:ad-hq")).toMatchObject({ network: "Iran's air defence network", ifCut: "alone", countries: ["IRN"] });
+    expect(postOf({}, "USA:al-udeid")).toBeNull();
   });
 
   it("two hits cut the network until one hit's work is left; repairing it first halves that", () => {

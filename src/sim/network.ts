@@ -26,7 +26,7 @@
  *
  * Distances and times that are game choices live in NETWORK_RULES.
  */
-import { EQUIPMENT_BY_ID, FORCES_BY_ISO } from "../data";
+import { EQUIPMENT_BY_ID, forceOf, regionOf } from "../data";
 import { distanceM } from "./detmath";
 import type { DUnit, LatLon, Side } from "./deployment";
 import type { Mission, World } from "./missions";
@@ -57,15 +57,15 @@ export const NETWORK_RULES = {
 const KM = 1000;
 
 /** The network a country joins, or null when it fights with its own sensors only. */
-export function networkName(country: string): string | null {
-  return FORCES_BY_ISO.get(country)?.network.joins ?? null;
+export function networkName(w: Pick<World, "region">, country: string): string | null {
+  return forceOf(w, country)?.network.joins ?? null;
 }
 
 /** Whether two countries share a live picture when nothing is cut: the same country, or both in the same network. */
-export function sameNetwork(a: string, b: string): boolean {
+export function sameNetwork(w: Pick<World, "region">, a: string, b: string): boolean {
   if (a === b) return true;
-  const n = networkName(a);
-  return n !== null && n === networkName(b);
+  const n = networkName(w, a);
+  return n !== null && n === networkName(w, b);
 }
 
 /** Until when a command post with this repair state keeps its network cut, or null when it works. */
@@ -113,7 +113,7 @@ export interface Link {
 }
 
 export function linkOf(w: World, country: string, at: number): Link {
-  const net = FORCES_BY_ISO.get(country)?.network;
+  const net = forceOf(w, country)?.network;
   if (!net?.joins) return { key: country, alone: false, cut: null };
   const until = net.post ? cutUntil(w, net.post.base, at) : null;
   if (until === null || !net.post) return { key: net.joins, alone: false, cut: null };
@@ -135,23 +135,23 @@ const posAt = (m: Mission, t: number): LatLon => missionAt(m, t).position;
 /** Like `linked`, for forces fighting over one place: also when a relay aircraft of their network that sees it passes the data on. */
 export function linkedOver(w: World, at: number, a: string, b: string, p: LatLon): boolean {
   if (linked(w, at, a, b)) return true;
-  return sameNetwork(a, b) && !linkOf(w, a, at).alone && !linkOf(w, b, at).alone && !!relayOver(w, a, p, at, posAt);
+  return sameNetwork(w, a, b) && !linkOf(w, a, at).alone && !linkOf(w, b, at).alone && !!relayOver(w, a, p, at, posAt);
 }
 
 /** The networks a command post runs, and whose countries they link. */
-export function postOf(baseId: string): { network: string; ifCut: "own" | "alone"; countries: string[] } | null {
+export function postOf(w: Pick<World, "region">, baseId: string): { network: string; ifCut: "own" | "alone"; countries: string[] } | null {
   let out: { network: string; ifCut: "own" | "alone"; countries: string[] } | null = null;
-  for (const [iso, c] of FORCES_BY_ISO) {
+  for (const c of regionOf(w).forces) {
     if (c.network.post?.base !== baseId || !c.network.joins) continue;
     out ??= { network: c.network.joins, ifCut: c.network.post.ifCut, countries: [] };
-    out.countries.push(iso);
+    out.countries.push(c.id);
   }
   return out;
 }
 
 /** Whether a country's combat aircraft carry a data link that brings them new targets on the way. */
-export function aircraftLinked(country: string): boolean {
-  return FORCES_BY_ISO.get(country)?.network.aircraftLink ?? false;
+export function aircraftLinked(w: Pick<World, "region">, country: string): boolean {
+  return forceOf(w, country)?.network.aircraftLink ?? false;
 }
 
 /** A missile or drone that flies low, under the radar: cruise missiles (not anti-radar missiles) and one-way drones. */
@@ -214,9 +214,9 @@ export function redirectFor(w: World, m: Mission, c: Contact | undefined, at: nu
   const weapon = EQUIPMENT_BY_ID.get(m.aim.weapon);
   const link = m.kind === "missile" ? (weapon?.kind === "missile" ? weapon.inFlightUpdate : undefined) : undefined;
   const relay = relayOver(w, m.country, m.aim.pos, at, posAt);
-  const how = link ? `over the ${weapon!.name}'s satellite data link` : m.kind !== "flight" || !aircraftLinked(m.country) ? null
+  const how = link ? `over the ${weapon!.name}'s satellite data link` : m.kind !== "flight" || !aircraftLinked(w, m.country) ? null
     : relay ? `to the ${EQUIPMENT_BY_ID.get(m.equipment)?.name ?? "aircraft"} over ${relay.linkTo(m.equipment)}, relayed by the ${relay.name} (${relay.mission.id})` : "to the aircraft over Link 16";
-  if (!how || !c.byCountry || !(linked(w, at, m.country, c.byCountry) || (relay && sameNetwork(m.country, c.byCountry)))) return null;
+  if (!how || !c.byCountry || !(linked(w, at, m.country, c.byCountry) || (relay && sameNetwork(w, m.country, c.byCountry)))) return null;
   // Early enough to be sent. Ships that are tracked are seen again every few minutes: where they were a little earlier will do, the weapon's seeker finds them.
   const early = at - NETWORK_RULES.updateMin * 60;
   if (c.seenS <= m.orderedS || (c.seenS > early && !(ships && c.firstS <= early))) return null;

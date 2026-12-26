@@ -57,7 +57,7 @@ describe("weather and daylight", () => {
       for (let lat = 25; lat < 38; lat += 1) {
         for (let lon = 44; lon < 62; lon += 1) {
           n++; expected += cloudChance(lat + 0.5);
-          if (isCloudy(7, lat + 0.5, lon + 0.5, t)) cloudy++;
+          if (isCloudy({ seed: 7 }, lat + 0.5, lon + 0.5, t)) cloudy++;
         }
       }
     }
@@ -88,7 +88,7 @@ describe("satellites", () => {
       const c = w.intel.A.contacts["base:IRN:shiraz"]!;
       expect(c.contents!.some((x) => x.equipment === "su-24mk")).toBe(true);
       expect(isDaylight(r.doneS!, SHIRAZ_AIR.lon)).toBe(true);
-      expect(isCloudy(seed, SHIRAZ_AIR.lat, SHIRAZ_AIR.lon, r.doneS!)).toBe(false);
+      expect(isCloudy({ seed }, SHIRAZ_AIR.lat, SHIRAZ_AIR.lon, r.doneS!)).toBe(false);
     }
   });
 });

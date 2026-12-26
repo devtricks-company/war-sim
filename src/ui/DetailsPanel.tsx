@@ -1,4 +1,4 @@
-import { COUNTRY_BY_ID, FORCES_BY_MAP_ID, isControlled, sideOf, sheetTotals } from "../data";
+import { COUNTRY_BY_ID, forceOnMap, isControlled, sideOf, sheetTotals } from "../data";
 import { formatKm, formatNm } from "../render";
 import { inverse } from "../shared";
 import { BasePanel } from "./BasePanel";
@@ -96,7 +96,7 @@ export function fmtLL(p: { lat: number; lon: number }): string {
 }
 
 function ForcesCard({ id, onOpen }: { id: string; onOpen: () => void }) {
-  const f = FORCES_BY_MAP_ID.get(id);
+  const f = forceOnMap(useUi((s) => s.world), id);
   if (!f) return <p className="hint">No forces file for this country yet. Countries are added as data (see the add-country skill).</p>;
   const t = sheetTotals(f);
   const k = (v: number) => Math.round(v).toLocaleString("en-GB");

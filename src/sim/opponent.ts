@@ -14,7 +14,7 @@
  * knows: public bases, contacts, launches seen on radar, and what its own strikes did. Its targets are
  * military bases and ships only, never cities.
  */
-import { EQUIPMENT_BY_ID, FORCES_BY_ISO, type Playbook } from "../data";
+import { EQUIPMENT_BY_ID, forceOf, type Playbook } from "../data";
 import { orderFireMode, orderHide, fireModeOf, startStock, COVER_RULES } from "./cover";
 import type { DBase, LatLon, Outcome, Side, SideOf } from "./deployment";
 import type { World } from "./missions";
@@ -103,7 +103,7 @@ export function opponentTick(w: World, t: number, sideOf: SideOf): World {
   Object.keys(w.deployment.countries).sort().forEach((iso, i) => {
     if (i % slots !== slot || !w.ai.includes(iso)) return;
     const side = sideOf(w.deployment.countries[iso]!.mapId);
-    const p = FORCES_BY_ISO.get(iso)?.playbook;
+    const p = forceOf(w, iso)?.playbook;
     if (!side || !p) return;
     world = standingOrders(world, iso, p, sideOf);
     world = upkeepTick(world, iso, side, sideOf, t);
@@ -122,7 +122,7 @@ export function interceptorShare(w: World, iso: string): number {
     const e = EQUIPMENT_BY_ID.get(id);
     if (e?.kind !== "air-defence" || !COVER_RULES.holdLayers.includes(e.layer)) continue;
     left += n;
-    start += startStock(iso, id);
+    start += startStock(w, iso, id);
   }
   return start > 0 ? left / start : 1;
 }
@@ -188,13 +188,13 @@ export function wantedBases(w: World, iso: string, side: Side, p: Playbook, side
     }
     const host = b.atSea ? undefined : Object.keys(w.deployment.countries).find((k) => w.deployment.countries[k]!.mapId === b.hostMapId);
     if (host && w.left?.[host]) { value *= R.hostLeftValue; why.push(`${w.deployment.countries[host]!.name} left the war`); }
-    else if (host && canLeave(host) && sideOf(b.hostMapId) === other(side)) {
+    else if (host && canLeave(w, host) && sideOf(b.hostMapId) === other(side)) {
       const support = supportOf(w, host);
       value *= 1 + R.waveringMore * (1 - support / 100);
       if (support < 60) why.push(`${w.deployment.countries[host]!.name} may leave the war`);
     }
     // The command post of the enemy's network: hit hard, it cuts their shared picture (src/sim/network.ts).
-    if (postOf(b.id) && believedCut(w, side, b.id, t) === null) { value *= R.postValue; why.push(`runs ${postOf(b.id)!.network}`); }
+    if (postOf(w, b.id) && believedCut(w, side, b.id, t) === null) { value *= R.postValue; why.push(`runs ${postOf(w, b.id)!.network}`); }
     const share = throughShare(w, side, b.id);
     value *= 1 - R.throughWeight + R.throughWeight * share;
     if (share < 0.35) why.push("strong air defence");

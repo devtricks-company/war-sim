@@ -22,6 +22,6 @@ const run = (script: string, args: string[] = []) =>
   spawnSync(process.execPath, [`scripts/${script}`, ...args], { stdio: "inherit", env: { ...process.env, WIKIMEDIA_CONTACT: contact } }).status === 0;
 
 const articles: Record<string, string | null> = JSON.parse(readFileSync("scripts/photo-articles.json", "utf8"));
-const missing = Object.keys(articles).filter((id) => articles[id]?.startsWith("File:") && !existsSync(`public/photos/${id}.jpg`));
+const missing = Object.keys(articles).filter((id) => articles[id] && !existsSync(`public/photos/${id}.jpg`));
 const ok = [missing.length === 0 || run("fetch-photos.ts", missing), run("fetch-base-photos.ts")].every(Boolean);
 console.log(ok ? "\nDone. Tell Claude that the photos are here." : "\nSome photos did not arrive. Run the same command again.");

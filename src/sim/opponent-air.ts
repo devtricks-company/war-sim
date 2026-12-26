@@ -6,22 +6,26 @@
  * for hidden launchers around missile bases; others look into the bases they want to hit.
  *
  * Air strikes: a country that attacks strikes launcher groups its side has just found, before they
- * move, and now and then the base it wants most. It builds the same strike packages as the planner
- * suggests to a player, with its own units and those of computer-run allies that join, and leaves out
- * a target when a flight would run too high a risk of being shot down by the air defence it knows of.
+ * move, and now and then the base it wants most; a country that answers does the same once its side has
+ * been struck. It builds the same strike packages as the planner suggests to a player, with its own
+ * units and those of computer-run allies that join, and leaves out a target when a flight would run too
+ * high a risk of being shot down by the air defence it knows of.
  * A country whose playbook says so (air.joint) strikes a target behind air defence it knows of with a
  * joint attack (decoys.ts), as its own package: a base, or a launcher group if the joint attack, which
  * takes longer to be ready, still gets there before the launchers are likely to have moved.
+ * A country whose playbook gives air.supportRisk leaves escorts and radar hunters out of a package when air
+ * defence it knows of would shoot them down with a higher chance than that: cruise missiles do not need them.
  */
-import { EQUIPMENT_BY_ID, FORCES_BY_ISO, type Playbook } from "../data";
+import { EQUIPMENT_BY_ID, forceOf, type Playbook } from "../data";
 import { distanceM, intermediate } from "./detmath";
 import { threatOf } from "./defence";
 import type { DUnit, LatLon, Side, SideOf } from "./deployment";
 import { busyCount, launch, planFlight, type Mission, type Plan, type World } from "./missions";
 import { mindOf, other, remember, wantedBases } from "./opponent";
+import { struckBetween } from "./opponent-waves";
 import { addNote, clockText, knownDanger, missionEndS, requestPhoto, sensorOf, stillThere, type Contact } from "./recon";
 import {
-  knownSamsCovering, orderPackage, planPackage, suggestPackage, targetFromBase, targetFromContact, type PackageStyle, type StrikeTarget, type UnitFilter,
+  knownSamsCovering, orderPackage, planPackage, suggestPackage, targetFromBase, targetFromContact, type Package, type PackageStyle, type StrikeTarget, type UnitFilter,
 } from "./strike";
 import { antiShipLoad } from "./seahunt";
 import { SEA_RULES, seaPatrolOf, seaSpots } from "./seapatrol";
@@ -177,19 +181,35 @@ function underAttack(w: World, side: Side, t: number): Set<string> {
   return out;
 }
 
+/** What goes along to help the attack, and can be left at home. */
+const SUPPORT: ReadonlySet<string> = new Set(["escort", "sead", "hunt"]);
+
 /** Plans and orders an air strike if the country is due and its side knows something worth striking. */
 export function airTick(w0: World, iso: string, side: Side, p: Playbook, sideOf: SideOf, t: number): World {
   const air = p.air;
-  if (!air || p.posture !== "attack") return w0;
+  if (!air || p.posture === "defend") return w0;
+  // A country that answers waits as long as with its missiles (playbook waves.answerH) after the first strike on its side.
+  if (p.posture === "answer" && !struckBetween(w0, side, -1, t - (p.waves?.answerH ?? 1) * H)) return w0;
   const mind = mindOf(w0, iso);
   if (mind.strikeS !== undefined && t - mind.strikeS < air.gapH * H) return w0;
   const w = { ...w0, timeS: t };
   const busy = underAttack(w, side, t);
-  const canUse: UnitFilter = (u) => u.country === iso || (w.ai.includes(u.country) && !!FORCES_BY_ISO.get(u.country)?.playbook.joins);
+  const canUse: UnitFilter = (u) => u.country === iso || (w.ai.includes(u.country) && !!forceOf(w, u.country)?.playbook.joins);
+
+  /** The best package, without the escorts and radar hunters that would fly into air defence the side knows of (air.supportRisk). */
+  const suggest = (world: World, xs: StrikeTarget[], style: PackageStyle = "usual"): Package => {
+    const pkg = suggestPackage(world, side, sideOf, canUse, xs, style);
+    const limit = air.supportRisk;
+    if (limit === undefined || !pkg.elements.some((e) => SUPPORT.has(e.role))) return pkg;
+    const plan = planPackage(world, side, pkg, sideOf);
+    if (!plan.ok) return pkg;
+    const lost = new Set(plan.value.missions.filter((m) => m.role && SUPPORT.has(m.role) && m.kind === "flight" && knownDanger(world, side, m).risk > limit).map((m) => `${m.role} ${m.unit}`));
+    return lost.size ? { ...pkg, elements: pkg.elements.filter((e) => !lost.has(`${e.role} ${e.unit}`)) } : pkg;
+  };
 
   /** Whether a package against this one target can be flown, at a risk the country accepts. */
   const works = (x: StrikeTarget, style: PackageStyle = "usual"): boolean => {
-    const pkg = suggestPackage(w, side, sideOf, canUse, [x], style);
+    const pkg = suggest(w, [x], style);
     if (!pkg.elements.some((e) => e.role === "strike" || e.role === "standoff")) return false;
     // A joint attack needs at least one of its own parts: decoys, jamming or Wild Weasels.
     if (style === "joint" && !pkg.elements.some((e) => e.role === "decoy" || e.role === "jam" || e.role === "hunt")) return false;
@@ -237,7 +257,7 @@ export function airTick(w0: World, iso: string, side: Side, p: Playbook, sideOf:
     const order = (ts: StrikeTarget[], style: PackageStyle): StrikeTarget[] => {
       const list = [...ts];
       while (list.length) {
-        const r = orderPackage(world, side, suggestPackage(world, side, sideOf, canUse, list, style), sideOf);
+        const r = orderPackage(world, side, suggest(world, list, style), sideOf);
         if (r.ok) {
           const next = Object.values(r.value.missions).filter((m) => !world.missions[m.id] && m.aim);
           ops.push(next[0]?.op ?? "Strike");
@@ -260,7 +280,7 @@ export function airTick(w0: World, iso: string, side: Side, p: Playbook, sideOf:
   }
   // All together; with fewer targets if there are not enough aircraft or tankers for all.
   while (targets.length) {
-    const r = orderPackage(w, side, suggestPackage(w, side, sideOf, canUse, targets), sideOf);
+    const r = orderPackage(w, side, suggest(w, targets), sideOf);
     if (r.ok) {
       const next = Object.values(r.value.missions).filter((m) => !w.missions[m.id] && m.aim);
       const op = next[0]?.op ?? "Strike";

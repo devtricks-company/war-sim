@@ -21,9 +21,13 @@ export interface ImageryManifest {
 export interface Imagery {
   readonly credit: string;
   readonly global: THREE.Texture;
-  readonly patches: readonly THREE.Mesh[];
+  /** Loads the sharper patches around this point that are not loaded yet; each is handed to `onPatch` when it is ready. */
+  near(lat: number, lon: number): void;
   dispose(): void;
 }
+
+/** A patch is fetched when the middle of the map is this close to it, in degrees. */
+const PATCH_MARGIN = 6;
 
 /** Loads with fetch, which works in the browser and in the published preview. */
 async function loadTexture(url: string, maxAnisotropy: number): Promise<THREE.Texture> {
@@ -44,29 +48,43 @@ export async function loadImagery(
   baseUrl: string,
   latLonToVec: (lat: number, lon: number, r: number) => THREE.Vector3,
   maxAnisotropy: number,
+  onPatch: (mesh: THREE.Mesh) => void,
 ): Promise<Imagery> {
   const res = await fetch(`${baseUrl}manifest.json`);
   if (!res.ok) throw new Error(`no imagery manifest: ${res.status}`);
   const manifest = (await res.json()) as ImageryManifest;
   const global = await loadTexture(baseUrl + manifest.global.file, maxAnisotropy);
-  const patches = await Promise.all(
-    manifest.patches.map(async (p) => {
-      const tex = await loadTexture(baseUrl + p.file, maxAnisotropy);
-      const mesh = new THREE.Mesh(
-        patchGeometry(p.bbox, latLonToVec),
-        new THREE.MeshBasicMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
-      );
-      mesh.renderOrder = 1;
-      return mesh;
-    }),
-  );
+  // One patch per region, a few megabytes each: only the ones the player looks at are fetched.
+  const asked = new Set<string>();
+  const loaded: THREE.Mesh[] = [];
+  let gone = false;
+  const load = async (p: ImageryManifest["patches"][number]) => {
+    const tex = await loadTexture(baseUrl + p.file, maxAnisotropy);
+    if (gone) { tex.dispose(); return; }
+    const mesh = new THREE.Mesh(
+      patchGeometry(p.bbox, latLonToVec),
+      new THREE.MeshBasicMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    );
+    mesh.renderOrder = 1;
+    loaded.push(mesh);
+    onPatch(mesh);
+  };
   return {
     credit: manifest.credit,
     global,
-    patches,
+    near(lat, lon) {
+      for (const p of manifest.patches) {
+        const [w, s, e, n] = p.bbox;
+        if (asked.has(p.file) || lon < w - PATCH_MARGIN || lon > e + PATCH_MARGIN || lat < s - PATCH_MARGIN || lat > n + PATCH_MARGIN) continue;
+        asked.add(p.file);
+        // A patch that fails to load leaves the coarser picture of the whole Earth there; try again when the player comes back.
+        load(p).catch(() => setTimeout(() => asked.delete(p.file), 10_000));
+      }
+    },
     dispose() {
+      gone = true;
       global.dispose();
-      for (const m of patches) {
+      for (const m of loaded) {
         m.geometry.dispose();
         const mat = m.material as THREE.MeshBasicMaterial;
         mat.map?.dispose();

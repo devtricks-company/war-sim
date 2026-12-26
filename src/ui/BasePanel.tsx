@@ -1,5 +1,5 @@
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, isControlled } from "../data";
-import { BOATS_SEEN, BOATS_UNKNOWN, ISR_RULES, SORTIE_RULES, busyCount, distanceM, isFlotilla, raidArms, raidOf, raidOfGroup, raidProblem, raidTargets, watchesOf, cellsLeft, damageSummary, isTired, roomUsed, seenShipsName, shipCells, unitsAt, weaponsFor, type DUnit, type World } from "../sim";
+import { BOATS_SEEN, BOATS_UNKNOWN, ISR_RULES, SORTIE_RULES, busyCount, distanceM, isFlotilla, raidArms, raidOf, raidOfGroup, raidProblem, raidTargets, watchesOf, cellsLeft, damageSummary, isTired, roomUsed, seenShipsName, shipCells, unitsAt, weaponsFor, type DBase, type DUnit, type World } from "../sim";
 import { BaseDamageBlock } from "./Damage";
 import { baseSide, formatClock, formatDuration, visibleSides } from "./deployView";
 import { useState } from "react";
@@ -23,6 +23,7 @@ const ROOM: [keyof ReturnType<typeof roomUsed>, string][] = [
 export function BasePanel() {
   const { deployment: d, world, setup, selectedBaseId, selectBase, startMove, startSail, startSailShip, movingUnitId, sailingUnitId, flyToPoint, startDraft, startPhoto, intelView, openRecon, addWatch, startRaid, addStrikeTargetById, openBase, specBase, specId, specContact, hideLaunchers } = useUi();
   const b = selectedBaseId ? d.bases[selectedBaseId] : undefined;
+  const war = useUi((s) => s.war);
   if (!b) return null;
   const owner = d.countries[b.country]!;
   // The drawer on the left already shows everything here by type, with photos.
@@ -52,6 +53,7 @@ export function BasePanel() {
     if (box && (b.lat < box.s || b.lat > box.n || b.lon < box.w || b.lon > box.e)) flyToPoint((box.s + box.n) / 2, (box.w + box.e) / 2, 1.15);
   };
 
+  if (!side && !war) return <NeutralBase b={b} units={here} />;
   return (
     <div className="card base-card">
       <div className="row-between">
@@ -59,7 +61,7 @@ export function BasePanel() {
         <button className="x" onClick={() => selectBase(null)} aria-label="Close base">×</button>
       </div>
       <div className="muted">
-        {b.atSea ? "Group at sea" : BASE_KIND[b.kind]} · {owner.name}{!b.atSea && host && host !== owner.name ? `, in ${host}` : ""}
+        {b.atSea ? "Group at sea" : BASE_KIND[b.kind]} · {owner.name}{!b.atSea && host && host !== owner.name ? `, in ${b.occupied ? "occupied " : ""}${host}` : ""}
       </div>
       {known && b.atSea && !b.built && b.readyAtS > d.timeS && <p className="status-line warn">In port or in repair: can sail in {formatDuration(b.readyAtS - d.timeS)} ({formatClock(b.readyAtS)}).</p>}
       {building && <p className="status-line warn">Being built: ready in {formatDuration(b.readyAtS - d.timeS)} ({formatClock(b.readyAtS)}).</p>}
@@ -228,6 +230,36 @@ function UnitRow({ u, yours, moving, onMove, busy, state, onMission, onFire, onA
         {canMove && <button className="mini" onClick={() => onMove(count < u.count ? count : undefined)}>{moving ? "Pick a base" : "Move"}</button>}
       </span>
     </li>
+  );
+}
+
+/** Free play: a base of a country on no side. Nobody hides anything yet, so it shows what is stationed there at the start, and the country can be put on a side. */
+function NeutralBase({ b, units }: { b: DBase; units: DUnit[] }) {
+  const { deployment: d, turns, selectBase, assignCountry, flyToPoint } = useUi();
+  const owner = d.countries[b.country]!;
+  const host = COUNTRY_BY_ID.get(b.hostMapId)?.name;
+  return (
+    <div className="card base-card">
+      <div className="row-between">
+        <div className="big">{b.name}</div>
+        <button className="x" onClick={() => selectBase(null)} aria-label="Close base">×</button>
+      </div>
+      <div className="muted">{b.atSea ? "Group at sea" : BASE_KIND[b.kind]} · {owner.name}{!b.atSea && host && host !== owner.name ? `, in ${b.occupied ? "occupied " : ""}${host}` : ""}</div>
+      <p className="hint">{owner.name} is neutral. Put it on a side to command these forces or to fight them.</p>
+      {!turns && (
+        <div className="row">
+          <button className="brush-A" onClick={() => assignCountry(owner.mapId, "A")}>Put on side A</button>
+          <button className="brush-B" onClick={() => assignCountry(owner.mapId, "B")}>Put on side B</button>
+          <button onClick={() => flyToPoint(b.lat, b.lon, 0.08)}>Zoom in</button>
+        </div>
+      )}
+      <h3 className="sub-h">Stationed here</h3>
+      {units.length === 0 ? <p className="hint">Nothing.</p> : (
+        <ul className="units">
+          {units.map((u) => <li key={u.id}><TypeIcon eq={u.equipment} /><span className="cnt">{u.count}</span><span className="nm">{u.name}<span className="sub">{EQUIPMENT_BY_ID.get(u.equipment)?.name}</span></span></li>)}
+        </ul>
+      )}
+    </div>
   );
 }
 

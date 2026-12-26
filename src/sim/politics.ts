@@ -14,7 +14,7 @@
  * Bases of a country that left still count in the goals: the damage was done. How a country feels is
  * public, so both sides hear of it. All numbers here are game values.
  */
-import { FORCES_BY_ISO } from "../data";
+import { forceOf } from "../data";
 import { callHome } from "./cancel";
 import type { DBase, DUnit, Side, SideOf } from "./deployment";
 import type { World } from "./missions";
@@ -47,15 +47,15 @@ export type Mood = "firm" | "worried" | "wavering" | "left";
 const isoOf = (w: World, mapId: string) => Object.keys(w.deployment.countries).find((k) => w.deployment.countries[k]!.mapId === mapId);
 
 /** Whether a country can leave its coalition at all. */
-export const canLeave = (iso: string): boolean => FORCES_BY_ISO.get(iso)?.politics.stays === false;
+export const canLeave = (w: Pick<World, "region">, iso: string): boolean => forceOf(w, iso)?.politics.stays === false;
 
 export function supportOf(w: World, iso: string): number {
-  return w.left?.[iso] ? 0 : w.support?.[iso]?.value ?? FORCES_BY_ISO.get(iso)?.politics.support ?? 100;
+  return w.left?.[iso] ? 0 : w.support?.[iso]?.value ?? forceOf(w, iso)?.politics.support ?? 100;
 }
 
 export function moodOf(w: World, iso: string): Mood {
   if (w.left?.[iso]) return "left";
-  if (!canLeave(iso)) return "firm";
+  if (!canLeave(w, iso)) return "firm";
   return moodAt(supportOf(w, iso));
 }
 const moodAt = (v: number): Mood => (v >= POLITICS_RULES.firm ? "firm" : v >= POLITICS_RULES.wavering ? "worried" : "wavering");
@@ -81,9 +81,9 @@ export function hostProblem(w: World, u: DUnit, b: DBase, side: Side): string | 
 function change(w: World, iso: string, by: number, t: number, hit: boolean, why: string, sideOf: SideOf): World {
   const c = w.deployment.countries[iso];
   const side = c ? sideOf(c.mapId) : undefined;
-  if (!c || !side || !canLeave(iso) || w.left?.[iso]) return w;
+  if (!c || !side || !canLeave(w, iso) || w.left?.[iso]) return w;
   const before = supportOf(w, iso);
-  const start = FORCES_BY_ISO.get(iso)!.politics.support;
+  const start = forceOf(w, iso)!.politics.support;
   const value = Math.max(0, Math.min(start, Math.round((before + by) * 100) / 100));
   const old = w.support?.[iso];
   let world: World = { ...w, support: { ...w.support, [iso]: { value, hitS: hit ? t : old?.hitS ?? null } } };
@@ -137,7 +137,7 @@ export function politicsTick(w: World, t: number, sideOf: SideOf): World {
   if (t % H !== 0 || !w.support) return w;
   let world = w;
   for (const [iso, s] of Object.entries(w.support)) {
-    if (w.left?.[iso] || s.value >= FORCES_BY_ISO.get(iso)!.politics.support) continue;
+    if (w.left?.[iso] || s.value >= forceOf(w, iso)!.politics.support) continue;
     if (s.hitS !== null && t - s.hitS < POLITICS_RULES.calmH * H) continue;
     world = change(world, iso, POLITICS_RULES.recoverPerH, t, false, "", sideOf);
   }

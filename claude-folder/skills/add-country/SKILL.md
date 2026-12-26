@@ -17,7 +17,8 @@ It uses only equipment that exists in the catalogue. Add missing equipment first
 2. **Bases**: real name, position (latitude/longitude to 3 decimals, from a public map or
    encyclopedia), type (air, naval, missile, air defence site), and which units are there.
    Include foreign forces hosted there (for example US units at Al Dhafra in the UAE) in the
-   file of the country that owns the units, with the host base id.
+   file of the country that owns the units, with the host base id. A base on land it occupies in a
+   war gets `host` and `occupied: true`.
 3. **Every number has `source`, `sourceDate` and a `range` when sources disagree.** Use the middle.
    Never exaggerate or understate. Recent public reporting can be months out of date; say so.
 4. **Doctrine notes** for the computer opponent: what it protects first, how it answers attacks,

@@ -5,6 +5,7 @@
  * deterministic (same seed, same orders, same result), a war can be replayed exactly from its seed
  * and its orders: for the truth replay after the war and for sharing a war as a link.
  */
+import { regionOf } from "../data";
 import { orderBuildBase, type LatLon, type Outcome, type Side, type SideOf } from "./deployment";
 import {
   orderFlight, orderLaunch, orderRetarget, orderSail, orderShipSail, orderUnitMove, step,
@@ -70,7 +71,7 @@ export function applyOrder(w: World, o: Order, sidesAtStart: SideOf): Outcome<Wo
     case "raid": return orderRaid(w, o.side, o.o, sideOf);
     case "raidHome": return orderRaidHome(w, o.side, o.o);
     case "build": {
-      const r = orderBuildBase({ ...w.deployment, timeS: w.timeS }, o.country, o.at, sideOf);
+      const r = orderBuildBase({ ...w.deployment, timeS: w.timeS }, o.country, o.at, sideOf, regionOf(w).held);
       return r.ok ? { ok: true, why: r.why, value: { ...w, deployment: r.value } } : r;
     }
   }

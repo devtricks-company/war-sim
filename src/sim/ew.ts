@@ -22,7 +22,7 @@ import { launch, missionAt, type Mission, type World } from "./missions";
 import { RECON_RULES, addNote, airborne, baseName, clockText, enemyTargets } from "./recon";
 import { changeDepot, weaponStock } from "./cargo";
 import { decoyNear, decoysUp } from "./decoys";
-import { heightKm, samReachKm } from "./highflight";
+import { heightKm, hiddenBy, samReachKm } from "./highflight";
 
 export const EW_RULES = {
   /** Chance per five-minute look that a jamming aircraft's receivers locate an air defence radar within range. */
@@ -107,12 +107,12 @@ export function ewTick(w: World, t: number, sideOf: SideOf): World {
   for (const side of ["A", "B"] as const) {
     const js = jammers(world, side, t);
     if (!js.length || !js.some((j) => harmsLeft(world, j.mission) >= EW_RULES.harmPair)) continue;
-    const flights = Object.values(world.missions).filter((m) => m.side === side && airborne(m, t)).map((m) => ({ pos: missionAt(m, t).position, height: heightKm(m, t) }));
+    const flights = Object.values(world.missions).filter((m) => m.side === side && airborne(m, t)).map((m) => ({ pos: missionAt(m, t).position, height: heightKm(m, t), hidden: hiddenBy(world, m) }));
     const lures = decoysUp(world, side, t);
     for (const tg of enemyTargets(world, side, sideOf, t)) {
       if (tg.kind !== "group" || !tg.sam || !tg.emits) continue;
       // Only a battery tracking the side's aircraft, or decoys it takes for aircraft, has its radar on.
-      const real = flights.some((f) => distanceM(f.pos, tg.pos) < samReachKm(tg.sam!, f.height) * KM);
+      const real = flights.some((f) => distanceM(f.pos, tg.pos) < samReachKm(tg.sam!, f.height, f.hidden) * KM);
       if (!real && !decoyNear(lures, tg.pos, tg.sam.rangeKm)) continue;
       const what = real ? "your aircraft" : "your decoys";
       const j = js

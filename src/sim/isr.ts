@@ -31,7 +31,7 @@ import {
   type Contact, type DamageSeen, type Danger, type PhotoRequest, type Target,
 } from "./recon";
 import { stateOfSeen } from "./repair";
-import { cruiseKm, samReachKm } from "./highflight";
+import { cruiseKm, hiddenAs, samReachKm } from "./highflight";
 import { SEA_RULES, crewedSeaPatrol, listeningOf, overSea, seaPatrolOf, seaSpots, watchLimitH } from "./seapatrol";
 
 export const ISR_RULES = {
@@ -208,12 +208,13 @@ function passKm(from: LatLon, to: LatLon, p: LatLon): number {
 }
 
 /** Turning points that lead round what makes the straight way dangerous: on either side of each circle the line crosses, the nearest first. */
-function waysRound(w: World, side: Side, equipment: string, from: LatLon, to: LatLon, losses: readonly LatLon[]): LatLon[] {
+function waysRound(w: World, side: Side, country: string, equipment: string, from: LatLon, to: LatLon, losses: readonly LatLon[]): LatLon[] {
+  const hidden = hiddenAs(w, country, equipment);
   const hazards: Hazard[] = losses.map((at) => ({ at, km: ISR_RULES.lostKm }));
   for (const c of Object.values(w.intel[side].contacts)) {
     if (c.kind !== "group" || c.cls !== "air-defence" || c.goneS !== null || c.destroyedS !== null || !c.equipment) continue;
     const sam = samOf(eqOf(c.equipment));
-    const km = sam ? samReachKm(sam, cruiseKm(equipment)) : 0;
+    const km = sam ? samReachKm(sam, cruiseKm(equipment), hidden) : 0;
     if (km > 0) hazards.push({ at: { lat: c.lat, lon: c.lon }, km });
   }
   const mid = { lat: (from.lat + to.lat) / 2, lon: (from.lon + to.lon) / 2 };
@@ -263,7 +264,7 @@ function bestFlight(w: World, x: Watch, turn: number, sideOf: SideOf): Pick | st
       let d = flightDanger(w, x.side, r.value.missions[0]!, losses);
       if (d.risk > ISR_RULES.maxRisk) {
         // Not straight there: round the air defence, if the fuel allows.
-        for (const via of waysRound(w, x.side, u.equipment, b, target, losses)) {
+        for (const via of waysRound(w, x.side, u.country, u.equipment, b, target, losses)) {
           const round = planFlight(w, { ...order, via }, sideOf);
           const danger = round.ok ? flightDanger(w, x.side, round.value.missions[0]!, losses) : d;
           if (round.ok && danger.risk <= ISR_RULES.maxRisk) { r = round; d = danger; break; }

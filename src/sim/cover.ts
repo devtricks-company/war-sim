@@ -12,7 +12,7 @@
  *
  * The same rules hold for the player and the computer. All numbers are game values.
  */
-import { EQUIPMENT_BY_ID, FORCES_BY_ISO } from "../data";
+import { EQUIPMENT_BY_ID, forceOf } from "../data";
 import type { Outcome, SideOf } from "./deployment";
 import type { World } from "./missions";
 import { roll } from "./random";
@@ -125,11 +125,11 @@ export function orderFireMode(w: World, o: FireModeOrder): Outcome<World> {
 
 const START = new Map<string, number>();
 /** What a country had of a missile or interceptor at the start of the war (its country file). */
-export function startStock(country: string, equipment: string): number {
-  const key = `${country}:${equipment}`;
+export function startStock(w: Pick<World, "region">, country: string, equipment: string): number {
+  const key = `${w.region}:${country}:${equipment}`;
   let n = START.get(key);
   if (n === undefined) {
-    n = Math.round(FORCES_BY_ISO.get(country)?.stocks.find((s) => s.equipment === equipment)?.count.value ?? 0);
+    n = Math.round(forceOf(w, country)?.stocks.find((s) => s.equipment === equipment)?.count.value ?? 0);
     START.set(key, n);
   }
   return n;
@@ -137,10 +137,11 @@ export function startStock(country: string, equipment: string): number {
 
 const DECOYS = new Map<string, { unit: string; g: number }[]>();
 /** The dummy groups a country sets out: spread over its missile launcher units, the largest first. */
-export function decoysOf(country: string): readonly { unit: string; g: number }[] {
-  const hit = DECOYS.get(country);
+export function decoysOf(w: Pick<World, "region">, country: string): readonly { unit: string; g: number }[] {
+  const key = `${w.region}:${country}`;
+  const hit = DECOYS.get(key);
   if (hit) return hit;
-  const f = FORCES_BY_ISO.get(country);
+  const f = forceOf(w, country);
   const units = (f?.units ?? [])
     .filter((u) => { const e = EQUIPMENT_BY_ID.get(u.equipment); return e?.kind === "missile" && e.launch === "ground" && e.target !== "ship"; })
     .sort((a, b) => b.count.value - a.count.value || a.id.localeCompare(b.id));
@@ -148,6 +149,6 @@ export function decoysOf(country: string): readonly { unit: string; g: number }[
   for (let i = 0; units.length && i < (f?.playbook.decoys ?? 0); i++) {
     out.push({ unit: `${country}:${units[i % units.length]!.id}`, g: COVER_RULES.decoyFrom + i });
   }
-  DECOYS.set(country, out);
+  DECOYS.set(key, out);
   return out;
 }

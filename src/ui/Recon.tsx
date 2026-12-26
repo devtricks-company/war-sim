@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
-import { EQUIPMENT_BY_ID, cloudChance, isControlled } from "../data";
+import { EQUIPMENT_BY_ID, cloudChance, isControlled, skyOver } from "../data";
 import {
   COVER_RULES, busyCount, clockText, isCloudy, nextPasses, satellitesOf, sensorOf, stillThere, warningSatellite,
   type Contact, type DUnit, type SensorKind,
 } from "../sim";
 import { formatDuration } from "./deployView";
 import { equipmentIcon } from "../render";
-import { ago, knownType, levelText, pointText } from "./intelView";
+import { ago, knownType, levelText, pointText, warMiddle } from "./intelView";
 import { opensSpec } from "./opensSpec";
 import { TypeIcon } from "./TypeIcon";
 import { intelSideOf, sidesOf, useUi, type ReconTab } from "./store";
@@ -68,7 +68,7 @@ export function ReconPanel() {
       {s.reconTab === "reconnaissance" && <>
         <p className="tab-lead">Look at one place, once: before a strike, or to be sure.</p>
         <AssetGroup title="Satellites" trade={TRADE.satellite} units={sats} action="Photo" onAct={(u) => s.startPhoto(u.id)}
-          line={(u) => { const p = nextPasses(s.world, u.id, { lat: 30, lon: 52 }, 1)[0]; const e = EQUIPMENT_BY_ID.get(u.equipment); return `${e?.kind === "satellite" && e.sensor === "radar" ? "radar" : "camera"} · next pass over the region ${p ? clockText(p.s) : "?"}`; }}>
+          line={(u) => { const p = nextPasses(s.world, u.id, warMiddle(s), 1)[0]; const e = EQUIPMENT_BY_ID.get(u.equipment); return `${e?.kind === "satellite" && e.sensor === "radar" ? "radar" : "camera"} · next pass over the region ${p ? clockText(p.s) : "?"}`; }}>
           {warning && (
             <li title={EQUIPMENT_BY_ID.get(warning.equipment)?.summary}>
               <span className="cnt">{warning.count}</span>
@@ -235,7 +235,7 @@ export function PhotoPlanner() {
   const passes = p ? nextPasses(world, u.id, p, 6) : [];
   const first = passes.find((x) => x.usable);
   const sensor = sensorOf(e)!;
-  const cloudNow = p ? isCloudy(world.seed, p.lat, p.lon, world.timeS) : false;
+  const cloudNow = p ? isCloudy(world, p.lat, p.lon, world.timeS) : false;
   return (
     <div className="card planner">
       <div className="row-between">
@@ -254,7 +254,7 @@ export function PhotoPlanner() {
           </ul>
           {e.blockedByCloud && (
             <div>
-              <b>Weather</b> {cloudNow ? "cloudy there now" : "clear there now"} · cloud about {Math.round(cloudChance(p.lat) * 100)}% of the time at this latitude. Cloud on the pass spoils the photo; it then tries again.
+              <b>Weather</b> {cloudNow ? "cloudy there now" : "clear there now"} · cloud about {Math.round(cloudChance(p.lat, skyOver(world, p.lat, p.lon).clouds) * 100)}% of the time at this latitude. Cloud on the pass spoils the photo; it then tries again.
             </div>
           )}
           {first ? <button className="primary launch" onClick={sendPhoto}>Request photo ({clockText(first.s)})</button> : <p className="plan-refused">No pass that can see it soon.</p>}

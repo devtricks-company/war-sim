@@ -1,10 +1,10 @@
 import { create } from "zustand";
 import {
-  assign, CAMPAIGN_BY_ID, campaignFor, COUNTRY_BY_ID, EMPTY_SETUP, FORCES, FORCES_BY_MAP_ID, GULF_EXAMPLE, ISO3_TO_NUMERIC, isControlled, sideOf, toggleControl,
-  type Campaign, type Control, type Side, type SwapSensorId, type WarSetup,
+  assign, CAMPAIGN_BY_ID, campaignFor, COUNTRY_BY_ID, EMPTY_SETUP, forceOnMap, GULF, ISO3_TO_NUMERIC, isControlled, regionOf, REGION_BY_ID, sideOf, toggleControl, WORLD,
+  type Campaign, type Control, type Region, type Side, type SwapSensorId, type WarSetup,
 } from "../data";
 import {
-  createGame, orderBuildBase, weaponsFor, orderFlight, orderLaunch, orderPackage, orderSail, orderShipSail, orderUnitMove, orderCargo, moveRoomWarning, planFlight, planLaunch, planPackage, bestSensor, fittedSensor,
+  createGame, widen, orderBuildBase, weaponsFor, orderFlight, orderLaunch, orderPackage, orderSail, orderShipSail, orderUnitMove, orderCargo, moveRoomWarning, planFlight, planLaunch, planPackage, bestSensor, fittedSensor,
   orderCancel, orderRetarget, planRetarget, retargetable, requestPhoto, seaPatrolOf, sensorOf, singleAttack, weaponChoices, step, suggestPackage, targetFromBase, targetFromContact, targetFromPoint,
   type Deployment, type DUnit, type Element, type Outcome, type Package, type PackagePlan, type PackageStyle, type Plan, type SideOf, type StrikeRole,
   type StrikeTarget, type Task, type World, type FlightOrder, type CancelOrder, type CargoOrder, type RaidPlan,
@@ -217,7 +217,8 @@ export interface UiState {
   toggleCountryControl(id: string): void;
   setControl(c: Control): void;
   renameCoalition(side: Side, name: string): void;
-  loadExample(): void;
+  /** The sides of the first war of a region (left out: of the region you are in). */
+  loadExample(region?: string): void;
   clearSetup(): void;
   setBrush(b: Brush): void;
   setTool(t: Tool): void;
@@ -282,7 +283,10 @@ export interface UiState {
   repairFirst(country: string, base: string | null): void;
   startWar(campaignId: string, choice?: WarChoice): void;
   beginWar(): void;
-  freePlay(): void;
+  /** Free play: set up your own war with the forces of every country, seen from this region. Left out: go on from the war you leave. */
+  freePlay(region?: string): void;
+  /** Turns the map to a region, while the start screen is open. */
+  showRegion(id: string): void;
   openReplay(): void;
   setReplayT(t: number): void;
   closeReplay(): void;
@@ -336,7 +340,11 @@ export interface UiState {
   setMapStyle(s: MapStyle): void;
 }
 
-const START = createGame(1, FORCES);
+/** A region before anything has happened: every unit at its base. */
+const freshWorld = (r: Region): World => createGame(1, r.forces, r.id);
+const flyToRegion = (r: Region) => ({ target: { lat: r.view.lat, lon: r.view.lon }, altitude: r.view.altitude, n: Date.now() });
+
+const START = freshWorld(GULF);
 let carry = 0;
 
 export const useUi = create<UiState>()((set, get) => ({
@@ -422,7 +430,7 @@ export const useUi = create<UiState>()((set, get) => ({
       get().editDraftTarget(point);
     } else if (s.tool === "build" && s.builder) {
       const before = new Set(Object.keys(s.deployment.bases));
-      const r = orderBuildBase({ ...s.deployment, timeS: s.world.timeS }, s.builder, point, sidesOf(s.setup));
+      const r = orderBuildBase({ ...s.deployment, timeS: s.world.timeS }, s.builder, point, sidesOf(s.setup), regionOf(s.world).held);
       const newId = r.ok ? Object.keys(r.value.bases).find((id) => !before.has(id)) ?? null : null;
       apply(set, r.ok ? { ok: true, why: r.why, value: { ...s.world, deployment: r.value } } : r, r.ok ? { tool: "select", selectedBaseId: newId } : {});
       if (r.ok) record({ t: s.world.timeS, kind: "build", country: s.builder, at: point });
@@ -461,8 +469,12 @@ export const useUi = create<UiState>()((set, get) => ({
   },
   setControl: (control) => set((s) => (s.war ? {} : { setup: { ...s.setup, control }, turns: null })),
   renameCoalition: (side, name) => set((s) => ({ setup: { ...s.setup, [side]: { ...s.setup[side], name } } })),
-  loadExample: () =>
-    set({ turns: null, setup: GULF_EXAMPLE, selectedId: null, flyTo: { target: { lat: 27, lon: 46 }, altitude: 1.15, n: Date.now() } }),
+  loadExample: (region) =>
+    set((s) => {
+      const here = REGION_BY_ID.get(region ?? "") ?? regionOf(s.world);
+      const r = here.campaigns.length > 0 ? here : GULF;
+      return { turns: null, setup: r.campaigns[0]!.setup, selectedId: null, flyTo: flyToRegion(r) };
+    }),
   clearSetup: () => set({ turns: null, setup: EMPTY_SETUP, selectedId: null }),
   setBrush: (brush) => set({ brush, tool: "select" }),
   setTool: (tool) => set(tool === "select" || tool === "measure" || tool === "ring" ? { tool, movingUnitId: null, sailingBaseId: null, sailingUnitId: null } : { tool }),
@@ -540,6 +552,9 @@ export const useUi = create<UiState>()((set, get) => ({
       return;
     }
     if (id && s.tool === "move" && s.movingUnitId) return get().moveUnitTo(s.movingUnitId, id);
+    // While you pick sides, a base of a neutral country stands for its country.
+    const owner = id ? s.deployment.countries[s.deployment.bases[id]?.country ?? ""]?.mapId : undefined;
+    if (owner && s.brush !== "inspect" && !s.war && !s.turns && !sideOf(s.setup, owner)) { set({ selectedId: owner }); get().assignCountry(owner, s.brush); return; }
     set({ selectedBaseId: id });
     // One of your side's bases: the drawer shows everything there. Closing the base closes its drawer.
     if (id && isFriendlyBase(s.world, s.setup, id)) { get().openBase(id); return; }
@@ -645,7 +660,7 @@ export const useUi = create<UiState>()((set, get) => ({
   resetDeployment: () => {
     const w = get().war;
     if (w) { get().startWar(w.campaign.id); return; } // in a war, "reset" starts it again
-    set({ ...withWorld(createGame(1, FORCES)), turns: null, selectedBaseId: null, specBase: null, notice: null, draft: null, raidDraft: null, selectedMissionId: null, cancelAsk: null, playing: false });
+    set({ ...withWorld(freshWorld(regionOf(get().world))), turns: null, selectedBaseId: null, specBase: null, notice: null, draft: null, raidDraft: null, selectedMissionId: null, cancelAsk: null, playing: false });
   },
   setPlaying: (playing) => { if (!get().turns) set({ playing, steppedAt: performance.now() }); },
   setSpeed: (speed) => set({ speed, steppedAt: performance.now() }),
@@ -858,17 +873,25 @@ export const useUi = create<UiState>()((set, get) => ({
     const c = campaignFor(base, choice.player, choice.control, two);
     const people = [...c.setup.A.countries, ...c.setup.B.countries];
     const turns: Turns | null = two ? { who: choice.player, phase: "cover", hours: choice.turnHours!, people, sinceS: 0, round: 1 } : null;
-    const start = startWorld(c, aiCountriesOf({ setup: c.setup, turns }));
+    const start = startWorld(c, aiCountriesOf({ setup: c.setup, turns, world: c }));
     const sides = (m: string) => sideOf(c.setup, m);
     set({
       ...withWorld(start), setup: c.setup, turns, intelView: choice.player, welcome: false, playing: false, speed: c.speed, draft: null, strike: null, photoDraft: null, raidDraft: null,
       selectedId: null, selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specId: null, specContact: null, specBase: null, cancelAsk: null, resultsOpen: false, suppliesOpen: false, reconOpen: false, notice: null, tool: "select",
       war: { campaign: c, choice, startAi: start.ai, startS: start.timeS, orders: [], phase: "briefing", status: warStatus(start, c, sides, start.timeS), snaps: [start], final: null, replayT: start.timeS, shared: false },
-      flyTo: { target: { lat: 29, lon: 48 }, altitude: 1.1, n: Date.now() },
+      flyTo: flyToRegion(regionOf(c)),
     });
   },
   beginWar: () => set((s) => (s.war ? { war: { ...s.war, phase: "playing" }, ...(s.turns ? {} : { notice: { kind: "ok", text: "The war has begun. The clock is paused: plan your first moves, then press ▶.", n: Date.now() } }) } : {})),
-  freePlay: () => set({ welcome: false, war: null, turns: null }),
+  showRegion: (id) => { const r = REGION_BY_ID.get(id); if (r) set({ flyTo: flyToRegion(r) }); },
+  freePlay: (id) => {
+    const r = id !== undefined ? REGION_BY_ID.get(id) : undefined;
+    // From the start screen it begins afresh. Leaving a war keeps its world and adds the countries that were not in it.
+    set({
+      welcome: false, war: null, turns: null,
+      ...(r ? { ...withWorld(freshWorld(WORLD)), setup: EMPTY_SETUP, flyTo: flyToRegion(r) } : withWorld(widen(get().world, WORLD.forces, WORLD.id))),
+    });
+  },
   openReplay: () => {
     const w = get().war;
     if (!w?.final) return;
@@ -1124,7 +1147,7 @@ function setupIn(w: War, now: WarSetup, world: World): WarSetup {
 
 /** Free play: a country put back in a coalition starts afresh, also after it left the war. */
 function rejoin(w: World, mapId: string): Partial<UiState> {
-  const iso = FORCES_BY_MAP_ID.get(mapId)?.id;
+  const iso = forceOnMap(w, mapId)?.id;
   if (!iso || !w.left?.[iso]) return {};
   const { [iso]: _left, ...left } = w.left;
   const { [iso]: _support, ...support } = w.support ?? {};
@@ -1175,8 +1198,8 @@ function replanStrike(st: StrikeDraft): StrikeDraft {
 
 /** A notice when one of your reconnaissance flights was shot down during the step. */
 /** The world a war starts from: the campaign's seed, and the computer playing every country nobody commands. */
-export function startWorld(c: Campaign, ai: readonly string[] = aiCountriesOf({ setup: c.setup, turns: null })): World {
-  return { ...createGame(c.seed, FORCES), ai };
+export function startWorld(c: Campaign, ai: readonly string[] = aiCountriesOf({ setup: c.setup, turns: null, world: c })): World {
+  return { ...createGame(c.seed, regionOf(c).forces, c.region), ai };
 }
 
 /** Nothing half-planned or selected: for the moment the computer changes hands. */
@@ -1289,10 +1312,10 @@ export function decodeWar(code: string): SharedWar | null {
 }
 
 /** Countries the computer plays (ISO3): every country in the war that nobody commands. None while a coalition is empty. */
-export function aiCountriesOf(s: Pick<UiState, "setup" | "turns">): string[] {
+export function aiCountriesOf(s: Pick<UiState, "setup" | "turns"> & { world?: Pick<World, "region"> }): string[] {
   if (s.setup.A.countries.length === 0 || s.setup.B.countries.length === 0) return [];
   const commanded = (id: string) => (s.turns ? s.turns.people.includes(id) : isControlled(s.setup, id));
-  return [...s.setup.A.countries, ...s.setup.B.countries].filter((id) => !commanded(id)).flatMap((id) => { const f = FORCES_BY_MAP_ID.get(id); return f ? [f.id] : []; }).sort();
+  return [...s.setup.A.countries, ...s.setup.B.countries].filter((id) => !commanded(id)).flatMap((id) => { const f = forceOnMap(s.world ?? {}, id); return f ? [f.id] : []; }).sort();
 }
 
 /** The world with the computer playing the countries of the present setup (in free play the setup can change at any time). */
@@ -1312,7 +1335,7 @@ function moveOn(s: UiState, stepped: World): Partial<UiState> {
     const side = intelSideOf(s);
     if (setup[side].countries.length > 0) {
       setup = { ...setup, control: { mode: side } };
-      const o = { ai: aiCountriesOf({ setup, turns: null }) };
+      const o = { ai: aiCountriesOf({ setup, turns: null, world: s.world }) };
       const r = orderControl(next, o, sidesOf(setup));
       if (r.ok) {
         next = r.value;

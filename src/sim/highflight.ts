@@ -20,11 +20,11 @@
  *
  * Its figures come from the catalogue. How much each thing matters is a game value in HIGH_RULES.
  */
-import { EQUIPMENT_BY_ID, type HighFlight, type SwapSensor, type SwapSensorId } from "../data";
+import { EQUIPMENT_BY_ID, forceOf, type HighFlight, type SwapSensor, type SwapSensorId } from "../data";
 import { distanceM } from "./detmath";
 import type { DUnit, LatLon } from "./deployment";
 import type { Mission, World } from "./missions";
-import { networkName } from "./network";
+import { NETWORK_RULES, networkName } from "./network";
 import { clockText, isCloudy, isDaylight, missionEndS, type Contact, type Target } from "./recon";
 import { roll } from "./random";
 import { closedFor } from "./repair";
@@ -89,8 +89,25 @@ export function highEnough(m: Mission, t: number): boolean {
   return !highFlightOf(m.equipment) || heightKm(m, t)! >= HIGH_RULES.worksFromKm;
 }
 
-/** How far along the ground air defence reaches an aircraft at this height, km: nothing above its ceiling, and less the higher it flies. */
-export function samReachKm(sam: NonNullable<Target["sam"]>, height: number | null): number {
+/** What keeps a flight out of sight of ground radars: it flies low, or it is as small as an attack drone. */
+export type Hidden = "low" | "small" | null;
+
+/** How a type hides from ground radars in the hands of a country (countries say `lowFlight` in their file). */
+export function hiddenAs(w: Pick<World, "region">, country: string, equipment: string): Hidden {
+  const e = EQUIPMENT_BY_ID.get(equipment);
+  if (e?.kind === "drone") return e.small ? "small" : null;
+  return e?.kind === "aircraft" && (e.role === "fighter" || e.role === "strike") && forceOf(w, country)?.lowFlight ? "low" : null;
+}
+export const hiddenBy = (w: Pick<World, "region">, m: Mission): Hidden => hiddenAs(w, m.country, m.equipment);
+
+/**
+ * How far along the ground air defence reaches an aircraft at this height, km: nothing above its ceiling,
+ * and less the higher it flies. One that flies low it sees only this side of the horizon, and a small
+ * drone no farther off than an attack drone.
+ */
+export function samReachKm(sam: NonNullable<Target["sam"]>, height: number | null, hidden: Hidden = null): number {
+  if (hidden === "low") return Math.min(sam.rangeKm, NETWORK_RULES.lowSeenKm.ground);
+  if (hidden === "small") return Math.min(sam.rangeKm, sam.droneKm ?? sam.rangeKm);
   if (height === null || height <= 0) return sam.rangeKm;
   if (height > sam.maxAltKm) return 0;
   return Math.sqrt(Math.max(0, sam.rangeKm ** 2 - height ** 2));
@@ -113,7 +130,7 @@ export const fittedOn = (m: Mission): SwapSensor | undefined => fittedSensor(m.e
 /** Whether a sensor of this kind sees a place at a time: radar always, a camera without cloud, film by day without cloud. */
 export function clearFor(w: World, id: SwapSensorId, p: LatLon, t: number): boolean {
   if (id === "radar") return true;
-  return !isCloudy(w.seed, p.lat, p.lon, t) && (id === "camera" || isDaylight(t, p.lon));
+  return !isCloudy(w, p.lat, p.lon, t) && (id === "camera" || isDaylight(t, p.lon, w, p.lat));
 }
 
 /** The sensor to fit for a planned flight: the camera when the sky over the point stays clear, else the radar. Film is the player's choice. */
@@ -134,7 +151,7 @@ export function sensorWarning(w: World, m: Mission): string | null {
     n++;
     if (clearFor(w, x.id, p, t)) continue;
     blind++;
-    if (isCloudy(w.seed, p.lat, p.lon, t)) cloudy++;
+    if (isCloudy(w, p.lat, p.lon, t)) cloudy++;
   }
   if (!blind) return null;
   const why = cloudy === blind ? "cloud" : cloudy === 0 ? "night" : "cloud and night";
@@ -235,7 +252,7 @@ export function landingOf(w: World, m: Mission): Landing | null {
   let p: number = HIGH_RULES.hardLanding;
   const more = (x: number, text: string) => { p *= x; why.push(`× ${x} ${text}`); };
   if (flownH(m) >= HIGH_RULES.tiredH) more(HIGH_RULES.tired, `after ${flownH(m).toFixed(1)} h in the air`);
-  if (isCloudy(w.seed, home.lat, home.lon, down)) more(HIGH_RULES.cloudyBase, "in bad weather");
+  if (isCloudy(w, home.lat, home.lon, down)) more(HIGH_RULES.cloudyBase, "in bad weather");
   if (base && closedFor(w, base, "aircraft", down) !== null) more(HIGH_RULES.brokenRunway, "on a damaged runway");
   const chance = Math.min(HIGH_RULES.most, p);
   const hard = roll(w.seed, "landing", m.id) < chance;
@@ -253,13 +270,13 @@ export interface Relay {
 
 /** The relay aircraft of a country's network that has this place in sight at time t, if any: the nearest. */
 export function relayOver(w: World, country: string, p: LatLon, t: number, at: (m: Mission, t: number) => LatLon): Relay | null {
-  const net = networkName(country);
+  const net = networkName(w, country);
   if (!net) return null;
   let best: Relay | null = null;
   let bestD = Infinity;
   for (const m of Object.values(w.missions)) {
     const e = m.kind === "flight" ? aircraftOf(m.equipment) : undefined;
-    if (!e?.relay || t < m.leaveS[0]! || t >= missionEndS(m) || networkName(m.country) !== net || !highEnough(m, t)) continue;
+    if (!e?.relay || t < m.leaveS[0]! || t >= missionEndS(m) || networkName(w, m.country) !== net || !highEnough(m, t)) continue;
     const d = distanceM(at(m, t), p);
     if (d > e.relay.rangeKm.value * KM || d >= bestD) continue;
     const { links } = e.relay;
