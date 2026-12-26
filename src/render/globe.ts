@@ -70,8 +70,39 @@ export interface MissionDot {
   readonly next?: LatLon;
   /** How many aircraft, missiles or drones fly together: one silhouette each, in formation. */
   readonly count?: number;
+  /** An interceptor missile fired by air defence. */
+  readonly interceptor?: true;
   /** Dashed rings centred on it: how far the weapons and equipment it carries reach. They move with it. */
   readonly rings?: readonly FlightRing[];
+}
+
+/** The trail behind an interceptor missile, from its launcher to where it is now. */
+export interface Trail {
+  readonly points: readonly LatLon[];
+  readonly side: "A" | "B";
+  /** 1 while it flies, then down to 0 as the trail disappears. */
+  readonly fade: number;
+}
+
+/** A flash on the map: a missile shot down, an interceptor that missed, or a missile that landed. */
+export interface Burst {
+  readonly lat: number;
+  readonly lon: number;
+  readonly kind: "hit" | "miss" | "impact";
+  /** 0 when it goes off, 1 when it is gone. */
+  readonly age: number;
+  /** Moved this far on screen, in pixels, so flashes at one place do not cover each other. */
+  readonly dx: number;
+  readonly dy: number;
+}
+
+/** The name of an air defence system that is firing, at its place. */
+export interface LaunchLabel { readonly lat: number; readonly lon: number; readonly side: "A" | "B"; readonly text: string }
+
+export interface InterceptDrawing {
+  readonly trails: readonly Trail[];
+  readonly bursts: readonly Burst[];
+  readonly labels: readonly LaunchLabel[];
 }
 
 /** How far one thing an aircraft carries reaches: a weapon, its jamming, or its sensors. */
@@ -152,7 +183,26 @@ export interface Overlays {
 export interface IntelRing {
   readonly center: LatLon;
   readonly radiusM: number;
-  readonly kind: "danger" | "error" | "sensor" | "frame" | "target" | "jam";
+  readonly kind: "danger" | "error" | "sensor" | "frame" | "target" | "jam" | "watch";
+}
+
+/** Which squares of a box your sensors saw: 0 not lately, 1 to 3 from longest ago to now. Rows from south to north, columns from west to east. */
+export interface Coverage {
+  readonly box: { readonly s: number; readonly n: number; readonly w: number; readonly e: number };
+  readonly cols: number;
+  readonly rows: number;
+  readonly cells: Uint8Array;
+}
+
+/** Land that one side holds in another country: shaded, with the front line dashed along its edge. */
+export interface HeldArea {
+  /** Closed outline, [lon, lat], and the part of it that is the front line. */
+  readonly outline: readonly (readonly [number, number])[];
+  readonly front: readonly LatLon[];
+  /** Colour of the side that holds it. */
+  readonly color: string;
+  readonly label: string;
+  readonly labelAt: LatLon;
 }
 
 export type MapStyle = "map" | "satellite";
@@ -162,6 +212,8 @@ export interface GlobeView {
   /** Plain map colours, or satellite imagery with coalition colours laid over it. */
   setStyle(style: MapStyle): void;
   setOverlays(o: Overlays): void;
+  /** Land held on the other side of a front line. Empty when the war has none. */
+  setHeld(areas: readonly HeldArea[]): void;
   /** Smoothly moves the camera above a point. Altitude in Earth radii. */
   flyTo(target: LatLon, altitude: number): void;
   setCursor(cursor: string): void;
@@ -171,8 +223,14 @@ export interface GlobeView {
   /** Cheap: call every frame. */
   setMissionDots(dots: readonly MissionDot[]): void;
   setIntelRings(rings: readonly IntelRing[]): void;
+  /** Kilometres of ground in one pixel, in the middle of the map. */
+  kmPerPixel(): number;
+  /** Air defence firing now. Called every frame. */
+  setIntercepts(d: InterceptDrawing): void;
   /** Cloudy squares of the given size in degrees, centred on each point. Empty hides the clouds. */
   setClouds(cells: readonly LatLon[], sizeDeg: number): void;
+  /** Colours the areas your sensors saw. Null takes the colours off. */
+  setCoverage(c: Coverage | null): void;
   dispose(): void;
 }
 
@@ -188,6 +246,10 @@ const CITY_ORDER = CITIES.map((_, i) => i).sort(
   (a, b) => CITIES[b]!.capital - CITIES[a]!.capital || CITIES[b]!.population - CITIES[a]!.population,
 );
 const LAND = "#34444f";
+/** How strongly held land is shaded: on the plain map, on satellite pictures, and over the street map of a city. */
+const HELD_SHADE = { map: 0.78, satellite: 0.42, streets: 0.12 } as const;
+/** The label of held land is left out from higher up than this, in Earth radii: it would cover the country. */
+const HELD_LABEL_ALT = 0.9;
 const MIN_ALT = 0.00003; // about 190 m above the ground, close enough to see houses on photos
 const MAX_ALT = 5;
 export const START_VIEW = { target: { lat: 27, lon: 46 }, altitude: 1.15 } as const;
@@ -241,6 +303,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
     streets.setStyle(photosShowing ? "photos" : sat ? "satellite" : "map");
     photos.setEnabled(style === "satellite");
     if (lastPaint) drawCountries(lastPaint);
+    shadeHeld();
   };
   const outline = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffffff }));
   scene.add(outline);
@@ -248,6 +311,15 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
 
   const borders = new THREE.LineSegments(ringSegments(COUNTRIES, 1.0004), bordersMat);
   scene.add(borders);
+  const heldGroup = new THREE.Group();
+  scene.add(heldGroup);
+  const heldLabels: { el: HTMLSpanElement; at: THREE.Vector3 }[] = [];
+  const shadeHeld = () => {
+    for (const child of heldGroup.children) {
+      const mat = (child as THREE.Mesh).material;
+      if (mat instanceof THREE.MeshBasicMaterial) mat.opacity = streetsShowing || photosShowing ? HELD_SHADE.streets : style === "satellite" && imagery ? HELD_SHADE.satellite : HELD_SHADE.map;
+    }
+  };
   const grid = buildGrid();
   scene.add(grid);
   scene.add(buildAtmosphere());
@@ -267,8 +339,22 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   const reachShapes = new Map<number, THREE.BufferGeometry>();
   let reachLabels: { at: THREE.Vector3; center: THREE.Vector3; text: string; cls: string }[] = [];
   const reachLabelEls: HTMLSpanElement[] = [];
+  /** Trails of interceptor missiles: one buffer, filled again every frame while any fly. */
+  const trailPos = new Float32Array(MAX_TRAIL_POINTS * 3), trailCol = new Float32Array(MAX_TRAIL_POINTS * 4);
+  const trailGeom = new THREE.BufferGeometry();
+  trailGeom.setAttribute("position", new THREE.BufferAttribute(trailPos, 3).setUsage(THREE.DynamicDrawUsage));
+  trailGeom.setAttribute("color", new THREE.BufferAttribute(trailCol, 4).setUsage(THREE.DynamicDrawUsage));
+  trailGeom.setDrawRange(0, 0);
+  const trailLines = new THREE.LineSegments(trailGeom, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }));
+  trailLines.frustumCulled = false;
+  overlayGroup.add(trailLines);
+  let bursts: { at: THREE.Vector3; b: Burst }[] = [];
+  let launchLabels: { at: THREE.Vector3; l: LaunchLabel }[] = [];
+  const burstEls: HTMLSpanElement[] = [], launchEls: HTMLSpanElement[] = [];
   const cloudGroup = new THREE.Group();
   scene.add(cloudGroup);
+  const seenGroup = new THREE.Group();
+  scene.add(seenGroup);
   const cloudMat = new THREE.MeshBasicMaterial({ map: cloudTexture(), transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide });
   const MAX_DOTS = 2000;
   const dotPos = new Float32Array(MAX_DOTS * 3);
@@ -298,7 +384,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   // (up to 4 km) would put the camera under them, so they shrink with the camera's height.
   const raised: [THREE.Object3D, number][] = [
     [patchGroup, 1.00005], [photos.group, 1.0001], [fills.mesh, 1.0002], [grid, 1.0003],
-    [streets.group, 1.00025], [borders, 1.0004], [outline, 1.0006], [cloudGroup, 1.001], [overlayGroup, 1.0015],
+    [streets.group, 1.00025], [heldGroup, 1.00035], [borders, 1.0004], [outline, 1.0006], [cloudGroup, 1.001], [overlayGroup, 1.0015],
   ];
   const FULL_GAPS_ABOVE = 0.003; // about 19 km
   const placeLayers = (alt: number) => {
@@ -552,8 +638,9 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       if (o.ahead) (o.el.firstElementChild as HTMLElement | null)?.style.setProperty("transform", `rotate(${turn.toFixed(0)}deg)`);
     }
 
-    for (const o of overlayLabels) {
-      if (o.at.dot(cam) < 1.0) { o.el.style.display = "none"; continue; }
+    for (const o of [...heldLabels, ...overlayLabels]) {
+      const high = camera.position.length() - 1 > HELD_LABEL_ALT && heldLabels.includes(o);
+      if (o.at.dot(cam) < 1.0 || high) { o.el.style.display = "none"; continue; }
       projected.copy(o.at).project(camera);
       o.el.style.display = "";
       o.el.style.transform = `translate(${(((projected.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - projected.y) / 2) * h).toFixed(1)}px) translate(-50%, -130%)`;
@@ -594,12 +681,14 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
     placeLayers(alt);
     camera.far = alt + 3;
     camera.updateProjectionMatrix();
+    if (imagery && patchGroup.visible) { const at = vecToLatLon(camera.position); imagery.near(at.lat, at.lon); }
     streets.update(camera, container.clientHeight || 800, vecToLatLon(camera.position));
     if (streets.showing !== streetsShowing) {
       streetsShowing = streets.showing;
       // The world map's coastlines are too coarse for a city view, so they fade.
       bordersMat.opacity = streetsShowing ? 0.12 : fillMat.transparent ? 0.6 : 0.55;
       if (lastPaint) drawCountries(lastPaint);
+      shadeHeld();
       handlers.onStreets?.(streetsShowing ? STREETS_CREDIT : null);
     }
     photos.update(camera, container.clientHeight || 800, vecToLatLon(camera.position));
@@ -670,6 +759,45 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         shown++;
       }
       for (let i = shown; i < reachLabelEls.length; i++) reachLabelEls[i]!.style.display = "none";
+
+      // Air defence: flashes, and the name of each system that is firing (skipped where another name already is).
+      const spot = (els: HTMLSpanElement[], i: number) => {
+        let el = els[i];
+        if (!el) { el = document.createElement("span"); labelLayer.appendChild(el); els.push(el); }
+        el.style.display = "";
+        return el;
+      };
+      let nb = 0, nl = 0;
+      for (const { at, b } of bursts) {
+        if (at.dot(cam) < 1.0) continue;
+        projected.copy(at).project(camera);
+        const x = ((projected.x + 1) / 2) * w + b.dx, y = ((1 - projected.y) / 2) * h + b.dy;
+        if (x < -30 || x > w + 30 || y < -30 || y > h + 30) continue;
+        const el = spot(burstEls, nb++);
+        if (el.className !== `burst ${b.kind}`) el.className = `burst ${b.kind}`;
+        const grow = 0.45 + 0.75 * Math.sqrt(b.age);
+        el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${grow.toFixed(2)})`;
+        el.style.opacity = Math.max(0, 1 - b.age * b.age).toFixed(2);
+      }
+      for (let i = nb; i < burstEls.length; i++) burstEls[i]!.style.display = "none";
+      const named: [number, number, number, number][] = [];
+      for (const { at, l } of launchLabels) {
+        if (at.dot(cam) < 1.0) continue;
+        projected.copy(at).project(camera);
+        const x = ((projected.x + 1) / 2) * w, y = ((1 - projected.y) / 2) * h;
+        const bw = l.text.length * 6.4 + 12, bh = 16;
+        // Below the launcher, or lower still when that place is taken.
+        const box = (row: number): [number, number, number, number] => [x - bw / 2, y + 14 + row * bh, x + bw / 2, y + 14 + (row + 1) * bh];
+        const row = [0, 1, 2, 3].find((r) => { const q = box(r); return !named.some((p) => q[0] < p[2] && q[2] > p[0] && q[1] < p[3] && q[3] > p[1]); });
+        if (row === undefined || x < 0 || x > w || y < 0 || y > h) continue;
+        named.push(box(row));
+        const el = spot(launchEls, nl++);
+        if (el.textContent !== l.text) el.textContent = l.text;
+        const cls = `launch-label side-${l.side.toLowerCase()}`;
+        if (el.className !== cls) el.className = cls;
+        el.style.transform = `translate(${x.toFixed(1)}px, ${(y + 14 + row * bh).toFixed(1)}px) translate(-50%, 0)`;
+      }
+      for (let i = nl; i < launchEls.length; i++) launchEls[i]!.style.display = "none";
     }
     if (dotLabelAt) {
       const cam = camera.position;
@@ -719,11 +847,10 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       style = next;
       if (next === "satellite" && !imagery && !imageryLoading) {
         imageryLoading = true;
-        loadImagery("./imagery/", latLonToVec, renderer.capabilities.getMaxAnisotropy())
+        loadImagery("./imagery/", latLonToVec, renderer.capabilities.getMaxAnisotropy(), (m) => { patchGroup.add(m); dirty = true; })
           .then((im) => {
             if (disposed) return im.dispose();
             imagery = im;
-            for (const m of im.patches) patchGroup.add(m);
             handlers.onImagery?.({ credit: im.credit });
             applyStyle();
           })
@@ -739,9 +866,36 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       hoveredId = p.hoveredId;
       dirty = true;
     },
+    setHeld(areas) {
+      for (const child of [...heldGroup.children]) {
+        heldGroup.remove(child);
+        (child as THREE.Mesh).geometry.dispose();
+        if (child instanceof THREE.Mesh) (child.material as THREE.Material).dispose();
+      }
+      for (const l of heldLabels) l.el.remove();
+      heldLabels.length = 0;
+      for (const a of areas) {
+        const pos: number[] = [];
+        const pts = a.outline.slice(0, -1).map(([lon, lat]) => new THREE.Vector2(lon, lat));
+        for (const tri of THREE.ShapeUtils.triangulateShape(pts, [])) subdivide(pts[tri[0]!]!, pts[tri[1]!]!, pts[tri[2]!]!, pos, 0, 1.00035);
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+        heldGroup.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: a.color, transparent: true, depthWrite: false, side: THREE.DoubleSide })));
+        const front = line(a.front, FRONT_MAT, 1.00055);
+        front.computeLineDistances();
+        heldGroup.add(front);
+        const el = document.createElement("span");
+        el.className = "overlay-label held";
+        el.textContent = a.label;
+        labelLayer.appendChild(el);
+        heldLabels.push({ el, at: latLonToVec(a.labelAt.lat, a.labelAt.lon, 1) });
+      }
+      shadeHeld();
+      dirty = true;
+    },
     setOverlays(o) {
       for (const child of [...overlayGroup.children]) {
-        if (child === moveGroup || child === routeGroup || child === intelGroup || child === reachGroup) continue;
+        if (child === moveGroup || child === routeGroup || child === intelGroup || child === reachGroup || child === trailLines) continue;
         overlayGroup.remove(child);
         (child as THREE.Line).geometry.dispose();
       }
@@ -803,10 +957,12 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       dirty = true;
     },
     setMissionDots(list) {
-      const n = Math.min(MAX_DOTS, list.length);
+      let n = 0;
       let label: MissionDot | null = null;
-      for (let i = 0; i < n; i++) {
-        const d = list[i]!;
+      for (const d of list) {
+        if (n >= MAX_DOTS) break;
+        if (d.interceptor) continue; // its trail shows where it is; a dot would hide the small silhouette
+        const i = n++;
         const v = latLonToVec(d.lat, d.lon, 1.0025);
         dotPos[i * 3] = v.x; dotPos[i * 3 + 1] = v.y; dotPos[i * 3 + 2] = v.z;
         const c = d.selected ? DOT_SELECTED : d.kind === "missile" ? (d.side === "A" ? DOT_MISSILE_A : DOT_MISSILE_B) : d.kind === "tanker" ? DOT_TANKER : d.side === "A" ? DOT_A : DOT_B;
@@ -824,7 +980,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
           at: latLonToVec(d.lat, d.lon, 1.0025),
           ahead: d.next ? latLonToVec(d.next.lat, d.next.lon, 1.0025) : null,
           svg: formationIcon(d.svg, d.count ?? 1, d.kind === "missile" ? "missile" : "aircraft"),
-          cls: `flight-icon side-${d.side.toLowerCase()}${d.kind === "missile" ? " missile" : ""}${d.selected ? " selected" : ""}${d.id ? " clickable" : ""}`,
+          cls: `flight-icon side-${d.side.toLowerCase()}${d.kind === "missile" ? " missile" : ""}${d.interceptor ? " interceptor" : ""}${d.selected ? " selected" : ""}${d.id ? " clickable" : ""}`,
           id: d.id ?? "",
         });
       }
@@ -871,13 +1027,42 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         dotLabel.style.display = "none";
       }
     },
+    kmPerPixel() {
+      return ((camera.position.length() - 1) * 2 * Math.tan((camera.fov * Math.PI) / 360) * EARTH_KM) / Math.max(1, container.clientHeight);
+    },
+    setIntercepts(d) {
+      let n = 0;
+      for (const tr of d.trails) {
+        const last = tr.points.length - 1;
+        if (last < 1 || n + last * 2 > MAX_TRAIL_POINTS) continue;
+        const c = TRAIL_COLORS[tr.side];
+        let a = latLonToVec(tr.points[0]!.lat, tr.points[0]!.lon, 1.0015);
+        for (let i = 1; i <= last; i++) {
+          const b = latLonToVec(tr.points[i]!.lat, tr.points[i]!.lon, 1.0015);
+          // Faint at the launcher, bright behind the missile.
+          for (const [v, k] of [[a, i - 1], [b, i]] as const) {
+            trailPos.set([v.x, v.y, v.z], n * 3);
+            trailCol.set([c.r, c.g, c.b, tr.fade * (0.25 + 0.75 * (k / last))], n * 4);
+            n++;
+          }
+          a = b;
+        }
+      }
+      if (n > 0 || trailGeom.drawRange.count > 0) {
+        trailGeom.setDrawRange(0, n);
+        trailGeom.attributes["position"]!.needsUpdate = true;
+        trailGeom.attributes["color"]!.needsUpdate = true;
+      }
+      bursts = d.bursts.map((b) => ({ at: latLonToVec(b.lat, b.lon, 1.0025), b }));
+      launchLabels = d.labels.map((l) => ({ at: latLonToVec(l.lat, l.lon, 1.0025), l }));
+    },
     setIntelRings(rings) {
       for (const child of [...intelGroup.children]) {
         intelGroup.remove(child);
         (child as THREE.Line).geometry.dispose();
       }
       for (const r of rings) {
-        const mat = r.kind === "danger" ? DANGER_MAT : r.kind === "error" ? ERROR_MAT : r.kind === "frame" ? FRAME_MAT : r.kind === "target" ? TARGET_MAT : r.kind === "jam" ? JAM_MAT : SENSOR_MAT;
+        const mat = r.kind === "danger" ? DANGER_MAT : r.kind === "error" ? ERROR_MAT : r.kind === "frame" ? FRAME_MAT : r.kind === "target" ? TARGET_MAT : r.kind === "jam" ? JAM_MAT : r.kind === "watch" ? WATCH_MAT : SENSOR_MAT;
         const ln = line(rangeRing(r.center, r.radiusM, r.radiusM > 50_000 ? 180 : 72), mat);
         if (mat instanceof THREE.LineDashedMaterial) ln.computeLineDistances();
         intelGroup.add(ln);
@@ -916,6 +1101,21 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         const mesh = new THREE.Mesh(g, cloudMat);
         mesh.renderOrder = 2;
         cloudGroup.add(mesh);
+      }
+      dirty = true;
+    },
+    setCoverage(c) {
+      for (const child of [...seenGroup.children]) {
+        seenGroup.remove(child);
+        const mesh = child as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+        mesh.geometry.dispose();
+        mesh.material.map?.dispose();
+        mesh.material.dispose();
+      }
+      if (c) {
+        const mesh = new THREE.Mesh(boxPatch(c.box), new THREE.MeshBasicMaterial({ map: coverageTexture(c), transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+        mesh.renderOrder = 1;
+        seenGroup.add(mesh);
       }
       dirty = true;
     },
@@ -1020,6 +1220,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   }
 }
 
+const FRONT_MAT = new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.0022, gapSize: 0.0014 });
 const ROUTE_A_MAT = new THREE.LineBasicMaterial({ color: 0x6fa8ff, transparent: true, opacity: 0.55 });
 const ROUTE_B_MAT = new THREE.LineBasicMaterial({ color: 0xff8a75, transparent: true, opacity: 0.55 });
 const SELECTED_ROUTE_MAT = new THREE.LineBasicMaterial({ color: 0xffe08a });
@@ -1032,6 +1233,9 @@ const DOT_MISSILE_A = new THREE.Color(0xd8ecff), DOT_MISSILE_B = new THREE.Color
 
 /** Reach rings: weapons in the side's icon colour, jamming green, sensors cyan; the selected flight's brighter, its weapon ring yellow. */
 const MAX_REACH_RINGS = 400;
+const MAX_TRAIL_POINTS = 24_000;
+/** Interceptors: brighter than anything else a side has in the air. */
+const TRAIL_COLORS = { A: new THREE.Color(0x7ff6ff), B: new THREE.Color(0xffe14d) } as const;
 const EARTH_KM = 6371;
 const OVERLAY_R = 1.0015;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -1089,6 +1293,43 @@ function dotTexture(): THREE.Texture {
   return t;
 }
 
+/** What the coverage map looks like, by class: not seen, last eight hours, last two hours, now. Also in styles.css (.seen-legend). */
+const SEEN_COLORS = [[0, 0, 0, 0], [120, 130, 255, 62], [64, 170, 255, 92], [70, 240, 190, 120]] as const;
+
+/** The coverage squares as a picture, one pixel each. */
+function coverageTexture(c: Coverage): THREE.Texture {
+  const px = new Uint8Array(c.cols * c.rows * 4);
+  c.cells.forEach((k, i) => px.set(SEEN_COLORS[k] ?? SEEN_COLORS[0], i * 4));
+  const t = new THREE.DataTexture(px, c.cols, c.rows, THREE.RGBAFormat);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** A patch of the Earth between two latitudes and two longitudes, just above the ground, that follows its curve. */
+function boxPatch(b: Coverage["box"]): THREE.BufferGeometry {
+  const n = 40;
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= n; i++) {
+    for (let j = 0; j <= n; j++) {
+      const v = latLonToVec(b.s + ((b.n - b.s) * i) / n, b.w + ((b.e - b.w) * j) / n, 1.0008);
+      pos.push(v.x, v.y, v.z);
+      uv.push(j / n, i / n);
+      if (i < n && j < n) {
+        const a = i * (n + 1) + j;
+        idx.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
+}
+
+const WATCH_MAT = new THREE.LineBasicMaterial({ color: 0x46f0be, transparent: true, opacity: 0.95 });
 const DANGER_MAT = new THREE.LineBasicMaterial({ color: 0xff5a4a, transparent: true, opacity: 0.75 });
 const ERROR_MAT = new THREE.LineDashedMaterial({ color: 0xffb0a0, dashSize: 0.0015, gapSize: 0.0015 });
 const SENSOR_MAT = new THREE.LineDashedMaterial({ color: 0x9ef0ff, dashSize: 0.002, gapSize: 0.0015 });
@@ -1131,8 +1372,8 @@ const MEASURE_MAT = new THREE.LineBasicMaterial({ color: 0x9ef0ff });
 const MOVE_A_MAT = new THREE.LineDashedMaterial({ color: 0x8fc1ff, dashSize: 0.004, gapSize: 0.003 });
 const MOVE_B_MAT = new THREE.LineDashedMaterial({ color: 0xff9a88, dashSize: 0.004, gapSize: 0.003 });
 
-function line(points: readonly LatLon[], mat: THREE.LineBasicMaterial | THREE.LineDashedMaterial): THREE.Line {
-  const v = points.map((p) => latLonToVec(p.lat, p.lon, 1.0015));
+function line(points: readonly LatLon[], mat: THREE.LineBasicMaterial | THREE.LineDashedMaterial, radius = 1.0015): THREE.Line {
+  const v = points.map((p) => latLonToVec(p.lat, p.lon, radius));
   return new THREE.Line(new THREE.BufferGeometry().setFromPoints(v), mat);
 }
 
@@ -1187,7 +1428,7 @@ function buildFills(): { mesh: THREE.Mesh; ranges: Map<string, [number, number]>
  * Whether an edge is split depends only on that edge, so two triangles that share an edge always
  * split it the same way. That leaves no cracks between them.
  */
-function subdivide(a: THREE.Vector2, b: THREE.Vector2, c: THREE.Vector2, out: number[], depth = 0): void {
+function subdivide(a: THREE.Vector2, b: THREE.Vector2, c: THREE.Vector2, out: number[], depth = 0, radius = 1.0002): void {
   const long = (p: THREE.Vector2, q: THREE.Vector2) => depth < 12 && p.distanceTo(q) > MAX_EDGE_DEG;
   const mid = (p: THREE.Vector2, q: THREE.Vector2) => p.clone().add(q).multiplyScalar(0.5);
   const lab = long(a, b), lbc = long(b, c), lca = long(c, a);
@@ -1195,23 +1436,23 @@ function subdivide(a: THREE.Vector2, b: THREE.Vector2, c: THREE.Vector2, out: nu
   const d = depth + 1;
   if (n === 0) {
     for (const p of [a, b, c]) {
-      const v = latLonToVec(p.y, p.x, 1.0002);
+      const v = latLonToVec(p.y, p.x, radius);
       out.push(v.x, v.y, v.z);
     }
   } else if (n === 3) {
     const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);
-    subdivide(a, ab, ca, out, d); subdivide(ab, b, bc, out, d);
-    subdivide(ca, bc, c, out, d); subdivide(ab, bc, ca, out, d);
+    subdivide(a, ab, ca, out, d, radius); subdivide(ab, b, bc, out, d, radius);
+    subdivide(ca, bc, c, out, d, radius); subdivide(ab, bc, ca, out, d, radius);
   } else if (n === 1) {
     // Rotate so the long edge is (p, q).
     const [p, q, r] = lab ? [a, b, c] : lbc ? [b, c, a] : [c, a, b];
     const m = mid(p, q);
-    subdivide(p, m, r, out, d); subdivide(m, q, r, out, d);
+    subdivide(p, m, r, out, d, radius); subdivide(m, q, r, out, d, radius);
   } else {
     // Two long edges: rotate so they are (p, q) and (q, r); (r, p) stays whole.
     const [p, q, r] = !lca ? [a, b, c] : !lab ? [b, c, a] : [c, a, b];
     const pq = mid(p, q), qr = mid(q, r);
-    subdivide(pq, q, qr, out, d); subdivide(p, pq, qr, out, d); subdivide(p, qr, r, out, d);
+    subdivide(pq, q, qr, out, d, radius); subdivide(p, pq, qr, out, d, radius); subdivide(p, qr, r, out, d, radius);
   }
 }
 

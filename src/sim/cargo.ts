@@ -11,12 +11,18 @@
  * for weapons on a cargo flight (counted in the cargo, not in a depot), which are handed back on
  * delivery. Missiles, drones and interceptors fired from the ground or ships stay in the country
  * stock, as before.
+ *
+ * Interceptors for an ally (step 11): transport aircraft also fly interceptors from their own country's
+ * stock to a base of an ally that uses the same system. They leave the giver's stock when the flight
+ * is ordered and join the ally's when it arrives.
  */
 import { EQUIPMENT_BY_ID, isAirWeapon, loadsFor, type Equipment } from "../data";
 import { distanceM } from "./detmath";
 import { accessProblem, type DBase, type DUnit, type Deployment, type LatLon, type Outcome, type SideOf } from "./deployment";
 import { MISSION_RULES, busyCount, flownPart, launch, makeMission, type Mission, type Plan, type World } from "./missions";
 import { clockText } from "./recon";
+import { closedReason } from "./repair";
+import { hostProblem } from "./politics";
 
 /** Game rules for cargo flights. Not real-world numbers: tune them freely. */
 export const CARGO_RULES = {
@@ -29,6 +35,8 @@ export const CARGO_RULES = {
   /** Range of one leg without a stop, as times the combat radius: loaded, and empty. */
   rangeLoaded: 2,
   rangeEmpty: 2.5,
+  /** Weight of one interceptor with its canister, kg, by the layer it works in (game values). */
+  interceptorKg: { exo: 1500, upper: 900, medium: 500, short: 160, point: 50 } as Readonly<Record<string, number>>,
 } as const;
 
 const H = 3600;
@@ -41,6 +49,8 @@ export interface Cargo {
   amount: number;
   from: string;
   to: string;
+  /** Interceptors for an ally: the country that gets them. */
+  gift?: string;
 }
 
 export interface CargoOrder {
@@ -135,9 +145,25 @@ export function isTransport(u: DUnit): boolean {
   return e?.kind === "aircraft" && e.role === "transport" && !!e.payloadKg;
 }
 
+/** Interceptors of a ground air defence system, which can go to an ally that has the same system. */
+export function isInterceptor(weapon: string): boolean {
+  const e = EQUIPMENT_BY_ID.get(weapon);
+  return e?.kind === "air-defence" && e.platform === "ground";
+}
+
+/** Allies that use the same air defence system as a country, and so can take its interceptors. */
+export function alliesWith(w: World, country: string, weapon: string, sideOf: SideOf): string[] {
+  const side = sideOf(w.deployment.countries[country]?.mapId ?? "");
+  if (!side || !isInterceptor(weapon)) return [];
+  const out = new Set<string>();
+  for (const u of Object.values(w.deployment.units)) if (u.country !== country && u.count > 0 && u.equipment === weapon && sideOf(u.mapId) === side) out.add(u.country);
+  return [...out].sort();
+}
+
 /** Weight of one weapon in kg, or null if the catalogue has none. */
 export function weaponKg(weapon: string): number | null {
   const e = EQUIPMENT_BY_ID.get(weapon);
+  if (e?.kind === "air-defence" && e.platform === "ground") return CARGO_RULES.interceptorKg[e.layer] ?? null;
   return e?.kind === "missile" && e.weightKg ? e.weightKg.value : null;
 }
 
@@ -180,7 +206,8 @@ export function planCargo(w: World, o: CargoOrder, sideOf: SideOf): Outcome<Plan
   if (e.kind !== "aircraft") return { ok: false, reason: "Not an aircraft." };
   const weapon = EQUIPMENT_BY_ID.get(o.weapon);
   const kg = weaponKg(o.weapon);
-  if (!weapon || !isAirWeapon(o.weapon) || !kg) return { ok: false, reason: `${weapon?.name ?? o.weapon} is not a bomb or missile that aircraft carry.` };
+  const gift = isInterceptor(o.weapon);
+  if (!weapon || !(isAirWeapon(o.weapon) || gift) || !kg) return { ok: false, reason: `${weapon?.name ?? o.weapon} is not a bomb or missile that aircraft carry, nor an interceptor.` };
   if (!Number.isInteger(o.amount) || o.amount < 1) return { ok: false, reason: "Choose at least one weapon to carry." };
   if (!Number.isInteger(o.count) || o.count < 1) return { ok: false, reason: "Choose at least one aircraft." };
   const free = u.count - busyCount(w, u.id);
@@ -190,12 +217,20 @@ export function planCargo(w: World, o: CargoOrder, sideOf: SideOf): Outcome<Plan
   const from = w.deployment.bases[o.from];
   const to = w.deployment.bases[o.to];
   if (!home || home.atSea) return { ok: false, reason: "Cargo aircraft fly from a base on land." };
+  const stuck = hostProblem(w, u, home, side) ?? closedReason(w, home.id, "aircraft") ?? closedReason(w, o.from, "aircraft");
+  if (stuck) return { ok: false, reason: stuck };
   const p1 = cargoBaseProblem(w, u, from, sideOf);
   if (p1) return { ok: false, reason: p1 };
   const p2 = cargoBaseProblem(w, u, to, sideOf);
   if (p2) return { ok: false, reason: p2 };
-  const have = depotAt(w, o.from, u.country, o.weapon);
-  if (o.amount > have) return { ok: false, reason: `${from!.name} holds only ${have} ${weapon.name} for ${w.deployment.countries[u.country]?.name}.` };
+  const giver = w.deployment.countries[u.country]?.name ?? u.country;
+  if (gift) {
+    const taker = w.deployment.countries[to!.country]?.name ?? to!.country;
+    if (to!.country === u.country) return { ok: false, reason: `${giver}'s batteries already share its interceptors. Choose a base of an ally.` };
+    if (!alliesWith(w, u.country, o.weapon, sideOf).includes(to!.country)) return { ok: false, reason: `${taker} has no ${weapon.name} batteries and cannot use them.` };
+  }
+  const have = gift ? w.stocks[u.country]?.[o.weapon] ?? 0 : depotAt(w, o.from, u.country, o.weapon);
+  if (o.amount > have) return { ok: false, reason: gift ? `${giver} has only ${have} ${weapon.name} interceptors.` : `${from!.name} holds only ${have} ${weapon.name} for ${giver}.` };
   const per = perAircraft(u, o.weapon);
   const need = Math.ceil(o.amount / per);
   if (need > o.count) {
@@ -234,7 +269,7 @@ export function planCargo(w: World, o: CargoOrder, sideOf: SideOf): Outcome<Plan
 
   const deliverS = arrive[targetIndex]!;
   const why = [
-    `${o.count} × ${e.name} carry ${o.amount} ${weapon.name} (${Math.round((o.amount * kg) / 1000).toLocaleString("en-GB")} t; up to ${per} per aircraft) from ${from!.name} to ${to!.name}.`,
+    `${o.count} × ${e.name} carry ${o.amount} ${weapon.name}${gift ? " interceptors" : ""} (${Math.round((o.amount * kg) / 1000).toLocaleString("en-GB")} t; up to ${per} per aircraft) from ${from!.name} to ${to!.name}.`,
     ...lines,
     `Loaded leg ${km(loaded.D)} km; delivered in ${hm(deliverS - w.timeS)}, back home in ${hm(t - w.timeS)}.`,
     stops ? `${stops} fuel stop${stops > 1 ? "s" : ""} of ${CARGO_RULES.fuelStopH} h on the way.` : "",
@@ -244,7 +279,7 @@ export function planCargo(w: World, o: CargoOrder, sideOf: SideOf): Outcome<Plan
     kind: "flight", task: "cargo", side, u, count: o.count, equipment: u.equipment,
     wp, arrive, leave, labels, targetIndex, minFuel: null, fuel: null, refuelAt: [], tanker: null, oneWay: false, why,
   });
-  m.cargo = { weapon: o.weapon, amount: o.amount, from: from!.id, to: to!.id };
+  m.cargo = { weapon: o.weapon, amount: o.amount, from: from!.id, to: to!.id, ...(gift ? { gift: to!.country } : {}) };
   return { ok: true, value: { missions: [m], warnings: [], why }, why };
 }
 
@@ -283,11 +318,16 @@ export function planCargoBack(w: World, id: string, note: string): Outcome<{ mis
     : `${note} Flies home empty and lands at ${homeName} at ${clockText(s)}. The ${m.cargo.amount} ${name} stay at ${from.name}.`;
   const { cargo, ...rest } = m;
   const mission: Mission = {
-    ...rest, ...(loaded ? { cargo: { ...cargo, to: cargo.from } } : {}),
+    ...rest, ...(loaded ? { cargo: { ...cargo, to: cargo.from, ...(cargo.gift ? { gift: m.country } : {}) } } : {}),
     waypoints: wp, arriveS: arrive.map(Math.round), leaveS: leave.map(Math.round), labels, targetIndex,
     freeS: Math.round(s + MISSION_RULES.turnaroundH * H), why,
   };
   return { ok: true, value: { mission, loaded }, why };
+}
+
+/** Adds (or with a negative n, takes) weapons in a country's stock. */
+export function changeStock(stocks: World["stocks"], country: string, weapon: string, n: number): World["stocks"] {
+  return { ...stocks, [country]: { ...stocks[country], [weapon]: Math.max(0, (stocks[country]?.[weapon] ?? 0) + n) } };
 }
 
 /** Orders a cargo flight: the weapons leave the pick-up base's store now and are counted in the cargo. */
@@ -296,6 +336,7 @@ export function orderCargo(w: World, o: CargoOrder, sideOf: SideOf): Outcome<Wor
   if (!p.ok) return p;
   const u = w.deployment.units[o.unit]!;
   const w2 = launch(w, p.value);
+  if (isInterceptor(o.weapon)) return { ok: true, value: { ...w2, stocks: changeStock(w2.stocks, u.country, o.weapon, -o.amount) }, why: p.why };
   return { ok: true, value: { ...w2, depots: changeDepot(w2.depots, o.from, u.country, o.weapon, -o.amount) }, why: p.why };
 }
 
@@ -320,13 +361,14 @@ export function cargoTick(w: World, t: number, tickS: number): World {
         : `${m.name}: ${m.cancelled ? "brought back" : "delivered"} ${delivered} ${name} to ${toName}.`;
     }
     const lostN = m.cargo.amount - delivered;
-    const stocks = lostN > 0
-      ? { ...world.stocks, [m.country]: { ...world.stocks[m.country], [m.cargo.weapon]: (world.stocks[m.country]?.[m.cargo.weapon] ?? 0) - lostN } }
-      : world.stocks;
+    const gift = m.cargo.gift;
+    // Interceptors left their country's stock when the flight was ordered; bombs and missiles are still counted in it.
+    const stocks = gift ? changeStock(world.stocks, gift, m.cargo.weapon, delivered)
+      : lostN > 0 ? changeStock(world.stocks, m.country, m.cargo.weapon, -lostN) : world.stocks;
     world = {
       ...world,
       stocks,
-      depots: delivered ? changeDepot(world.depots, m.cargo.to, m.country, m.cargo.weapon, delivered) : world.depots,
+      depots: delivered && !gift ? changeDepot(world.depots, m.cargo.to, m.country, m.cargo.weapon, delivered) : world.depots,
       missions: { ...world.missions, [m.id]: { ...m, result } },
     };
   }

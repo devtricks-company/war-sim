@@ -5,6 +5,7 @@ import { missionAt, missionEndS, type Mission } from "../sim";
 import { formatDuration, visibleSides } from "./deployView";
 import { useUi } from "./store";
 import { opensSpec } from "./opensSpec";
+import { RaidRow, useRaids } from "./Boats";
 import { CancelConfirm, cancelByMission, type RowCancel } from "./CancelStrike";
 
 const STATUS: Record<string, string> = {
@@ -24,7 +25,9 @@ export function Operations() {
   const all = Object.values(world.missions).filter((m) => seen.has(m.side));
   const active = all.filter((m) => t < missionEndS(m)).sort((a, b) => a.arriveS[a.targetIndex]! - b.arriveS[b.targetIndex]! || a.id.localeCompare(b.id));
   const recent = all.filter((m) => t >= missionEndS(m) && t - missionEndS(m) < 6 * 3600);
-  if (all.length === 0) return null;
+  const raids = useRaids();
+  if (all.length === 0 && raids.length === 0) return null;
+  const out = raids.filter((r) => r.endS === undefined).length;
   // Missions of yours that can still be cancelled: a Cancel button on each row it would stop or send home.
   const locked = !!war && (war.phase === "ended" || war.phase === "replay");
   const cancels = locked ? new Map<string, RowCancel>()
@@ -32,7 +35,7 @@ export function Operations() {
   return (
     <div className={`ops ${opsOpen ? "open" : ""}`}>
       <button className="ops-head" onClick={toggleOps} aria-expanded={opsOpen} title={opsOpen ? "Hide the Operations list" : "Show the Operations list"}>
-        <span>Operations · {active.length} active{recent.length ? ` · ${recent.length} just finished` : ""}</span>
+        <span>Operations · {active.length + out} active{recent.length + raids.length - out ? ` · ${recent.length + raids.length - out} just finished` : ""}</span>
         <span className="ops-toggle">{opsOpen ? "Hide ▾" : "Show ▴"}</span>
       </button>
       {opsOpen && (
@@ -41,7 +44,9 @@ export function Operations() {
           <table>
             <thead><tr><th>Mission</th><th>Status</th><th>Next</th><th>Target</th><th>Fuel</th><th className="ops-act"></th></tr></thead>
             <tbody>
+              {raids.map((r) => <RaidRow key={r.id} r={r} />)}
               {[...active, ...recent].map((m) => <Row key={m.id} m={m} t={t} selected={m.id === selectedMissionId} cancel={cancels.get(m.id) ?? null}
+                ally={!isControlled(setup, deployment.countries[m.country]?.mapId ?? "") && war?.phase !== "replay"}
                 onClick={() => { selectMission(m.id); const p = missionAt(m, t).position; flyToPoint(p.lat, p.lon, 0.35); }} />)}
             </tbody>
           </table>
@@ -51,7 +56,7 @@ export function Operations() {
   );
 }
 
-function Row({ m, t, selected, onClick, cancel }: { m: Mission; t: number; selected: boolean; onClick: () => void; cancel: RowCancel | null }) {
+function Row({ m, t, selected, onClick, cancel, ally }: { m: Mission; t: number; selected: boolean; onClick: () => void; cancel: RowCancel | null; ally: boolean }) {
   const s = missionAt(m, t);
   const done = s.status === "landed" || s.status === "arrived" || s.status === "lost";
   const toTarget = m.arriveS[m.targetIndex]! - t;
@@ -65,7 +70,7 @@ function Row({ m, t, selected, onClick, cancel }: { m: Mission; t: number; selec
   return (
     <tr ref={ref} className={`${selected ? "sel" : ""} ${done ? "done" : ""} ${s.status === "lost" ? "lost" : ""} k-${m.kind}`} onClick={onClick} title={m.lost?.why ?? m.why}>
       <td><span className={`dot side-${m.side.toLowerCase()}`} /> <button className={`unit-icon ops-icon${selected ? " selected" : ""}`} title="Show photo and specification" aria-label={`Specification of ${EQUIPMENT_BY_ID.get(m.equipment)?.name ?? m.equipment}`}
-        {...opensSpec(() => openSpec(m.equipment, m.unit, m.id))} dangerouslySetInnerHTML={{ __html: equipmentIcon(m.equipment) }} /> {m.name}<span className="sub">{EQUIPMENT_BY_ID.get(m.equipment)?.summary.split(".")[0]}</span></td>
+        {...opensSpec(() => openSpec(m.equipment, m.unit, m.id))} dangerouslySetInnerHTML={{ __html: equipmentIcon(m.equipment) }} /> {m.name}{ally && <span className="ally-tag" title="An ally played by the computer ordered this">computer</span>}<span className="sub">{EQUIPMENT_BY_ID.get(m.equipment)?.summary.split(".")[0]}</span></td>
       <td>{m.cancelled && s.status !== "lost" ? (done ? "Cancelled" : "Cancelled, returning") : s.status === "holding" && m.kind === "tanker" ? "On station" : s.status === "holding" && m.cargo ? (s.next < m.targetIndex ? "Loading" : "Unloading") : STATUS[s.status]}</td>
       <td className="ops-next"><div><span className="place">{next}</span>{!done && <span>&nbsp;in {formatDuration(s.etaS)}</span>}</div></td>
       <td>{m.cancelled ? <span className="cancelled">cancelled</span> : m.result && toTarget <= 0 ? <span className="result" title={m.result}>{(m.result.startsWith(`${m.name}: `) ? m.result.slice(m.name.length + 2) : m.result.split(": ").slice(1).join(": ")).split(".")[0]}</span> : s.status === "lost" ? "—" : toTarget > 0 ? `in ${formatDuration(toTarget)}` : s.status === "holding" && s.next === m.targetIndex ? "there now" : m.oneWay ? "reached" : "done"}</td>

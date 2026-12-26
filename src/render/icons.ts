@@ -101,6 +101,19 @@ const D: Record<string, Design> = {
     ell(0, 2.9, 0.42, 1.4, "glass"),
     line([[0.65, 5.0], [1.45, 7.0]], true),
   ] },
+  // The Wild Weasel F-16: the same airframe with a HARM under each wing, its noses ahead of the wing.
+  f16ww: { len: 15.06, span: 9.96, parts: [
+    pair("fill", [1.45, 7.0], [4.6, 10.1], [4.6, 11.1], [1.4, 11.45]),
+    box(4.6, 9.2, 4.98, 11.6, "fill", true),
+    ...pod(3.05, 6.6, 10.8, 0.17),
+    pair("fill", [2.85, 10.2], [3.05, 10.0], [3.25, 10.2], [3.3, 10.8], [2.8, 10.8]),
+    pair("fill", [1.0, 12.0], [2.8, 13.6], [2.8, 14.55], [0.85, 14.7]),
+    half("fill", [0, 0], [0.25, 0.9], [0.45, 2.0], [0.55, 3.0], [0.6, 4.2], [0.65, 5.0], [0.95, 5.7], [1.45, 6.7], [1.6, 7.8], [1.55, 10.5], [1.25, 12.4], [0.7, 13.8], [0.62, 15.06], [0, 15.06]),
+    fin(10.4, 15.0, 0.16),
+    box(-0.45, 14.3, 0.45, 15.06, "dark"),
+    ell(0, 2.9, 0.42, 1.4, "glass"),
+    line([[0.65, 5.0], [1.45, 7.0]], true),
+  ] },
   f18: { len: 18.31, span: 13.62, parts: [
     pair("fill", [2.0, 8.4], [6.81, 10.3], [6.81, 12.0], [2.0, 13.0]),
     pair("fill", [1.55, 14.4], [3.45, 15.7], [3.45, 16.9], [1.2, 17.4]),
@@ -136,6 +149,38 @@ const D: Record<string, Design> = {
     fin(10.4, 15.96, 0.14),
     box(0.1, 14.5, 0.88, 15.3, "dark", true),
     ell(0, 3.0, 0.42, 1.4, "glass"),
+  ] },
+  // Su-27 family: J-11, J-15, J-16, Su-30 and Su-35 share this shape (21.9 m long, 14.7 m wide).
+  flanker: { len: 21.9, span: 14.7, parts: [
+    pair("fill", [1.0, 5.6], [2.1, 7.6], [2.5, 9.0], [7.35, 12.9], [7.35, 14.1], [2.4, 15.3]),
+    pair("fill", [2.3, 16.4], [4.95, 18.9], [4.95, 20.3], [2.3, 20.4]),
+    half("fill", [0, 0], [0.3, 0.9], [0.55, 2.2], [0.72, 3.8], [0.85, 5.4], [1.2, 7.4], [2.2, 9.2], [2.35, 15.0], [2.3, 18.4], [0, 18.4]),
+    box(0.75, 18.2, 1.95, 19.9, "dark", true),
+    half("fill", [0, 16.5], [0.28, 17.0], [0.2, 21.6], [0, 21.9]),
+    pair("fill", [2.2, 15.2], [2.45, 15.2], [2.55, 18.2], [2.55, 19.4], [2.25, 19.4]),
+    pair("dark", [0.95, 8.0], [1.9, 9.1], [1.9, 9.6], [0.95, 8.7]),
+    ell(0, 3.9, 0.5, 1.7, "glass"),
+    line([[0.5, 7.2], [0.5, 16.4]], true),
+  ] },
+  j20: { len: 21.2, span: 13.0, parts: [
+    pair("fill", [1.7, 10.2], [6.5, 16.0], [6.5, 17.1], [1.9, 18.3]),
+    pair("fill", [1.35, 6.2], [4.1, 8.4], [4.1, 9.1], [1.6, 9.5]),
+    half("fill", [0, 0], [0.3, 0.9], [0.6, 2.3], [0.85, 3.9], [1.05, 5.0], [1.7, 5.7], [1.85, 7.4], [1.95, 10.5], [1.95, 16.5], [1.75, 18.8], [1.3, 19.7], [0, 19.7]),
+    pair("fill", [1.7, 16.2], [2.0, 16.2], [2.9, 18.8], [2.9, 19.4], [2.4, 19.4]),
+    box(0.2, 19.5, 1.25, 20.8, "dark", true),
+    pair("dark", [1.05, 5.05], [1.65, 5.8], [1.7, 6.3], [1.12, 5.9]),
+    ell(0, 4.2, 0.5, 1.6, "glass"),
+    line([[0.6, 7.0], [0.65, 19.0]], true), line([[1.9, 10.4], [1.95, 18.1]], true),
+  ] },
+  h6: { len: 34.8, span: 33.0, parts: [
+    pair("fill", [1.6, 9.6], [7.0, 13.8], [16.5, 21.4], [16.5, 23.2], [7.2, 19.2], [1.6, 18.6]),
+    pair("fill", [6.1, 13.4], [7.3, 14.2], [7.3, 21.6], [6.9, 22.6], [6.3, 22.6], [6.1, 21.6]),
+    pair("fill", [1.0, 28.6], [5.8, 32.2], [5.8, 33.6], [0.9, 33.0]),
+    half("fill", [0, 0], [0.7, 0.8], [1.2, 2.2], [1.25, 7.6], [2.3, 8.6], [2.4, 18.0], [1.6, 19.6], [1.2, 24.0], [0.8, 31.0], [0.3, 34.0], [0, 34.4]),
+    fin(25.5, 34.8, 0.2),
+    pair("dark", [1.35, 8.0], [2.2, 8.8], [2.2, 9.4], [1.35, 8.7]),
+    pair("dark", [0.25, 1.9], [0.95, 2.2], [0.95, 3.0], [0.25, 2.8]),
+    pair("dark", [8.6, 13.4], [9.0, 13.4], [9.0, 20.4], [8.6, 20.4]), pair("dark", [11.4, 15.6], [11.8, 15.6], [11.8, 22.4], [11.4, 22.4]),
   ] },
   mirage: { len: 14.36, span: 9.13, parts: [
     pair("fill", [0.9, 5.2], [4.57, 11.8], [4.57, 12.4], [0.75, 13.0]),
@@ -253,6 +298,19 @@ const D: Record<string, Design> = {
     ell(0, 29.0, 4.55, 4.55, "fill"),
     box(-4.2, 28.6, 4.2, 29.4, "dark"),
     ell(0, 29.0, 1.2, 1.2, "shade"),
+  ] },
+  /** The P-8A: a 737 with two engines, raked wing tips, a refuelling receptacle, a weapons bay and missiles under the wings. */
+  p8: { len: 39.47, span: 37.64, parts: [
+    pair("fill", [1.7, 12.6], [15.9, 21.6], [18.82, 25.0], [18.1, 25.1], [15.4, 23.7], [6.6, 20.6], [1.7, 21.0]),
+    pair("fill", [1.2, 32.2], [7.15, 36.6], [7.15, 38.0], [1.0, 38.4]),
+    ...pod(4.85, 10.9, 16.0, 1.15),
+    // Harpoons on the four stations under the wings, noses ahead of the wing.
+    box(8.3, 14.4, 8.75, 18.6, "dark", true), box(11.0, 16.2, 11.45, 20.4, "dark", true),
+    half("fill", [0, 0], [0.8, 0.7], [1.4, 1.8], [1.75, 3.2], [1.88, 5.0], [1.88, 28.0], [1.5, 32.5], [0.9, 36.5], [0.4, 39.0], [0, 39.47]),
+    fin(28.5, 39.47, 0.22),
+    pair("dark", [0.3, 1.9], [1.25, 2.3], [1.25, 2.8], [0.3, 2.6]),
+    box(-0.35, 4.2, 0.35, 5.0, "dark"),
+    line([[-1.1, 22.6], [1.1, 22.6]]), line([[-1.1, 27.4], [1.1, 27.4]]),
   ] },
   kc46: { len: 50.5, span: 48.1, parts: [
     pair("fill", [2.4, 17.5], [24.05, 30.8], [24.05, 32.4], [9.5, 27.0], [2.4, 27.5]),
@@ -459,6 +517,28 @@ const D: Record<string, Design> = {
     poly("dark", [-1.6, 44], [1.6, 44], [1.6, 52], [-1.6, 52]),
     ell(0, 84, 3.6, 3.6, "shade"),
   ] },
+  // Fast boats: a low, sharp hull with the cabin in the middle, and the weapons bright on top.
+  missileboat: { len: 17.3, span: 3.8, xs: 1.75, parts: [
+    half("fill", [0, 0], [0.45, 1.3], [1.0, 3.4], [1.5, 6.0], [1.78, 9.0], [1.85, 12.0], [1.8, 16.6], [1.6, 17.3], [0, 17.3]),
+    line([[0, 1.0], [0, 5.2]]),
+    half("shade", [0, 2.2], [0.75, 4.6], [1.2, 7.0], [1.35, 9.0], [1.4, 16.2], [0, 16.2]),
+    half("fill", [0, 5.4], [0.62, 6.2], [0.95, 7.6], [0.98, 10.2], [0, 10.2]),
+    half("glass", [0, 6.0], [0.45, 6.5], [0.66, 7.3], [0, 7.3]),
+    ell(0, 9.1, 0.42, 0.34, "dark"),
+    pair("fill", [0.62, 10.9], [1.5, 10.5], [1.72, 15.6], [0.84, 16.0]),
+    line([[0.7, 12.0], [1.55, 11.6]], true, false, 0.7), line([[0.8, 14.6], [1.68, 14.2]], true, false, 0.7),
+    ell(0, 4.0, 0.34, 0.42, "dark"),
+  ] },
+  speedboat: { len: 10.7, span: 2.6, xs: 1.7, parts: [
+    pair("dark", [0.35, 10.1], [0.8, 10.1], [0.8, 10.7], [0.35, 10.7]),
+    half("fill", [0, 0], [0.22, 1.2], [0.6, 3.0], [0.98, 4.8], [1.2, 6.8], [1.25, 9.6], [1.1, 10.2], [0, 10.2]),
+    line([[0, 0.8], [0, 3.6]]),
+    half("shade", [0, 3.4], [0.62, 4.4], [0.9, 6.0], [0.95, 9.4], [0, 9.4]),
+    half("glass", [0, 3.8], [0.5, 4.3], [0.62, 4.8], [0, 4.8]),
+    box(-0.78, 5.5, 0.78, 7.6, "fill"),
+    ...grid(-0.52, 5.95, 0.52, 0.58, 3, 3, 0.2),
+    ell(0.42, 8.55, 0.26, 0.4, "dark", true),
+  ] },
   // ------------------------------------------------------------------ ground (front up)
   // Vehicles are widened a little (xs) and drawn with their wheels or tracks showing, a darker bed and the
   // missiles or canisters bright on top, so they still read as launchers when they are small.
@@ -541,6 +621,15 @@ const D: Record<string, Design> = {
     ell(0, 1.6, 0.85, 0.85, "shade"),
     box(1.45, 0.5, 1.9, 1.3, "dark", true), box(1.45, 1.9, 1.9, 2.7, "dark", true),
   ] },
+  // A small interceptor drone: a pointed body with four rotors on short arms.
+  quad: { len: 1.1, span: 1.1, parts: [
+    pair("fill", [0.05, 0.42], [0.36, 0.2], [0.4, 0.26], [0.09, 0.5]),
+    pair("fill", [0.05, 0.66], [0.36, 0.86], [0.4, 0.8], [0.09, 0.58]),
+    ell(-0.38, 0.22, 0.17, 0.17, "shade"), ell(0.38, 0.22, 0.17, 0.17, "shade"), ell(-0.38, 0.84, 0.17, 0.17, "shade"), ell(0.38, 0.84, 0.17, 0.17, "shade"),
+    line([[-0.55, 0.22], [-0.21, 0.22]]), line([[0.21, 0.22], [0.55, 0.22]]), line([[-0.55, 0.84], [-0.21, 0.84]]), line([[0.21, 0.84], [0.55, 0.84]]),
+    half("fill", [0, 0], [0.08, 0.14], [0.12, 0.34], [0.12, 0.78], [0.07, 1.0], [0, 1.05]),
+    ell(0, 0.24, 0.05, 0.08, "glass"),
+  ] },
   sat: { len: 8.0, span: 20.0, parts: [
     pair("fill", [1.5, 2.6], [9.8, 2.6], [9.8, 5.4], [1.5, 5.4]),
     line([[3.6, 2.6], [3.6, 5.4]], true), line([[5.7, 2.6], [5.7, 5.4]], true), line([[7.8, 2.6], [7.8, 5.4]], true), line([[1.5, 4.0], [9.8, 4.0]], true),
@@ -553,20 +642,49 @@ const D: Record<string, Design> = {
 /** Which drawing each catalogue entry uses as a unit at a base. Anything missing falls back by kind and role. */
 const BY_ID: Readonly<Record<string, string>> = {
   "f-35a": "f35", "f-35b": "f35", "f-35c": "f35c", "f-22a": "f22",
-  "f-15e": "f15", "f-15c": "f15", "f-16": "f16", "fa-18ef": "f18", "fa-18cd": "f18", "ea-18g": "ea18",
+  "f-15e": "f15", "f-15c": "f15", "f-16": "f16", "f-16cj": "f16ww", "fa-18ef": "f18", "fa-18cd": "f18", "ea-18g": "ea18",
   rafale: "rafale", typhoon: "typhoon", "mirage-2000-9": "mirage",
   "tornado-ids": "tornado", "f-14a": "f14", "su-24mk": "su24", "mig-29": "mig29", "f-4e": "f4", "su-25": "su25",
   "b-2a": "b2", "b-52h": "b52", "b-1b": "b1",
   "kc-135r": "kc135", "rc-135": "rc135", "e-3": "e3", "kc-46a": "kc46", "a330-mrtt": "a330",
-  globaleye: "globaleye", "g550-eitam": "eitam", "c-17a": "c17", "c-5m": "c5", "e-2d": "e2", "u-2s": "u2",
-  "mq-9a": "mq9", "rq-4b": "rq4", "heron-tp": "twinboom", "hermes-900": "mq9", "wing-loong-2": "mq9", "shahed-129": "mq9", "mohajer-6": "twinboom",
+  "su-30mki": "flanker", "mirage-2000": "mirage", "mirage-iii": "mirage", tejas: "mirage", jaguar: "su24", "mig-29upg": "mig29", "mig-29k": "mig29",
+  "jf-17": "f16", "f-7pg": "mirage", "il-78": "c17", "a-50ei": "e3", netra: "globaleye", erieye: "globaleye", "c-130": "c17",
+  heron: "twinboom", akinci: "mq9", tb2: "twinboom", harop: "shahed", skystriker: "mq9", "yiha-iii": "shahed",
+  vikrant: "carrier", vikramaditya: "carrier", kolkata: "destroyer", talwar: "frigate", veer: "corvette", tughril: "frigate", zulfiquar: "frigate", "babur-corvette": "corvette", azmat: "corvette",
+  mrsam: "sam_tubes", "hq-9p": "sam_tubes", akash: "hawk", "fm-90": "sam_turret", "shtil-1": "interceptor", "fm-90n": "interceptor",
+  "brahmos-a": "cruise", "brahmos-ship": "cruise", "brahmos-antiship": "cruise", "spice-2000": "bomb", hammer: "bomb", rek: "bomb", "h-4": "bomb", "kh-31p": "arm", "mar-1": "arm", "cm-400akg": "ballistic", "cm-302": "cruise",
+  globaleye: "globaleye", "g550-eitam": "eitam", "c-17a": "c17", "c-5m": "c5", "e-2d": "e2", "u-2s": "u2", "p-8a": "p8",
+  "mq-9a": "mq9", "rq-4b": "rq4", "mq-4c": "rq4", "heron-tp": "twinboom", "hermes-900": "mq9", "wing-loong-2": "mq9", "shahed-129": "mq9", "mohajer-6": "twinboom",
   "shahed-136": "shahed", "shahed-238": "shahedjet", "samad-3": "mq9",
   nimitz: "carrier", ford: "ford", "america-lha": "lha", "wasp-lhd": "lha", "san-antonio-lpd": "lpd",
-  "arleigh-burke": "destroyer", "saar-6": "corvette", "saar-5": "corvette", moudge: "frigate",
+  "arleigh-burke": "destroyer", "saar-6": "corvette", "saar-5": "corvette", moudge: "frigate", peykaap: "missileboat", seraj: "speedboat",
   "sm-2": "interceptor", "sm-3": "interceptor", "sm-6": "interceptor",
   "s-300pmu2": "sam_tubes", "khordad-3": "sam_tubes", "bavar-373": "sam_tubes", "km-sam": "sam_tubes",
   "tor-m1": "sam_turret", "pantsir-s1": "sam_turret", hawk: "hawk",
-  "jassm-er": "jassm", "storm-shadow": "jassm", "gbu-31": "bomb", "gbu-57": "bomb", "agm-88": "arm",
+  // Taiwan Strait (step 12): existing drawings of aircraft and ships of about the same shape and size.
+  "j-20a": "j20", "j-16": "flanker", "j-16d": "flanker", "j-11b": "flanker", "j-15": "flanker", "su-30mkk": "flanker", "j-10c": "typhoon", "jh-7a": "tornado", "h-6k": "h6", "kj-500": "e3", "yy-20a": "c17", "y-20a": "c17", "y-9jz": "rc135",
+  "f-16v": "f16", "f-ck-1": "f18", "mirage-2000-5": "mirage", "e-2k": "e2", "f-15j": "f15", "f-2a": "f16", "e-767": "e3", "kc-767j": "kc46", "e-7a": "globaleye", "fa-50ph": "f16",
+  "wz-7": "rq4", "bzk-005": "twinboom", "tb-001": "twinboom", "phl-16": "mlrs",
+  fujian: "ford", shandong: "carrier", "type-071": "lpd", "type-022": "missileboat", "kuang-hua-6": "missileboat", "hhq-9": "interceptor", "hhq-16": "interceptor",
+  "hq-9b": "sam_tubes", "hq-22": "sam_tubes", "hq-16": "sam_tubes", "sky-bow-3": "sam_tubes", "hq-17": "sam_turret",
+  "cj-20": "jassm", "kd-88": "jassm", "wan-chien": "jassm", lrasm: "jassm", "ls-6": "bomb", "yj-91": "arm",
+  "jassm-er": "jassm", "storm-shadow": "jassm", "gbu-31": "bomb", "gbu-38": "bomb", "gbu-39": "bomb", "gbu-57": "bomb", "agm-88": "arm",
+  // The war around the Baltic
+  "su-35s": "flanker", "su-30sm": "flanker", "su-27": "flanker", "su-34": "flanker", "mig-31bm": "f15", "mig-31k": "f15", "tu-22m3": "b1", "tu-95ms": "b52",
+  "a-50": "e3", "il-20m": "p8", gripen: "typhoon", "fa-50": "f16", "tornado-ecr": "tornado", "saab-340-aew": "e2",
+  "geran-2": "shahed", orion: "mq9", "bayraktar-tb2": "twinboom", raybird: "mq9", "orlan-10": "mq9",
+  steregushchiy: "corvette", neustrashimy: "frigate", "buyan-m": "corvette", karakurt: "corvette", "visby-corvette": "corvette",
+  sachsen: "frigate", braunschweig: "corvette", "iver-huitfeldt": "frigate", hamina: "missileboat", orkan: "missileboat",
+  "s-400": "sam_tubes", "s-300ps": "sam_tubes", "buk-m3": "sam", "tor-m2": "sam_turret", redut: "interceptor", essm: "interceptor",
+  taurus: "jassm", jassm: "jassm", "kh-101": "jassm", "kh-59": "jassm", umpk: "bomb",
+  // The war between Russia and Ukraine
+  "su-57": "f22", "tu-160": "b1", "an-26": "c17", "il-76": "c17",
+  "fp-1": "twinboom", "fp-2": "twinboom", liutyi: "twinboom", "geran-5": "shahedjet",
+  "samp-t": "sam_tubes", "buk-m1": "sam", "interceptor-drones": "quad", "admiral-grigorovich": "frigate", eram: "jassm",
+  // Cuba and Venezuela
+  "su-30mk2": "flanker", "y-8": "c17", "kh-31a": "cruise", "kh-29t": "bomb", "p-15m": "cruise",
+  "s-75": "hawk", "s-125": "hawk", "pechora-2m": "sam_tubes", kub: "sam", "s-300vm": "sam_tubes",
+  "rio-damuji": "frigate", "osa-ii": "missileboat", guaiqueri: "corvette", "lewis-puller": "lpd",
 };
 
 function keyFor(id: string): string {
@@ -579,12 +697,13 @@ function keyFor(id: string): string {
     case "aircraft": return e.role === "bomber" ? "b52" : e.role === "transport" ? "c17" : e.role === "tanker" || e.role === "awacs" || e.role === "sigint" || e.role === "maritime" || e.role === "isr" ? "kc135" : "f16";
     case "drone": return e.role === "one-way-attack" ? "shahed" : "mq9";
     case "missile":
-      if (e.launch !== "ground") return e.threat === "cruise" ? "cruise" : "ballistic";
+      if (e.launch !== "ground") return e.threat === "cruise" ? "cruise" : e.threat === "rocket" ? "rocket" : "ballistic";
       return e.threat === "rocket" ? "mlrs" : e.threat === "cruise" ? "tel_box" : "tel";
     case "air-defence": return "sam";
     case "radar": return "radar";
-    case "satellite": return "sat";
-    case "ship": return e.role === "carrier" ? "carrier" : e.role === "amphibious" ? "lha" : e.role === "destroyer" || e.role === "cruiser" ? "destroyer" : e.role === "frigate" ? "frigate" : "corvette";
+    case "satellite":
+    case "warning-satellite": return "sat";
+    case "ship": return e.role === "carrier" ? "carrier" : e.role === "amphibious" ? "lha" : e.role === "destroyer" || e.role === "cruiser" ? "destroyer" : e.role === "frigate" ? "frigate" : e.role === "fast-attack" ? "missileboat" : "corvette";
   }
 }
 
@@ -664,7 +783,7 @@ export function equipmentIcon(id: string): string {
 
 /** The drawing for something in flight: a missile in the air instead of its launcher truck. */
 export function flightIcon(id: string): string {
-  return id === "__ballistic" ? svgOf("ballistic") : svgOf(flightKeyFor(id));
+  return id === "__ballistic" ? svgOf("ballistic") : id === "__interceptor" ? svgOf("interceptor") : svgOf(flightKeyFor(id));
 }
 
 /** Whether the drawing has a nose to point along its course (aircraft, missiles and ships do; satellites don't). */

@@ -35,6 +35,7 @@ export function groupOf(e: Equipment): SheetGroup {
     case "air-defence": return "defence";
     case "ship": return "navy";
     case "satellite":
+    case "warning-satellite":
     case "radar": return "space";
   }
 }

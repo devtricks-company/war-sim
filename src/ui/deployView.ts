@@ -1,6 +1,6 @@
 import { EQUIPMENT_BY_ID, isControlled, sideOf, type WarSetup } from "../data";
 import { equipmentIcon, type BaseMarker, type MovementMarker } from "../render";
-import { alongRoute, occupiedBases, progress, roomUsed, shipsAt, unitsAt, type Contact, type DBase, type Deployment, type DUnit, type Side } from "../sim";
+import { alongRoute, occupiedBases, progress, roomUsed, seenShipsName, shipsAt, unitsAt, type Contact, type DBase, type Deployment, type DUnit, type Side } from "../sim";
 
 /** Sides whose forces the player may see in full. The other side's bases show, but not what is in them. */
 export function visibleSides(setup: WarSetup): Set<Side> {
@@ -25,45 +25,47 @@ export function baseSide(d: Deployment, setup: WarSetup, b: DBase): Side | undef
 /**
  * Base markers for countries in the war. Enemy bases show only when your side knows of them: real
  * bases are public, but a base built during the war or a group at sea must be found first, and then
- * shows where it was seen. What is inside shows once a sensor has looked.
+ * shows where it was seen. What is inside shows once a sensor has looked. With `neutrals` (free play, to
+ * pick sides from) the bases of countries on no side show too, in grey, with their main equipment.
  */
-export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string | null, intel?: Readonly<Record<string, Contact>>, specUnit: string | null = null): BaseMarker[] {
+export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string | null, intel?: Readonly<Record<string, Contact>>, specUnit: string | null = null, closed: ReadonlySet<string> = new Set(), neutrals = false): BaseMarker[] {
   const seen = visibleSides(setup);
   const out: BaseMarker[] = [];
   const occupied = occupiedBases(d);
   for (const b of Object.values(d.bases)) {
     const side = baseSide(d, setup, b);
-    if (!side) continue;
-    const known = seen.has(side);
+    if (!side && !neutrals) continue;
+    const known = !side || seen.has(side);
     // A group of your own whose last ship has left is gone. (An enemy one still shows where it was seen.)
     if (known && b.atSea && !occupied.has(b.id)) continue;
     const used = roomUsed(d, b.id);
     const contact = known ? undefined : intel?.[`base:${b.id}`];
     if (!known && (b.built || b.atSea) && !contact) continue;
-    // An enemy group of ships at sea that your strikes left with no ship is gone from the map.
-    if (contact && contact.destroyedS !== null) continue;
+    // An enemy group at sea is gone from the map when your strikes left it with no ship, or when it is back in port or lost from sight.
+    if (contact && (contact.destroyedS !== null || (b.atSea && contact.goneS !== null))) continue;
     const owner = d.countries[b.country]!;
     const pos = contact && (b.built || b.atSea) ? contact : b.move ? alongRoute(b.move.route, progress(b.move, d.timeS)).at : b;
     const seenAircraft = contact?.contents?.reduce((n, c) => n + (isAircraft(c.equipment) ? c.count : 0), 0) ?? 0;
     const badge = !known ? (contact?.contents ? (seenAircraft ? `${seenAircraft}?` : "seen") : "") : b.atSea ? (b.capacity.aircraft || used.aircraft ? `${used.aircraft} ac` : "") : used.aircraft ? `${used.aircraft}` : "";
     out.push({
       id: b.id,
-      name: `${b.name} (${owner.name})`,
+      name: `${b.atSea ? seenShipsName(b.name, contact) : b.name} (${owner.name})${closed.has(b.id) ? known ? ": closed, being repaired" : ": probably closed, being repaired" : ""}`,
       lat: pos.lat,
       lon: pos.lon,
       icon: b.atSea ? "⛴" : ICON[b.kind],
       cls: [
-        `side-${side.toLowerCase()}`,
+        side ? `side-${side.toLowerCase()}` : "neutral",
         isControlled(setup, owner.mapId) ? "yours" : "",
         b.id === selectedId ? "selected" : "",
         b.readyAtS > d.timeS ? "building" : "",
         b.atSea ? "sea" : "",
+        closed.has(b.id) ? "closed" : "",
       ].join(" "),
       badge,
       ...(known ? mainIcon(d, b) : {}),
-      ...(known && b.atSea ? formation(d, b, specUnit) : {}),
+      ...(known && side && b.atSea ? formation(d, b, specUnit) : {}),
       ...(!known && b.atSea ? seenShipIcon(contact) : {}),
-      priority: (b.id === selectedId ? 1e6 : 0) + (b.atSea ? 5000 : 0) + (b.kind === "air" ? 1000 : 0) + used.aircraft + used.ships * 10 + used.airDefence,
+      priority: (b.id === selectedId ? 1e6 : 0) - (side ? 0 : 1e5) + (b.atSea ? 5000 : 0) + (b.kind === "air" ? 1000 : 0) + used.aircraft + used.ships * 10 + used.airDefence,
     });
   }
   return out;

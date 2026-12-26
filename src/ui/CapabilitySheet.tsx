@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import {
-  EQUIPMENT_BY_ID, FORCES, FORCES_BY_MAP_ID, GROUP_TITLES, groupOf, sheetTotals, sideOf,
+  COUNTRY_BY_ID, EQUIPMENT_BY_ID, ISO3_TO_NUMERIC, forceOf, forceOnMap, regionOf, GROUP_TITLES, groupOf, networkLines, postName, playbookLines, sheetTotals, sideOf,
   type CountryForces, type SheetGroup, type Sourced, type Total,
 } from "../data";
 import { useUi } from "./store";
@@ -34,7 +34,8 @@ function Tile({ label, t }: { label: string; t: Total }) {
 }
 
 function Sheet({ c }: { c: CountryForces }) {
-  const { flyToPoint, setup } = useUi();
+  const { flyToPoint, setup, world } = useUi();
+  const region = regionOf(world);
   const t = sheetTotals(c);
   const baseName = new Map(c.bases.map((b) => [b.id, b]));
   const side = sideOf(setup, c.mapId);
@@ -114,11 +115,35 @@ function Sheet({ c }: { c: CountryForces }) {
           <ul>{c.strengths.map((s) => <li key={s}>{s}</li>)}</ul>
           <h2>Weaknesses</h2>
           <ul>{c.weaknesses.map((s) => <li key={s}>{s}</li>)}</ul>
+          <h2>Network</h2>
+          <p className="stay"><b>{c.network.joins ?? "No network"}.</b> {c.network.how}{c.network.estimate ? " (Our judgement.)" : ""} <a href={c.network.source} target="_blank" rel="noreferrer">Source</a></p>
+          {c.network.post && <p className="stay"><b>Command post: {postName(c.network.post.base, region.forces)}.</b> {c.network.post.what}{c.network.post.estimate ? " (Our judgement.)" : ""} <a href={c.network.post.source} target="_blank" rel="noreferrer">Source</a></p>}
+          <p className="hint">In the game:</p>
+          {c.lowFlight && <p className="stay"><b>Jets fly low.</b> {c.lowFlight.how} <a href={c.lowFlight.source} target="_blank" rel="noreferrer">Source</a></p>}
+          <ul className="playbook">{networkLines(c, region.forces).map((s) => <li key={s}>{s}</li>)}</ul>
           <h2>How the computer plays it</h2>
           <ul>{c.doctrine.map((s) => <li key={s}>{s}</li>)}</ul>
+          <p className="hint">In the game the computer does this with it (game settings, not measured facts):</p>
+          <ul className="playbook">{playbookLines(c.playbook, (iso) => forceOf(world, iso)?.name ?? iso).map((s) => <li key={s}>{s}</li>)}</ul>
+          <h2>What comes in</h2>
+          {(c.supply ?? []).length === 0 ? <p className="hint">Nothing new reaches it during a war of a few days.</p> : (
+            <table className="stocks supply">
+              <caption>New missiles, drones and interceptors a day. During a war they arrive every morning.</caption>
+              <tbody>
+                {c.supply!.map((s) => (
+                  <tr key={s.equipment}>
+                    <td className="n">{s.perDay.value < 0.8 && !s.perDay.range ? <>1 in <Num s={{ ...s.perDay, value: Math.round(2 / s.perDay.value) / 2 }} /> days</> : <Num s={s.perDay} />}</td>
+                    <td title={EQUIPMENT_BY_ID.get(s.equipment)?.summary}>{EQUIPMENT_BY_ID.get(s.equipment)?.name}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <h2>How long it stays in the war</h2>
+          <p className="stay"><b>{c.politics.stays ? "It never leaves." : `Support for the war at the start: ${c.politics.support} of 100. Hits on its soil lower it, and at 0 it leaves.`}</b> {c.politics.why}</p>
           {c.sinceThen.length > 0 && (
             <>
-              <h2>The war so far</h2>
+              <h2>{region.sinceHeading}</h2>
               <ul className="since">{c.sinceThen.map((s) => <li key={s}>{s}</li>)}</ul>
             </>
           )}
@@ -128,7 +153,7 @@ function Sheet({ c }: { c: CountryForces }) {
               <li key={b.id}>
                 <button className="link" onClick={() => flyToPoint(b.lat, b.lon, 0.004)} title={`${b.lat.toFixed(3)}, ${b.lon.toFixed(3)}${b.note ? `\n${b.note}` : ""}`}>
                   <span className={`kind k-${b.kind}`}>{b.kind}</span>
-                  <span>{b.name}{b.host ? ` (in ${b.host})` : ""}</span>
+                  <span>{b.name}{b.host ? ` (in ${b.occupied ? "occupied " : ""}${COUNTRY_BY_ID.get(ISO3_TO_NUMERIC[b.host] ?? "")?.name ?? b.host})` : ""}</span>
                 </button>
               </li>
             ))}
@@ -148,19 +173,19 @@ function Sheet({ c }: { c: CountryForces }) {
 
 /** Full-size capability sheets over the map, one tab per country. */
 export function CapabilitySheets() {
-  const { sheetId, openSheet } = useUi();
+  const { sheetId, openSheet, world } = useUi();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") openSheet(null); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [openSheet]);
-  const c = sheetId ? FORCES_BY_MAP_ID.get(sheetId) : undefined;
+  const c = sheetId ? forceOnMap(world, sheetId) : undefined;
   if (!c) return null;
   return (
     <div className="sheets" role="dialog" aria-label="Capability sheets">
       <nav className="sheet-tabs">
         <div className="sheet-tabs-title">Capability sheets</div>
-        {FORCES.map((f) => (
+        {regionOf(world).forces.map((f) => (
           <button key={f.mapId} className={f.mapId === c.mapId ? "on" : ""} onClick={() => openSheet(f.mapId)}>
             <span>{f.name}</span>
             <span className={`tick ${f.approved ? "ok" : ""}`} title={f.approved ? "Approved" : "Waiting for approval"}>{f.approved ? "✓" : "•"}</span>

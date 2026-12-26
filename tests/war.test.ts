@@ -11,7 +11,7 @@ const H = 3600;
 
 /** A simple player: drones over the missile bases every 6 hours, strikes on fresh finds, a missile base every 12 hours. */
 function play(seed: number, hours: number, stepH = 3): { w: World; orders: Order[]; start: World } {
-  const start: World = { ...createGame(seed, FORCES), ai: ["B"] };
+  const start: World = { ...createGame(seed, FORCES), ai: ["IRN", "IRQ", "LBN", "YEM"] };
   let w = start;
   const orders: Order[] = [];
   const give = (o: Order) => { const r = applyOrder(w, o, sides); if (r.ok) { w = r.value; orders.push(o); } };

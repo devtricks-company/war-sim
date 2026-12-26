@@ -5,15 +5,22 @@
  * deterministic (same seed, same orders, same result), a war can be replayed exactly from its seed
  * and its orders: for the truth replay after the war and for sharing a war as a link.
  */
+import { regionOf } from "../data";
 import { orderBuildBase, type LatLon, type Outcome, type Side, type SideOf } from "./deployment";
 import {
   orderFlight, orderLaunch, orderRetarget, orderSail, orderShipSail, orderUnitMove, step,
   type FlightOrder, type LaunchOrder, type RetargetOrder, type World,
 } from "./missions";
 import { requestPhoto } from "./recon";
+import { leaveWatch, orderChecks, orderUnwatch, orderWatch, type WatchOrder } from "./isr";
 import { orderPackage, type Package } from "./strike";
 import { orderCargo, type CargoOrder } from "./cargo";
 import { orderCancel, type CancelOrder } from "./cancel";
+import { orderFireMode, orderHide, type FireModeOrder, type HideOrder } from "./cover";
+import { orderControl, type ControlOrder } from "./opponent";
+import { orderRepair, type RepairOrder } from "./repair";
+import { sidesNow } from "./politics";
+import { orderRaid, orderRaidHome, type RaidHomeOrder, type RaidOrder } from "./boats";
 
 export type Order =
   | { t: number; kind: "flight"; o: FlightOrder }
@@ -26,14 +33,27 @@ export type Order =
   | { t: number; kind: "sailShip"; unit: string; to: LatLon }
   | { t: number; kind: "build"; country: string; at: LatLon }
   | { t: number; kind: "cargo"; o: CargoOrder }
-  | { t: number; kind: "cancel"; o: CancelOrder };
+  | { t: number; kind: "cancel"; o: CancelOrder }
+  | { t: number; kind: "hide"; o: HideOrder }
+  | { t: number; kind: "fire"; o: FireModeOrder }
+  | { t: number; kind: "control"; o: ControlOrder }
+  | { t: number; kind: "repair"; o: RepairOrder }
+  | { t: number; kind: "watch"; side: Side; o: WatchOrder }
+  | { t: number; kind: "unwatch"; id: string }
+  | { t: number; kind: "checks"; side: Side; on: boolean }
+  | { t: number; kind: "raid"; side: Side; o: RaidOrder }
+  | { t: number; kind: "raidHome"; side: Side; o: RaidHomeOrder };
 
 /** Carries out one order on a world at its current time. */
-export function applyOrder(w: World, o: Order, sideOf: SideOf): Outcome<World> {
+export function applyOrder(w: World, o: Order, sidesAtStart: SideOf): Outcome<World> {
+  const sideOf = sidesNow(w, sidesAtStart);
   switch (o.kind) {
     case "flight": return orderFlight(w, o.o, sideOf);
     case "launch": return orderLaunch(w, o.o, sideOf);
-    case "retarget": return orderRetarget(w, o.o);
+    case "retarget": {
+      const r = orderRetarget(w, o.o);
+      return r.ok ? { ...r, value: leaveWatch(r.value, o.o.mission) } : r;
+    }
     case "photo": return requestPhoto(w, o.unit, o.point, sideOf);
     case "package": return orderPackage(w, o.side, o.pkg, sideOf);
     case "move": return orderUnitMove(w, o.unit, o.base, sideOf, o.count, o.overRoom ?? false);
@@ -41,8 +61,17 @@ export function applyOrder(w: World, o: Order, sideOf: SideOf): Outcome<World> {
     case "sailShip": return orderShipSail(w, o.unit, o.to, sideOf);
     case "cargo": return orderCargo(w, o.o, sideOf);
     case "cancel": return orderCancel(w, o.o);
+    case "hide": return orderHide(w, o.o, sideOf);
+    case "fire": return orderFireMode(w, o.o);
+    case "control": return orderControl(w, o.o, sideOf);
+    case "repair": return orderRepair(w, o.o);
+    case "watch": return orderWatch(w, o.side, o.o, sideOf);
+    case "unwatch": return orderUnwatch(w, o.id);
+    case "checks": return orderChecks(w, o.side, o.on);
+    case "raid": return orderRaid(w, o.side, o.o, sideOf);
+    case "raidHome": return orderRaidHome(w, o.side, o.o);
     case "build": {
-      const r = orderBuildBase({ ...w.deployment, timeS: w.timeS }, o.country, o.at, sideOf);
+      const r = orderBuildBase({ ...w.deployment, timeS: w.timeS }, o.country, o.at, sideOf, regionOf(w).held);
       return r.ok ? { ok: true, why: r.why, value: { ...w, deployment: r.value } } : r;
     }
   }

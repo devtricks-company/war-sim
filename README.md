@@ -18,7 +18,7 @@ npm run dev      # starts the game, open the address it prints (usually http://l
   **3 Results** (with how many targets you found and how many enemy weapons are incoming), then
   **Country forces** (the capability sheets). On the right: the game clock, **▶ Play**, the speed
   and **Skip ahead**. ☰ shows or hides the left panel, ⓘ the right one.
-- **Left panel**: in a war, "What to do next", your goals and the two sides; in free play, the war setup.
+- **Left panel**: in a war, "What to do next", your goals, supplies and repairs, your standing orders and the two sides; in free play, the war setup.
 - **Right panel**: whatever you clicked on the map (a base, ship, aircraft or country) and the
   planners. It only shows the parts that are in use.
 - **Map tools** at the top right of the map: Distance, Range ring, Build base, Clear marks, Map or
@@ -76,6 +76,143 @@ Exact versions, no `^`, so every install is the same. `package-lock.json` pins t
 - In the game: **Country forces** in the top bar (the capability sheets), or click a country and choose **Open capability sheet**. Hover a number to see its source; "est." marks our own estimate.
 - `approved` in each country file holds the date Jay approved its sheet, or `null` while waiting.
 
+## Regions: a war anywhere (step 12)
+
+A region is data: `src/data/regions/<name>.ts`, one line in `src/data/regions/index.ts`. The start screen
+asks "Where is the war?" and lists every region there. A region file holds:
+
+| Field | What it is |
+|---|---|
+| `forces` | The country files that fight there. Another region can use another version of a country: `inPlay(USA, ["kadena"], { network, politics, ... })` keeps some bases with their units and replaces whole fields |
+| `campaigns` | Its wars: sides, goals, length, briefing. `attacker` says which side must reach the goals |
+| `view` | Where the map opens |
+| `clouds`, `daylight` | How often the sky is cloudy by latitude, and sunrise and sunset in local sun time |
+| `dated`, `sinceHeading` | What the numbers describe, for the equipment drawer and the capability sheets |
+
+A world remembers its region (`World.region`), and the engine reads country files, clouds and daylight from
+it (`forceOf(w, iso)`, `regionOf(w)`). A war loads only the countries of its region. The Gulf war gives
+exactly the same results as before step 12: three wars of 48 hours were compared number by number.
+
+`tests/regions.test.ts` checks every region: equipment and bases exist, bases stand in the right country,
+ports reach each other by sea, command posts are there, goals can be reached, and the computer can play
+both sides. Satellite pictures: one line per region in `scripts/fetch-imagery.ts`; the game loads only the
+pictures near the middle of the map.
+
+### India and Pakistan (step 12)
+
+Data only: `src/data/regions/south-asia.ts` (two wars), `countries/ind.ts`, `countries/pak.ts`,
+`equipment/south-asia.ts` (57 types), loads in `equipment/loadouts.ts`, and lane points along the coast from Makran to
+Karwar in `sealanes.ts`. The engine needed one rule for it: a country that answers can also answer with
+air strikes, once its side has been struck (`opponent-air.ts`).
+
+- **Dated 20 December 2026.** Squadrons, bases and ships come from the pages listed on both capability
+  sheets. How many batteries and launchers stand at which place, and almost all stocks, are estimates and marked so.
+  India's units in the south and east are in the file too: they can be brought forward.
+- **Left out on purpose:** nuclear weapons and every missile known to carry them (Agni, Prithvi,
+  Shaheen, Ghauri, Babur, Ra'ad and others; a test checks this), and ground war. Cities are never a target.
+- **Not modelled:** fighters shooting at each other, submarines, Pakistan's jamming aircraft, Afghanistan's border,
+  China. The aircraft goal counts drones too, and most losses are drones and fighters shot down by air defence.
+- **The TB2 has no fuel tanks** in the game although it can stay up long enough: its radio link sets its reach.
+- **Kashmir** is drawn as Natural Earth has it, by who holds which part. The game takes no side.
+- **Goals:** 3 days: 50 of 166 launchers, 4 air bases badly hit, at most 5 own bases and 50 aircraft.
+  7 days: 65 launchers, 9 air bases, at most 11 own bases and 80 aircraft.
+- **Balance, computer against computer:** India wins 7 of 16 three-day wars (seeds 1 to 16) and 6 of 12 seven-day wars
+  (seeds 1 to 12). Lost wars end through each of the three ways: aircraft, own bases, time. Nobody has played it by
+  hand to the end yet. A script that plays India and leaves out every strike with a flight at more than 20% risk wins 4 of 8
+  short wars; the same script taking every strike the game suggests wins none: it loses too many aircraft.
+
+### The Taiwan Strait (step 12)
+
+Data only: `src/data/regions/taiwan.ts` (two wars, and the US forces that fight here), `countries/chn.ts`,
+`twn.ts`, `jpn.ts`, `phl.ts`, `aus.ts`, `equipment/taiwan.ts` (84 types), loads in `equipment/loadouts.ts`,
+lane points around Taiwan, China's coast, Japan and Luzon in `sealanes.ts`, and a satellite picture of East Asia.
+The engine needed two small rules for it, both the same for every country and without effect on the Gulf war:
+a missile type can say that only its own launcher fires it (`ownLauncher`), and a goal for naval bases counts
+ports on land, not ships hit at sea (`campaign.ts`).
+
+- **A made-up war with today's forces, dated 20 December 2026.** There is no war there. China starts it: it gathers a
+  landing fleet in its ports and fires at Taiwan and Okinawa. The coalition (US, Taiwan, Japan, the Philippines,
+  Australia) has to hit the ports and find the launchers. Bases, squadrons and ships come from the pages listed on
+  each capability sheet. China publishes very little: how many missiles, launchers and aircraft stand at which place, and
+  almost all stocks, are estimates and marked so.
+- **Left out on purpose:** nuclear weapons (the part of the DF-26 force that carries them is not counted, and a test
+  checks the names), attacks on cities, and the landing itself: troops crossing the strait are for step 14.
+- **Not modelled:** submarines and mines, fighters shooting at each other, a blockade, attacks on satellites and
+  computer networks. South Korea is neutral. US carriers are where they are today: none in Asia is ready to sail.
+- **Simplified:** all Japanese Type 12 launchers get the longer range of the Type 25; the network of all partners hangs
+  on one command post for each side (Yokota, Nanjing, Hengshan for Taiwan), which is a game rule.
+- **Japan and the Philippines can leave** when their soil is hit often, and their bases go with them.
+- **Goals:** 3 days: 4 naval bases badly hit and 20 of 370 launchers, at most 8 own bases (13 against a person) and
+  40 aircraft. 7 days: 6 naval bases, 38 launchers, at most 14 own bases (20), 80 aircraft and 1 partner.
+- **Balance, computer against computer, seeds 1 to 16:** the coalition wins 9 of 16 three-day wars and 7 of 16
+  seven-day wars. Lost wars end through too many own bases hit or through time. Nobody has played it by hand to the end yet.
+
+### The Baltic (step 12)
+
+Data only: `src/data/regions/baltic.ts` (two wars), `countries/usa-europe.ts` (the US forces in Europe), `pol.ts`,
+`deu.ts`, `swe.ts`, `fin.ts`, `dnk.ts`, `est.ts`, `lva.ts`, `ltu.ts`, `rus.ts`, `blr.ts`, `equipment/baltic.ts` (59 types),
+loads in `equipment/loadouts.ts`, lane points from Portugal through the Great Belt to Kronstadt in `sealanes.ts`, and a
+satellite picture. The Italian and Belgian fighters at Šiauliai are units of Lithuania, where they stand.
+
+- **A made-up war with today's forces, dated 20 December 2026.** No such war is being fought, and the game leaves open who
+  began it. NATO has to find the missile and drone launchers around Kaliningrad, Luga, Smolensk, Oryol and Osipovichi
+  and hit the bases they fire from. Russia keeps only the part of its forces that faces the Baltic; what fights in Ukraine is left out.
+  Stocks, launchers per place and serviceable aircraft are mostly estimates and marked so.
+- **Winter:** cloud 70 to 80% of the time, daylight from 8:45 to 15:15 (local sun time). Radar finds more than cameras.
+- **Left out on purpose:** nuclear weapons on both sides (a test checks the names), attacks on cities, ground war.
+- **Not modelled:** submarines and mines, fighters shooting at each other, cutting undersea cables, France and
+  Britain's own forces (the US aircraft at Lakenheath are in), Norway.
+- **Two networks:** NATO's hangs on the air operations centre at Uedem, Russia's and Belarus's on the command post at Pushkin.
+  A country whose link is cut keeps its own. That is a game rule.
+- **Goals:** 3 days: 4 of 93 launchers and 4 of 6 missile bases, at most 8 own bases badly hit (16 against a person)
+  and 45 aircraft. 7 days: 7 launchers, 5 missile bases, at most 16 own bases (26), 100 aircraft and 1 partner.
+- **Balance, seeds 1 to 16, computer against computer:** NATO wins 7 three-day wars and 10 seven-day wars. A simple
+  scripted player wins 3 of 10 three-day wars; most of the others end through too many aircraft lost. Nobody has played it
+  by hand to the end yet.
+- **Shared changes, the same for every region:** a playbook can have `air.supportRisk` (below), and the map now knows
+  the right country between 65 and 69 degrees north (before, Lapland and open sea there read as Russia).
+- **Crimea** is drawn as part of Ukraine, as the UN General Assembly does (resolution 68/262). Natural Earth draws who
+  holds a place and gives it to Russia (`withCrimeaInUkraine` in `src/data/world.ts`).
+
+### Russia and Ukraine (step 12)
+
+`src/data/regions/ukraine.ts` (two wars and the front line), `countries/ukr.ts`, `countries/rus-ukraine.ts` (Russia as it
+fights there; `rus.ts` stays the part that faces the Baltic), `equipment/ukraine.ts` (22 types), loads in
+`equipment/loadouts.ts`, and lane points in the Black Sea in `sealanes.ts`.
+
+- **The only war in the game that is really being fought**, dated 20 December 2026 and read on 26 December. It starts as
+  the first holiday truce ends. Every briefing says that Russia began it by invading Ukraine on 24 February 2022, that the game
+  shows only its long-range part, and that it is no prediction.
+- **Ukraine is the attacker in the game** (side A): it has to find launchers and hit air bases. Russia strikes too, from the
+  first hour. That is about goals, not about who began the war.
+- **The map:** Ukraine is drawn as it is in law, with Crimea (UN General Assembly, resolution 68/262). The part that Russia
+  holds is shaded, with the front line dashed. We drew the line from the towns in the daily reports of the Institute for the Study
+  of War: exact to 10 or 20 km at best, and it does not move.
+- **Left out on purpose:** nuclear weapons (a test checks the names), the ground war, and what both sides do to things that
+  are not military: homes and power plants in Ukraine, oil refineries and factories in Russia.
+- **Not modelled:** submarines, sea drones, short-range drones and glide bombs at the front, fighters shooting at each other,
+  Oreshnik and Zircon missiles, Russia's coastal missiles, partisans.
+- **Secret things are game positions.** Air bases are where everybody knows they are. Batteries, launch areas and where
+  Ukraine's F-16s and Patriots stand are chosen by us, and nearly all stocks are estimates, marked so on the sheets.
+- **Goals:** 3 days: 16 of 215 launchers and 5 air bases badly hit, at most 8 own bases (14 against a person) and 40
+  aircraft, drones included. 7 days: 20 launchers, 8 air bases, at most 14 own bases (20) and 65 aircraft.
+- **Balance, seeds 1 to 16, computer against computer:** Ukraine wins 9 three-day wars and 9 seven-day wars. A simple
+  scripted player wins 7 of 12 three-day wars. Nobody has played it by hand to the end yet.
+- **How it compares with the real war** (seeds 1 to 4): Ukraine stops about 70% of the Geran-2, two in three jet
+  Gerans, three in four cruise missiles and one in five ballistic missiles. Reported for October 2026: 89% of the propeller drones and 66% of the jets.
+
+What it added to the engine. Each is data that a file can switch on, and the other wars give the same results as before:
+
+- **Held land** (`held` in a region file, `src/data/held.ts`): who holds which part of a country behind a front line. The
+  map shades it; only the holder can build a base there; hidden launchers and batteries stay on their own side. Bases on it are
+  `occupied` in the country file, and their owner's trucks drive there from home.
+- **Jets that fly low** (`lowFlight` in a country file, `hiddenAs` in `src/sim/highflight.ts`): where long-range air defence
+  covers everything, fighters and strike aircraft stay under the radar. Ground batteries see them from 40 km, as they see
+  cruise missiles. What that costs (fuel, reach of their missiles) is left out, and so is a radar plane guiding the battery.
+- **Small drones** (`small` in the catalogue): air defence reaches a Raybird or an Orlan-10 no farther off than an attack drone.
+- **Drones with their own crews** (`ownLauncher`, until now only for missiles): FP-1 crews launch
+  FP-1s and no other kind from the country's stock.
+
 ## Bases and deployment
 
 - Countries in the war show their bases on the map (✈ air base, ⚓ port, M missiles, D air defence, ⛴ group at sea). The number is how many aircraft are there. Enemy bases show, but not what is in them.
@@ -116,16 +253,294 @@ base, hide within 40 to 60 km of it and move every 8 to 12 hours, so what you sa
 - **Satellites** (Photo button): a photo on the next pass that can see the point. Optical satellites
   are blind at night and under cloud (the clouds on the map are the game's weather). Radar satellites
   see through both. A photo covers 10 to 30 km.
-- **Aircraft**: RC-135 hears air defence radars 400 km away and fixes them to about 5 km. U-2 sees
-  160 km wide. AWACS and E-2D show enemy aircraft, drones and cruise missiles around them.
+- **Aircraft**: RC-135 hears air defence radars 400 km away and fixes them to about 5 km. The U-2 sees
+  180 km around it by radar and hears radars 280 km away (see "The U-2 Dragon Lady"). AWACS and E-2D show enemy aircraft, drones and cruise missiles around them.
 - **Drones**: watch a point for hours and see launchers move, but fly slowly and can be shot down.
 - Enemy air defence shoots at reconnaissance flights in its reach; every loss says why, with the numbers.
-- **1 Find targets** in the top bar opens the list of what you found, how sure you are, how old it is, and the log.
+- **1 Find targets** in the top bar opens the three parts of finding targets (see the next section): what you know, the areas you keep in sight, and looking once.
 - **Click enemy equipment** (found launchers and air defence, enemy missiles and aircraft on your radars, or
   the icons of what was seen at an enemy base) to open its photo, specifications and what your side knows
   about it in the drawer on the left. A "?" is not identified yet: its type shows once a sensor has seen it.
 
 Chances and times are in `RECON_RULES`; cloud by latitude is in `src/data/weather.ts`.
+
+## Intelligence, surveillance and reconnaissance (engine 0.29.0)
+
+`src/sim/recon.ts` says what one sensor sees at one moment. `src/sim/isr.ts` is what a side does with
+all its sensors together. **1 Find targets** has one tab for each part (`src/ui/Isr.tsx`, `Recon.tsx`).
+
+**Surveillance: keep an area in sight.**
+- Press **Watch** next to an area, **Watch this area** in the panel of an enemy base, or **Watch
+  another place** and click the map. A watch covers 45 km around its middle, up to 8 watches at once.
+- One drone or spy plane is over the area at a time. The next one is sent by itself, so that it
+  arrives 10 minutes before the last one leaves. The staff picks the aircraft that sees most of the
+  area, stays longest and is there soonest. Satellites photograph the area on every pass.
+- Watch flights stay as far back as their sensors allow. They go round air defence the side knows of
+  and round places where an aircraft was shot down in the last 24 hours (`FlightOrder.via`, a turning
+  point). If the chance of a loss is still above 40%, nobody goes and the watch says why. After two
+  losses in 12 hours it waits 6 hours.
+- **Moving launchers are followed.** A launcher group that drives to a new place while an aircraft
+  has it in sight stays on the map: 85% of the time with a radar that sees moving vehicles (MQ-9A,
+  RQ-4B, U-2S), 60% with cameras alone, less through cloud. Such a radar also notices vehicles it did
+  not know of, only as "suspected" and within 2 km.
+- **Colour the map by what we have seen** paints what your sensors saw now, in the last 2 hours and
+  in the last 8 hours. The rest is where you know nothing.
+
+**Reconnaissance: look once.** Satellite photos and single flights, as before. New: **Look closer** on
+anything you found plans a flight of the aircraft that can be there soonest.
+
+**Intelligence: what it all means.**
+- **Launches seen from space.** The US missile-warning satellites (SBIRS) see the heat of every
+  ballistic missile launch. The launchers that fired appear at once, within 5 km (estimate). Drones
+  and cruise missiles are too cool to be seen. Launchers that hide move on about 30 minutes after
+  they fire, so the map trusts such a find for half an hour and then only 40%.
+- **Launchers to check now** lists rough finds of the last 30 minutes: launches seen from space, radio
+  traffic heard by a Growler, vehicles seen driving. A flight on watch within reach leaves to look by
+  itself (at most 45 minutes away), and another aircraft takes over its watch. An aircraft that knows
+  where to look finds a hidden group twice as fast.
+- **What your strikes did.** After a strike on a base, the next satellite that can see it takes a
+  photo of the damage (this can be turned off). Until then you have only your crews' reports. The
+  photo shows how much was hit and what is being repaired, not what the enemy repairs first.
+- **How we know** on each find shows every step: heard, seen from space, seen driving, seen clearly.
+- Enemy drones and spy planes your radars see are listed with the base they watch.
+
+The same rules hold for both sides. The computer's scouts check tips and its satellites check strikes,
+but standing watches are only for countries a person commands. Iran has no missile-warning satellites.
+
+New satellites in the catalogue: Topaz radar satellites and SBIRS (USA), and TEE-01B, a Chinese-built
+camera satellite that Iran's Revolutionary Guards bought in orbit (reported on 15 April 2026; whether
+they can still use it is not published, so it is an estimate). Sources are in `src/data/equipment/space.ts`.
+
+**Balance.** Measured over 48 test wars of 3 days. With these rules and the old goal of 65 launchers
+the attacker won too often: 35 wars with the scripted player (26 before) and 41 computer against
+computer (30 before). The goal is now 75 launchers, and the results are back where they were: 26 and
+31. The 7-day war did not change (computer against computer 9 of 16, before and after), so its goals stay.
+
+## The U-2 Dragon Lady (engine 0.30.0)
+
+Jay asked for it on 25 Dec 2026, with a description of how the real aircraft flies, sees and lands. The
+figures are in the catalogue with their sources (`highFlight`, `swapSensors`, `listening` and `relay` of
+`u-2s` in `src/data/equipment/aircraft.ts`); the rules are in `src/sim/highflight.ts`, and how much each
+thing matters is a game value in `HIGH_RULES`.
+
+**Flying at the edge of space.**
+- It climbs to 15 km in 20 minutes and to 21.3 km (70,000 ft) in an hour (the hour is an estimate). Its
+  sensors, receivers and radio relay work from 15 km up.
+- Air defence whose ceiling is lower cannot fire at it: Tor-M1 (10 km) and Hawk. S-300, Bavar-373 and
+  3rd Khordad can. Up there only a few knots lie between too slow and too fast ("coffin corner"), so it
+  cannot dodge: their shots hit 1.25 times as often.
+- One pilot in a pressure suit: an hour of pure oxygen before take-off, at most 12 hours in the air, and
+  13 to 72 hours of rest after a flight (AFMAN 11-2U-2V3). With 3 pilots for each aircraft (estimate) a
+  unit that flies day and night runs out of rested pilots. The planner says how many are left.
+
+**Sensors: one for each flight.** The planner has a choice of three. It takes the camera when the sky
+over the point stays clear, else the radar; the player can take another.
+
+| Sensor | Sees | Works | In the game |
+| --- | --- | --- | --- |
+| ASARS-2 radar | 180 km | always | follows launchers that drive |
+| SYERS-2 camera | 120 km | day and night, clear sky | finds hidden groups 1.5 times as often |
+| Optical Bar Camera (film) | 59 km (estimate) | by day, clear sky | 2.4 times as often, and sees every dummy, but only 12 hours after landing; lost with the aircraft |
+
+- Its signals receivers fly along with each of them: they hear enemy radars, and sometimes launcher
+  crews' radios, within 280 km.
+- What film shows counts from the time of the picture. It does not overwrite anything newer.
+
+**Data link in the sky.** With a U-2 within 350 km of the target, strike aircraft (over MADL for the
+F-35, IFDL for the F-22, Link 16 for the others) and Tomahawks are sent the new place of a launcher group
+that moved up to 80 km, instead of 40 km. Countries of its network keep sharing when their command post
+is hit. "Why?" names the link and the U-2. The bridge between F-22 and F-35 was shown in tests in 2021
+(Project Hydra); the game treats it as ready for use.
+
+**Take-off and landing.** About 3 in 100 landings are hard ones: twice as many after 9 hours in the air
+or in bad weather, five times on a damaged runway. The aircraft then needs 24 hours of repair. After
+every flight it stands an hour longer than other aircraft. Only Al Dhafra, Akrotiri and Osan have its
+ground team, chase car and special fuel; at another base it can fly 12 hours after it arrives.
+
+**On the screen** (`src/ui/HighFlight.tsx`). Its drawer has four sections: flying, sensors, data link,
+take-off and landing. For a flight it says what it is doing now, step by step (oxygen, take-off with the
+pogos dropping, climb, coffin corner, descent, landing with the chase car), its height, its sensor, when
+the film can be seen, and how it landed. Two rings go with it on the map: its sensor and its receivers.
+
+**Watches.** The pilot's 12 hours cut a U-2 watch over western Iran from 12 to about 9 hours. When the
+staff picks an aircraft for a watch, one that also listens counts 1.25 times, and one that is less
+likely to be shot down counts more.
+
+**Different from the description Jay gave.** The cockpit was changed on all aircraft by 2013: it is now
+kept at 4.6 km (15,000 ft) instead of 9 km. Beale flew its last film mission on 24 Jun 2022; the camera is
+still listed for detachments abroad, so it stays in the game.
+
+**Balance.** Unchanged over 48 test wars of 3 days: the scripted player wins 26 (26 before), computer
+against computer 30 (31 before). The 7-day war: computer against
+computer 10 of 16 (9 before).
+
+## The MQ-4C Triton (engine 0.31.0)
+
+Jay asked for it on 25 Dec 2026, with a description of the drone. The figures are in the catalogue with
+their sources (`seaPatrol` and `listening` of `mq-4c` in `src/data/equipment/drones.ts`); the rules are in
+`src/sim/seapatrol.ts`, and how much each thing matters is a game value in `SEA_RULES`. Any drone with
+these fields gets the same rules.
+
+**Searching the sea from high up.**
+- It works at 16 km. Tor (10 km) cannot reach it there. Hawk, S-300, Bavar-373 and 3rd Khordad can.
+- Every five minutes its AN/ZPY-3 radar looks for enemy ships at sea out to 500 km all around it, by day and
+  night and through cloud (chance 50% each time). Ships it finds stay on the map and move with the real
+  ones. They send no AIS signal, so they stand out from merchant ships, which the game does not have.
+- Within 200 km (estimate) the radar draws a picture of the ship (ISAR) that tells what it is. Its receivers
+  can tell it too, from the ship's own radars, within 300 km (estimate). Until then the map says only
+  "Ships without an AIS signal": no name, no contents.
+- Tomahawks and strike aircraft on their way to ships that are tracked are sent the new place.
+- Over land it hears radars like the U-2, and its radar sees what is within 100 km (estimate).
+
+**Going down for a close look.** "Go down to look" in the planner, or when giving a new target.
+- It comes down to 3 km (estimate) over the point, below the clouds; de-icing and a stronger body are what
+  allow that. Its MTS-B camera finds hidden groups within 30 km 1.8 times as often, and tells dummies 95
+  times in 100.
+- Its laser measures the place of a launcher group within 15 km while it drives, so bombs still find it.
+- The price: every kind of air defence reaches it, the horizon for ships is only about 245 km away, and it
+  burns 1.5 times the fuel.
+
+**Long flights.** 27 hours in the air, up to 24 of them over one place (other aircraft: 12). The crew of
+five sits in a ground station and changes shifts. It flies round enemy countries by itself, with a turn
+over a base of its own side (`wayRound`): on the way out, to a new target and on the way home (`turnLeg`).
+
+**Where they are.** Sigonella in Sicily (2, estimate), Mayport in Florida (6, estimate) and Guam (2,
+estimate). From Sigonella it can stay about 10 hours over the Gulf of Oman; moved to Al Dhafra, all day.
+
+**Watches at sea.** "1 Find targets", Surveillance, suggests a watch off the nearest enemy naval base, and
+"Watch another place" works on water. Only such drones, and since engine 0.33.0 the P-8A (next section), keep a
+watch at sea; over land the other aircraft do. A computer that has them keeps one out there too, so ships a player
+sails for the other side can be found.
+
+**On the screen** (`src/ui/SeaPatrol.tsx`). The drawer has its sensors, the close look, its kit, crew, size
+and engine. For a flight it says what it is doing, its height, how far each sensor reaches now, and which
+enemy ships are in sight. Rings on the map show ships, land, listening and, low down, the camera.
+
+Not in the game: signals intelligence of radios beyond what the U-2 does (the Pentagon's testers say its
+worth is still unknown), and merchant ships.
+
+**Good to know.** Since engine 0.32.0 the computer that commands Iran sends its frigate and its fast boats
+out to attack ships (next section), so there is something to find at sea in every war.
+
+**Balance.** Unchanged over 48 test wars of 3 days: the scripted player wins 26 (26 before), computer against
+computer 31 (30 before). The 7-day war: computer against computer 12 of 16 (10 before).
+
+## The P-8A Poseidon (engine 0.33.0)
+
+Jay asked for it on 25 Dec 2026, with a specification sheet: a sea patrol aircraft made from the Boeing 737-800,
+for hunting submarines and ships and for reconnaissance. The figures are in the catalogue with their sources
+(`p-8a` in `src/data/equipment/aircraft.ts`). It searches the sea by the same rules as the Triton
+(`src/sim/seapatrol.ts`, the `seaPatrol` field now works for aircraft too); its armed patrols are in
+`src/sim/seahunt.ts`, with their game values in `HUNT_RULES`. Any aircraft with these fields and an anti-ship
+missile in `loadouts.ts` gets the same rules, on either side.
+
+**Three things to do with it** (Mission, next to the unit at its base):
+
+1. **Search.** Its AN/APY-10 radar finds enemy ships within 463 km (250 nautical miles) from 12.5 km up, and tells
+   what they are within 200 km (estimate). Its receivers hear radars within 300 km (estimate). "Go down to look"
+   takes it to 1 km (estimate) for its MX-20 camera. It has no laser. A search never fires.
+2. **Armed patrol.** It searches and carries 4 AGM-84 Harpoons. The crew works by itself:
+   - It goes after enemy ships that are found within 463 km of its patrol point, to a place at sea from which its
+     missiles reach them, and goes on searching from there. On the way it keeps 60 km from enemy bases and off enemy land.
+   - It fires at warships only once it is sure what they are and while they are being tracked, from up to 124 km:
+     2 missiles for each warship, at most 4 at one group. Then it waits to see what they hit.
+   - It leaves small, fast boats to helicopters and fighters, but helps to find them (from 150 km).
+3. **Attack ships.** Click enemy ships at sea that you have found. It lets the missiles go about 99 km away. The
+   strike planner offers P-8As and Harpoons against ships at sea too.
+
+Two hits put a warship out of action, as with every weapon. The Harpoons (300 to 700 in all, an estimate) lie in the
+stores of the P-8As' bases; cargo aircraft can bring more.
+
+**How far and how long.** It cruises at 815 km/h. Its published radius of 2,222 km includes four hours over the point,
+so the game counts its fuel from its ferry range of 7,500 km instead (`ferryRangeKm`, `fuelRangeKm`): that gives
+those four hours with fuel to spare. Longer flights take a tanker along. Over one place it stays 10 hours at
+most (estimate), because its crew of nine is on board; the crews rest like others. On its way to a new base it lands to refuel.
+
+**Where they are.** Prince Sultan (4), Diego Garcia (2, seen on 24 Oct 2026), Sigonella (3), Kadena (6), and two new
+home bases: Jacksonville (25) and Whidbey Island (20). All but Diego Garcia are estimates. From Sigonella the Gulf is
+too far without flying over enemy countries; move them closer first.
+
+**Watches and the computer.** Standing watches at sea use Tritons and P-8As, whichever is there soonest and stays
+longest. The game does not send a P-8A over enemy land by itself. A computer that has P-8As keeps one on armed patrol
+off an enemy naval base.
+
+**On the screen** (`src/ui/SeaPatrol.tsx`). The drawer has its sensors, weapons, crew and size. For a flight it shows the
+Harpoons left, each shot and what it hit. The map draws a ring for the reach of the missiles beside those of the radar.
+
+**Not in the game: submarines.** Its first job is to hunt them, with 129 sonobuoys, Mk 54 torpedoes and depth
+charges. The drawer lists them as "not used yet". Naval mines are not in the game either. Its own protection (flares,
+jammers) does not count: air defence that reaches 12.5 km shoots it down easily.
+
+**Balance.** A little easier for the US side than before. 48 test wars with a computer defender: the attacker wins 22 with the simple test
+player (22 before) and 34 as the computer (31 before). In the 7-day war the computer attacker wins 29 of 32 (25 before).
+
+## Fast attack boats (engine 0.32.0)
+
+Jay asked on 25 Dec 2026 to add Iran's fast attack boats. The two types are in
+`src/data/equipment/ships.ts` (`boat`, `antiShip`), the flotillas and their ports in
+`src/data/countries/irn.ts`, the rules in `src/sim/boats.ts`, and how much each thing matters is a game
+value in `BOAT_RULES`. The same rules hold for both sides, and for any ship that gets these fields.
+
+**What Iran has.** Two kinds of boat of the Revolutionary Guard Navy:
+
+| | Peykaap II / Zolfaghar missile boat | Seraj-1 rocket speedboat |
+|---|---|---|
+| Speed | 52 knots | 46 to 72 knots, sources differ |
+| Fires | 2 anti-ship missiles (Nasr-1, 35 km, 150 kg warhead) | 11 unguided 107 mm rockets (8 km) |
+| Comes within (estimate) | 24 km | 5 km |
+| Goes out by sea (estimate) | 270 km | 220 km |
+| In the game | 16: Bandar Abbas 6, Jask 6, Bushehr 4 | 80: Bandar Abbas 30, Jask 20, Bandar Lengeh 30 |
+
+The numbers are estimates. Before the war Iran had about 31 missile boats of these types and thousands of small boats (IISS).
+In April 2026 the US said about half of the fast boats were destroyed; the Wall Street Journal reported that more than 60% were left.
+Three naval ports are new: Jask, Bushehr naval base and Bandar Lengeh.
+
+**A flotilla is one unit.** It stays together, takes one ship's place in port, and does not stay at sea: the
+boats carry little fuel. It can move to another port, but it goes to sea only for an attack.
+
+**An attack** (`orderRaid`): press **Attack** next to a flotilla in port, or **Send fast boats** on enemy ships
+at sea, then choose who goes.
+- The boats leave half an hour after the order and follow the sea lanes to where their side last saw the
+  ships. They keep up 70% of their top speed. Flotillas that go together leave at different times, so that all
+  fire at the same moment.
+- Once they see the ships and are near enough they fire everything, turn round and run home. Then they rest
+  8 hours in port and take on new missiles.
+- If the ships are gone they look around for half an hour and go home. They also turn back when 70% of the
+  boats are lost, or when the fuel is only enough for the way home. **Call back** does it by hand.
+- Their missiles meet the ships' air defence like any other salvo. One rocket in ten hits, and a hit counts
+  only 8% of a missile hit, by its 8 kg warhead.
+- Warships with anti-ship missiles go out the same way: Iran's frigate fires its 4 Noor missiles from about
+  80% of their range.
+
+**How boats are found.** They lie low in the water. Warships see them from about 25 km, their helicopters from
+about 60 km, sea patrol drones and aircraft from 150 km (real ships: 460 to 500), the coast watch from 40 km. The other side
+sees "Fast attack boats", or "Small boats without an AIS signal", never which flotilla it is.
+
+**How they are stopped**, all by itself, every five minutes:
+1. Fighters and strike aircraft on patrol within 100 km: 2 shots each, 60%.
+2. Helicopters from the ships: half of them are ready at once, a Hellfire sinks a boat 70 times in 100, and
+   they are back with new missiles after about an hour and a half. Destroyers carry one MH-60R with 4 Hellfires, carriers
+   8 Seahawks, assault ships 4 AH-1Z Vipers (estimates).
+3. The guns of the ships within 8 km: 2 boats each, 50%.
+
+This follows what happened on 4 May 2026, when helicopters sank six boats that went for two US destroyers in
+the strait and no ship was hit ([Stars and Stripes](https://www.stripes.com/theaters/middle_east/2026-05-05/destroyers-attacked-iran-persian-gulf-hormuz-21580965.html)).
+In port, boats are hit like ships: one hit on the piers sinks one boat.
+
+**The computer** (`src/sim/opponent-boats.ts`, `boats` in the playbook): two hours after Iran was first struck it goes for
+the most wanted ships that it saw in the last two hours, with up to 4 flotillas at once, missile boats first, and waits at least 12 hours
+before the next attack. The frigate goes out on its own.
+
+**On the screen** (`src/ui/Boats.tsx`). Attacks are listed in Operations with a **Call back** button. The drawer of a
+boat says how it fights, how it survives and how it is stopped; the drawer of a warship says whether its
+helicopters are ready.
+
+Not in the game: boats that lay mines or stop merchant ships, torpedoes, submarines, and drones from boats.
+
+**Balance.** About the same over 48 test wars of 3 days: the scripted player wins 22 (26 before), computer against
+computer 31 (31 before). The 7-day war: computer against computer 12 of 16 (12 before). In a typical war the
+first attack puts at most two hits on the destroyers in the Gulf of Oman and costs Iran most of the speedboats that
+went along; a second attack without speedboats is usually sunk on the way.
 
 ## Strike planning
 
@@ -236,16 +651,128 @@ catalogue figures.
   chance (`fighterChance`), and 90% of missiles and drones work all the way (`reliability`).
 
 - Missiles and drones that reach a target meet the defending side's air defence, layer by layer:
-  fighters first (against slow drones and cruise missiles, if there was time to scramble), then
+  fighters first (against slow drones and cruise missiles, if they can get there in time), then
   long, medium and short range systems, then point defence. Each threat meets one system per layer.
+- **Fighters must see the missile, take off and fly there before it hits** (`scramble()` in
+  `src/sim/defence.ts`). Cruise missiles and drones fly low, so ground radars see them only about 40 km away
+  (the curve of the Earth hides them), 3 minutes before a Tomahawk hits. A radar plane (E-3, E-2D, GlobalEye,
+  Eitam) based within its own reach of the target sees them up to 400 km away. Take-off needs 10 minutes
+  (`alertMin`), then the fighters fly at their cruise speed. Iran has no radar plane, so its fighters do not
+  stop cruise missiles. Fighters at a closed base stay down, and aircraft made only for attacking the ground
+  (Su-24MK, Su-25, Tornado IDS: `groundAttackOnly`) never go up.
 - Each battery or ship has limited ready rounds, reloads after a while, uses up its country's stock,
   and can only engage so many threats at once, so big salvos get more through.
 - Strike aircraft can be shot down on the way; a jamming aircraft nearby halves the chance.
-- The computer answers strikes (`src/sim/opponent.ts`, `OPPONENT_RULES`): an hour or more after it is
-  struck, it fires a wave of missiles and drones at your military bases and ships, timed to arrive
-  together, then waits a few hours. It never targets cities.
-- **3 Results** in the top bar lists incoming waves, every strike and enemy salvo that landed, and your losses.
-  "Why?" shows every shot with its numbers.
+- The computer answers strikes with waves of missiles and drones at military bases and ships, never
+  at cities. How each country does it is in the next section.
+- **3 Results** in the top bar opens a window over the map: incoming waves and every strike and enemy salvo that
+  landed on the left, the damage report and your losses on the right. "Why?" shows every shot with its numbers.
+  Close it with ×, Esc, a click beside it, or **3 Results** again. The clock keeps running, and the top bar
+  stays free so you can pause it.
+
+**Network-centric warfare** (`src/sim/network.ts`, Jay asked on 24 Dec 2026). Countries that join the same
+network share a live picture over data links: what their radar planes, early-warning radars, satellites and drones
+see reaches every battery, ship and aircraft of the network at once. Each country file says which network it
+joins (`network`), how it is linked, and the source; its capability sheet has a **Network** section.
+
+- **US-led coalition network:** the US, Israel, Saudi Arabia, the UAE, Qatar, Bahrain, Kuwait and Jordan (Link 16,
+  CEC, the regional air defence cell at Al Udeid since January 2026). **Iran's air defence network:** Iran only, and
+  only partly joined up; no radar planes. Oman, the Houthis, Hezbollah and the Iraqi militias fight with their own
+  sensors.
+- **Low-flying cruise missiles and drones:** ground radars see them only about 40 km away (the curve of the Earth).
+  Air defence farther from the target fires at them only on the track of a radar plane of its network
+  (E-3, E-2D, GlobalEye, Eitam); "Why?" says which batteries could not see them. Fighters get there in time
+  only with such a radar plane too. Ballistic missiles fly high and are seen anyway.
+- **Early warning:** long-range air defence sees ballistic missiles early only with an early-warning radar of its
+  own network (AN/TPY-2, Green Pine).
+- **Weapons sent a new place in flight:** when a launcher group or battery moves before a strike arrives, and a
+  satellite, drone or spy plane of the shooter's network sees it at the new place at least 5 minutes before
+  (`NETWORK_RULES`), Tomahawks (two-way satellite link) and aircraft with Link 16 are sent there, up to 40 km.
+  The result says so. Other weapons miss a group that has moved.
+- **Jamming** over the target cuts the links: no radar plane picture there.
+- **Command posts** (Jay asked on 24 Dec 2026): each network runs through a command post, a base of kind
+  `command` named in `network.post`. Two hits there (more than `NETWORK_RULES.cutAboveHits` hits' repair work
+  left on its command buildings, communications and bunker) cut the network until they are repaired.
+  - **Iran's air defence network** runs through the national air defence operations centre of the Khatam
+    al-Anbiya air defence HQ ("IRN:ad-hq", a game position in Tehran: where it is has not been published). It
+    joins the radar reports of more than seven sector centres, and if it is cut off they and single batteries act
+    on their own (Washington Institute, 2017). Cut, each Iranian battery fights alone: only its own radar, no
+    early warning, half as many threats at once (`aloneChannels`, a game value), and fighters get no ground
+    control, so none go up against missiles and drones.
+  - **The US-led coalition network** runs through the Combined Air Operations Center at Al Udeid ("USA:caoc"),
+    where the regional air defence cell (MEAD-CDOC) shares warnings since 13 Jan 2026. Cut, the partners stop
+    sharing: each country keeps only its own picture. The US keeps its own (its command can run from Shaw Air
+    Force Base, first done on 28 Sep 2019); Kuwait, Qatar, Bahrain and Jordan lose the US radar planes and the
+    AN/TPY-2's early warning.
+  - The strike result says when a network is cut, "Why?" says which batteries fought alone, and the base drawer
+    shows how long it stays cut (for an enemy post, as your own crews' reports suggest). The computer wants an
+    enemy command post twice as much while it works (`OPPONENT_RULES.postValue`).
+
+**Interceptors on the map** (`src/ui/interceptView.ts`). When missiles or drones come at a base your side
+defends, you see the defence: interceptors climb from the battery, ship or fighters that fire, with a trail and
+the system's name and number of interceptors, and meet the missiles on their way in. An orange flash is a missile
+shot down (it leaves the map there), a grey ring an interceptor that missed, a red flash a missile that landed.
+
+- The counts are the engine's own: `defend()` keeps who fired at which missile in `Mission.intercepts`, the same
+  shots that "Why?" lists. Drawing them changes no result.
+- The engine decides an attack just after it arrives, so the map steps a copy of the world a few minutes ahead
+  to know what to draw, and throws the copy away.
+- Two things are drawn bigger than life so they can be seen. Each fight plays for at least about 3 real seconds,
+  so on fast clock speeds it runs a little behind the clock. And on a wide map the interceptors meet the missiles
+  farther out than they really would; zoom in and they meet them inside the system's real reach.
+- Attacks you skip over with **Skip ahead** are not played. The enemy's interceptors against your missiles are
+  not shown during a war, because they would give away where its batteries hide; the truth replay shows both sides.
+
+## The computer opponent, and who commands what
+
+Since engine 0.21.0 (step 10) the computer plays single countries, not a side. `World.ai` lists the
+countries it plays; a person can command any mix of the others.
+
+**How a country fights** is data: the `playbook` in its country file (`src/data/countries/playbook.ts`
+explains every field). These are game settings, not measured facts, and the capability sheet shows them
+as sentences under "How the computer plays it". The engine only reads the playbook and names no country.
+
+- **Waves** (`src/sim/opponent-waves.ts`): a country that answers fires an hour or more after its side was
+  struck, then waits. It can send drones first to use up interceptors, and keeps a reserve.
+- **Air strikes and scouts** (`src/sim/opponent-air.ts`): a country that attacks keeps drones and spy planes
+  over the places where launchers hide, strikes the groups it has found, and hits a missile base now and
+  then. It does not send a flight whose chance of being shot down, from what it knows, is too high.
+  The United States sends a joint attack (decoys, Growlers, Wild Weasels, F-35s) at targets behind air
+  defence it knows of (engine 0.28.0, see "Joint attacks").
+- **Escorts stay home when they would be lost** (`air.supportRisk` in the playbook, used in the Baltic and Taiwan wars): cruise
+  missiles are fired from far away, so escorts and radar hunters that known air defence would probably shoot down are left out.
+- **Targets by value** (`wantedBases` in `src/sim/opponent.ts`): how much it wants that kind of base and that
+  country, aircraft seen there, launches seen from there, damage already done, and how much of its fire got
+  through before. Never cities, oil or nuclear sites. Ships at sea only while it knows where they are.
+- **No cheating**: it uses only what its own side has found, and the same orders and rules as a person.
+
+**Standing orders** (`src/sim/cover.ts`, `COVER_RULES`), for the computer and for you, in the left panel (all your
+countries), on a country's card, or per launcher unit in a base's panel:
+
+- **Launchers: Hide.** They stay in tunnels and under nets between launches, about half as easy to find. They
+  need an hour to come out before they fire (the game starts that hour when you give the order to fire), and
+  those that fired move to a new place afterwards.
+- **Interceptors: Save them.** Long-range systems leave drones and rockets to fighters and short-range systems
+  when those can take them, and the last 25% are kept for the country's most important bases.
+- **Dummy launchers** are set out by countries whose playbook says so (Iran and Yemen in the example war). They look
+  real until a closer look sees through them (35% each time a new flight or photo finds them) or a strike hits
+  them. Iran's military said in June 2025 that it used decoy launchers (defence-blog.com, 15 Jun 2025,
+  unconfirmed), and Houthi mock-ups were documented in Yemen (armamentresearch.com, 7 Jan 2019). How many
+  there are, and every other number here, is a game value.
+
+**Who commands what.** The start screen asks: the US-led side, the Iran-led side, only some countries of one side
+(the computer plays your allies), or two players. During a war, **Choose** under Sides takes over or hands over a
+country of your side. The side that must be found and struck wins by holding out until the time ends, by hitting 13
+enemy bases badly, or by destroying 26 aircraft. When a person commands it, the attacker may have 12 of its bases
+badly hit instead of 6, because a person fires much more than the computer (`campaignFor` in
+`src/data/campaigns.ts`).
+
+**Two players, one computer.** Each plans in secret; the screen is covered while you change places. After both have
+pressed **End turn** the clock runs 1, 3, 6 or 12 hours (you choose), and each player first reads what happened to
+their side. It also works in free play (**Two players, taking turns** in the setup panel).
+
+Changes of command and standing orders are recorded orders (`control`, `hide`, `fire`), so replays and shared links
+include them. Links made before this step still open, but were made with an older engine, so they can end differently.
 
 ## Electronic warfare (EA-18G Growler)
 
@@ -273,6 +800,99 @@ green ring shows the jamming reach), **Attack a radar** fires HARMs at a known r
 drawer shows what each Growler is jamming, how many radars it heard and how many HARMs it has left.
 Air-to-air combat is not in the game yet, so the AMRAAMs are not used.
 
+## Wild Weasels: F-16s that hunt air defence (engine 0.26.0)
+
+Jay asked for them on 24 Dec 2026. The US Air Force's F-16CM Block 50/52 (also called F-16CJ) is a
+new catalogue type, `f-16cj`, with its kit under `wildWeasel` (each item with what it does and where
+it hangs on the aircraft): the AN/ASQ-213 HTS pod, AGM-88 HARM, Litening or Sniper targeting pod,
+ALQ-184 or ALQ-131 jamming pod, GBU-38/GBU-54 JDAM and GBU-39 Small Diameter Bomb (both new in the
+catalogue), and AIM-120 and AIM-9X. US forces: the 480th Fighter Squadron at Prince Sultan (split from
+the F-16 squadrons there) and the wings at Shaw, Spangdahlem and Misawa are now Wild Weasels; ordinary
+F-16s no longer carry HARMs. Rules in `src/sim/weasel.ts` (`WEASEL_RULES`, game values):
+
+- **Listening and fixing.** The HTS pod hears enemy air defence radars that are on, within 200 km
+  (estimate). One aircraft alone first fixes a radar to about 8 km; each new bearing as it flies on
+  halves that, down to about 200 m. Two or more aircraft (in one flight, or two Wild Weasel flights of
+  countries on the same Link 16 network) share bearings and fix it to about 100 m at once: close
+  enough for GPS bombs. The intelligence log says when a fix is first made and when it is close enough.
+- **Baiting and shooting first.** Fly it at the edge of a battery's reach. Every half hour, before the
+  enemy's air defence fires, a battery the side has located that switches its radar on to track your
+  aircraft gets two HARMs from the nearest Wild Weasel in HARM range with the fix. The crew switches
+  the radar off at once, so that battery does not fire that time, and stays quiet for an hour. The
+  HARMs fly on to the fix: within 1 km they still hit the radar (knocked out for 36 h); a rough fix
+  misses, but the battery was kept quiet.
+- **Destroying the site.** Bombs aimed at the fix destroy batteries for good. Its targeting pod,
+  pointed at the fix, finds a battery up to 3 km away and guides bombs dropped over it (GBU-38,
+  GBU-31) onto it. Small Diameter Bombs are let go up to 90 km away, so they need a good fix.
+- **Self-protection.** Its own jamming pod leaves enemy air defence 70% of its chance against it
+  (50% when a Growler is near; the lower one counts).
+
+Plan it from **1 Find targets** or the base panel: **Hunt radars** (a pair by default) holds over a
+point, **Strike** bombs or fires at a target, **Patrol** guards a point. The equipment drawer shows the
+kit table, how each aircraft fixes radars, the radars heard and the HARMs left. The computer uses Wild
+Weasels as HARM escorts in its strikes but not as scouts. Balance (16 seeds, 3-day war): scripted US
+player 10 of 16, computer against computer 9 of 16, the same as before.
+
+## Joint attacks: decoys, Growlers, Wild Weasels and F-35s (engine 0.27.0)
+
+Jay asked for joint attacks on 24 Dec 2026. In the Strike planner, **Joint attack** (next to
+**Suggest again**) builds the package the way the US flies against strong air defence. For each target:
+
+1. **Decoys** (`role: "decoy"`). F-16s (four each) or a B-52 (sixteen) release ADM-160 MALD-J decoys
+   250 km short of the target (game value). New in the catalogue as `mald`, with `decoy` {looksLike,
+   enduranceMin}: Mach 0.9, 900 km, over 45 minutes in the air (Wikipedia); four on an F-16 and
+   sixteen on a B-52 (USAF, 2012). US stock 1,000 to 3,000 (estimate); wreckage was found in Iran in
+   Sep 2026. Eight decoys per known battery that covers the target, at most sixteen.
+2. **Jamming** (`role: "jam"`). Two EA-18G Growlers wait at 85% of their jamming range from the
+   target, from 15 minutes before the time on target until 30 minutes after. They jam the radars
+   there and fire HARMs at radars that switch on.
+3. **Wild Weasels** (`role: "hunt"`). Two F-16CMs wait at 70% of HARM range from the target for the
+   same time, fix radars by their signals and fire HARMs first at any that switch on.
+4. **Strike.** Stealth aircraft first (F-35A), then the usual choice; ship missiles, suppression of
+   known batteries and escorts as usual.
+
+What the decoys do (`src/sim/decoys.ts`, `DECOY_RULES`, `JOINT_RULES`, game values):
+
+- They reach the target 30 seconds before the time on target and circle over it until their fuel runs
+  out. The air defence takes them for fighters and fires at them as at aircraft, before the rest of
+  the attack. Every shot and every engagement used on a decoy is not free for the Tomahawks and other
+  weapons arriving in the same five minutes. Results, "Why?", says how many interceptors they drew.
+- While decoys fly within a battery's reach, its chance against your aircraft is halved.
+- A battery that tracks them switches its radar on, so Wild Weasels and Growlers in HARM range fire at
+  it even when none of your aircraft is near.
+- A flight given decoys in the planner or "Add to the attack" becomes a decoy flight. The equipment
+  drawer of the MALD-J has a Decoy section.
+
+Tried on 12 seeds against Bushehr: the usual package lost 11 of 36 aircraft and got 63 of 84 weapons
+through; the joint attack lost 3 of 120 aircraft and got 92 of 96 through, with 118 interceptors
+fired at the decoys. Against Isfahan (8 seeds) losses fell from 8 of 24 to 1 of 80; against Tehran
+(Mehrabad) from 8 of 24 to 9 of 80, mostly on the way past Isfahan. The cost: three times the
+aircraft, and usually about an hour later (the Growlers fly from carriers and must be in place first),
+so mobile launchers often move before it arrives. Used for every strike by the scripted player it
+wins 6 of 16 wars (10 of 16 with the usual packages). The MALD-J's own jamming is not counted
+separately.
+
+### The computer's joint attacks (engine 0.28.0)
+
+Jay asked on 25 Dec 2026 for the computer to use joint attacks too. A country whose playbook has
+`air.joint: true` (only the United States in the example war) sends a joint attack, instead of its usual
+package, at a target that air defence it knows of can reach (`knownSamsCovering`, at least
+`AIR_RULES.jointSites` battery): the base it picked, or a launcher group if the joint attack still gets
+there before the launchers are likely to move. Other targets get the usual, quicker package in the
+same order. If the joint attack cannot be flown (no decoys, Growlers or Wild Weasels free, or too
+risky), it falls back to the usual package. Its note says so: "...; a joint attack on Semnan space and
+missile centre: decoys first, jamming aircraft and Wild Weasels waiting." The country sheet says it
+under "How the computer plays it".
+
+How often: rarely in the example war, because the bases and launchers the US computer wants most (missile
+bases) have no long-range air defence it knows of. In 16 computer-against-computer wars it sent one
+(war 13, Day 2: Semnan, covered by the Bavar-373s near Tehran; it lost 2 of 12 aircraft, not counting
+tankers). It also sends one when the Iran-led side puts air defence over a missile base it wants, once
+it has found those batteries: with 3rd Khordad and Tor batteries moved to five missile bases at the
+start, it sent 1 in 8 wars (Tabriz). Tor batteries only reach about 12 km, so spread around a base they
+often do not cover it. Balance is unchanged: scripted player 10 of 16, computer against computer
+9 of 16.
+
 ## Damage report
 
 Every strike and enemy salvo that lands now records exactly what it hit (`resolve` and `damageSummary`
@@ -298,7 +918,7 @@ in `src/sim/strike.ts`, `src/ui/Damage.tsx`, engine 0.13.0).
   parts struck. Each landed strike shows its own hits, share before and after, parts, and what was
   destroyed. A base's panel shows the damage to it.
 - Aircraft destroyed on the ground count towards the "lose no more than 25 aircraft" limit.
-- Damage does not yet stop a base working: closed runways and repairs come in roadmap step 11.
+- Damage also stops a base working until it is repaired: see the next section.
 
 ### Destroyed equipment leaves the map (engine 0.17.1)
 
@@ -312,6 +932,76 @@ in `src/sim/strike.ts`, `src/ui/Damage.tsx`, engine 0.13.0).
 - Your own bases are never drawn as a unit that has been destroyed (a radar, a ship put out of action);
   the base shows its next unit, or its letter if nothing is left.
 
+## A war over several days: repairs, supplies and partners
+
+Since engine 0.22.0 (step 11). The start screen offers a war of three days (`gulf-1`, the same goals as before) or
+seven days (`gulf-7`). The rules below hold in both, and in free play.
+
+**Damage and repairs** (`src/sim/repair.ts`, `REPAIR_RULES`). Every hit on a part of a base that matters gives its
+engineers hours of work; a hit by a drone gives less than one by a 900 kg bomb.
+
+| Part hit | Work for one hit | Until it is done |
+| --- | --- | --- |
+| Runway | 4 h | more than one hit's work left: no take-offs; else 1 h longer to get ready |
+| Tunnels of a missile base | 10 h | the same for its launchers |
+| Piers | 12 h | ships cannot take on missiles there |
+| Fuel store, hangars, workshops | 12 h | twice as long between flights |
+| Launch pads | 8 h | reloading takes twice as long |
+| Command post | 8 h | 1 h longer to get ready |
+
+- Work on one part never adds up to more than four hits, so a base is never closed for much more than a day.
+- **Repair this base first**: each country can name one base, where work goes twice as fast.
+- Early-warning radars work again after 48 h, batteries whose radar was hit by an anti-radar missile after 36 h.
+  What a bomb destroyed stays destroyed.
+- For an enemy base the panel shows an estimate from your own strikes ("Probably closed until ..."), never the truth.
+- The share of aim points hit is a record of the war: it is not repaired, and the goals count it.
+- The hours are game values. For comparison: US engineers repaired 120 craters in 6.5 hours in a test, and a usual
+  repair takes about 4 hours ([migflug.com](https://migflug.com/afterburner/rapid-airfield-damage-repair-radr-explained-how-air-forces-fix-bombed-runway/));
+  50 of 69 struck tunnel entrances of Iranian missile bases were open again within about seven weeks
+  ([gulfnews.com](https://gulfnews.com/world/mena/underground-arsenal-iran-digs-out-missile-bases-buried-by-us-israel-strikes-1.500558720)),
+  much slower than in the game.
+
+**How often aircraft fly** (`src/sim/sorties.ts`). Two hours on the ground between flights, as before. Once a unit has
+flown about one flight per aircraft in 24 hours, each aircraft that lands rests 8 hours. So a unit can fly hard for
+a day and is slower after that. Drones only need the two hours.
+
+**Supplies** (`src/sim/supply.ts`).
+
+- Each country file lists what comes in a day (`supply`), delivered at 06:00. The figures rest on published
+  production, shared out by us, so nearly all are marked "est.": 620 Patriot PAC-3 a year for all buyers
+  ([theaviationist.com](https://theaviationist.com/2026/01/06/lockheed-martin-pac-3-mse-production-2000-year/)), 96 THAAD a year ([militarytimes.com](https://www.militarytimes.com/industry/techwatch/2026/06/25/lockheed-martin-wins-over-35-billion-contract-to-quadruple-thaad-production/)), about 50 ballistic missiles
+  a month in Iran ([israelhayom.com](https://www.israelhayom.com/2026/11/11/iran-still-builds-50-ballistic-missiles-monthly), 11 Nov 2026). The exact page and date are with each number on the
+  capability sheet.
+- Ships carry a limited number of missiles against land and fill up only in a friendly port (24 h). In reality
+  that takes far longer: US ships leave the area for about two weeks
+  ([twz.com](https://www.twz.com/news-features/navy-warships-have-to-leave-the-red-sea-fight-for-weeks-to-reload-their-missiles-navy-secretary-says)).
+- Transport aircraft can take interceptors to an ally that uses the same system (`src/sim/cargo.ts`). They leave the
+  giver's stock when the flight is ordered and join the ally's when it lands.
+
+**Partners** (`src/sim/politics.ts`, `POLITICS_RULES`). Every country except the US, Israel and Iran has a level of support
+for the war (`politics` in its file, with the reason). Each hit on its soil lowers it, also on an ally's base it
+hosts. Striking oil or nuclear sites lowers it for all partners of the side that strikes. After 12 quiet hours it
+slowly recovers. At 0 the country leaves: its forces stop, nobody may attack it, and allies on its soil can start
+nothing there and have to move. If you commanded only that country, you take over the rest of the coalition. All
+these numbers are game values, not predictions about real countries. In the seven-day war the attacker loses when
+more than two partners leave.
+
+**The computer** (`src/sim/opponent-supply.ts`) follows the same rules: it repairs first what it needs most, moves its
+aircraft out of a country that left, sends interceptors to an ally that is running out, strikes a base it thinks is
+closed less often, and likes to hit countries that waver.
+
+**On the screen.** *Supplies and repairs* in the left panel sums it up in three lines; click it for the full list:
+damaged bases with **Repair first**, stocks with how long they last and the next delivery, missiles left on ships,
+and how firm each partner is. A base that is closed has a line through its icon on the map, and its panel lists the
+damaged parts and times.
+
+**Balance** (computer against computer, 16 different wars; scripts in the project folder `war-sim-lab`): the attacker
+wins 12 of 16 three-day wars and 8 of 16 seven-day wars, which end between day 5 and day 7.
+
+**Simplified:** an airfield that two countries share (such as Ali Al Salem) is repaired by each country for its own
+part; fuel and spare parts are not counted; repairs never run out of material; a country that left does not return;
+nothing is said about what its people or parliament do.
+
 ## The playable war
 
 Open the game and press **Play the war** (`src/data/campaigns.ts`, `src/sim/campaign.ts`, `src/ui/War.tsx`).
@@ -319,19 +1009,53 @@ Open the game and press **Play the war** (`src/data/campaigns.ts`, `src/sim/camp
 - A briefing, the goals and a short "how to play". During the war the panel on the left shows
   "What to do next", the goals with their progress, the time left and the score.
 - Win by meeting every goal (destroy launchers, hit missile bases). Lose by breaking a limit (too many
-  of your bases badly hit, too many aircraft lost) or when three game days pass. The score shows how
+  of your bases badly hit, too many aircraft lost, in the long war too many partners gone) or when the time runs out. The score shows how
   close it was.
 - After the war: the truth replay (both sides in full, with where every hidden enemy group really
   was, next to what you believed), and **Share this war as a link**. The link holds the war's orders
   (`src/sim/orders.ts`); the engine plays them again and gets exactly the same war. Opening it shows
   the result, with "Play this war yourself".
-- "Free play" on the start screen is the sandbox from the earlier steps.
+- "Free play" on the start screen has no goals: you pick the sides yourself, from every country in the
+  game (see below).
+
+### Free play: the forces of every country
+
+Free play is not in one region: its world (`src/data/regions/world.ts`) has the forces of all 33
+countries of all regions at once (Jay asked 26 Dec 2026), so Poland can fight beside Ukraine, or India
+against China. The map shows the bases of countries on no side in grey, with their main equipment. A
+click opens what is stationed there and puts the country on a side; **Add a country…** in the setup
+panel does the same, and **Load an example war…** takes the sides of any region's war.
+
+- A country with one file is taken as it is. The United States and Russia have a file in several
+  regions; `together` puts them into one, counts what stands in two files once, and takes the larger
+  stock. It is approved when all the sheets it is made of are.
+- The US shares one network with its partners in every region. Belarus shares Russia's.
+- Clouds and daylight at a place are those of the nearest region (`skyOver`).
+- **Leave for free play** in a war goes on with that war and brings in the countries that were not in it
+  (`widen` in `src/sim/missions.ts`). The wars themselves still load only their own countries.
+
+### Cuba and Venezuela (free play)
+
+Jay asked for both on 26 December 2026. They are the region `src/data/regions/caribbean.ts`, with
+`countries/cub.ts`, `countries/ven.ts`, `countries/usa-caribbean.ts` (Florida, Puerto Rico, Guantánamo Bay) and
+`equipment/caribbean.ts` (14 types). The region has no war of its own yet, so it is in `PARTS` of `world.ts` (free
+play) but not in `REGIONS` (start screen). To give it one: add campaigns and the line in `index.ts`.
+
+- **Dated 26 December 2026.** How much of Cuba's equipment still works is secret, and what the US raid of 3 January
+  2026 destroyed in Venezuela was never listed: most numbers are ranges and marked as estimates.
+- **Cuba** has no fighter that flies. It has old air defence, mostly around Havana, Styx missiles on trucks and
+  ships, and rockets near Guantánamo Bay. It answers when it is struck. US officials say that it has 300 drones, Cuba says
+  it has none: the game gives it about 60, marked as disputed.
+- **Venezuela** has Su-30MK2 fighters, S-300VM, Buk and Pechora batteries in a network of their own. Since the raid
+  its new government works with the US, so a war between them is made up; the sheet says so.
+- **Left out**: Cuba's MiGs, L-39 jets and helicopters, Venezuela's K-8 and Tucano jets, its submarines and the Tor
+  batteries that only one source names.
 
 ## Satellite imagery
 
 `public/imagery/` holds NASA Blue Marble: Next Generation imagery (public domain), downloaded from
-NASA EOSDIS GIBS by `scripts/fetch-imagery.ts`: the whole Earth at about 10 km per pixel and the
-Middle East at about 1 km per pixel. The game ships these files itself, so it never depends on
+NASA EOSDIS GIBS by `scripts/fetch-imagery.ts`: the whole Earth at about 10 km per pixel and each
+region at about 1 km per pixel. The game ships these files itself, so it never depends on
 another company's map server. Credit is shown on screen in satellite view.
 
 ## Street map
@@ -434,7 +1158,7 @@ The photos are freely licensed pictures from Wikimedia Commons (public domain, C
 OGL): the lead picture of each type's English Wikipedia article (`scripts/photo-articles.json`).
 Each shows its author and licence under it. `npm run fetch-photos` rebuilds `public/photos` and
 `src/data/photos.ts`; Wikimedia limits requests from cloud servers, so run it on your own computer.
-104 of the 109 types have a photo; the rest show their silhouette.
+105 of the 116 types have a photo; the rest show their silhouette.
 
 ## Everything at a friendly base
 

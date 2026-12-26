@@ -90,7 +90,7 @@ describe("cancelling a single mission", () => {
     const after = ok(orderCancel(w, { mission: m.id }));
     expect(after.stocks["USA"]!["tomahawk"]).toBe(w0.stocks["USA"]!["tomahawk"]);
     expect(busyCount(after, unit.id)).toBe(0);
-    const later = at(after, 6 * H);
+    const later = at(after, 5 * H); // before the morning's delivery
     expect(later.missions[m.id]!.result).toBeNull();
     expect(later.stocks["USA"]!["tomahawk"]).toBe(w0.stocks["USA"]!["tomahawk"]);
     expect(refused(planCancel(at(w, 600), { mission: m.id }))).toMatch(/Too late to cancel: 4 .*Tomahawk.* already in the air/);

@@ -19,6 +19,7 @@ export interface CloudBand {
   chance: Sourced;
 }
 
+/** The Gulf and the Middle East. Other regions have their own (regions/). */
 export const CLOUD_BANDS: readonly CloudBand[] = [
   { fromLat: -90, chance: n(0.1, IRAN_CLOUD, { estimate: true, note: "Arabian Peninsula and Red Sea: mostly clear in winter" }) },
   { fromLat: 24, chance: n(0.2, IRAN_CLOUD, { estimate: true, note: `Gulf coast and southern Iran. ${NOTE}` }) },
@@ -27,8 +28,8 @@ export const CLOUD_BANDS: readonly CloudBand[] = [
 ];
 
 /** Chance of cloud at a latitude. */
-export function cloudChance(lat: number): number {
-  let c = CLOUD_BANDS[0]!.chance.value;
-  for (const b of CLOUD_BANDS) if (lat >= b.fromLat) c = b.chance.value;
+export function cloudChance(lat: number, bands: readonly CloudBand[] = CLOUD_BANDS): number {
+  let c = bands[0]!.chance.value;
+  for (const b of bands) if (lat >= b.fromLat) c = b.chance.value;
   return c;
 }

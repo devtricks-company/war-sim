@@ -28,6 +28,9 @@ describe("world map data", () => {
     ["Amman", 31.95, 35.93, "Jordan"],
     ["Tel Aviv", 32.08, 34.78, "Israel"],
     ["Washington", 38.9, -77.04, "United States"],
+    ["Simferopol", 44.95, 34.1, "Ukraine"],
+    ["Sochi", 43.7, 39.8, "Russia"],
+    ["Rovaniemi", 66.5, 25.73, "Finland"],
   ])("%s is in %s", (_, lat, lon, name) => {
     expect(countryAt(lat, lon)?.name).toBe(name);
   });

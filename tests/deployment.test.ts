@@ -16,8 +16,9 @@ const refused = (o: { ok: boolean; reason?: string }) => (o.ok ? "" : o.reason!)
 describe("starting deployment", () => {
   it("puts every unit of every country file at its base", () => {
     const d = start();
-    // Every ship is its own unit: a unit of three destroyers in a country file is three ships in the game.
-    const total = FORCES.reduce((n, c) => n + c.units.reduce((m, u) => m + (EQUIPMENT_BY_ID.get(u.equipment)?.kind === "ship" ? Math.max(1, Math.round(u.count.value)) : 1), 0), 0);
+    // Every ship is its own unit: a unit of three destroyers in a country file is three ships in the game. A flotilla of fast boats stays one unit.
+    const units = (u: { equipment: string; count: { value: number } }) => { const e = EQUIPMENT_BY_ID.get(u.equipment); return e?.kind === "ship" && !e.boat ? Math.max(1, Math.round(u.count.value)) : 1; };
+    const total = FORCES.reduce((n, c) => n + c.units.reduce((m, u) => m + units(u), 0), 0);
     expect(Object.keys(d.units).length).toBe(total);
     for (const u of Object.values(d.units)) expect(d.bases[u.base], u.id).toBeDefined();
   });
@@ -130,7 +131,7 @@ describe("building bases", () => {
     expect(d.bases[id]!.hostMapId).toBe("682");
     expect(refused(orderMove(d, "USA:f16-psab", id, sides))).toMatch(/still being built/);
     d = advance(d, 72 * 3600);
-    expect(refused(orderMove(d, "USA:f16-psab", id, sides))).toMatch(/has room for 24 aircraft/);
+    expect(refused(orderMove(d, "USA:f15e-salti", id, sides))).toMatch(/has room for 24 aircraft/);
     expect(refused(orderMove(d, "USA:mq9", id, sides))).toBe("");
   });
   it("refuses the sea, the enemy, and spots next to another base", () => {

@@ -8,6 +8,42 @@ import { W } from "./sources";
  * 1 nmi = 1.852 km, 1 kn = 1.852 km/h.
  */
 const kn = (x: number) => Math.round(x * 1.852);
+/** The Wild Weasel F-16 (added 24 Dec 2026, Jay asked): the HTS pod fact sheet and the 2026 deployment against Iran. */
+const HTS_AF = "https://www.af.mil/About-Us/Fact-Sheets/Display/Article/104602/high-speed-anti-radiation-missile-targeting-system";
+const WEASEL_DEC = "https://www.armyrecognition.com/news/aerospace-news/2026/u-s-sends-f-16cj-wild-weasels-to-the-middle-east-to-target-iranian-radars-and-missile-defenses";
+const WEASEL_READ = "2026-12-24";
+
+/** The U-2 in detail (added 25 Dec 2026, Jay asked): Air Force manual, fact sheets and unit news, and the FAS sensor table. */
+const U2 = {
+  read: "2026-12-25",
+  manual: "https://static.e-publishing.af.mil/production/1/af_a3/publication/afman11-2u-2v3/afman11-2u-2v3.pdf",
+  factSheet: "https://www.af.mil/About-Us/Fact-Sheets/Display/Article/104560/u-2stu-2s/",
+  airman: "https://airmanmagazine.af.mil/Features/Display/Article/2594126",
+  fas: "https://irp.fas.org/program/collect/u-2.htm",
+  fasStorm: "https://irp.fas.org/program/collect/u2ds/part04.htm",
+  beale: "https://www.beale.af.mil/News/Article-Display/Article/3825542/the-eyes-and-ears-of-the-u-2/",
+  film: "https://www.beale.af.mil/News/Article-Display/Article/958154/a-timeless-task/",
+  hydra: "https://www.twz.com/40380/f-22-and-f-35-datalinks-finally-talk-freely-with-each-other-thanks-to-a-u-2-flying-translator",
+  corner: "https://migflug.com/afterburner/coffin-corner-aerodynamics-stall-mach-high-altitude/",
+  cabin: "https://www.edwards.af.mil/News/AFMC-News/Article/804153/u-2-program-office-helps-eliminate-dcs/",
+  suit: "https://www.twz.com/air/dressing-for-success-at-70000-feet-aboard-the-u-2-dragon-lady",
+  wiki: "https://en.wikipedia.org/wiki/Lockheed_U-2",
+} as const;
+const u2 = (value: number, source: string, note?: string, estimate = false) => n(value, source, { date: U2.read, ...(note ? { note } : {}), ...(estimate ? { estimate } : {}) });
+
+/** The P-8A Poseidon (Jay asked, 25 Dec 2026, with a spec sheet): pages read that day. */
+const P8 = {
+  read: "2026-12-25",
+  wiki: W("Boeing_P-8_Poseidon"),
+  navy: "https://www.navy.mil/Resources/Fact-Files/Display-FactFiles/Article/2166300/p-8a-poseidon-multi-mission-maritime-aircraft-mma/",
+  maker: "https://www.boeing.com/content/dam/boeing/v2/products/p-8-poseidon/pdf/P-8-Product-Card-one-sheet.pdf",
+  radar: "https://militaryaerospace.com/sensors/article/55342826/raytheon-technologies-corp-navy-asks-rtx-for-airborne-radar-to-handle-anti-submarine-warfare-asw-and-surface-search-surveillance",
+  tester: "https://www.dote.osd.mil/Portals/97/pub/reports/FY2013/navy/2013p8aposeidon.pdf",
+  pilot: "https://www.twz.com/9137/15-questions-with-one-of-vp-5s-mad-foxes-on-flying-the-p-8-poseidon.md",
+  load: "https://theaviationist.com/2026/05/03/ioc-for-p-8a-poseidon-i3b2/",
+  pod: "https://theaviationist.com/2025/04/22/contract-p-8-advanced-survivability-pod/",
+} as const;
+const p8 = (value: number, source: string, note?: string, estimate = false) => n(value, source, { date: P8.read, ...(note ? { note } : {}), ...(estimate ? { estimate } : {}) });
 
 export const AIRCRAFT: Equipment[] = [
   {
@@ -74,6 +110,30 @@ export const AIRCRAFT: Equipment[] = [
       range: [kn(295), 1100], note: "295 nmi hi-lo-hi with 4 bombs; F-16I and Block 60 with conformal tanks reach farther",
     }),
     airRefuel: true,
+  },
+  {
+    id: "f-16cj", kind: "aircraft", name: "F-16CM Wild Weasel (Block 50/52)", origin: "USA", role: "fighter", carrier: false, signature: "conventional",
+    summary: "The US Air Force F-16s that hunt air defence (also called F-16CJ). A pod hears enemy radars without giving the aircraft away, "
+      + "HARM missiles fly down the beam of a radar that switches on, and GPS bombs finish the launchers when the radar goes quiet.",
+    sources: [HTS_AF, W("AN/ASQ-213_HARM_targeting_system"), WEASEL_DEC],
+    maxSpeedKmh: n(kn(1176), W("General_Dynamics_F-16_Fighting_Falcon"), { note: "Mach 2.05 at 40,000 ft, clean; same airframe as other F-16s" }),
+    cruiseSpeedKmh: n(kn(504), W("General_Dynamics_F-16_Fighting_Falcon")),
+    combatRadiusKm: n(kn(295), W("General_Dynamics_F-16_Fighting_Falcon"), { note: "295 nmi hi-lo-hi with 4 bombs" }),
+    airRefuel: true,
+    sensorRangeKm: n(200, HTS_AF, { estimate: true, date: WEASEL_READ, note: "How far the HTS pod hears radars is classified; game estimate, shorter than the Growler's receivers" }),
+    wildWeasel: {
+      soloFixKm: n(8, W("AN/ASQ-213_HARM_targeting_system"), { estimate: true, date: WEASEL_READ, note: "One aircraft alone reaches position quality PGM 2 to 5, a team PGM 1. Game estimate: a first bearing gives a fix of about 5 miles; each new bearing halves it" }),
+      teamFixKm: n(0.1, HTS_AF, { estimate: true, date: WEASEL_READ, note: "R7 pod: GPS-quality fixes for GPS weapons, shared over Link 16 between aircraft. Game estimate: within 100 m" }),
+      podKm: n(3, HTS_AF, { estimate: true, date: WEASEL_READ, note: "Game estimate: the targeting pod's camera searches a few km around the fix it is given" }),
+      kit: [
+        { name: "AN/ASQ-213 HTS pod (R7)", does: "Hears, names and locates enemy radars all around the aircraft without sending a signal of its own. Shares bearings with other F-16s over Link 16.", where: "Left engine intake (station 5L)" },
+        { name: "AGM-88 HARM", does: "Flies down the beam of a radar that is on. If the radar switches off, it flies on to where the radar was.", where: "Wing pylons (stations 3 and 7)" },
+        { name: "AN/AAQ-28 Litening or AN/AAQ-33 Sniper pod", does: "Camera pointed at the HTS fix: finds and confirms the launchers, and guides laser bombs onto them after the radar goes quiet.", where: "Right engine intake (station 5R)" },
+        { name: "AN/ALQ-184 or AN/ALQ-131 jamming pod", does: "Jams the radars that aim at this aircraft (self-protection only).", where: "Under the body (station 5)" },
+        { name: "GBU-38 / GBU-54 JDAM and GBU-39 SDB", does: "GPS and laser-guided bombs for sites whose radars are off: launchers, radars and command vehicles.", where: "Wing pylons, in place of or beside the HARMs" },
+        { name: "AIM-120 AMRAAM and AIM-9X", does: "Air-to-air missiles for self-defence and escort.", where: "Wingtips (stations 1 and 9) and outer pylons (2 and 8)" },
+      ],
+    },
   },
   {
     id: "fa-18ef", kind: "aircraft", name: "F/A-18E/F Super Hornet", origin: "USA", role: "strike", carrier: true, signature: "reduced",
@@ -162,6 +222,7 @@ export const AIRCRAFT: Equipment[] = [
   {
     id: "tornado-ids", kind: "aircraft", name: "Panavia Tornado IDS", origin: "GBR", role: "strike", carrier: false, signature: "conventional",
     summary: "Older low-level strike aircraft flown by Saudi Arabia.",
+    groundAttackOnly: true,
     sources: [W("Panavia_Tornado")],
     maxSpeedKmh: n(2400, W("Panavia_Tornado"), { note: "Mach 2.2 at 9,000 m" }),
     cruiseSpeedKmh: n(900, W("Panavia_Tornado"), { estimate: true }),
@@ -198,6 +259,7 @@ export const AIRCRAFT: Equipment[] = [
   {
     id: "su-24mk", kind: "aircraft", name: "Su-24MK Fencer", origin: "RUS", role: "strike", carrier: false, signature: "large",
     summary: "Soviet-era strike bomber, Iran's main long-range attack aircraft.",
+    groundAttackOnly: true,
     sources: [W("Sukhoi_Su-24")],
     maxSpeedKmh: n(1654, W("Sukhoi_Su-24"), { note: "at altitude" }),
     cruiseSpeedKmh: n(900, W("Sukhoi_Su-24"), { estimate: true }),
@@ -216,6 +278,7 @@ export const AIRCRAFT: Equipment[] = [
   {
     id: "su-25", kind: "aircraft", name: "Su-25 Frogfoot", origin: "RUS", role: "strike", carrier: false, signature: "conventional",
     summary: "Armoured ground attack aircraft, flown by Iraq and Iran.",
+    groundAttackOnly: true,
     sources: [W("Sukhoi_Su-25")],
     maxSpeedKmh: n(975, W("Sukhoi_Su-25")),
     cruiseSpeedKmh: n(750, W("Sukhoi_Su-25"), { estimate: true }),
@@ -325,12 +388,124 @@ export const AIRCRAFT: Equipment[] = [
   },
   {
     id: "u-2s", kind: "aircraft", name: "U-2S Dragon Lady", origin: "USA", role: "isr", carrier: false, signature: "conventional",
-    summary: "Very high altitude spy plane with cameras and radar that look far into enemy territory.",
-    sources: [W("Lockheed_U-2")],
+    summary: "Spy plane that works like a powered glider: it cruises above 21 km, over the weather, other aircraft and short-ranged air defence. Its radar or camera, its signals receivers and its radio relay see and reach far from up there.",
+    sources: [W("Lockheed_U-2"), U2.factSheet, U2.fas],
     maxSpeedKmh: n(805, W("Lockheed_U-2")),
     cruiseSpeedKmh: n(kn(413), W("Lockheed_U-2")),
-    combatRadiusKm: n(Math.round(kn(6090) / 2), W("Lockheed_U-2"), { note: "half of the 6,090 nmi range" }),
+    combatRadiusKm: n(Math.round(kn(6090) / 2), W("Lockheed_U-2"), { note: "half of the 6,090 nmi (7,000 mile) range" }),
     airRefuel: false,
-    sensorRangeKm: n(160, W("Lockheed_U-2"), { estimate: true, note: "side-looking radar and cameras from 70,000 ft" }),
+    sensorRangeKm: u2(180, U2.fas, "with the ASARS-2 radar; see its sensors for the others. Until 25 Dec 2026 this was an estimate of 160 km"),
+    movingTargetRadar: { how: "ASARS-2 radar", source: "https://www.twz.com/news-features/radar-developed-for-u-2-to-go-on-army-intel-gathering-bizjets" },
+    swapSensors: [
+      {
+        id: "radar", name: "ASARS-2 radar", short: "Radar", where: "Nose", source: U2.beale,
+        does: "Draws the ground with radar pulses, through cloud and smoke and in the dark, and sees vehicles that drive.",
+        rangeKm: u2(180, U2.fas),
+      },
+      {
+        id: "camera", name: "SYERS-2 camera", short: "Camera", where: "Nose", source: U2.beale,
+        does: "Sharp pictures in 10 colour and heat bands, by day and night, but not through cloud.",
+        rangeKm: u2(120, U2.fas, "published for the first SYERS"),
+      },
+      {
+        id: "film", name: "Optical Bar Camera", short: "Film", where: "Q-bay, behind the cockpit", source: U2.film,
+        does: "Sweeps from side to side and puts a wide strip of country on 3 km of film, sharper than anything else. Daylight and clear sky only, and nothing to see until the film is home and developed.",
+        rangeKm: u2(59, U2.fasStorm, "32 nmi to each side, published for the similar IRIS III camera", true),
+        developH: u2(12, U2.film, "the whole process takes about 12 hours. Beale flew its last film mission on 24 Jun 2022; the camera is still listed for detachments abroad"),
+      },
+    ],
+    listening: {
+      name: "Signals receivers", where: "Pods under the wings", source: U2.beale,
+      does: "Hear enemy radars and radios and work out where they are. They fly along with every sensor.",
+      rangeKm: u2(280, U2.fas, "SENIOR GLASS, RUBY and SPEAR receivers; the range of today's ASIP is not published"),
+    },
+    relay: {
+      source: U2.hydra,
+      does: "Sends what it sees to the ground at once, and passes data between fighters whose own data links cannot talk to each other. The link between F-22 and F-35 was shown in tests in 2021 (Project Hydra).",
+      rangeKm: u2(350, U2.fasStorm, "line of sight to a ground station: about 220 miles"),
+      links: [{ name: "MADL", to: ["f-35a", "f-35b", "f-35c"] }, { name: "IFDL", to: ["f-22a"] }, { name: "Link 16" }],
+    },
+    highFlight: {
+      heightKm: u2(21.34, U2.factSheet, "above 70,000 ft"),
+      climbFastMin: u2(20, U2.airman, "about 20 minutes to 50,000 ft (15 km)"),
+      climbMin: u2(60, U2.airman, "to 70,000 ft; only the first 20 minutes are published", true),
+      descendMin: u2(40, U2.airman, "not published", true),
+      speedMarginKn: n(5.5, U2.corner, { date: U2.read, range: [5, 11], note: "5 to 6 knots at worst; the Air Force's own magazine says 13 mph (11 knots)" }),
+      cabinKm: u2(4.6, U2.cabin, "15,000 ft since all aircraft were changed by Nov 2013; 29,500 ft (9 km) before"),
+      oxygenMin: u2(60, U2.suit, "one hour of pure oxygen against decompression sickness; the manual demands it for cockpits without the 2013 change"),
+      maxFlightH: u2(12, U2.manual, "normal duty period of the pilot; commanders may allow more, and the record is 14 hours (31 Jul 2025)"),
+      pilotsPerAircraft: u2(3, U2.manual, "not published", true),
+      recovery: [
+        { flownH: 9, restH: u2(72, U2.manual, "9 hours or longer") },
+        { flownH: 6.6, restH: u2(48, U2.manual, "6.6 to 8.9 hours") },
+        { flownH: 2.5, restH: u2(36, U2.manual, "2.5 to 6.5 hours") },
+        { flownH: 0, restH: u2(13, U2.manual, "under 2.5 hours") },
+      ],
+      crosswindKn: u2(15, U2.manual, "dry or wet runway"),
+      sensorLoadKg: u2(2268, U2.factSheet, "5,000 lb"),
+      groundTeamAt: ["USA:al-dhafra", "ARE:al-dhafra", "USA:akrotiri", "USA:osan"],
+      flying: [
+        { name: "Glider wings", does: "31 to 32 m from tip to tip, about twice the length of its body (19 m). They carry it in very thin air.", source: U2.wiki },
+        { name: "One engine", does: "A General Electric F118 without afterburner, 17,000 lb of thrust: about 11,000 km without refuelling.", source: U2.factSheet },
+        { name: "Special fuel (JPTS)", does: "Does not freeze in the cold up there. Few bases have it.", source: U2.wiki },
+        { name: "Coffin corner", does: "At its height, too slow and too fast are only a few knots apart, so the autopilot flies. It cannot hurry or turn hard.", source: U2.corner },
+        { name: "Pressure suit", does: "The pilot flies alone in a space suit, because the cockpit is only partly pressurised.", source: U2.wiki },
+      ],
+      landing: [
+        { name: "Bicycle wheels", does: "One main wheel set in front and one behind, to save weight.", source: U2.wiki },
+        { name: "Pogos", does: "Small wheels under the wings keep it level on the runway and drop off at take-off.", source: U2.wiki },
+        { name: "Chase car", does: "A second U-2 pilot races behind it at landing and calls out the height, because the pilot cannot see the runway well.", source: U2.manual },
+        { name: "Landing stall", does: "The wings float over the runway. About half a metre up the pilot stalls it on purpose, so that it drops onto its wheels.", source: U2.wiki },
+        { name: "Wing-tip skids", does: "Titanium skids on which it tips over when it stops, until the crew puts the pogos back.", source: U2.wiki },
+      ],
+    },
+  },
+  {
+    id: "p-8a", kind: "aircraft", name: "P-8A Poseidon", origin: "USA", role: "maritime", carrier: false, signature: "large",
+    summary: "The US Navy's sea patrol aircraft, built from the Boeing 737-800. It searches the sea hundreds of km around it by radar, listens for enemy radars, goes down to look closely, and sinks ships with Harpoon missiles. Its main job, hunting submarines, waits until submarines are in the game.",
+    sources: [P8.wiki, P8.navy, P8.maker],
+    maxSpeedKmh: p8(kn(490), P8.navy, "490 knots"),
+    cruiseSpeedKmh: p8(kn(440), P8.wiki, "440 knots"),
+    combatRadiusKm: p8(kn(1200), P8.maker, "1,200 nautical miles, with four hours of patrol over the point"),
+    ferryRangeKm: n(kn(4050), P8.wiki, { date: P8.read, range: [kn(4050), kn(4500)], note: "4,050 nautical miles in the description Jay gave, 4,500 on Wikipedia; the Pentagon's testers write \"over 4,000\"" }),
+    airRefuel: true,
+    sensorRangeKm: p8(100, P8.maker, "its radar maps the shore and land too (SAR); how far is not published, so the same as the Triton", true),
+    listening: {
+      name: "AN/ALQ-240 receivers (ESM)", where: "Around the body", source: P8.tester,
+      does: "Hear enemy radars without sending anything, tell the type and work out where they are.",
+      rangeKm: p8(300, P8.tester, "not published; the same as the Triton", true),
+    },
+    seaPatrol: {
+      heightKm: p8(12.5, P8.navy, "41,000 ft, the highest it can fly"),
+      climbMin: p8(25, P8.wiki, "not published; about what a Boeing 737-800 takes", true),
+      descendMin: p8(20, P8.wiki, "not published; about what a Boeing 737-800 takes", true),
+      radar: {
+        name: "AN/APY-10 radar", source: P8.radar,
+        does: "Finds ships in any weather, day and night, and even a submarine's periscope. For a ship it picked out, it draws a radar picture (ISAR) from the way the ship rolls, which tells the class.",
+        shipKm: p8(463, P8.radar, "250 nautical miles against ships"),
+        classKm: p8(200, P8.radar, "\"long-range\"; the distance is not published, so the same as the Triton", true),
+      },
+      camera: {
+        name: "MX-20 camera turret", source: P8.maker,
+        does: "Colour and heat camera with live video. It is used from low down, under the clouds, to see for certain what the radar found.",
+        lowKm: p8(1, P8.pilot, "crews go down to 200 ft (60 m) over the sea; the height for a look at a ship is not published", true),
+        rangeKm: p8(30, P8.maker, "not published; the same as the Triton", true),
+      },
+      maxWatchH: p8(10, P8.pilot, "one crew on board; flights of 10.5 hours and more are published", true),
+      crew: p8(9, P8.navy, "two pilots and seven at the screens in the cabin (third pilot, tactical coordinators, sensor operators, technician)"),
+      kit: [
+        { name: "129 sonobuoys", does: "Floating microphones that it drops to hear submarines: 96 in racks and 33 in rotary launchers. Not used yet: there are no submarines in the game.", source: P8.maker },
+        { name: "Mk 54 torpedoes", does: "Five fit in the bay behind the wings. A wing kit lets them glide down from up to 9 km. Not used yet, for the same reason; the same goes for its depth charges and naval mines.", source: P8.wiki },
+        { name: "11 weapon stations", does: "Five in the bay and six outside. The four under the wings take Harpoon anti-ship missiles.", source: P8.wiki },
+        { name: "AIS receiver and Link 16", does: "Tells merchant ships from others by their radio signal, and sends what it sees to ships and aircraft at once.", source: P8.maker },
+        { name: "Self-protection", does: "Warns of missiles, throws flares and jams their seekers. In the game it is still an easy target: stay away from air defence.", source: P8.pod },
+        { name: "Refuelling in the air", does: "A tanker's boom fits the receptacle over the cockpit, for flights that are longer than its own fuel allows.", source: P8.wiki },
+      ],
+      size: {
+        wingspanM: p8(37.64, P8.navy, "123.6 ft"), lengthM: p8(39.47, P8.navy, "129.5 ft"), tallM: p8(12.83, P8.navy, "42.1 ft"),
+        emptyKg: p8(62730, P8.wiki, "138,300 lb"), takeoffKg: p8(85820, P8.navy, "189,200 lb"),
+        engine: "2 × CFM56-7B", thrustKn: p8(121, P8.navy, "27,300 lb for each engine"),
+      },
+    },
   },
 ];

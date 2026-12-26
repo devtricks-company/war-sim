@@ -18,6 +18,9 @@ const home = w0.deployment.bases[w0.deployment.units["USA:mq9"]!.base]!;
 const south = (km: number) => ({ lat: home.lat - km / 111.19, lon: home.lon });
 const recon = (km: number, loiterH: number) => planFlight(w0, { unit: "USA:mq9", count: 1, task: "recon", target: south(km), loiterH }, sides);
 
+/** Drones that must stay within reach of their ground station's radio: more fuel does not take them further. */
+const RADIO_LIMITED: ReadonlySet<string> = new Set(["tb2"]);
+
 describe("external fuel tanks on armed reconnaissance drones", () => {
   it("gives the MQ-9A and drones like it 3,000 km", () => {
     for (const id of ["mq-9a", "hermes-900", "wing-loong-2", "shahed-129"]) {
@@ -34,7 +37,7 @@ describe("external fuel tanks on armed reconnaissance drones", () => {
     for (const d of armed) {
       const canStayUpKm = d.enduranceH!.value * d.cruiseSpeedKmh.value;
       if (d.externalTanks) expect(canStayUpKm, d.id).toBeGreaterThanOrEqual(TANK_RANGE_KM);
-      else expect(d.rangeKm.value >= TANK_RANGE_KM || canStayUpKm < TANK_RANGE_KM, d.id).toBe(true);
+      else expect(d.rangeKm.value >= TANK_RANGE_KM || canStayUpKm < TANK_RANGE_KM || RADIO_LIMITED.has(d.id), d.id).toBe(true);
     }
   });
 

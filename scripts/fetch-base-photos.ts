@@ -14,7 +14,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
 import { FREE, USER_AGENT, sleep, thumbUrl } from "./wikimedia.ts";
 
-interface Choice { title: string; url: string; width: number; author: string; license: string; licenseUrl: string | null; page: string; caption: string }
+/** `file` keeps an older file name when a key changes (the F-16 bases that became Wild Weasel bases, 24 Dec 2026). */
+interface Choice { title: string; url: string; width: number; author: string; license: string; licenseUrl: string | null; page: string; caption: string; file?: string }
 const CHOICES: Record<string, Choice> = JSON.parse(readFileSync("scripts/base-photos.json", "utf8"));
 const OUT = "public/photos/bases";
 const LIST = "src/data/base-photo-list.ts";
@@ -41,7 +42,8 @@ const list: Record<string, unknown> = {};
 let failed = 0;
 for (const [key, c] of Object.entries(CHOICES).sort(([a], [b]) => (a < b ? -1 : 1))) {
   if (!FREE.test(c.license)) { console.log(`! ${key}: licence is not free: ${c.license}`); failed++; continue; }
-  const file = `${OUT}/${fileName(key)}`;
+  const name = c.file ?? fileName(key);
+  const file = `${OUT}/${name}`;
   if (!existsSync(file)) {
     try {
       const url = thumbUrl(c.url, c.width);
@@ -52,7 +54,7 @@ for (const [key, c] of Object.entries(CHOICES).sort(([a], [b]) => (a < b ? -1 : 
       await sleep(400);
     } catch (err) { console.log(`! ${key}: ${(err as Error).message}`); failed++; continue; }
   }
-  list[key] = { file: `photos/bases/${fileName(key)}`, title: c.title, author: c.author, license: c.license, licenseUrl: c.licenseUrl, page: c.page, caption: c.caption };
+  list[key] = { file: `photos/bases/${name}`, title: c.title, author: c.author, license: c.license, licenseUrl: c.licenseUrl, page: c.page, caption: c.caption };
 }
 writeFileSync(LIST, `import type { BasePhoto } from "./base-photos";
 

@@ -2,8 +2,8 @@
  * Country outlines from Natural Earth (public domain), 1:50 million scale, via the world-atlas package.
  * Ids are ISO 3166 numeric codes as strings ("364" is Iran). A few areas without a code get an "x-" id.
  */
-import { feature } from "topojson-client";
-import type { Topology, GeometryCollection } from "topojson-specification";
+import { feature, mergeArcs } from "topojson-client";
+import type { GeometryCollection, MultiPolygon as TopoMultiPolygon, Polygon as TopoPolygon, Topology } from "topojson-specification";
 import type { MultiPolygon, Polygon as GeoPolygon } from "geojson";
 import world from "world-atlas/countries-50m.json";
 import { pointInPolygon, ringArea, ringCentroid, type Polygon } from "../shared/polygon";
@@ -33,8 +33,29 @@ function slug(name: string): string {
   return "x-" + name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
+type World = Topology<{ countries: GeometryCollection<{ name: string }> }>;
+
+/**
+ * Natural Earth draws who holds a place, so it gives Crimea to Russia. The game draws it as part of Ukraine,
+ * as the UN General Assembly does (resolution 68/262, 27 March 2014).
+ */
+function withCrimeaInUkraine(topo: World): World {
+  const all = topo.objects.countries.geometries;
+  const russia = all.find((g): g is TopoMultiPolygon<{ name: string }> => g.id === "643" && g.type === "MultiPolygon");
+  const ukraine = all.find((g): g is TopoMultiPolygon<{ name: string }> => g.id === "804" && g.type === "MultiPolygon");
+  const isCrimea = (arcs: number[][]) => {
+    const outline = feature(topo, { type: "Polygon", arcs } satisfies TopoPolygon).geometry as GeoPolygon;
+    return pointInPolygon(34.1, 44.95, outline.coordinates.map((ring) => ring.map((p) => [p[0]!, p[1]!] as const))); // Simferopol
+  };
+  const crimea = russia?.arcs.find(isCrimea);
+  if (!russia || !ukraine || !crimea) throw new Error("Crimea is not a part of its own in the map data");
+  const joined = mergeArcs(topo, [ukraine, { type: "Polygon", arcs: crimea }]);
+  const geometries = all.map((g) => (g === russia ? { ...russia, arcs: russia.arcs.filter((a) => a !== crimea) } : g === ukraine ? { ...ukraine, arcs: joined.arcs } : g));
+  return { ...topo, objects: { countries: { ...topo.objects.countries, geometries } } };
+}
+
 function build(): Country[] {
-  const topo = world as unknown as Topology<{ countries: GeometryCollection<{ name: string }> }>;
+  const topo = withCrimeaInUkraine(world as unknown as World);
   const fc = feature(topo, topo.objects.countries);
   const out: Country[] = [];
   const used = new Set<string>();
@@ -72,12 +93,40 @@ function build(): Country[] {
 export const COUNTRIES: readonly Country[] = build();
 export const COUNTRY_BY_ID: ReadonlyMap<string, Country> = new Map(COUNTRIES.map((c) => [c.id, c]));
 
+/**
+ * An outline that crosses the 180th meridian (eastern Russia, Fiji) jumps from 180 to -180 there, and read
+ * as it is, that jump is an edge right around the world. For looking up a point its longitudes run on instead
+ * (180, 181, 182 ...). Null for every other outline, and for Antarctica's, which goes around the pole.
+ */
+function acrossDateLine(poly: Polygon): Polygon | null {
+  let crosses = false;
+  const rings = poly.map((ring) => {
+    let shift = 0, jumps = 0;
+    const out = ring.map(([lon, lat], i) => {
+      const before = i ? ring[i - 1]![0] : lon;
+      if (Math.abs(lon - before) > 180) { shift += lon < before ? 360 : -360; jumps++; }
+      return [lon + shift, lat] as const;
+    });
+    if (jumps && shift === 0) crosses = true;
+    return shift === 0 ? out : ring;
+  });
+  return crosses ? rings : null;
+}
+const DATE_LINE: ReadonlyMap<Polygon, Polygon> = new Map(COUNTRIES.flatMap((c) => c.polygons.flatMap((p) => {
+  const q = acrossDateLine(p);
+  return q ? [[p, q] as const] : [];
+})));
+const inOutline = (lon: number, lat: number, p: Polygon): boolean => {
+  const q = DATE_LINE.get(p);
+  return q ? [lon, lon + 360, lon - 360].some((x) => pointInPolygon(x, lat, q)) : pointInPolygon(lon, lat, p);
+};
+
 /** The country at a point, or undefined for sea. */
 export function countryAt(lat: number, lon: number): Country | undefined {
   for (const c of COUNTRIES) {
     const [w, s, e, n] = c.bbox;
     if (lon < w || lon > e || lat < s || lat > n) continue;
-    if (c.polygons.some((p) => pointInPolygon(lon, lat, p))) return c;
+    if (c.polygons.some((p) => inOutline(lon, lat, p))) return c;
   }
   return undefined;
 }

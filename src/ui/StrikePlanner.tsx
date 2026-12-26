@@ -1,18 +1,27 @@
 import { useMemo } from "react";
 import { EQUIPMENT_BY_ID, loadsFor } from "../data";
 import {
-  STRIKE_RULES, aimPointsFor, attackOptions, candidates, clockText, stillThere, weaponChoices, weaponsForTarget,
+  STRIKE_RULES, aimPointsFor, attackOptions, candidates, clockText, isDecoy, stillThere, weaponChoices, weaponsForTarget,
   type AttackKind, type AttackOption, type DUnit, type Element, type StrikeRole, type StrikeTarget,
 } from "../sim";
 import { formatDuration } from "./deployView";
 import { canUseOf, intelSideOf, sidesOf, useUi } from "./store";
 
-const ROLE: Record<StrikeRole, string> = { strike: "Strike", escort: "Escort", sead: "Suppress", standoff: "Missiles" };
+const ROLE: Record<StrikeRole, string> = {
+  strike: "Strike", escort: "Escort", sead: "Suppress", standoff: "Missiles", decoy: "Decoys", jam: "Jamming", hunt: "Wild Weasels",
+};
 const ROLE_HELP: Record<StrikeRole, string> = {
   strike: "Strike aircraft with their weapons",
   escort: "Fighters that protect the strike aircraft from enemy fighters",
   sead: "Aircraft with anti-radar missiles against known air defence",
   standoff: "Missiles or attack drones fired from ships or launchers, from far away",
+  decoy: "Aircraft that release decoys just ahead of the attack. Enemy radars take the decoys for fighters and fire at them",
+  jam: "Jamming aircraft that wait outside the air defence's reach, jam its radars, and fire anti-radar missiles at radars that switch on",
+  hunt: "Wild Weasels that wait near the target, find radars by their signals, and fire anti-radar missiles first at any that switch on",
+};
+/** What an element without a weapon of its own carries. */
+const KIT: Partial<Record<StrikeRole, string>> = {
+  escort: "Guns and air-to-air missiles", jam: "Jamming pods and 2 HARMs each", hunt: "HTS pod and 2 HARMs each",
 };
 const GROUP: Record<AttackKind, string> = { aircraft: "Aircraft with bombs or missiles", ship: "Ships with missiles", launcher: "Missile launchers", drone: "Attack drones" };
 
@@ -42,6 +51,9 @@ export function StrikePlanner() {
     return st.pkg.targets.map((t) => ({
       strike: candidates(s.world, side, sides, canUse, t, "strike"),
       escort: candidates(s.world, side, sides, canUse, t, "escort"),
+      decoy: candidates(s.world, side, sides, canUse, t, "decoy"),
+      jam: candidates(s.world, side, sides, canUse, t, "jam"),
+      hunt: candidates(s.world, side, sides, canUse, t, "hunt"),
       // Everything that can attack this target, with each of its weapons: the "Add to the attack" list.
       attack: attackOptions(s.world, side, sides, canUse, t),
     }));
@@ -72,8 +84,15 @@ export function StrikePlanner() {
       </ul>
       <div className="row">
         <button onClick={() => s.setTool("strike")} aria-pressed={s.tool === "strike"}>{s.tool === "strike" ? "Picking targets…" : "Pick more targets"}</button>
-        {st.pkg.targets.length > 0 && <button onClick={s.resuggest} title="Throw away your changes and suggest again">Suggest again</button>}
+        {st.pkg.targets.length > 0 && <button onClick={() => s.resuggest("usual")} aria-pressed={st.style !== "joint"} title="Throw away your changes and suggest the usual package again">Suggest again</button>}
+        {st.pkg.targets.length > 0 && <button onClick={() => s.resuggest("joint")} aria-pressed={st.style === "joint"} title="Decoys first, Growlers jamming, Wild Weasels waiting for radars, stealth aircraft bombing">Joint attack</button>}
       </div>
+      {st.style === "joint" && st.pkg.targets.length > 0 && (
+        <p className="hint joint-how">
+          Joint attack: decoys reach the target just before the attack. The enemy's radars take them for fighters, switch on and fire at them.
+          Growlers jam the radars from outside their reach. Wild Weasels fire anti-radar missiles at radars that switch on. Then the stealth aircraft bomb.
+        </p>
+      )}
 
       {st.pkg.targets.map((t, ti) => {
         const els = st.pkg.elements.filter((e) => e.target === ti);
@@ -93,9 +112,10 @@ export function StrikePlanner() {
                   const base = u ? s.world.deployment.bases[u.base] : undefined;
                   // Other units that could do the same job: aircraft for aircraft, ships for ships, launchers for launchers.
                   const sameKind = (o: AttackOption) => (u?.cls === "ship" ? o.kind === "ship" : o.kind === "launcher" || o.kind === "drone");
-                  const swap = el.role === "strike" ? opt?.strike : el.role === "escort" ? opt?.escort
+                  const swap = el.role === "strike" || el.role === "escort" || el.role === "decoy" || el.role === "jam" || el.role === "hunt" ? opt?.[el.role]
                     : el.role === "standoff" ? uniqueUnits((opt?.attack ?? []).filter(sameKind)) : undefined;
-                  const weapons = !u ? [] : el.role === "sead" ? weaponsForTarget(s.world, u, "radar-only", false).map((x) => ({ ...x, stock: 0 })) : weaponChoices(s.world, u, t);
+                  const weapons = !u ? [] : el.role === "sead" ? weaponsForTarget(s.world, u, "radar-only", false).map((x) => ({ ...x, stock: 0 }))
+                    : weaponChoices(s.world, u, t).filter((x) => isDecoy(x.id) === (el.role === "decoy"));
                   const per = el.role === "standoff" ? 1 : loadsFor(u?.equipment ?? "").find((l) => l.weapon === el.weapon)?.perAircraft.value ?? 0;
                   const m = mission(el);
                   return (
@@ -112,7 +132,7 @@ export function StrikePlanner() {
                           <select className="wpn" value={el.weapon} aria-label="Weapon" onChange={(ev) => s.editElement(el.id, { weapon: ev.target.value })}>
                             {weapons.map((x) => <option key={x.id} value={x.id}>{el.role === "standoff" ? "" : `${x.per} × `}{EQUIPMENT_BY_ID.get(x.id)?.name}{el.role === "standoff" ? "" : " each"}{x.stock ? ` (${x.stock} left)` : ""}</option>)}
                           </select>
-                        ) : el.weapon ? <span className="sub wpn-text">{per > 1 ? `${per} × ` : ""}{EQUIPMENT_BY_ID.get(el.weapon)?.name}{per > 1 ? " each" : ""}</span> : <span className="sub wpn-text">Guns and air-to-air missiles</span>}
+                        ) : el.weapon ? <span className="sub wpn-text">{per > 1 ? `${per} × ` : ""}{EQUIPMENT_BY_ID.get(el.weapon)?.name}{per > 1 ? " each" : ""}</span> : <span className="sub wpn-text">{KIT[el.role] ?? ""}</span>}
                         <span className="sub">{base?.name}{el.site ? ` · against ${el.site.name}` : ""}{m ? ` · takes off ${clockText(m.leaveS[0]!)}` : ""}</span>
                       </td>
                       <td>
@@ -146,6 +166,12 @@ export function StrikePlanner() {
               )}
               {!els.some((e) => e.role === "escort") && (opt?.escort.length ?? 0) > 0 && (
                 <button className="mini" onClick={() => { const c = opt!.escort[0]!; s.addElement(ti, "escort", c.unit, null, Math.min(2, c.unit.count)); }}>+ Escort</button>
+              )}
+              {!els.some((e) => e.role === "jam") && (opt?.jam.length ?? 0) > 0 && (
+                <button className="mini" title={ROLE_HELP.jam} onClick={() => { const c = opt!.jam[0]!; s.addElement(ti, "jam", c.unit, null, Math.min(2, c.unit.count)); }}>+ Jamming</button>
+              )}
+              {!els.some((e) => e.role === "hunt") && (opt?.hunt.length ?? 0) > 0 && (
+                <button className="mini" title={ROLE_HELP.hunt} onClick={() => { const c = opt!.hunt[0]!; s.addElement(ti, "hunt", c.unit, null, Math.min(2, c.unit.count)); }}>+ Wild Weasels</button>
               )}
             </div>
           </div>

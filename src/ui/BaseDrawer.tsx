@@ -13,7 +13,7 @@ export const BASE_KIND: Record<string, string> = {
   command: "Command centre", nuclear: "Nuclear site", oil: "Oil and gas site",
 };
 
-const CAP_ICON: Record<CapabilityId, string> = { strike: "🎯", guard: "✈", fire: "🚀", defend: "🛡", warn: "📡", see: "👁", listen: "👂", jam: "📶", refuel: "⛽", airlift: "📦", space: "🛰" };
+const CAP_ICON: Record<CapabilityId, string> = { strike: "🎯", guard: "✈", fire: "🚀", defend: "🛡", warn: "📡", see: "👁", sea: "🌊", listen: "👂", jam: "📶", refuel: "⛽", airlift: "📦", space: "🛰", launches: "🔥", boats: "🚤", sink: "🚢" };
 
 /**
  * The base drawer: opens on the left when one of your side's bases is clicked. A photo of the real
@@ -48,7 +48,7 @@ export function BaseDrawer() {
       <div className="spec-drawer-head">
         <div>
           <div className="big">{b.name}</div>
-          <div className="muted">{b.atSea ? "Group at sea" : BASE_KIND[b.kind]} · {owners.join(" and ")}{!b.atSea && host && !owners.includes(host) ? `, in ${host}` : ""}</div>
+          <div className="muted">{b.atSea ? "Group at sea" : BASE_KIND[b.kind]} · {owners.join(" and ")}{!b.atSea && host && !owners.includes(host) ? `, in ${b.occupied ? "occupied " : ""}${host}` : ""}</div>
         </div>
         <button className="x" onClick={closeSpec} aria-label="Close">×</button>
       </div>

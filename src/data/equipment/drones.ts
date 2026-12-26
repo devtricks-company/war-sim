@@ -8,6 +8,22 @@ const kn = (x: number) => Math.round(x * 1.852);
 const AF_MQ9 = "https://www.af.mil/About-Us/Fact-Sheets/Display/Article/104470/mq-9-reaper/";
 const AFM_MQ9 = "https://www.airandspaceforces.com/weapons-platforms/mq-9/";
 
+/** The MQ-4C Triton (Jay asked, 25 Dec 2026): pages read that day. */
+const TRITON = {
+  wiki: W("Northrop_Grumman_MQ-4C_Triton"),
+  navy: "https://www.navy.mil/Resources/Fact-Files/Display-FactFiles/article/2160569/mq-4c-triton/",
+  navair: "https://www.navair.navy.mil/product/MQ-4C",
+  maker: "https://www.northropgrumman.com/what-we-do/aircraft/triton",
+  numbers: "https://cdn.northropgrumman.com/-/media/wp-content/uploads/Triton_By_The_Numbers.pdf",
+  ex2: "https://www.ex2.com.au/news/in-detail-unpicking-the-mq-4c-triton/",
+  tester: "https://www.dote.osd.mil/Portals/97/pub/reports/FY2016/navy/2016mq4c_uas.pdf",
+  tester25: "https://www.dote.osd.mil/Portals/97/pub/reports/FY2025/navy/2025mq-4c.pdf",
+  popsci: "https://www.popsci.com/technology/navy-triton-drone/",
+  migflug: "https://migflug.com/aircraft/mq-4c-triton/",
+} as const;
+const tri = (value: number, source: string, note?: string, estimate = false) => n(value, source, { date: "2026-12-25", ...(note ? { note } : {}), ...(estimate ? { estimate } : {}) });
+const triR = (lo: number, hi: number, source: string, note: string) => r(lo, hi, source, { date: "2026-12-25", note });
+
 /**
  * Armed reconnaissance drones carry two external fuel tanks and fly 3,000 km in all (Jay's choice,
  * 23 Dec 2026). Only the MQ-9A is known to carry such tanks. The rule is the same for both sides:
@@ -39,6 +55,7 @@ export const DRONES: Equipment[] = [
       rangeWithoutKm: n(kn(1000), AF_MQ9, { date: TANKS_ON, note: "1,000 nmi" }),
     },
     sensorRangeKm: n(25, W("General_Atomics_MQ-9_Reaper"), { estimate: true, note: "camera and radar detail range; not published" }),
+    movingTargetRadar: { how: "Lynx radar", source: W("General_Atomics_MQ-9_Reaper") },
   },
   {
     id: "rq-4b", kind: "drone", name: "RQ-4B Global Hawk", origin: "USA", role: "isr", signature: "large",
@@ -49,6 +66,53 @@ export const DRONES: Equipment[] = [
     rangeKm: n(22780, W("Northrop_Grumman_RQ-4_Global_Hawk")),
     enduranceH: n(34, W("Northrop_Grumman_RQ-4_Global_Hawk")),
     sensorRangeKm: n(100, W("Northrop_Grumman_RQ-4_Global_Hawk"), { estimate: true, note: "side-looking radar from 60,000 ft" }),
+    movingTargetRadar: { how: "MP-RTIP radar (Block 40)", source: "https://www.airandspaceforces.com/weapons/rq-4" },
+  },
+  {
+    id: "mq-4c", kind: "drone", name: "MQ-4C Triton", origin: "USA", role: "isr", signature: "large",
+    summary: "The US Navy's sea patrol drone, built from the Global Hawk. It stays up for a day, searches the sea hundreds of km around it by radar, listens for enemy radars, and can go down through bad weather to look closely. It carries no weapons.",
+    sources: [TRITON.wiki, TRITON.navy, TRITON.maker],
+    maxSpeedKmh: triR(kn(320), 610, TRITON.navy, "320 knots (US Navy); up to 330 knots elsewhere"),
+    cruiseSpeedKmh: tri(kn(300), TRITON.ex2, "300 knots"),
+    rangeKm: triR(kn(7400), kn(8200), TRITON.navair, "7,400 nmi (US Navy) to 8,200 nmi (Northrop Grumman)"),
+    enduranceH: triR(24, 30, TRITON.navy, "24+ hours (US Navy), up to 30 (Northrop Grumman)"),
+    sensorRangeKm: tri(100, TRITON.wiki, "its radar maps the shore and land too; how far is not published, so the same as the RQ-4B", true),
+    listening: {
+      name: "ESM and signals receivers", where: "Around the body", source: TRITON.tester,
+      does: "Hear enemy radars without sending anything, tell the type and work out where they are. Aircraft of the IFC-4 standard also pick up radios. How well that part works is still unknown, say the Pentagon's testers (2025).",
+      rangeKm: tri(300, TRITON.tester25, "not published; about the U-2's 280 km", true),
+    },
+    seaPatrol: {
+      heightKm: triR(15.24, 16.76, TRITON.ex2, "50,000 to 55,000 ft"),
+      climbMin: tri(45, TRITON.wiki, "not published", true),
+      descendMin: tri(30, TRITON.popsci, "\"rapidly descend and ascend\"; the time is not published", true),
+      radar: {
+        name: "AN/ZPY-3 radar (MFAS)", source: TRITON.wiki,
+        does: "Turns all the way round and finds ships in any weather, day and night. For a ship it picked out, it draws a radar picture (ISAR) from the way the ship rolls, which tells the class.",
+        shipKm: tri(500, TRITON.ex2, "radar horizon over 500 km for most ships from 55,000 ft. At its speed that is about 4 million square nautical miles in 24 hours, as published"),
+        classKm: tri(200, TRITON.ex2, "\"at long range\"; the distance is not published", true),
+      },
+      camera: {
+        name: "MTS-B camera turret", source: TRITON.wiki,
+        does: "Colour and heat camera with live video and a laser. It is used from low down, under the clouds, to see for certain what the radar found.",
+        lowKm: tri(3, TRITON.popsci, "\"swoop in for a closer look\"; the height is not published", true),
+        rangeKm: tri(30, TRITON.wiki, "not published; a little more than the 25 km of the MQ-9A, which carries the same turret", true),
+        laserKm: tri(15, TRITON.wiki, "not published", true),
+      },
+      maxWatchH: tri(24, TRITON.maker, "\"a single 24-hour mission\""),
+      groundCrew: tri(5, TRITON.navy, "pilot, tactical coordinator, two sensor operators and a signals coordinator; in shifts, so nobody has to rest before the next flight"),
+      kit: [
+        { name: "AIS receiver", does: "Merchant ships send their name and position by radio (AIS). A ship on the radar that sends nothing may be a warship.", source: TRITON.tester },
+        { name: "De-icing", does: "Keeps ice off the wings and the engine inlet, so it can go down and up through cloud.", source: TRITON.numbers },
+        { name: "Stronger body and wings", does: "Stand hail, birds, lightning and hard gusts, which the Global Hawk avoids by staying high.", source: TRITON.numbers },
+        { name: "No crew on board", does: "Flown by satellite from a ground station. Nobody is lost when it is shot down.", source: TRITON.navy },
+      ],
+      size: {
+        wingspanM: tri(39.9, TRITON.navy, "130.9 ft, wider than a Boeing 737"), lengthM: tri(14.5, TRITON.navy, "47.6 ft"), tallM: tri(4.7, TRITON.navy, "15.4 ft"),
+        emptyKg: tri(6781, TRITON.migflug, "14,945 lb"), takeoffKg: tri(14628, TRITON.navy, "32,250 lb"),
+        engine: "Rolls-Royce AE 3007H", thrustKn: triR(28.9, 39.7, TRITON.ex2, "6,495 to 8,917 lb"),
+      },
+    },
   },
   {
     id: "heron-tp", kind: "drone", name: "Heron TP (Eitan)", origin: "ISR", role: "isr-strike", signature: "conventional",

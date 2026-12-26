@@ -5,6 +5,8 @@ export const SIDE_COLORS = {
   A: { you: "#2f7de1", ai: "#1f4a80" },
   B: { you: "#e0533d", ai: "#86312a" },
 } as const;
+/** Land held by a country that is on no side. */
+export const NEUTRAL_COLOR = "#5b6b76";
 
 export function countryFills(setup: WarSetup): Map<string, string> {
   const m = new Map<string, string>();

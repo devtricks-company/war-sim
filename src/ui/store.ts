@@ -1,14 +1,14 @@
 import { create } from "zustand";
 import {
-  assign, CAMPAIGN_BY_ID, COUNTRY_BY_ID, EMPTY_SETUP, FORCES, GULF_EXAMPLE, isControlled, sideOf, toggleControl,
-  type Campaign, type Control, type Side, type WarSetup,
+  assign, CAMPAIGN_BY_ID, campaignFor, COUNTRY_BY_ID, EMPTY_SETUP, forceOnMap, GULF, ISO3_TO_NUMERIC, isControlled, regionOf, REGION_BY_ID, sideOf, toggleControl, WORLD,
+  type Campaign, type Control, type Region, type Side, type SwapSensorId, type WarSetup,
 } from "../data";
 import {
-  createGame, orderBuildBase, weaponsFor, orderFlight, orderLaunch, orderPackage, orderSail, orderShipSail, orderUnitMove, orderCargo, moveRoomWarning, planFlight, planLaunch, planPackage,
-  orderCancel, orderRetarget, planRetarget, retargetable, requestPhoto, sensorOf, singleAttack, weaponChoices, step, suggestPackage, targetFromBase, targetFromContact, targetFromPoint,
-  type Deployment, type DUnit, type Element, type Outcome, type Package, type PackagePlan, type Plan, type SideOf, type StrikeRole,
-  type StrikeTarget, type Task, type World, type CancelOrder, type CargoOrder,
-  ENGINE_VERSION, replay, warStatus, type Order, type WarStatus,
+  createGame, widen, orderBuildBase, weaponsFor, orderFlight, orderLaunch, orderPackage, orderSail, orderShipSail, orderUnitMove, orderCargo, moveRoomWarning, planFlight, planLaunch, planPackage, bestSensor, fittedSensor,
+  orderCancel, orderRetarget, planRetarget, retargetable, requestPhoto, seaPatrolOf, sensorOf, singleAttack, weaponChoices, step, suggestPackage, targetFromBase, targetFromContact, targetFromPoint,
+  type Deployment, type DUnit, type Element, type Outcome, type Package, type PackagePlan, type PackageStyle, type Plan, type SideOf, type StrikeRole,
+  type StrikeTarget, type Task, type World, type FlightOrder, type CancelOrder, type CargoOrder, type RaidPlan,
+  ENGINE_VERSION, airPicture, orderControl, orderFireMode, orderHide, orderRepair, orderWatch, orderUnwatch, orderChecks, orderRaid, orderRaidHome, planRaid, raidArms, raidProblem, raidTargets, isFlotilla, bestLooker, distanceM, replay, warStatus, closedFor, clockText, type FireMode, type Mission, type Order, type WarStatus,
 } from "../sim";
 import { EQUIPMENT_BY_ID } from "../data";
 import type { LatLon } from "../shared";
@@ -17,12 +17,24 @@ import { baseSide, seenLeadShip, visibleSides } from "./deployView";
 import { isFriendlyBase } from "./baseView";
 
 /** Interface state. Battle state will live in the simulation and arrive as belief (step 5). */
-export type Tool = "select" | "measure" | "ring" | "move" | "sail" | "build" | "target" | "photo" | "strike";
+export type Tool = "select" | "measure" | "ring" | "move" | "sail" | "build" | "target" | "photo" | "strike" | "watch";
+
+/** The three parts of Find targets: what you know, areas you keep in sight, and looking once. */
+export type ReconTab = "intelligence" | "surveillance" | "reconnaissance";
 
 /** A strike package being put together (step 7). */
 export interface StrikeDraft {
   pkg: Package;
   plan: Outcome<PackagePlan> | null;
+  resume: boolean;
+  /** How the game suggests the package: the usual way, or as a joint attack (decoys, jamming, Wild Weasels, stealth bombers). */
+  style?: PackageStyle;
+}
+
+/** An attack on ships being planned: which flotillas or ships go out, and after which enemy ships (a contact id). */
+export interface RaidDraft {
+  units: string[];
+  target: string | null;
   resume: boolean;
 }
 
@@ -46,6 +58,10 @@ export interface Draft {
   weapon: string | null;
   count: number;
   loiterH: number;
+  /** The sensor the player picked, for aircraft that swap sensors; without it the game picks one that fits the weather. */
+  sensor?: SwapSensorId;
+  /** Go down over the point for a close look, for drones that patrol the sea. */
+  low?: boolean;
   target: { lat: number; lon: number } | null;
   /** What is attacked there (an enemy base, a target found, or a point), for a strike or a missile launch. */
   strikeTarget?: StrikeTarget | null;
@@ -55,9 +71,38 @@ export interface Draft {
   resume: boolean;
 }
 
+/** Who commands what in a war (step 10): your side, the countries you run yourself, or two players taking turns. */
+export interface WarChoice {
+  player: Side;
+  control: Control;
+  /** Two players on this computer: game hours that pass after both have planned. */
+  turnHours?: number;
+}
+
+/** How long a turn may be with two players, in game hours. */
+export const TURN_HOURS = [1, 3, 6, 12] as const;
+
+/** Two players on one computer, taking turns (step 10). */
+export interface Turns {
+  who: Side;
+  /** cover: the screen is hidden while the computer changes hands. report: what happened since the last turn. plan: orders. */
+  phase: "cover" | "report" | "plan";
+  /** Game hours that pass after both have planned. */
+  hours: number;
+  /** Countries people command (map ids). The computer plays the rest. */
+  people: string[];
+  /** When the last stretch of time started: the report tells what happened since. */
+  sinceS: number;
+  round: number;
+}
+
 /** A war being played against goals (step 9). */
 export interface War {
   campaign: Campaign;
+  /** Who commands what, to play the same war again. */
+  choice: WarChoice;
+  /** Countries the computer played at the start (ISO3): with the orders, all a replay needs. */
+  startAi: readonly string[];
   startS: number;
   /** Every order given, for the replay and the share link. */
   orders: Order[];
@@ -77,7 +122,7 @@ export const SPEEDS = [1, 10, 60, 600, 3600] as const;
 /** What a click on a country does in the select tool. */
 export type Brush = "inspect" | Side | "neutral";
 
-interface UiState {
+export interface UiState {
   leftOpen: boolean;
   rightOpen: boolean;
   setup: WarSetup;
@@ -112,17 +157,26 @@ interface UiState {
   opsOpen: boolean;
   /** Reconnaissance panel (step 6). */
   reconOpen: boolean;
+  reconTab: ReconTab;
+  /** Areas your sensors saw lately, coloured on the map. */
+  showSeen: boolean;
   /** The war being played, if any (step 9). Free play has none. */
   war: War | null;
+  /** Two players taking turns, in a war or in free play; null with one player. */
+  turns: Turns | null;
   /** The start screen, shown until the player picks the war or free play. */
   welcome: boolean;
-  /** Results panel: strikes, enemy waves and losses, each with "Why?" (step 8). */
+  /** Results window over the map: strikes, enemy waves and losses, each with "Why?" (step 8). */
   resultsOpen: boolean;
+  /** Supplies and repairs: damaged bases, stocks and deliveries, and how firm each partner is (step 11). */
+  suppliesOpen: boolean;
   /** Contact picked in the reconnaissance panel or on the map. */
   selectedContactId: string | null;
   /** A strike the player asked to cancel, waiting for "Yes, cancel it" (the clock is paused meanwhile). */
   cancelAsk: { order: CancelOrder; resume: boolean; where: "card" | "ops" } | null;
   photoDraft: PhotoDraft | null;
+  /** An attack by fast boats, or by a warship, on enemy ships. */
+  raidDraft: RaidDraft | null;
   /** With both coalitions under your control: whose intelligence to show. */
   intelView: Side;
   /** Clouds drawn on the map. */
@@ -163,7 +217,8 @@ interface UiState {
   toggleCountryControl(id: string): void;
   setControl(c: Control): void;
   renameCoalition(side: Side, name: string): void;
-  loadExample(): void;
+  /** The sides of the first war of a region (left out: of the region you are in). */
+  loadExample(region?: string): void;
   clearSetup(): void;
   setBrush(b: Brush): void;
   setTool(t: Tool): void;
@@ -203,23 +258,48 @@ interface UiState {
   startDraft(unit: string, mode: "flight" | "launch"): void;
   /** New orders for a flight in the air: pick a new point on the map. */
   startRetarget(missionId: string): void;
-  editDraft(p: Partial<Pick<Draft, "task" | "weapon" | "count" | "loiterH">>): void;
+  editDraft(p: Partial<Pick<Draft, "task" | "weapon" | "count" | "loiterH" | "sensor" | "low">>): void;
   editDraftTarget(t: { lat: number; lon: number }, ref?: StrikeTarget): void;
   launchDraft(): void;
   cancelDraft(): void;
   selectMission(id: string | null): void;
   toggleOps(): void;
   toggleRecon(): void;
+  /** Opens Find targets at one of its three parts. */
+  openRecon(tab: ReconTab): void;
+  toggleSeen(): void;
+  /** Keeps an area in sight: drones and spy planes take turns there (isr.ts). */
+  addWatch(at: LatLon, name: string): void;
+  /** Picks the place for a watch with a click on the map. */
+  startWatch(): void;
+  stopWatch(id: string): void;
+  /** Whether satellites photograph what your strikes on bases did, on their own. */
+  setChecks(on: boolean): void;
+  /** Plans a flight to look at something found: the aircraft that can be there soonest, ready to launch. */
+  lookAt(contactId: string): void;
   toggleResults(): void;
-  startWar(campaignId: string): void;
+  toggleSupplies(): void;
+  /** Names the base a country repairs first (null: none). */
+  repairFirst(country: string, base: string | null): void;
+  startWar(campaignId: string, choice?: WarChoice): void;
   beginWar(): void;
-  freePlay(): void;
+  /** Free play: set up your own war with the forces of every country, seen from this region. Left out: go on from the war you leave. */
+  freePlay(region?: string): void;
+  /** Turns the map to a region, while the start screen is open. */
+  showRegion(id: string): void;
   openReplay(): void;
   setReplayT(t: number): void;
   closeReplay(): void;
   shareLink(): string | null;
   loadShared(code: string): void;
   selectContact(id: string | null): void;
+  /** Plans an attack on enemy ships: from a flotilla or ship in port, or from the ships that were clicked. */
+  startRaid(from: { unit: string } | { target: string }): void;
+  editRaid(p: Partial<Pick<RaidDraft, "units" | "target">>): void;
+  sendRaid(): void;
+  cancelRaid(): void;
+  /** Calls everything of one attack back to port. */
+  callRaidHome(op: string): void;
   startPhoto(unit: string): void;
   setPhotoPoint(p: LatLon): void;
   sendPhoto(): void;
@@ -234,7 +314,8 @@ interface UiState {
   editElement(id: string, patch: Partial<Pick<Element, "unit" | "count" | "weapon">>): void;
   removeElement(id: string): void;
   addElement(target: number, role: StrikeRole, unit: DUnit, weapon: string | null, count: number): void;
-  resuggest(): void;
+  /** Throw away the player's changes and suggest again, the usual way or as a joint attack. */
+  resuggest(style: PackageStyle): void;
   setTot(tot: number | null): void;
   launchStrike(): void;
   cancelStrike(): void;
@@ -244,11 +325,26 @@ interface UiState {
   confirmCancel(): void;
   keepMission(): void;
   resetDeployment(): void;
+  /** Standing orders: hide launchers between launches or keep them out, and how air defence uses its interceptors. */
+  hideLaunchers(units: string[], hide: boolean): void;
+  setFireMode(countries: string[], mode: FireMode): void;
+  /** Free play: two players take turns on this computer. In a war this is chosen at the start. */
+  startTurns(hours: number): void;
+  stopTurns(): void;
+  setTurnHours(hours: number): void;
+  /** From the cover to the report, and from the report to planning. */
+  turnReady(): void;
+  /** Hands over to the other player; after both have planned, the clock runs. */
+  endTurn(): void;
   dismissNotice(): void;
   setMapStyle(s: MapStyle): void;
 }
 
-const START = createGame(1, FORCES);
+/** A region before anything has happened: every unit at its base. */
+const freshWorld = (r: Region): World => createGame(1, r.forces, r.id);
+const flyToRegion = (r: Region) => ({ target: { lat: r.view.lat, lon: r.view.lon }, altitude: r.view.altitude, n: Date.now() });
+
+const START = freshWorld(GULF);
 let carry = 0;
 
 export const useUi = create<UiState>()((set, get) => ({
@@ -273,12 +369,17 @@ export const useUi = create<UiState>()((set, get) => ({
   selectedMissionId: null,
   opsOpen: true,
   reconOpen: false,
+  reconTab: "surveillance",
+  showSeen: false,
   war: null,
+  turns: null,
   welcome: true,
   resultsOpen: false,
+  suppliesOpen: false,
   selectedContactId: null,
   cancelAsk: null,
   photoDraft: null,
+  raidDraft: null,
   intelView: "A",
   showClouds: true,
   strike: null,
@@ -320,6 +421,8 @@ export const useUi = create<UiState>()((set, get) => ({
       if (r.ok) record({ t: s.world.timeS, kind: "sail", base: s.sailingBaseId, to: point });
     } else if (s.tool === "photo" && s.photoDraft) {
       get().setPhotoPoint(point);
+    } else if (s.tool === "watch") {
+      get().addWatch(point, placeName(s.world, s.setup, intelSideOf(s), point));
     } else if (s.tool === "strike" && s.strike) {
       get().addStrikeTarget(targetFromPoint(point));
     } else if (s.tool === "target" && s.draft) {
@@ -327,7 +430,7 @@ export const useUi = create<UiState>()((set, get) => ({
       get().editDraftTarget(point);
     } else if (s.tool === "build" && s.builder) {
       const before = new Set(Object.keys(s.deployment.bases));
-      const r = orderBuildBase({ ...s.deployment, timeS: s.world.timeS }, s.builder, point, sidesOf(s.setup));
+      const r = orderBuildBase({ ...s.deployment, timeS: s.world.timeS }, s.builder, point, sidesOf(s.setup), regionOf(s.world).held);
       const newId = r.ok ? Object.keys(r.value.bases).find((id) => !before.has(id)) ?? null : null;
       apply(set, r.ok ? { ok: true, why: r.why, value: { ...s.world, deployment: r.value } } : r, r.ok ? { tool: "select", selectedBaseId: newId } : {});
       if (r.ok) record({ t: s.world.timeS, kind: "build", country: s.builder, at: point });
@@ -340,13 +443,39 @@ export const useUi = create<UiState>()((set, get) => ({
   },
   hoverEarth: (point, countryId) => set({ hover: { point, countryId } }),
   select: (id) => set({ selectedId: id }),
-  assignCountry: (id, side) => set((s) => ({ setup: assign(s.setup, id, side) })),
-  toggleCountryControl: (id) => set((s) => ({ setup: toggleControl(s.setup, id) })),
-  setControl: (control) => set((s) => ({ setup: { ...s.setup, control } })),
+  assignCountry: (id, side) => set((s) => (s.war || s.turns
+    ? { notice: { kind: "refused", text: "The sides are fixed while a war is being played.", n: Date.now() } }
+    : { setup: assign(s.setup, id, side), ...rejoin(s.world, id) })),
+  toggleCountryControl: (id) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    const side = sideOf(s.setup, id);
+    if (!side) return;
+    const setup = toggleControl(s.setup, id);
+    if (s.war || s.turns) {
+      // In a war you command countries of your own side, and always at least one.
+      const no = (text: string) => set({ notice: { kind: "refused", text, n: Date.now() } });
+      if (side !== intelSideOf(s)) { no("That country is on the other side."); return; }
+      if (!setup[side].countries.some((x) => isControlled(setup, x))) { no("Keep at least one country yourself."); return; }
+    }
+    const people = s.turns ? (isControlled(setup, id) ? [...s.turns.people, id] : s.turns.people.filter((x) => x !== id)) : null;
+    const next = { ...s, setup, turns: s.turns && people ? { ...s.turns, people } : s.turns };
+    const o = { ai: aiCountriesOf(next) };
+    const r = orderControl(s.world, o, sidesOf(setup));
+    if (!r.ok) return;
+    record({ t: s.world.timeS, kind: "control", o });
+    const name = COUNTRY_BY_ID.get(id)?.name ?? id;
+    set({ setup, turns: next.turns, ...withWorld(r.value), ...(s.war || s.turns ? { notice: { kind: "ok", text: isControlled(setup, id) ? `You command ${name} now.` : `The computer plays ${name} now.`, n: Date.now() } } : {}) });
+  },
+  setControl: (control) => set((s) => (s.war ? {} : { setup: { ...s.setup, control }, turns: null })),
   renameCoalition: (side, name) => set((s) => ({ setup: { ...s.setup, [side]: { ...s.setup[side], name } } })),
-  loadExample: () =>
-    set({ setup: GULF_EXAMPLE, selectedId: null, flyTo: { target: { lat: 27, lon: 46 }, altitude: 1.15, n: Date.now() } }),
-  clearSetup: () => set({ setup: EMPTY_SETUP, selectedId: null }),
+  loadExample: (region) =>
+    set((s) => {
+      const here = REGION_BY_ID.get(region ?? "") ?? regionOf(s.world);
+      const r = here.campaigns.length > 0 ? here : GULF;
+      return { turns: null, setup: r.campaigns[0]!.setup, selectedId: null, flyTo: flyToRegion(r) };
+    }),
+  clearSetup: () => set({ turns: null, setup: EMPTY_SETUP, selectedId: null }),
   setBrush: (brush) => set({ brush, tool: "select" }),
   setTool: (tool) => set(tool === "select" || tool === "measure" || tool === "ring" ? { tool, movingUnitId: null, sailingBaseId: null, sailingUnitId: null } : { tool }),
   setRingRadiusKm: (km) => set({ ringRadiusKm: km }),
@@ -377,6 +506,17 @@ export const useUi = create<UiState>()((set, get) => ({
   })),
   selectBase: (id) => {
     const s = get();
+    if (id?.startsWith("watch:")) {
+      const x = s.world.isr?.watches[id.slice(6)];
+      if (x && s.tool === "watch") get().addWatch(x.at, x.name);
+      else get().openRecon("surveillance");
+      return;
+    }
+    if (id && s.tool === "watch") {
+      const at = id.startsWith("contact:") ? s.world.intel[intelSideOf(s)].contacts[id.slice(8)] : s.deployment.bases[id];
+      if (at) get().addWatch({ lat: at.lat, lon: at.lon }, id.startsWith("contact:") ? placeName(s.world, s.setup, intelSideOf(s), at) : at.name.replace(/ \(.*\)$/, ""));
+      return;
+    }
     if (id?.startsWith("contact:")) {
       const c = id.slice(8);
       const side = intelSideOf(s);
@@ -400,6 +540,7 @@ export const useUi = create<UiState>()((set, get) => ({
       else set({ notice: { kind: "refused", text: "Pick an enemy base, a target you have found, or a point on the map.", n: Date.now() } });
       return;
     }
+    if (id && s.raidDraft && raidTargets(s.world, intelSideOf(s)).some((c) => c.id === `base:${id}`)) { get().editRaid({ target: `base:${id}` }); return; }
     if (id && s.tool === "photo" && s.photoDraft) {
       const b = s.deployment.bases[id];
       if (b) get().setPhotoPoint({ lat: b.lat, lon: b.lon });
@@ -411,6 +552,9 @@ export const useUi = create<UiState>()((set, get) => ({
       return;
     }
     if (id && s.tool === "move" && s.movingUnitId) return get().moveUnitTo(s.movingUnitId, id);
+    // While you pick sides, a base of a neutral country stands for its country.
+    const owner = id ? s.deployment.countries[s.deployment.bases[id]?.country ?? ""]?.mapId : undefined;
+    if (owner && s.brush !== "inspect" && !s.war && !s.turns && !sideOf(s.setup, owner)) { set({ selectedId: owner }); get().assignCountry(owner, s.brush); return; }
     set({ selectedBaseId: id });
     // One of your side's bases: the drawer shows everything there. Closing the base closes its drawer.
     if (id && isFriendlyBase(s.world, s.setup, id)) { get().openBase(id); return; }
@@ -507,17 +651,18 @@ export const useUi = create<UiState>()((set, get) => ({
     set(country
       ? { tool: "build", builder: country, notice: { kind: "ok", text: "Click on land in your own or an allied country to build a forward air base there. Esc cancels.", n: Date.now() } }
       : { tool: "select", builder: null }),
-  advanceTime: (seconds) => set((s) => {
-    if (warLocked(s)) return lockedNotice();
-    const next = step(withAi(s), warCap(s, seconds), sidesOf(s.setup));
-    return { ...withWorld(next), ...lossNotice(s, next), ...warAfter(s, next) };
-  }),
+  advanceTime: (seconds) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    if (s.turns) { set({ notice: { kind: "refused", text: "With two players the clock runs when both have ended their turn.", n: Date.now() } }); return; }
+    set(moveOn(s, step(withAi(s), warCap(s, seconds), sidesOf(s.setup))));
+  },
   resetDeployment: () => {
     const w = get().war;
     if (w) { get().startWar(w.campaign.id); return; } // in a war, "reset" starts it again
-    set({ ...withWorld(createGame(1, FORCES)), selectedBaseId: null, specBase: null, notice: null, draft: null, selectedMissionId: null, cancelAsk: null, playing: false });
+    set({ ...withWorld(freshWorld(regionOf(get().world))), turns: null, selectedBaseId: null, specBase: null, notice: null, draft: null, raidDraft: null, selectedMissionId: null, cancelAsk: null, playing: false });
   },
-  setPlaying: (playing) => set({ playing, steppedAt: performance.now() }),
+  setPlaying: (playing) => { if (!get().turns) set({ playing, steppedAt: performance.now() }); },
   setSpeed: (speed) => set({ speed, steppedAt: performance.now() }),
   tick: (realS) => {
     const s = get();
@@ -527,7 +672,7 @@ export const useUi = create<UiState>()((set, get) => ({
     if (whole < 1) return;
     carry -= whole;
     const next = step(withAi(s), warCap(s, whole), sidesOf(s.setup));
-    set({ ...withWorld(next), steppedAt: performance.now(), ...lossNotice(s, next), ...warAfter(s, next) });
+    set({ ...moveOn(s, next), steppedAt: performance.now() });
   },
   startDraft: (unit, mode) => {
     const s = get();
@@ -539,7 +684,7 @@ export const useUi = create<UiState>()((set, get) => ({
       return;
     }
     // Planning pauses the clock; it starts again when the mission is launched or cancelled.
-    const resume = s.draft ? s.draft.resume : s.playing;
+    const resume = plannedFrom(s);
     // Weapons it can use against an ordinary target on land, best first (the target picked later may change this).
     const b = s.deployment.bases[u.base];
     const weapons = b ? weaponChoices(s.world, u, targetFromPoint({ lat: b.lat, lon: b.lon })) : [];
@@ -548,11 +693,12 @@ export const useUi = create<UiState>()((set, get) => ({
     const eq = EQUIPMENT_BY_ID.get(u.equipment);
     const scout = mode === "flight" && !!sensorOf(eq);
     // Jamming aircraft fly in pairs and hold for an hour: close to enemy radars, fuel goes fast.
-    const jammer = scout && eq?.kind === "aircraft" && !!eq.electronicWarfare;
+    // Wild Weasels too: two aircraft share bearings and fix a radar at once.
+    const jammer = scout && eq?.kind === "aircraft" && (!!eq.electronicWarfare || !!eq.wildWeasel);
     const task: Task = scout ? "recon" : mode === "flight" && weapons.length === 0 ? "patrol" : "strike";
     set({
-      playing: false, tool: "target", photoDraft: null, strike: null,
-      draft: { unit, mode, task, weapon: weapons[0]?.id ?? fallback, count: jammer ? Math.min(2, Math.max(1, u.count)) : scout ? 1 : Math.min(4, Math.max(1, u.count)), loiterH: jammer ? 1 : scout ? 4 : 2, target: null, strikeTarget: null, plan: null, resume },
+      playing: false, tool: "target", photoDraft: null, raidDraft: null, strike: null,
+      draft: { unit, mode, task, weapon: weapons[0]?.id ?? fallback, count: jammer ? Math.min(2, Math.max(1, u.count)) : scout ? 1 : Math.min(4, Math.max(1, u.count)), loiterH: jammer ? 1 : scout ? (seaPatrolOf(u.equipment) ? 8 : 4) : 2, target: null, strikeTarget: null, plan: null, resume },
       notice: { kind: "ok", text: "Planning: the clock is paused. Click the target on the map.", n: Date.now() },
     });
   },
@@ -568,10 +714,10 @@ export const useUi = create<UiState>()((set, get) => ({
     }
     const r = retargetable(s.world, missionId);
     if (!r.ok) { set({ notice: { kind: "refused", text: r.reason, n: Date.now() } }); return; }
-    const resume = s.draft ? s.draft.resume : s.photoDraft ? s.photoDraft.resume : s.strike ? s.strike.resume : s.playing;
+    const resume = plannedFrom(s);
     const oldH = (m.leaveS[m.targetIndex]! - m.arriveS[m.targetIndex]!) / 3600;
     set({
-      playing: false, tool: "target", photoDraft: null, strike: null, selectedMissionId: missionId,
+      playing: false, tool: "target", photoDraft: null, raidDraft: null, strike: null, selectedMissionId: missionId,
       draft: { unit: m.unit, mode: "retarget", mission: missionId, task: m.task as Task, weapon: null, count: m.count, loiterH: Math.max(0.25, Math.round((oldH || 2) * 4) / 4), target: null, plan: null, resume },
       notice: { kind: "ok", text: `New orders for ${m.name}: the clock is paused. Click the new point on the map.`, n: Date.now() },
     });
@@ -591,7 +737,7 @@ export const useUi = create<UiState>()((set, get) => ({
     const d = s.draft;
     if (!d || !d.target) return;
     if (d.mode === "retarget") {
-      const o = { mission: d.mission ?? "", target: d.target, loiterH: d.loiterH };
+      const o = { mission: d.mission ?? "", target: d.target, loiterH: d.loiterH, ...(d.low ? { low: true } : {}) };
       const rt = orderRetarget(s.world, o);
       if (!rt.ok) { set({ notice: { kind: "refused", text: rt.reason, n: Date.now() } }); return; }
       record({ t: s.world.timeS, kind: "retarget", o });
@@ -612,12 +758,15 @@ export const useUi = create<UiState>()((set, get) => ({
         notice: { kind: "ok", text: `Launched. ${ra.why}`, n: Date.now() } });
       return;
     }
+    // The sensor of the plan on screen goes along, also when the game picked it.
+    const sensor = d.plan?.ok ? d.plan.value.missions[0]?.sensor : undefined;
+    const flight = { unit: d.unit, count: d.count, task: d.task, target: d.target, loiterH: d.loiterH, ...(sensor ? { sensor } : {}), ...(d.low && d.task === "recon" ? { low: true } : {}) };
     const r = d.mode === "flight"
-      ? orderFlight(s.world, { unit: d.unit, count: d.count, task: d.task, target: d.target, loiterH: d.loiterH }, sidesOf(s.setup))
+      ? orderFlight(s.world, flight, sidesOf(s.setup))
       : orderLaunch(s.world, { unit: d.unit, weapon: d.weapon ?? "", count: d.count, target: d.target }, sidesOf(s.setup));
     if (!r.ok) { set({ notice: { kind: "refused", text: r.reason, n: Date.now() } }); return; }
     record(d.mode === "flight"
-      ? { t: s.world.timeS, kind: "flight", o: { unit: d.unit, count: d.count, task: d.task, target: d.target, loiterH: d.loiterH } }
+      ? { t: s.world.timeS, kind: "flight", o: flight }
       : { t: s.world.timeS, kind: "launch", o: { unit: d.unit, weapon: d.weapon ?? "", count: d.count, target: d.target } });
     const newest = Object.keys(r.value.missions).find((id) => !s.world.missions[id]) ?? null;
     set({ ...withWorld(r.value), draft: null, tool: "select", playing: d.resume, steppedAt: performance.now(), selectedMissionId: newest,
@@ -658,58 +807,135 @@ export const useUi = create<UiState>()((set, get) => ({
   },
   toggleOps: () => set((s) => ({ opsOpen: !s.opsOpen })),
   toggleRecon: () => set((s) => ({ reconOpen: !s.reconOpen, rightOpen: true })),
-  toggleResults: () => set((s) => ({ resultsOpen: !s.resultsOpen, rightOpen: true })),
-  startWar: (id) => {
-    const c = CAMPAIGN_BY_ID.get(id);
+  openRecon: (reconTab) => set({ reconOpen: true, reconTab, rightOpen: true }),
+  toggleSeen: () => set((s) => ({ showSeen: !s.showSeen })),
+  addWatch: (at, name) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    const side = intelSideOf(s);
+    const o = { at: { lat: at.lat, lon: at.lon }, name };
+    const r = orderWatch(withAi(s), side, o, sidesOf(s.setup));
+    apply(set, r, { tool: "select" });
+    if (r.ok) { record({ t: s.world.timeS, kind: "watch", side, o }); set({ reconOpen: true, reconTab: "surveillance" }); }
+  },
+  startWatch: () => {
+    if (warLocked(get())) { set(lockedNotice()); return; }
+    set({ tool: "watch", notice: { kind: "ok", text: "Click the middle of the area to watch: a base, something found, or any place. Esc cancels.", n: Date.now() } });
+  },
+  stopWatch: (id) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    const r = orderUnwatch(s.world, id);
+    apply(set, r, {});
+    if (r.ok) record({ t: s.world.timeS, kind: "unwatch", id });
+  },
+  setChecks: (on) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    const side = intelSideOf(s);
+    const r = orderChecks(s.world, side, on);
+    apply(set, r, {});
+    if (r.ok) record({ t: s.world.timeS, kind: "checks", side, on });
+  },
+  lookAt: (contactId) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    const side = intelSideOf(s);
+    const c = s.world.intel[side].contacts[contactId];
     if (!c) return;
-    const start = startWorld(c);
+    const pick = bestLooker(withAi(s), side, c, sidesOf(s.setup));
+    if (typeof pick === "string") { set({ notice: { kind: "refused", text: pick, n: Date.now() } }); return; }
+    get().startDraft(pick.unit, "flight");
+    set({ tool: "select" });
+    // The spot was chosen for the reach of its radar, which also follows launchers that drive.
+    const sensor = fittedSensor(s.world.deployment.units[pick.unit]?.equipment ?? "")?.id;
+    get().editDraft({ loiterH: pick.loiterH, ...(sensor ? { sensor } : {}) });
+    get().editDraftTarget(pick.target);
+    set({ notice: { kind: "ok", text: "The aircraft that can look soonest is ready. Press Launch on the right, or change the plan.", n: Date.now() } });
+  },
+  toggleResults: () => set((s) => ({ resultsOpen: !s.resultsOpen })),
+  toggleSupplies: () => set((s) => ({ suppliesOpen: !s.suppliesOpen, resultsOpen: false, rightOpen: true })),
+  repairFirst: (country, base) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    if (!isControlled(s.setup, s.deployment.countries[country]?.mapId ?? "")) return;
+    const o = { country, base };
+    const r = orderRepair(s.world, o);
+    apply(set, r, {});
+    if (r.ok) record({ t: s.world.timeS, kind: "repair", o });
+  },
+  startWar: (id, picked) => {
+    const base = CAMPAIGN_BY_ID.get(id);
+    if (!base) return;
+    // "Start again" and "Play again" keep who commands what.
+    const choice: WarChoice = picked ?? get().war?.choice ?? { player: base.player, control: { mode: base.player } };
+    const two = choice.turnHours !== undefined;
+    const c = campaignFor(base, choice.player, choice.control, two);
+    const people = [...c.setup.A.countries, ...c.setup.B.countries];
+    const turns: Turns | null = two ? { who: choice.player, phase: "cover", hours: choice.turnHours!, people, sinceS: 0, round: 1 } : null;
+    const start = startWorld(c, aiCountriesOf({ setup: c.setup, turns, world: c }));
     const sides = (m: string) => sideOf(c.setup, m);
     set({
-      ...withWorld(start), setup: c.setup, welcome: false, playing: false, speed: c.speed, draft: null, strike: null, photoDraft: null,
-      selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specContact: null, specBase: null, cancelAsk: null, resultsOpen: false, reconOpen: false, notice: null, tool: "select",
-      war: { campaign: c, startS: start.timeS, orders: [], phase: "briefing", status: warStatus(start, c, sides, start.timeS), snaps: [start], final: null, replayT: start.timeS, shared: false },
-      flyTo: { target: { lat: 29, lon: 48 }, altitude: 1.1, n: Date.now() },
+      ...withWorld(start), setup: c.setup, turns, intelView: choice.player, welcome: false, playing: false, speed: c.speed, draft: null, strike: null, photoDraft: null, raidDraft: null,
+      selectedId: null, selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specId: null, specContact: null, specBase: null, cancelAsk: null, resultsOpen: false, suppliesOpen: false, reconOpen: false, notice: null, tool: "select",
+      war: { campaign: c, choice, startAi: start.ai, startS: start.timeS, orders: [], phase: "briefing", status: warStatus(start, c, sides, start.timeS), snaps: [start], final: null, replayT: start.timeS, shared: false },
+      flyTo: flyToRegion(regionOf(c)),
     });
   },
-  beginWar: () => set((s) => (s.war ? { war: { ...s.war, phase: "playing" }, notice: { kind: "ok", text: "The war has begun. The clock is paused: plan your first moves, then press ▶.", n: Date.now() } } : {})),
-  freePlay: () => set({ welcome: false, war: null }),
+  beginWar: () => set((s) => (s.war ? { war: { ...s.war, phase: "playing" }, ...(s.turns ? {} : { notice: { kind: "ok", text: "The war has begun. The clock is paused: plan your first moves, then press ▶.", n: Date.now() } }) } : {})),
+  showRegion: (id) => { const r = REGION_BY_ID.get(id); if (r) set({ flyTo: flyToRegion(r) }); },
+  freePlay: (id) => {
+    const r = id !== undefined ? REGION_BY_ID.get(id) : undefined;
+    // From the start screen it begins afresh. Leaving a war keeps its world and adds the countries that were not in it.
+    set({
+      welcome: false, war: null, turns: null,
+      ...(r ? { ...withWorld(freshWorld(WORLD)), setup: EMPTY_SETUP, flyTo: flyToRegion(r) } : withWorld(widen(get().world, WORLD.forces, WORLD.id))),
+    });
+  },
   openReplay: () => {
     const w = get().war;
     if (!w?.final) return;
-    set({ war: { ...w, phase: "replay", replayT: w.startS }, ...withWorld(worldAt(w, w.startS)), playing: false, resultsOpen: false, rightOpen: true, notice: null });
+    set({ war: { ...w, phase: "replay", replayT: w.startS }, ...withWorld(worldAt(w, w.startS)), setup: setupIn(w, get().setup, worldAt(w, w.startS)), playing: false, resultsOpen: false, rightOpen: true, notice: null });
   },
   setReplayT: (t) => {
     const w = get().war;
     if (!w?.final || w.phase !== "replay") return;
     const T = Math.max(w.startS, Math.min(w.final.timeS, Math.round(t)));
-    set({ war: { ...w, replayT: T }, ...withWorld(worldAt(w, T)), steppedAt: performance.now() });
+    const at = worldAt(w, T);
+    set({ war: { ...w, replayT: T }, ...withWorld(at), setup: setupIn(w, get().setup, at), steppedAt: performance.now() });
   },
   closeReplay: () => {
     const w = get().war;
     if (!w?.final) return;
-    set({ war: { ...w, phase: "ended" }, ...withWorld(w.final) });
+    set({ war: { ...w, phase: "ended" }, ...withWorld(w.final), setup: setupIn(w, get().setup, w.final) });
   },
   shareLink: () => {
     const w = get().war;
     if (!w) return null;
-    const code = encodeWar({ v: 1, e: ENGINE_VERSION, c: w.campaign.id, o: w.orders, end: w.final ? w.final.timeS : null });
+    const ch = w.choice;
+    const code = encodeWar({
+      v: 1, e: ENGINE_VERSION, c: w.campaign.id, o: w.orders, end: w.final ? w.final.timeS : null, ai: [...w.startAi],
+      ...(ch.player !== "A" ? { as: ch.player } : {}), ...(ch.turnHours !== undefined ? { two: ch.turnHours } : {}),
+    });
     return `${location.origin}${location.pathname}#war=${code}`;
   },
   loadShared: (code) => {
     const data = decodeWar(code);
     const c = data ? CAMPAIGN_BY_ID.get(data.c) : undefined;
     if (!data || !c) { set({ notice: { kind: "refused", text: "This war link could not be read.", n: Date.now() } }); return; }
-    get().startWar(c.id);
+    get().startWar(c.id, sharedChoice(data, c));
     if (data.end === null) return; // an invitation: play it from the briefing
+    const war = get().war!;
     const start = get().world;
     const sides = (m: string) => sideOf(c.setup, m);
     const snaps: World[] = [start];
     const final = replay(start, data.o, data.end, sides, (w) => snaps.push(w));
-    const status = warStatus(final, c, sides, start.timeS);
+    const status = warStatus(final, war.campaign, sides, start.timeS);
     const old = data.e !== ENGINE_VERSION ? ` It was played with engine ${data.e}; this is ${ENGINE_VERSION}, so results may differ.` : "";
     set({
       ...withWorld(final), welcome: false,
-      war: { campaign: c, startS: start.timeS, orders: data.o, phase: "ended", status, snaps, final, replayT: start.timeS, shared: true },
+      turns: null, setup: setupAfter(war.choice.turnHours !== undefined ? { ...c.setup, control: { mode: "both" as const } } : war.campaign.setup, final),
+      war: { ...war, orders: data.o, phase: "ended", status, snaps, final, shared: true },
       notice: { kind: "ok", text: `A shared war: ${status.outcome === "victory" ? "won" : "lost"}, score ${status.score}.${old}`, n: Date.now() },
     });
   },
@@ -725,15 +951,15 @@ export const useUi = create<UiState>()((set, get) => ({
       set({ notice: { kind: "refused", text: `You do not control ${COUNTRY_BY_ID.get(u.mapId)?.name ?? u.country}; the computer does.`, n: Date.now() } });
       return;
     }
-    const resume = s.photoDraft ? s.photoDraft.resume : s.draft ? s.draft.resume : s.playing;
-    set({ playing: false, draft: null, strike: null, tool: "photo", photoDraft: { unit, point: null, resume }, reconOpen: true, rightOpen: true,
+    const resume = plannedFrom(s);
+    set({ playing: false, draft: null, strike: null, raidDraft: null, tool: "photo", photoDraft: { unit, point: null, resume }, reconOpen: true, rightOpen: true,
       notice: { kind: "ok", text: "Click the point to photograph. The clock stays paused while you choose.", n: Date.now() } });
   },
   openStrike: () => {
     const s = get();
     if (warLocked(s)) { set(lockedNotice()); return; }
-    const resume = s.strike ? s.strike.resume : s.draft ? s.draft.resume : s.photoDraft ? s.photoDraft.resume : s.playing;
-    set({ playing: false, draft: null, photoDraft: null, tool: "strike", rightOpen: true,
+    const resume = plannedFrom(s);
+    set({ playing: false, draft: null, photoDraft: null, raidDraft: null, tool: "strike", rightOpen: true,
       strike: s.strike ?? { pkg: { targets: [], elements: [], tot: null }, plan: null, resume },
       notice: { kind: "ok", text: "Strike: click enemy bases, targets you found, or points on the map. The clock is paused.", n: Date.now() } });
   },
@@ -775,7 +1001,7 @@ export const useUi = create<UiState>()((set, get) => ({
     const el: Element = { id: `E${n}`, target, role, unit: unit.id, count, weapon, site: null };
     set({ strike: replanStrike({ ...st, pkg: { ...st.pkg, elements: [...st.pkg.elements, el] } }) });
   },
-  resuggest: () => { const st = get().strike; if (st) set({ strike: suggestFor(st) }); },
+  resuggest: (style) => { const st = get().strike; if (st) set({ strike: suggestFor({ ...st, style }) }); },
   setTot: (tot) => { const st = get().strike; if (st) set({ strike: replanStrike({ ...st, pkg: { ...st.pkg, tot } }) }); },
   launchStrike: () => {
     const s = get();
@@ -791,6 +1017,42 @@ export const useUi = create<UiState>()((set, get) => ({
     const st = get().strike;
     set({ strike: null, tool: get().tool === "strike" ? "select" : get().tool, playing: st?.resume ?? get().playing, steppedAt: performance.now() });
   },
+  startRaid: (from) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    const u = "unit" in from ? s.deployment.units[from.unit] : undefined;
+    if (u && !isControlled(s.setup, u.mapId)) { set({ notice: { kind: "refused", text: `You do not control ${COUNTRY_BY_ID.get(u.mapId)?.name ?? u.country}; the computer does.`, n: Date.now() } }); return; }
+    // The other half is filled in: the ships seen last, or the flotillas that can go now.
+    const side = intelSideOf(s);
+    const target = "target" in from ? from.target : raidTargets(s.world, side)[0]?.id ?? null;
+    const units = u ? [u.id] : target ? raidUnits(s, target).filter((x) => x.why === null && isFlotilla(x.unit)).map((x) => x.unit.id) : [];
+    set({ playing: false, draft: null, photoDraft: null, strike: null, tool: "select", rightOpen: true, raidDraft: { units, target, resume: plannedFrom(s) },
+      notice: { kind: "ok", text: "Choose the ships to attack and which boats go. The clock is paused.", n: Date.now() } });
+  },
+  editRaid: (p) => set((s) => (s.raidDraft ? { raidDraft: { ...s.raidDraft, ...p } } : {})),
+  sendRaid: () => {
+    const s = get();
+    const d = s.raidDraft;
+    if (!d?.target) return;
+    const side = intelSideOf(s);
+    const o = { units: [...d.units], target: d.target };
+    const r = orderRaid(s.world, side, o, sidesOf(s.setup));
+    if (!r.ok) { set({ notice: { kind: "refused", text: r.reason, n: Date.now() } }); return; }
+    record({ t: s.world.timeS, kind: "raid", side, o });
+    set({ ...withWorld(r.value), raidDraft: null, tool: "select", playing: d.resume, steppedAt: performance.now(), notice: { kind: "ok", text: r.why, n: Date.now() } });
+  },
+  cancelRaid: () => {
+    const d = get().raidDraft;
+    set({ raidDraft: null, playing: d?.resume ?? get().playing, steppedAt: performance.now() });
+  },
+  callRaidHome: (op) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    const side = intelSideOf(s);
+    const r = orderRaidHome(s.world, side, { op });
+    apply(set, r, {});
+    if (r.ok) record({ t: s.world.timeS, kind: "raidHome", side, o: { op } });
+  },
   setPhotoPoint: (point) => set((s) => (s.photoDraft ? { photoDraft: { ...s.photoDraft, point } } : {})),
   sendPhoto: () => {
     const s = get();
@@ -805,6 +1067,56 @@ export const useUi = create<UiState>()((set, get) => ({
     const d = get().photoDraft;
     set({ photoDraft: null, tool: "select", playing: d?.resume ?? get().playing, steppedAt: performance.now() });
   },
+  hideLaunchers: (units, hide) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    const mine = units.filter((id) => { const u = s.deployment.units[id]; return !!u && isControlled(s.setup, u.mapId); });
+    const o = { units: mine, hide };
+    const r = orderHide(s.world, o, sidesOf(s.setup));
+    apply(set, r, {});
+    if (r.ok) record({ t: s.world.timeS, kind: "hide", o });
+  },
+  setFireMode: (countries, mode) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    let world = s.world, why = "";
+    for (const country of countries) {
+      if (!isControlled(s.setup, s.deployment.countries[country]?.mapId ?? "")) continue;
+      const r = orderFireMode(world, { country, mode });
+      if (!r.ok) continue;
+      world = r.value;
+      why = countries.length > 1 ? (mode === "save" ? "Your air defence saves interceptors: long-range systems leave drones and rockets to fighters and short-range systems, and the last ones are kept for each country's most important bases." : "Your air defence fires at everything in reach.") : r.why;
+      record({ t: s.world.timeS, kind: "fire", o: { country, mode } });
+    }
+    if (world !== s.world) set({ ...withWorld(world), notice: { kind: "ok", text: why, n: Date.now() } });
+  },
+  startTurns: (hours) => {
+    const s = get();
+    if (s.war) return;
+    if (!s.setup.A.countries.length || !s.setup.B.countries.length) { set({ notice: { kind: "refused", text: "Put at least one country in each coalition first.", n: Date.now() } }); return; }
+    const people = [...s.setup.A.countries, ...s.setup.B.countries];
+    set({ ...clean(), turns: { who: "A", phase: "cover", hours, people, sinceS: s.world.timeS, round: 1 }, setup: { ...s.setup, control: { mode: "countries", countries: s.setup.A.countries } }, playing: false });
+  },
+  stopTurns: () => set((s) => (s.war || !s.turns ? {} : { turns: null, setup: { ...s.setup, control: { mode: s.turns.who } } })),
+  setTurnHours: (hours) => set((s) => (s.turns ? { turns: { ...s.turns, hours } } : {})),
+  turnReady: () => set((s) => (s.turns ? { turns: { ...s.turns, phase: s.turns.phase === "cover" && (s.war || s.turns.round > 1) ? "report" : "plan" } } : {})),
+  endTurn: () => {
+    const s = get();
+    const tn = s.turns;
+    if (!tn || tn.phase !== "plan" || warLocked(s)) return;
+    const who: Side = tn.who === "A" ? "B" : "A";
+    const control: Control = { mode: "countries", countries: s.setup[who].countries.filter((id) => tn.people.includes(id)) };
+    const setup = { ...s.setup, control };
+    const first = s.war ? s.war.choice.player : "A";
+    if (who !== first) {
+      // The second player plans for the same moment: the clock has not moved.
+      set({ ...clean(), setup, intelView: who, turns: { ...tn, who, phase: "cover" }, ...warSeenBy(s, s.world, who) });
+      return;
+    }
+    const next = step(withAi(s), warCap(s, tn.hours * 3600), sidesOf(s.setup));
+    const turned = { ...s, setup: setupAfter(setup, next), intelView: who };
+    set({ ...clean(), ...withWorld(next), setup: turned.setup, intelView: who, turns: { ...tn, who, phase: "cover", sinceS: s.world.timeS, round: tn.round + 1 }, ...warAfter(turned, next) });
+  },
   dismissNotice: () => set({ notice: null }),
   flyToCountry: (id) => {
     const c = COUNTRY_BY_ID.get(id);
@@ -818,23 +1130,63 @@ export const useUi = create<UiState>()((set, get) => ({
 /** Which coalition a country is in, for the simulation. */
 export const sidesOf = (setup: WarSetup): SideOf => (id) => sideOf(setup, id);
 
+/** The coalitions as they are now: a country that left the war (step 11) is neutral. */
+export function setupAfter(setup: WarSetup, w: World): WarSetup {
+  let out = setup;
+  for (const iso of Object.keys(w.left ?? {})) {
+    const id = w.deployment.countries[iso]?.mapId;
+    if (id && sideOf(out, id)) out = assign(out, id, "neutral");
+  }
+  return out;
+}
 
-/** The side whose intelligence the screen shows: the one you control (or the one you picked, if you control both). */
+/** The coalitions at a moment of a finished war, for the replay. */
+function setupIn(w: War, now: WarSetup, world: World): WarSetup {
+  return setupAfter({ ...w.campaign.setup, control: now.control }, world);
+}
+
+/** Free play: a country put back in a coalition starts afresh, also after it left the war. */
+function rejoin(w: World, mapId: string): Partial<UiState> {
+  const iso = forceOnMap(w, mapId)?.id;
+  if (!iso || !w.left?.[iso]) return {};
+  const { [iso]: _left, ...left } = w.left;
+  const { [iso]: _support, ...support } = w.support ?? {};
+  return withWorld({ ...w, left, support });
+}
+
+/** The side whose intelligence the screen shows: the one you command (or the one you picked, if you command countries on both). */
 export function intelSideOf(s: Pick<UiState, "setup" | "intelView">): Side {
-  const c = s.setup.control;
-  if (c.mode === "A" || c.mode === "B") return c.mode;
-  if (c.mode === "both") return s.intelView;
-  for (const id of c.countries) { const side = sideOf(s.setup, id); if (side) return side; }
+  const seen = visibleSides(s.setup);
+  if (seen.size === 1) return [...seen][0]!;
   return s.intelView;
 }
 
 /** Units the player may give orders to. */
 export const canUseOf = (setup: WarSetup) => (u: DUnit) => isControlled(setup, u.mapId);
 
+/** Whether the clock ran before the planning that is open now paused it. */
+function plannedFrom(s: Pick<UiState, "strike" | "draft" | "photoDraft" | "raidDraft" | "playing">): boolean {
+  return (s.strike ?? s.draft ?? s.photoDraft ?? s.raidDraft)?.resume ?? s.playing;
+}
+
+/** Your flotillas and ships that carry missiles against ships, in port, and why each cannot reach this target now (null: it can). */
+export function raidUnits(s: Pick<UiState, "world" | "setup" | "intelView">, target: string | null): { unit: DUnit; why: string | null; plan: RaidPlan | null }[] {
+  const side = intelSideOf(s);
+  return Object.values(s.world.deployment.units)
+    .filter((u) => u.count > 0 && isControlled(s.setup, u.mapId) && sideOf(s.setup, u.mapId) === side && raidArms(u))
+    .map((unit) => {
+      const no = raidProblem(s.world, unit);
+      if (no || !target) return { unit, why: no, plan: null };
+      const p = planRaid(s.world, side, { units: [unit.id], target }, sidesOf(s.setup));
+      return p.ok ? { unit, why: null, plan: p.value } : { unit, why: p.reason, plan: null };
+    })
+    .sort((a, b) => Number(isFlotilla(b.unit)) - Number(isFlotilla(a.unit)) || Number(a.why !== null) - Number(b.why !== null) || a.unit.equipment.localeCompare(b.unit.equipment) || a.unit.name.localeCompare(b.unit.name));
+}
+
 /** A fresh suggestion for the package's targets, and its plan. */
 function suggestFor(st: StrikeDraft): StrikeDraft {
   const s = useUi.getState();
-  const pkg = suggestPackage(s.world, intelSideOf(s), sidesOf(s.setup), canUseOf(s.setup), st.pkg.targets);
+  const pkg = suggestPackage(s.world, intelSideOf(s), sidesOf(s.setup), canUseOf(s.setup), st.pkg.targets, st.style ?? "usual");
   return replanStrike({ ...st, pkg: { ...pkg, tot: st.pkg.tot } });
 }
 
@@ -845,9 +1197,33 @@ function replanStrike(st: StrikeDraft): StrikeDraft {
 }
 
 /** A notice when one of your reconnaissance flights was shot down during the step. */
-/** The world a war starts from: the campaign's seed, the computer playing the other side. */
-export function startWorld(c: Campaign): World {
-  return { ...createGame(c.seed, FORCES), ai: [c.player === "A" ? "B" : "A"] };
+/** The world a war starts from: the campaign's seed, and the computer playing every country nobody commands. */
+export function startWorld(c: Campaign, ai: readonly string[] = aiCountriesOf({ setup: c.setup, turns: null, world: c })): World {
+  return { ...createGame(c.seed, regionOf(c).forces, c.region), ai };
+}
+
+/** Nothing half-planned or selected: for the moment the computer changes hands. */
+function clean(): Partial<UiState> {
+  return {
+    playing: false, draft: null, strike: null, photoDraft: null, raidDraft: null, cancelAsk: null, roomConfirm: null, notice: null, tool: "select", movingUnitId: null, sailingBaseId: null, sailingUnitId: null, builder: null,
+    selectedId: null, selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specId: null, specUnit: null, specMission: null, specContact: null, specBase: null, resultsOpen: false, suppliesOpen: false, reconOpen: false, sheetId: null,
+  };
+}
+
+/** The war's goals as one side sees them. */
+function warSeenBy(s: Pick<UiState, "war" | "setup">, w: World, side: Side): Partial<UiState> {
+  if (!s.war) return {};
+  return { war: { ...s.war, status: warStatus(w, s.war.campaign, sidesOf(s.war.campaign.setup), s.war.startS, side) } };
+}
+
+/** Who commands what in a shared war. Links from before step 10 have no list of computer-run countries: the US-led side was played. */
+function sharedChoice(d: SharedWar, c: Campaign): WarChoice {
+  const player: Side = d.as === "B" ? "B" : "A";
+  if (typeof d.two === "number") return { player: "A", control: { mode: "A" }, turnHours: Math.min(24, Math.max(1, d.two)) };
+  if (!Array.isArray(d.ai)) return { player, control: { mode: player } };
+  const ai = new Set(d.ai.map((iso) => ISO3_TO_NUMERIC[iso]));
+  const countries = c.setup[player].countries.filter((id) => !ai.has(id));
+  return { player, control: countries.length === c.setup[player].countries.length || !countries.length ? { mode: player } : { mode: "countries", countries } };
 }
 
 /** After the war: no more orders until you start again. */
@@ -856,6 +1232,19 @@ function warLocked(s: Pick<UiState, "war">): boolean {
 }
 function lockedNotice(): Partial<UiState> {
   return { notice: { kind: "refused", text: "The war is over. Watch the replay, share it, or press Play again.", n: Date.now() } };
+}
+
+/** What to call a place on the map: the enemy base close to it, or its coordinates. */
+export function placeName(w: World, setup: WarSetup, side: Side, p: LatLon): string {
+  let best: { name: string; km: number } | null = null;
+  for (const b of Object.values(w.deployment.bases)) {
+    const of = sideOf(setup, w.deployment.countries[b.country]?.mapId ?? "");
+    if (!of || of === side || b.atSea || b.built) continue;
+    const km = distanceM(b, p) / 1000;
+    if (km < 150 && (!best || km < best.km)) best = { name: b.name.replace(/ \(.*\)$/, ""), km };
+  }
+  if (best) return best.km < 10 ? best.name : `${Math.round(best.km)} km from ${best.name}`;
+  return `${Math.abs(p.lat).toFixed(1)}°${p.lat >= 0 ? "N" : "S"} ${Math.abs(p.lon).toFixed(1)}°${p.lon >= 0 ? "E" : "W"}`;
 }
 
 /** The clock stops at the end of the war. */
@@ -874,14 +1263,19 @@ function record(o: Order): void {
 function warAfter(s: UiState, next: World): Partial<UiState> {
   const w = useUi.getState().war;
   if (!w || w.phase !== "playing") return {};
-  const sides = sidesOf(s.setup);
-  const status = warStatus(next, w.campaign, sides, w.startS);
+  // Goals count with the sides from the start: a country that left still counts.
+  const sides = sidesOf(w.campaign.setup);
+  const mine = warStatus(next, w.campaign, sides, w.startS, s.turns ? intelSideOf(s) : w.campaign.player);
+  // The end screen of a two-player war is written for the first player's side, with the other side next to it.
+  const status = mine.outcome === "playing" ? mine : warStatus(next, w.campaign, sides, w.startS);
   const last = w.snaps.at(-1)!;
   const snaps = Math.floor(next.timeS / 3600) > Math.floor(last.timeS / 3600) ? [...w.snaps, next] : w.snaps;
   if (status.outcome === "playing") return { war: { ...w, status, snaps } };
   return {
     war: { ...w, status, snaps: snaps.at(-1) === next ? snaps : [...snaps, next], final: next, phase: "ended" },
-    playing: false, draft: null, strike: null, photoDraft: null, tool: "select",
+    playing: false, draft: null, strike: null, photoDraft: null, raidDraft: null, tool: "select",
+    // With two players nothing is secret any more: both see both sides.
+    ...(s.turns ? { turns: null, setup: { ...setupAfter(s.setup, next), control: { mode: "both" as const } } } : {}),
   };
 }
 
@@ -894,7 +1288,11 @@ function worldAt(w: War, t: number): World {
   return replay(snap, w.orders.filter((o) => o.t >= snap.timeS && o.t <= t), t, sides);
 }
 
-interface SharedWar { v: 1; e: string; c: string; o: Order[]; end: number | null }
+interface SharedWar {
+  v: 1; e: string; c: string; o: Order[]; end: number | null;
+  /** Countries the computer played at the start (ISO3), the side commanded when not A, and the turn length with two players. */
+  ai?: string[]; as?: Side; two?: number;
+}
 
 export function encodeWar(d: SharedWar): string {
   const bytes = new TextEncoder().encode(JSON.stringify(d));
@@ -913,38 +1311,106 @@ export function decodeWar(code: string): SharedWar | null {
   }
 }
 
-/** Sides the computer plays: those with no country under your control. */
-export function aiSidesOf(setup: WarSetup): Side[] {
-  if (setup.A.countries.length === 0 || setup.B.countries.length === 0) return [];
-  return (["A", "B"] as const).filter((x) => !setup[x].countries.some((id) => isControlled(setup, id)));
+/** Countries the computer plays (ISO3): every country in the war that nobody commands. None while a coalition is empty. */
+export function aiCountriesOf(s: Pick<UiState, "setup" | "turns"> & { world?: Pick<World, "region"> }): string[] {
+  if (s.setup.A.countries.length === 0 || s.setup.B.countries.length === 0) return [];
+  const commanded = (id: string) => (s.turns ? s.turns.people.includes(id) : isControlled(s.setup, id));
+  return [...s.setup.A.countries, ...s.setup.B.countries].filter((id) => !commanded(id)).flatMap((id) => { const f = forceOnMap(s.world ?? {}, id); return f ? [f.id] : []; }).sort();
 }
 
-function withAi(s: UiState): World {
-  const ai = aiSidesOf(s.setup);
+/** The world with the computer playing the countries of the present setup (in free play the setup can change at any time). */
+export function withAi(s: UiState): World {
+  if (s.war) return s.world; // changed only by a recorded order
+  const ai = aiCountriesOf(s);
   return ai.join() === s.world.ai.join() ? s.world : { ...s.world, ai };
+}
+
+/** After the clock moved: the new world, countries that left, what to tell the player, and the state of the war. */
+function moveOn(s: UiState, stepped: World): Partial<UiState> {
+  let next = stepped;
+  let setup = setupAfter(s.setup, next);
+  const notice = lossNotice(s, next);
+  if (s.setup.control.mode === "countries" && setup.control.mode === "countries" && s.setup.control.countries.length > 0 && setup.control.countries.length === 0) {
+    // The last country the player commanded left: they take over the rest of the coalition.
+    const side = intelSideOf(s);
+    if (setup[side].countries.length > 0) {
+      setup = { ...setup, control: { mode: side } };
+      const o = { ai: aiCountriesOf({ setup, turns: null, world: s.world }) };
+      const r = orderControl(next, o, sidesOf(setup));
+      if (r.ok) {
+        next = r.value;
+        record({ t: next.timeS, kind: "control", o });
+        if (notice.notice) notice.notice = { ...notice.notice, text: `${notice.notice.text} You command the rest of the ${setup[side].name} now.` };
+      }
+    }
+  }
+  return { ...withWorld(next), setup, ...notice, ...warAfter(s, next) };
 }
 
 /** What to tell the player after time moved on: losses first, then an incoming wave, then results. */
 function lossNotice(s: UiState, next: World): Partial<UiState> {
   const side = intelSideOf(s);
   const say = (kind: "alert" | "ok", text: string) => ({ notice: { kind, text, n: Date.now() } });
+  const yours = (m: Mission) => m.side === side && isControlled(s.setup, next.deployment.countries[m.country]?.mapId ?? "");
+  const gone = Object.keys(next.left ?? {}).filter((iso) => !s.world.left?.[iso]);
+  if (gone.length) {
+    // Big news: the clock stops, so that you can move your forces.
+    const text = next.intel[side].log.filter((l) => l.text.includes("leaves the war")).slice(-gone.length).map((l) => l.text).join(" ");
+    return { ...say("alert", text || `${gone.map((iso) => next.deployment.countries[iso]!.name).join(" and ")} left the war.`), playing: false };
+  }
   for (const m of Object.values(next.missions)) {
-    if (m.side === side && m.lost && !s.world.missions[m.id]?.lost) return say("alert", `${m.name} was shot down. ${m.lost.why}`);
+    if (!yours(m)) continue; // allies the computer runs report in Results
+    if (m.lost && !s.world.missions[m.id]?.lost) return say("alert", `${m.name} was shot down. ${m.lost.why}`);
     const before = s.world.missions[m.id]?.downed?.length ?? 0;
-    if (m.side === side && (m.downed?.length ?? 0) > before) return say("alert", `${m.name}: one aircraft lost. ${m.downed!.at(-1)!.why}`);
+    if ((m.downed?.length ?? 0) > before) return say("alert", `${m.name}: one aircraft lost. ${m.downed!.at(-1)!.why}`);
   }
   const oldLog = s.world.intel[side].log;
   const fresh = next.intel[side].log.filter((l) => l.s > (oldLog.at(-1)?.s ?? -1) && /^Incoming /.test(l.text));
   if (fresh.length) return say("alert", `${fresh.at(-1)!.text} Open Results to follow it.`);
-  const delivered = Object.values(next.missions).filter((m) => m.side === side && m.cargo && m.result && !s.world.missions[m.id]?.result);
+  const boats = boatNews(next.intel[side].log.filter((l) => l.s > (oldLog.at(-1)?.s ?? -1)).map((l) => l.text));
+  if (boats) return say("alert", boats);
+  const delivered = Object.values(next.missions).filter((m) => yours(m) && m.cargo && m.result && !s.world.missions[m.id]?.result);
   if (delivered.length) return say("ok", delivered.map((m) => m.result).join(" "));
-  const landed = Object.values(next.missions).filter((m) => m.result && !m.cargo && !m.parent && !s.world.missions[m.id]?.result && (m.side === side || ownTarget(next, m, side, sidesOf(s.setup))));
+  const landed = Object.values(next.missions).filter((m) => m.result && !m.cargo && !m.parent && !s.world.missions[m.id]?.result && (yours(m) || ownTarget(next, m, side, sidesOf(s.setup))));
   if (landed.length) {
     const ours = landed.filter((m) => m.side === side).length;
     const theirs = landed.length - ours;
-    return say("ok", `${ours ? `${ours} of your strike${ours === 1 ? "" : "s"} landed` : ""}${ours && theirs ? "; " : ""}${theirs ? `${theirs} enemy salvo${theirs === 1 ? "" : "s"} arrived` : ""}. See Results for what happened and why.`);
+    const shut = Object.keys(next.repairs ?? {}).flatMap((id) => {
+      const b = next.deployment.bases[id]!;
+      const until = isControlled(s.setup, next.deployment.countries[b.country]?.mapId ?? "") ? closedFor(next, id, "aircraft") ?? closedFor(next, id, "launcher") : null;
+      return until !== null && closedFor(s.world, id, "aircraft") === null && closedFor(s.world, id, "launcher") === null ? [`${b.name.replace(/ \(.*\)$/, "")} is closed until about ${clockText(until)}.`] : [];
+    });
+    if (shut.length) return say("alert", `Hit: ${shut.join(" ")} Open the base to see its repairs.`);
+    return say("ok", `${ours ? `${ours === 1 ? "One" : ours} of your strikes landed` : ""}${ours && theirs ? "; " : ""}${theirs ? `${theirs} enemy salvo${theirs === 1 ? "" : "s"} arrived` : ""}. See Results for what happened and why.`);
   }
   return {};
+}
+
+/** The news about fast boats that matters most: boats lost or seen near your ships, then what an attack did. Null when there is none. */
+export function boatNews(fresh: readonly string[]): string | null {
+  for (const what of [/ saw (fast attack|small) boats /, / broke off: /, / sunk by /, / sank \d+ boats? /, /^Boat attack \d+: .* fired /, / (did not find|turned back: it has only) /]) {
+    const text = fresh.filter((x) => what.test(x)).at(-1);
+    if (text) return text;
+  }
+  return null;
+}
+
+/**
+ * Enemy missiles and drones on their way to this side's bases that the side knows of: the waves its early
+ * warning announced, and what its radars see in the air. Strikes nobody has seen yet are not listed.
+ */
+export function incomingAt(w: World, side: Side, sides: SideOf): Mission[] {
+  const t = w.timeS;
+  const coming = Object.values(w.missions).filter((m) => !m.cargo && !m.cancelled && !m.result && m.arriveS[m.targetIndex]! > t && ownTarget(w, m, side, sides));
+  if (!coming.length) return [];
+  const seen = coming.some((m) => !m.op?.startsWith("Wave ")) ? new Set(airPicture(w, side, sides, t).map((a) => a.id)) : new Set<string>();
+  return coming.filter((m) => m.op?.startsWith("Wave ") || (m.kind === "missile" && seen.has(m.id)));
+}
+
+/** What your side calls an enemy attack: what came and at what, not the enemy's own name for it or where it started. */
+export function enemyMissionName(m: Mission): string {
+  if (!m.aim || m.op?.startsWith("Wave ")) return m.name;
+  return `${m.aim.weapons || m.count} × ${EQUIPMENT_BY_ID.get(m.aim.weapon)?.name ?? m.aim.weapon} at ${m.aim.name}`;
 }
 
 /** Whether an enemy mission aims at one of this side's bases. */
@@ -979,11 +1445,19 @@ function draftTargetOf(s: UiState, what: { base: string } | { contact: string })
   return c ? targetFromContact(c) : null;
 }
 
+/** The plan of a flight. For an aircraft that swaps sensors, with one that fits the weather when the player picked none. */
+function planWithSensor(w: World, o: FlightOrder, sides: SideOf): Outcome<Plan> {
+  const plan = planFlight(w, o, sides);
+  const m = plan.ok ? plan.value.missions[0] : undefined;
+  const sensor = m && !o.sensor && o.task === "recon" ? bestSensor(w, m) : undefined;
+  return sensor && sensor !== m?.sensor ? planFlight(w, { ...o, sensor }, sides) : plan;
+}
+
 /** Works out the plan for a draft's current choices, without launching it. */
 function replan(d: Draft): Draft {
   if (!d.target) return { ...d, plan: null };
   const s = useUi.getState();
-  if (d.mode === "retarget") return { ...d, plan: planRetarget(s.world, { mission: d.mission ?? "", target: d.target, loiterH: d.loiterH }) };
+  if (d.mode === "retarget") return { ...d, plan: planRetarget(s.world, { mission: d.mission ?? "", target: d.target, loiterH: d.loiterH, ...(d.low ? { low: true } : {}) }) };
   if (isAttack(d)) {
     // A strike or a missile launch: a package of one, with the weapon chosen (or the best one for this target).
     const u = s.world.deployment.units[d.unit];
@@ -1002,7 +1476,7 @@ function replan(d: Draft): Draft {
     return { ...d, weapon, plan: p.ok ? { ok: true, why, value: { missions: p.value.missions, warnings: p.value.warnings, why } } : p };
   }
   const plan = d.mode === "flight"
-    ? planFlight(s.world, { unit: d.unit, count: d.count, task: d.task, target: d.target, loiterH: d.loiterH }, sidesOf(s.setup))
+    ? planWithSensor(s.world, { unit: d.unit, count: d.count, task: d.task, target: d.target, loiterH: d.loiterH, ...(d.sensor ? { sensor: d.sensor } : {}), ...(d.low && d.task === "recon" ? { low: true } : {}) }, sidesOf(s.setup))
     : planLaunch(s.world, { unit: d.unit, weapon: d.weapon ?? "", count: d.count, target: d.target }, sidesOf(s.setup));
   return { ...d, plan };
 }

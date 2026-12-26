@@ -4,7 +4,7 @@ export type Ring = readonly (readonly [number, number])[];
 /** First ring is the outline, the others are holes. */
 export type Polygon = readonly Ring[];
 
-/** Even-odd ray casting. Good enough for country outlines, which do not cross the antimeridian in our data. */
+/** Even-odd ray casting. Good enough for country outlines; the few that cross the 180th meridian are straightened first (data/world.ts). */
 export function pointInRing(lon: number, lat: number, ring: Ring): boolean {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {

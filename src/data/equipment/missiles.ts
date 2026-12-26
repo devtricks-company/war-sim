@@ -10,6 +10,12 @@ import { CSIS, W } from "./sources";
  */
 const WILSON = "https://www.wilsoncenter.org/article/houthi-arsenal";
 const AC_P2 = "https://www.atlanticcouncil.org/blogs/menasource/yemen-iran-houthis-hypersonic-missile-israel/";
+/** MALD wreckage found in Iran, 20-21 Sep 2026 (from The War Zone). */
+const MALD_IRAN = "https://migflug.com/afterburner/adm-160-mald-wreckage-iran-september-2026/";
+/** An F-16 carries four MALDs, a B-52 sixteen (USAF, 23 Mar 2012). */
+const MALD_LOAD = "https://www.barksdale.af.mil/News/Display/Article/320902/b-52-beefs-up-capabilities/";
+/** Harpoon Block II product card of the maker (read 25 Dec 2026). */
+const HARPOON_CARD = "https://www.boeing.com/resources/boeingdotcom/defense/weapons-weapons/images/harpoon_product_card.pdf";
 
 export const MISSILES: Equipment[] = [
   // ---------------------------------------------------------------- Iran: ballistic
@@ -177,6 +183,27 @@ export const MISSILES: Equipment[] = [
     guidance: "Inertial with radar seeker",
     jammable: true, manoeuvring: false,
   },
+  {
+    id: "nasr-1", kind: "missile", name: "Nasr-1", origin: "IRN", threat: "cruise", launch: "ship", target: "ship",
+    summary: "Small Iranian sea-skimming anti-ship missile, a copy of China's C-704. Two of them arm a fast missile boat.",
+    sources: ["https://en.wikipedia.org/wiki/Nasr-1"],
+    rangeKm: n(35, "https://en.wikipedia.org/wiki/Nasr-1", { date: "2026-12-25" }),
+    speedKmh: n(1000, "https://en.wikipedia.org/wiki/Nasr-1", { date: "2026-12-25", note: "Mach 0.8 to 0.9" }),
+    warheadKg: n(150, "https://en.wikipedia.org/wiki/Nasr-1", { date: "2026-12-25" }),
+    guidance: "Television or radar seeker",
+    jammable: true, manoeuvring: false,
+  },
+  {
+    id: "rocket-107", kind: "missile", name: "107 mm Fadjr-1 rocket", origin: "IRN", threat: "rocket", launch: "ship", target: "ship",
+    summary: "Unguided rocket, fired by the dozen from speedboats at close range. One hit does little to a warship.",
+    sources: [W("Type_63_multiple_rocket_launcher"), "https://admiraltytrilogy.com/scensupp/H002_OriginsHcon2021_IRGCN_Small_Boats_Briefing.pdf"],
+    rangeKm: n(8, W("Type_63_multiple_rocket_launcher"), { date: "2026-12-25" }),
+    speedKmh: n(1380, W("Type_63_multiple_rocket_launcher"), { date: "2026-12-25", note: "385 m/s" }),
+    warheadKg: n(8, W("Type_63_multiple_rocket_launcher"), { estimate: true, date: "2026-12-25", note: "The rocket weighs 18.8 kg, with 1.3 kg of explosive; the whole head is about 8 kg" }),
+    cepM: n(150, W("Type_63_multiple_rocket_launcher"), { estimate: true, date: "2026-12-25", note: "unguided" }),
+    guidance: "None (unguided)",
+    jammable: false, manoeuvring: false,
+  },
   // ---------------------------------------------------------------- Houthis
   {
     id: "burkan-3", kind: "missile", name: "Burkan-3", origin: "YEM", threat: "ballistic", launch: "ground", target: "land",
@@ -256,6 +283,7 @@ export const MISSILES: Equipment[] = [
     cepM: n(10, W("Tomahawk_(missile)")),
     guidance: "Inertial, satellite navigation, terrain and scene matching",
     jammable: false, manoeuvring: false,
+    inFlightUpdate: { how: "Block IV and V have a two-way satellite data link: a strike controller can send the missile to a new place while it flies, and it can loiter.", source: W("Tomahawk_(missile)") },
   },
   {
     id: "jassm-er", kind: "missile", name: "AGM-158B JASSM-ER", origin: "USA", threat: "cruise", launch: "air", target: "land",
@@ -292,6 +320,45 @@ export const MISSILES: Equipment[] = [
     cepM: n(5, W("Joint_Direct_Attack_Munition"), { note: "30 m without GPS" }),
     guidance: "Satellite navigation with inertial backup",
     jammable: true, manoeuvring: false,
+  },
+  {
+    id: "gbu-38", kind: "missile", name: "GBU-38 / GBU-54 JDAM (500 lb)", origin: "USA", threat: "cruise", launch: "air", target: "land",
+    summary: "Small GPS-guided bomb. The GBU-54 Laser JDAM adds a laser seeker, so a targeting pod can guide it onto vehicles, even moving ones.",
+    sources: [W("Joint_Direct_Attack_Munition")],
+    weightKg: n(254, W("Joint_Direct_Attack_Munition"), { date: "2026-12-24", note: "GBU-38: 559 lb; GBU-54: 575-591 lb" }),
+    rangeKm: n(24, W("Joint_Direct_Attack_Munition"), { date: "2026-12-24", note: "13 nmi glide range" }),
+    speedKmh: n(1000, W("Joint_Direct_Attack_Munition"), { estimate: true, date: "2026-12-24" }),
+    warheadKg: n(227, W("Mark_82_bomb"), { date: "2026-12-24", note: "Mk 82 bomb, total weight (500 lb class)" }),
+    cepM: n(5, W("Joint_Direct_Attack_Munition"), { date: "2026-12-24", note: "5 m with GPS, 30 m on inertial alone" }),
+    guidance: "Satellite navigation with inertial backup; laser seeker on the GBU-54",
+    jammable: true, manoeuvring: false,
+  },
+  {
+    id: "gbu-39", kind: "missile", name: "GBU-39 Small Diameter Bomb", origin: "USA", threat: "cruise", launch: "air", target: "land",
+    summary: "Small gliding GPS bomb with folding wings, four to a rack. Released far from the target, so the aircraft stays out of reach of short-range air defence.",
+    sources: [W("GBU-39_Small_Diameter_Bomb")],
+    weightKg: n(129, W("GBU-39_Small_Diameter_Bomb"), { date: "2026-12-24", note: "285 lb" }),
+    rangeKm: n(111, W("GBU-39_Small_Diameter_Bomb"), { date: "2026-12-24", note: "over 60 nmi when dropped high and fast" }),
+    speedKmh: n(800, W("GBU-39_Small_Diameter_Bomb"), { estimate: true, date: "2026-12-24", note: "gliding; not published" }),
+    warheadKg: n(93, W("GBU-39_Small_Diameter_Bomb"), { date: "2026-12-24", note: "penetrating warhead, 16 kg of explosive" }),
+    cepM: n(1, W("GBU-39_Small_Diameter_Bomb"), { date: "2026-12-24", note: "3 ft" }),
+    guidance: "Satellite navigation with inertial backup",
+    jammable: true, manoeuvring: false,
+  },
+  {
+    id: "mald", kind: "missile", name: "ADM-160 MALD-J decoy", origin: "USA", threat: "cruise", launch: "air", target: "land",
+    summary: "Small jet decoy that flies like a fighter and looks like one on radar. Released ahead of a strike, it draws the enemy's radars and missiles away from the real aircraft. The MALD-J also jams radars. Wreckage was found in Iran in Sep 2026.",
+    sources: [W("ADM-160_MALD"), MALD_IRAN, MALD_LOAD],
+    weightKg: n(130, W("ADM-160_MALD"), { estimate: true, date: "2026-12-24", note: "MALD-J 286 lb (estimate); MALD 279 lb" }),
+    rangeKm: n(900, W("ADM-160_MALD"), { date: "2026-12-24", note: "MALD-J 486 nmi; MALD 500 nmi" }),
+    speedKmh: n(1100, W("ADM-160_MALD"), { date: "2026-12-24", note: "Mach 0.9 (310 m/s)" }),
+    warheadKg: n(0, W("ADM-160_MALD"), { date: "2026-12-24", note: "no warhead: it is a decoy" }),
+    guidance: "Satellite navigation and inertial, flying a planned route like a fighter's; the jamming version has a data link to change it in flight",
+    jammable: true, manoeuvring: false,
+    decoy: {
+      looksLike: "aircraft",
+      enduranceMin: n(45, W("ADM-160_MALD"), { date: "2026-12-24", note: "\"over 45 min at altitude\", with the ability to loiter over the target" }),
+    },
   },
   {
     id: "gbu-57", kind: "missile", name: "GBU-57 Massive Ordnance Penetrator", origin: "USA", threat: "cruise", launch: "air", target: "bunker",
@@ -363,13 +430,14 @@ export const MISSILES: Equipment[] = [
     jammable: true, manoeuvring: false,
   },
   {
-    id: "harpoon", kind: "missile", name: "Harpoon", origin: "USA", threat: "cruise", launch: "ship", target: "ship",
-    summary: "Western sea-skimming anti-ship missile, on many Gulf warships.",
-    sources: [W("Harpoon_(missile)")],
-    rangeKm: n(124, W("Harpoon_(missile)"), { note: "over 124 km, later versions farther" }),
+    id: "harpoon", kind: "missile", name: "AGM-84 Harpoon", origin: "USA", threat: "cruise", launch: "air", target: "ship",
+    summary: "Anti-ship missile that skims the waves. A P-8A drops it more than 100 km away; it flies to where the ships were seen and finds them with its own radar.",
+    sources: [W("Harpoon_(missile)"), HARPOON_CARD],
+    rangeKm: n(124, HARPOON_CARD, { date: "2026-12-25", note: "\"in excess of 67 nautical miles\"; later versions fly farther" }),
     speedKmh: n(864, W("Harpoon_(missile)"), { note: "Mach 0.71" }),
     warheadKg: n(221, W("Harpoon_(missile)")),
-    guidance: "Inertial with radar seeker",
+    weightKg: n(526, HARPOON_CARD, { date: "2026-12-25", note: "1,160 lb in the version for aircraft, without a booster" }),
+    guidance: "Inertial and satellite navigation, then its own radar",
     jammable: true, manoeuvring: false,
   },
 ];

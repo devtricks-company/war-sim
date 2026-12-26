@@ -1,7 +1,7 @@
-import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, sideOf } from "../data";
+import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, regionOf, sideOf } from "../data";
 import { equipmentIcon, flightIcon, type BaseMarker, type IntelRing, type MissionDot } from "../render";
-import { airPicture, enemyTargets, sensorOf, stillThere, type Contact, type LatLon, type World } from "../sim";
-import { formatDuration } from "./deployView";
+import { ISR_RULES, airPicture, enemyTargets, flightSensor, sensorOf, stillThere, watchRadiusKm, watchesOf, type Contact, type LatLon, type Sighted, type World } from "../sim";
+import { formatDuration, visibleSides } from "./deployView";
 import { intelSideOf, sidesOf, type useUi } from "./store";
 
 type State = ReturnType<typeof useUi.getState>;
@@ -14,6 +14,14 @@ export function ago(world: World, s: number): string {
 
 const LEVEL_TEXT: Record<Contact["level"], string> = { suspected: "Suspected", located: "Located", identified: "Identified" };
 export const levelText = (c: Contact) => LEVEL_TEXT[c.level];
+
+/** One step in how a contact became known, in words. */
+export function howText(x: Sighted): string {
+  if (x.how === "launch") return `seen firing from space (${x.by.replace(/ missile-warning satellites$/, "")})`;
+  if (x.how === "moving") return `vehicles seen driving by ${x.by}`;
+  if (x.how === "followed") return `followed to a new place by ${x.by}`;
+  return `${x.level === "identified" ? "seen clearly" : x.level === "located" ? "located" : "noticed"} by ${x.by}`;
+}
 
 /** The equipment type your side knows a contact to be: null while it is only suspected, so the screen never gives it away. */
 export function knownType(c: Contact): string | null {
@@ -53,13 +61,22 @@ export function contactMarkers(s: State): BaseMarker[] {
       const known = s.world.intel[side].contacts[g.id];
       const found = !!known && known.goneS === null && Math.hypot(known.lat - g.pos.lat, known.lon - g.pos.lon) < 0.02;
       out.push({
-        id: `truth:${g.id}`, name: `Really here: ${g.name}${found ? " · you knew" : " · you did not know"}`,
+        id: `truth:${g.id}`, name: `Really here: ${g.name}${g.decoy ? " (dummies)" : ""}${found ? " · you knew" : " · you did not know"}`,
         lat: g.pos.lat, lon: g.pos.lon, icon: g.cls === "air-defence" ? "◎" : "▲",
         cls: ["contact", "truth", found ? "found" : "missed"].join(" "), badge: String(g.count), priority: 400,
       });
     }
   }
   return out;
+}
+
+/** An eye in the middle of each area you keep in sight. A click opens Surveillance. */
+export function watchMarkers(s: State): BaseMarker[] {
+  const side = intelSideOf(s);
+  return watchesOf(s.world, side).map((x) => ({
+    id: `watch:${x.id}`, name: `Watching ${x.name}`, lat: x.at.lat + ISR_RULES.watchKm / 111.2, lon: x.at.lon,
+    icon: "👁", cls: `watch-mark${x.problem ? " trouble" : ""}`, badge: "", priority: 450,
+  }));
 }
 
 /** Circles on the map: known enemy air defence reach, how far off a fix may be, and what the plan being drawn will see. */
@@ -73,10 +90,12 @@ export function intelRings(s: State): IntelRing[] {
     const env = e?.kind === "air-defence" ? e.envelopes.find((v) => v.threat === "aircraft") : undefined;
     if (env && stillThere(c, s.world.timeS) > 0) out.push({ center: c, radiusM: env.rangeKm.value * 1000, kind: "danger" });
   }
+  for (const x of watchesOf(s.world, side)) out.push({ center: x.at, radiusM: watchRadiusKm(x) * 1000, kind: "watch" });
   const d = s.draft;
   if (d?.target && (d.mode === "flight" || d.mode === "retarget")) {
     const u = s.world.deployment.units[d.unit];
-    const sensor = sensorOf(u ? EQUIPMENT_BY_ID.get(u.equipment) : undefined);
+    const planned = d.plan?.ok ? d.plan.value.missions.find((m) => m.kind === "flight") : undefined;
+    const sensor = planned ? flightSensor(planned) : sensorOf(u ? EQUIPMENT_BY_ID.get(u.equipment) : undefined);
     if (sensor) out.push({ center: d.target, radiusM: sensor.rangeKm * 1000, kind: "sensor" });
     const e = u ? EQUIPMENT_BY_ID.get(u.equipment) : undefined;
     if (e?.kind === "aircraft" && e.electronicWarfare) out.push({ center: d.target, radiusM: e.electronicWarfare.jamKm.value * 1000, kind: "jam" });
@@ -87,7 +106,7 @@ export function intelRings(s: State): IntelRing[] {
     if (sensor) out.push({ center: s.photoDraft.point, radiusM: sensor.rangeKm * 1000, kind: "sensor" });
   }
   for (const r of s.world.intel[side].requests) {
-    if (r.state !== "waiting") continue;
+    if (r.state !== "waiting" || r.watch) continue;
     const u = s.world.deployment.units[r.unit];
     const sensor = sensorOf(u ? EQUIPMENT_BY_ID.get(u.equipment) : undefined);
     if (sensor) out.push({ center: r.point, radiusM: sensor.rangeKm * 1000, kind: "frame" });
@@ -100,7 +119,7 @@ export function intelRings(s: State): IntelRing[] {
 /** Enemy aircraft and missiles your flying radars and ground radars see now, as red silhouettes; a click opens their drawer. */
 export function enemyTrackDots(s: State, t: number): MissionDot[] {
   const side = intelSideOf(s);
-  if (s.setup.control.mode === "both" || s.war?.phase === "replay") return []; // both sides are drawn in full already
+  if (visibleSides(s.setup).size === 2 || s.war?.phase === "replay") return []; // both sides are drawn in full already
   return airPicture(s.world, side, sidesOf(s.setup), t).map((a) => {
     const selected = a.id === s.selectedMissionId;
     return {
@@ -124,6 +143,12 @@ export function theatreBox(s: State): { s: number; n: number; w: number; e: numb
   }
   if (!box) return null;
   return { s: Math.max(-80, box.s - 4), n: Math.min(80, box.n + 4), w: box.w - 4, e: box.e + 4 };
+}
+
+/** The middle of the war, for "next pass over the region": the region's own, and in free play that of the countries on a side. */
+export function warMiddle(s: State): LatLon {
+  const r = regionOf(s.world), box = r.parts ? theatreBox(s) : null;
+  return box ? { lat: (box.s + box.n) / 2, lon: (box.w + box.e) / 2 } : r.view;
 }
 
 export function pointText(p: LatLon): string {

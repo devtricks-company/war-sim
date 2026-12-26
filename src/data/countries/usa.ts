@@ -1,6 +1,6 @@
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { NE, OA, TODAY, W } from "./sources";
+import { NE, OA, TODAY, W, MADE, SUPPLY_READ } from "./sources";
 
 /**
  * United States forces as they stand on 20 Dec 2026, ten months into the 2026 Iran war, with the US
@@ -29,9 +29,24 @@ const NIMITZ_EXT = "https://www.stripes.com/branches/navy/2026-03-15/uss-nimitz-
 const IWO_HOME = "https://www.stripes.com/branches/navy/2026-06-06/uss-iwo-jima-returns-10-month-deployment-21888851.html";
 const F22_HOME = "https://theaviationist.com/2026/07/14/langley-f22s-return-epic-fury/";
 const ROTATE = "https://www.airandspaceforces.com/more-fighters-deploy-to-middle-east-amid-readiness-concerns/";
+/** The Wild Weasel F-16s (added 24 Dec 2026, Jay asked). */
+const WEASEL_JUL = "https://taskandpurpose.com/news/air-force-wild-weasel-iran/";
+const WEASEL_READ = "2026-12-24";
 const F16_DEC = "https://www.itamilradar.com/2026/12/14/us-f-16s-head-to-the-middle-east-after-stopover-at-aviano-air-base/";
 const LOSSES = "https://www.globalmilitary.net/conflicts/iran-2026/";
 const NAVY_DEC = "https://news.usni.org/2026/12/18/fulfill-the-demands-of-our-country";
+/** Where the Tritons are: the loss of one and the size of the fleet, and the flight of another to Sicily. */
+const TRITON_APR = "https://www.stripes.com/theaters/middle_east/2026-04-17/drone-persian-gulf-navy-triton-sigonella-21404402.html";
+const TRITON_DEC = "https://www.itamilradar.com/2026/12/12/us-navy-mq-4c-triton-approaches-sigonella-after-transatlantic-flight-from-jacksonville/";
+/** Where the P-8As are (added 25 Dec 2026, Jay asked). */
+const P8_PSAB = "https://x.com/EGYOSINT/status/2065187601896947771";
+const P8_DIEGO = "https://www.meforum.org/mef-reports/out-of-range-poised-to-strike-mapping-americas-force-posture-against-iran";
+const P8_SIG = "https://www.dvidshub.net/image/10155067";
+const P8_KADENA = "https://www.dvidshub.net/news/562418/vp-26-arrives-us-7th-fleet-routine-operations";
+const P8_WINGS = "https://www.scramble.nl/military-news/us-navy-plans-to-shift-active-vp-squadrons-to-reserve";
+const HARPOON_NEW = "https://www.navy.mil/Press-Office/News-Stories/display-news/Article/4582449/navy-completes-final-deliveries-of-300-harpoon-missiles/";
+/** The day the pages about radar and missile-warning satellites were read. */
+const ISR_READ = "2026-12-25";
 /** Today's split of a reported total between bases. */
 const LAND = "Game estimate: 253 US combat aircraft on land around Iran (OSINT count, 15 Dec 2026), split between bases";
 const WARUSE = "Game estimate after ten months of war: stock before the war, less what was used, plus new production";
@@ -51,6 +66,7 @@ export const USA: CountryForces = {
     "sites. Its limits are tired ships and crews, carriers in repair, and interceptors used up in the war.",
   bases: [
     { id: "al-udeid", name: "Al Udeid Air Base (CENTCOM forward HQ)", lat: 25.117, lon: 51.315, kind: "air", host: "QAT", source: OA("OTBH") },
+    { id: "caoc", name: "Combined Air Operations Center (Al Udeid)", lat: 25.104, lon: 51.336, kind: "command", host: "QAT", source: "https://www.jpost.com/middle-east/article-883254", note: "Inside Al Udeid Air Base: game position beside the runway. Runs the coalition's network (the regional air defence cell)." },
     { id: "al-dhafra", name: "Al Dhafra Air Base", lat: 24.248, lon: 54.548, kind: "air", host: "ARE", source: OA("OMAM") },
     { id: "prince-sultan", name: "Prince Sultan Air Base", lat: 24.063, lon: 47.581, kind: "air", host: "SAU", source: OA("OEPS") },
     { id: "muwaffaq-salti", name: "Muwaffaq Salti Air Base", lat: 31.826, lon: 36.782, kind: "air", host: "JOR", source: OA("OJMS") },
@@ -60,6 +76,7 @@ export const USA: CountryForces = {
     { id: "al-asad", name: "Al Asad Air Base", lat: 33.786, lon: 42.441, kind: "air", host: "IRQ", source: OA("ORAA") },
     { id: "erbil", name: "Erbil Air Base", lat: 36.236, lon: 43.947, kind: "air", host: "IRQ", source: OA("ORER") },
     { id: "israel-thaad", name: "THAAD site in Israel", lat: 31.2, lon: 35.0, kind: "air-defence", host: "ISR", source: NE, note: "Approximate; the real site is not public." },
+    { id: "sigonella", name: "Naval Air Station Sigonella (Triton drones)", lat: 37.402, lon: 14.922, kind: "air", host: "ITA", source: OA("LICZ") },
     { id: "akrotiri", name: "RAF Akrotiri (UK base used by US aircraft)", lat: 34.59, lon: 32.988, kind: "air", host: "CYP", source: OA("LCRA") },
     { id: "diego-garcia", name: "Diego Garcia", lat: -7.313, lon: 72.411, kind: "air", host: "IOT", source: OA("FJDG"), note: "Bomber base 3,800 km from Iran." },
     { id: "lincoln-csg", name: "USS Abraham Lincoln (Bremerton, in maintenance)", lat: 47.55, lon: -122.5, kind: "naval", atSea: true, readyInDays: 300, source: CARRIERS_DEC, note: `Moved to its new home port, Bremerton, on 12 Dec 2026 and starts a long maintenance period. ${READY}: about 10 months.` },
@@ -79,6 +96,9 @@ export const USA: CountryForces = {
     { id: "elmendorf", name: "Joint Base Elmendorf-Richardson, Alaska (F-22)", lat: 61.251, lon: -149.806, kind: "air", source: OA("PAED") },
     { id: "eielson", name: "Eielson Air Force Base, Alaska (F-35A)", lat: 64.666, lon: -147.101, kind: "air", source: OA("PAEI") },
     { id: "fort-bliss", name: "Fort Bliss (Army air defence)", lat: 31.813, lon: -106.422, kind: "army", source: W("Fort_Bliss") },
+    { id: "mayport", name: "Naval Station Mayport (home of the Tritons)", lat: 30.392, lon: -81.424, kind: "air", source: OA("KNRB") },
+    { id: "jacksonville", name: "Naval Air Station Jacksonville (P-8A)", lat: 30.236, lon: -81.681, kind: "air", source: OA("KNIP") },
+    { id: "whidbey-island", name: "Naval Air Station Whidbey Island (P-8A)", lat: 48.352, lon: -122.656, kind: "air", source: OA("KNUW") },
     { id: "norfolk", name: "Naval Station Norfolk", lat: 36.946, lon: -76.313, kind: "naval", source: W("Naval_Station_Norfolk") },
     { id: "san-diego", name: "Naval Base San Diego", lat: 32.684, lon: -117.129, kind: "naval", source: W("Naval_Base_San_Diego") },
     { id: "pearl-harbor", name: "Joint Base Pearl Harbor-Hickam, Hawaii", lat: 21.355, lon: -157.95, kind: "naval", source: W("Joint_Base_Pearl_Harbor\u2013Hickam") },
@@ -136,7 +156,8 @@ export const USA: CountryForces = {
     // Land-based fighters around Iran, Dec 2026: 253 combat aircraft on land (OSINT count, 15 Dec 2026).
     { id: "f35-dhafra", name: "F-35A squadrons", equipment: "f-35a", base: "al-dhafra", count: dec(18, 30, ORBAT_DEC, `${LAND}; 83 F-35s in all, about 25 of them on ships; units from Lakenheath and the Wisconsin Air National Guard`) },
     { id: "f15e-salti", name: "F-15E squadrons", equipment: "f-15e", base: "muwaffaq-salti", count: dec(24, 36, ROTATE, `${LAND}; 4 F-15Es lost in the war`) },
-    { id: "f16-psab", name: "F-16 squadrons, including Wild Weasels", equipment: "f-16", base: "prince-sultan", count: dec(36, 48, ORBAT_DEC, `${LAND}; the land force is built around F-16s (Spangdahlem, Oklahoma, Ohio and South Dakota units)`) },
+    { id: "f16-psab", name: "F-16 squadrons (Oklahoma, Ohio and South Dakota units)", equipment: "f-16", base: "prince-sultan", count: dec(18, 26, ORBAT_DEC, `${LAND}; the land force is built around F-16s (Spangdahlem, Oklahoma, Ohio and South Dakota units). Until 24 Dec 2026 one unit of 36 to 48 with the Wild Weasels below`) },
+    { id: "f16cj-psab", name: "F-16CM Wild Weasel squadron (480th, from Spangdahlem)", equipment: "f-16cj", base: "prince-sultan", count: dec(18, 22, WEASEL_JUL, `${LAND}; the 480th Fighter Squadron, the only Wild Weasel squadron in Europe, went back to the Middle East in Jul 2026. Split from the F-16 squadrons above on 24 Dec 2026`) },
     { id: "f16-salem", name: "F-16 squadrons, Kuwait", equipment: "f-16", base: "ali-al-salem", count: dec(18, 30, F16_DEC) },
     { id: "f16-salti", name: "F-16 squadron, Jordan", equipment: "f-16", base: "muwaffaq-salti", count: dec(12, 24, ROTATE) },
     { id: "f35-salti", name: "F-35A squadron, Jordan", equipment: "f-35a", base: "muwaffaq-salti", count: dec(12, 24, ROTATE) },
@@ -154,6 +175,10 @@ export const USA: CountryForces = {
     { id: "kc46", name: "KC-46A tankers", equipment: "kc-46a", base: "prince-sultan", count: dec(20, 30, INSS_DEC, "Game estimate: share of the 207 tankers in Europe and the Middle East") },
     { id: "rc135", name: "RC-135 Rivet Joint", equipment: "rc-135", base: "al-udeid", count: r(2, 4, W("Boeing_RC-135"), { estimate: true }) },
     { id: "u2", name: "U-2S", equipment: "u-2s", base: "al-dhafra", count: r(2, 4, W("Lockheed_U-2"), { estimate: true }) },
+    { id: "triton", name: "MQ-4C Triton detachment (Sigonella)", equipment: "mq-4c", base: "sigonella", count: r(1, 3, TRITON_DEC, { estimate: true, date: ISR_READ, note: "A detachment of VUP-19 that has flown over the Gulf from Sicily since its stay at Al Dhafra ended in May 2026. One was lost over the Gulf on 9 Apr 2026; another arrived on 12 Dec 2026. The number is not published" }) },
+    { id: "p8-psab", name: "P-8A Poseidon detachment (Prince Sultan)", equipment: "p-8a", base: "prince-sultan", count: r(2, 6, P8_PSAB, { estimate: true, date: ISR_READ, note: "Game estimate: 4 or 5 were at Isa Air Base in Bahrain until the start of Jul 2026 (@EGYOSINT, 12 Jul 2026) and one moved to Prince Sultan in Jun; where they are now is not published" }) },
+    { id: "p8-diego", name: "P-8A Poseidon detachment (Diego Garcia)", equipment: "p-8a", base: "diego-garcia", count: n(2, P8_DIEGO, { date: ISR_READ, note: "Two seen on a satellite photo of 24 Oct 2026" }) },
+    { id: "p8-sig", name: "P-8A Poseidon detachment (Sigonella)", equipment: "p-8a", base: "sigonella", count: r(2, 4, P8_SIG, { estimate: true, date: ISR_READ, note: "A detachment flies from Sicily over the Mediterranean; the number is not published" }) },
     { id: "rq4", name: "RQ-4B Global Hawk", equipment: "rq-4b", base: "al-dhafra", count: r(2, 4, W("Northrop_Grumman_RQ-4_Global_Hawk"), { estimate: true }) },
     { id: "mq9", name: "MQ-9A Reaper", equipment: "mq-9a", base: "ali-al-salem", count: dec(10, 20, LOSSES, "Game estimate: about 50 MQ-9s were lost in the war, 8 US drones in Nov 2026 alone; replacements keep arriving") },
     // Bombers
@@ -169,6 +194,9 @@ export const USA: CountryForces = {
     { id: "patriot-jor", name: "Patriot battery, Jordan", equipment: "patriot-pac3", base: "muwaffaq-salti", count: r(1, 2, W("MIM-104_Patriot"), { estimate: true }) },
     // Space
     { id: "kh11", name: "KH-11 reconnaissance satellites", equipment: "kh-11", base: "home", count: r(4, 5, W("KH-11_KENNEN"), { estimate: true }) },
+    // Added with ISR (Jay asked, 25 Dec 2026).
+    { id: "topaz", name: "Topaz radar satellites", equipment: "topaz", base: "home", count: n(5, W("Future_Imagery_Architecture"), { estimate: true, date: ISR_READ, note: "Five launched from 2010 to 2018; whether all still work is not published" }) },
+    { id: "sbirs", name: "SBIRS missile-warning satellites", equipment: "sbirs", base: "home", count: n(6, "https://www.airandspaceforces.com/weapons/sbirs/", { date: ISR_READ, note: "Six satellites in high fixed orbits, plus sensors on others" }) },
     // Outside the region (home, Europe, Pacific). Can be sent to the war; it takes hours for aircraft and days or weeks for ships.
     { id: "b2-home", name: "B-2A Spirit wing", equipment: "b-2a", base: "whiteman", count: est(12, 16, W("Northrop_B-2_Spirit"), "19 in service; no B-2s seen at Diego Garcia in early Dec 2026, so all are at home; some in maintenance") },
     { id: "b52-home", name: "B-52H wings", equipment: "b-52h", base: "barksdale", count: est(24, 34, W("Boeing_B-52_Stratofortress"), "76 in service; the six at Fairford, UK, went home in Jul 2026") },
@@ -179,7 +207,7 @@ export const USA: CountryForces = {
     { id: "f35-hill", name: "F-35A wing (Hill)", equipment: "f-35a", base: "hill", count: est(48, 72, W("Hill_Air_Force_Base")) },
     { id: "f35-eielson", name: "F-35A wing (Alaska)", equipment: "f-35a", base: "eielson", count: est(40, 54, W("Eielson_Air_Force_Base")) },
     { id: "f15e-sj", name: "F-15E wing (Seymour Johnson)", equipment: "f-15e", base: "seymour-johnson", count: est(48, 72, W("Seymour_Johnson_Air_Force_Base")) },
-    { id: "f16-shaw", name: "F-16 wing (Shaw)", equipment: "f-16", base: "shaw", count: est(36, 54, W("Shaw_Air_Force_Base")) },
+    { id: "f16-shaw", name: "F-16CM Wild Weasel wing (Shaw)", equipment: "f-16cj", base: "shaw", count: est(36, 54, W("Shaw_Air_Force_Base")) },
     { id: "kc46-mcconnell", name: "KC-46A tankers (McConnell)", equipment: "kc-46a", base: "mcconnell", count: est(24, 36, W("McConnell_Air_Force_Base")) },
     { id: "kc135-mcconnell", name: "KC-135R tankers (McConnell)", equipment: "kc-135r", base: "mcconnell", count: est(12, 24, W("McConnell_Air_Force_Base")) },
     { id: "e3-tinker", name: "E-3 Sentry wing (Tinker)", equipment: "e-3", base: "tinker", count: est(6, 10, W("Boeing_E-3_Sentry"), "16 left in service; 6 already counted in the region") },
@@ -188,6 +216,10 @@ export const USA: CountryForces = {
     { id: "ddg-norfolk", name: "Atlantic Fleet destroyers", equipment: "arleigh-burke", base: "norfolk", count: est(6, 10, W("Naval_Station_Norfolk"), "Game estimate: destroyers ready to sail, not counting ones in repair") },
     { id: "ddg-sandiego", name: "Pacific Fleet destroyers (San Diego)", equipment: "arleigh-burke", base: "san-diego", count: est(6, 10, W("Naval_Base_San_Diego"), "Game estimate: destroyers ready to sail, not counting ones in repair") },
     { id: "ddg-pearl", name: "Pacific Fleet destroyers (Pearl Harbor)", equipment: "arleigh-burke", base: "pearl-harbor", count: est(4, 8, W("Joint_Base_Pearl_Harbor\u2013Hickam"), "Game estimate: destroyers ready to sail") },
+    { id: "triton-home", name: "VUP-19 Triton squadron", equipment: "mq-4c", base: "mayport", count: r(4, 8, TRITON_APR, { estimate: true, date: ISR_READ, note: "The Navy had about 20 Tritons in Apr 2026, some still in test or training; how many are ready at Mayport is not published" }) },
+    { id: "p8-jax", name: "P-8A Poseidon squadrons (Jacksonville)", equipment: "p-8a", base: "jacksonville", count: r(20, 30, P8_WINGS, { estimate: true, date: ISR_READ, note: "Six squadrons and the training squadron, of about 136 P-8As in all; how many are at home and ready is not published" }) },
+    { id: "p8-whidbey", name: "P-8A Poseidon squadrons (Whidbey Island)", equipment: "p-8a", base: "whidbey-island", count: r(15, 25, P8_WINGS, { estimate: true, date: ISR_READ, note: "Six squadrons and one of the reserve; how many are at home and ready is not published" }) },
+    { id: "triton-guam", name: "MQ-4C Triton detachment (Guam)", equipment: "mq-4c", base: "andersen", count: r(1, 3, TRITON_APR, { estimate: true, date: ISR_READ, note: "On Guam since 2020 for the Pacific" }) },
     { id: "b52-guam", name: "B-52H bomber rotation (Guam)", equipment: "b-52h", base: "andersen", count: est(4, 6, W("Andersen_Air_Force_Base"), "Bombers rotate through Guam") },
     { id: "cvn77", name: "USS George H.W. Bush", equipment: "nimitz", base: "bush-csg", count: n(1, FLEET_DEC, { date: DEC }) },
     { id: "cvw-bush-f18", name: "Bush air wing: F/A-18E/F", equipment: "fa-18ef", base: "bush-csg", count: n(44, W("Nimitz-class_aircraft_carrier"), { estimate: true, note: CVW, date: DEC }) },
@@ -228,7 +260,7 @@ export const USA: CountryForces = {
     { id: "f15e-lakenheath", name: "F-15E squadrons (Lakenheath)", equipment: "f-15e", base: "lakenheath", count: est(20, 30, W("RAF_Lakenheath")) },
     { id: "f35-lakenheath", name: "F-35A squadrons (Lakenheath)", equipment: "f-35a", base: "lakenheath", count: dec(12, 20, ROTATE, "Game estimate: one F-35 squadron deployed to the Middle East since Jul 2026") },
     { id: "kc135-mildenhall", name: "KC-135R tankers (Mildenhall and other European bases)", equipment: "kc-135r", base: "mildenhall", count: dec(30, 50, INSS_DEC, "Game estimate: tankers staged in Europe for the war, from the 207 counted on 1 Dec 2026") },
-    { id: "f16-spang", name: "F-16 squadron (Spangdahlem)", equipment: "f-16", base: "spangdahlem", count: dec(0, 6, ROTATE, "Game estimate: its 480th Fighter Squadron is deployed to the Middle East since Jul 2026") },
+    { id: "f16-spang", name: "F-16CM Wild Weasel squadron (Spangdahlem)", equipment: "f-16cj", base: "spangdahlem", count: dec(0, 6, ROTATE, "Game estimate: its 480th Fighter Squadron is deployed to the Middle East since Jul 2026") },
     { id: "f16-aviano", name: "F-16 squadrons (Aviano)", equipment: "f-16", base: "aviano", count: est(36, 42, W("Aviano_Air_Base")) },
     { id: "ddg-rota", name: "Missile defence destroyers (Rota)", equipment: "arleigh-burke", base: "rota", count: est(4, 6, W("Naval_Station_Rota"), "Being raised from 4 to 6 destroyers") },
     // Pacific
@@ -255,8 +287,9 @@ export const USA: CountryForces = {
     { id: "cvn74", name: "USS John C. Stennis", equipment: "nimitz", base: "stennis-csg", count: n(1, STENNIS_NOV, { date: DEC, note: "No air wing while in overhaul" }) },
     { id: "cvn79", name: "USS John F. Kennedy", equipment: "ford", base: "kennedy-csg", count: n(1, JFK, { date: DEC, note: "Not yet handed to the Navy; no air wing" }) },
     { id: "f35-kadena", name: "Fighter rotation (Kadena)", equipment: "f-35a", base: "kadena", count: est(12, 24, W("Kadena_Air_Base"), "F-15C/D left in 2024-25; fighters now rotate through Kadena") },
+    { id: "p8-kadena", name: "P-8A Poseidon squadron (Kadena)", equipment: "p-8a", base: "kadena", count: r(4, 8, P8_KADENA, { estimate: true, date: ISR_READ, note: "A squadron from home is always there in turn (VP-26 came on 1 Apr 2026); the number is not published" }) },
     { id: "kc135-kadena", name: "KC-135R tankers (Kadena)", equipment: "kc-135r", base: "kadena", count: est(12, 15, W("Kadena_Air_Base")) },
-    { id: "f16-misawa", name: "F-16 wing (Misawa)", equipment: "f-16", base: "misawa", count: est(36, 44, W("Misawa_Air_Base")) },
+    { id: "f16-misawa", name: "F-16CM Wild Weasel wing (Misawa)", equipment: "f-16cj", base: "misawa", count: est(36, 44, W("Misawa_Air_Base")) },
     { id: "f16-osan", name: "F-16 squadron (Osan)", equipment: "f-16", base: "osan", count: est(18, 24, W("Osan_Air_Base")) },
     { id: "f16-kunsan", name: "F-16 wing (Kunsan)", equipment: "f-16", base: "kunsan", count: est(36, 44, W("Kunsan_Air_Base")) },
     { id: "patriot-kor", name: "Patriot batteries (Korea)", equipment: "patriot-pac3", base: "humphreys", count: est(4, 8, W("Camp_Humphreys")) },
@@ -273,13 +306,27 @@ export const USA: CountryForces = {
     { equipment: "gbu-57", count: r(5, 15, W("GBU-57A/B_MOP"), { estimate: true, date: DEC, note: WARUSE }) },
     { equipment: "gbu-31", count: r(10000, 30000, W("GBU-31"), { estimate: true }) },
     { equipment: "agm-88", count: r(1000, 3000, W("AGM-88_HARM"), { estimate: true }) },
+    { equipment: "harpoon", count: r(300, 700, HARPOON_NEW, { estimate: true, date: ISR_READ, note: "Game estimate: the number of missiles for aircraft in US stores is not published; the 300 built in the last contract (Apr 2026) went mainly to other countries" }) },
+    { equipment: "gbu-39", count: r(4000, 10000, W("GBU-39_Small_Diameter_Bomb"), { estimate: true, date: WEASEL_READ, note: `${WARUSE}; more than 17,000 built for all buyers` }) },
+    { equipment: "gbu-38", count: r(10000, 30000, W("Joint_Direct_Attack_Munition"), { estimate: true, date: WEASEL_READ, note: "Game estimate: 550,000 JDAM kits of all sizes built by Jan 2024" }) },
+    { equipment: "mald", count: r(1000, 3000, W("ADM-160_MALD"), { estimate: true, date: "2026-12-24", note: `${WARUSE}; the 1,000th MALD-J was delivered in May 2014 and production went on; MALD wreckage was found in Iran in Sep 2026` }) },
     { equipment: "prsm", count: r(50, 200, W("Precision_Strike_Missile"), { estimate: true }) },
     { equipment: "atacms", count: r(500, 1500, W("MGM-140_ATACMS"), { estimate: true }) },
+  ],
+  /** What comes in each day (step 11). */
+  supply: [
+    { equipment: "patriot-pac3", perDay: n(0.6, MADE.pac3, { estimate: true, date: SUPPLY_READ, note: "Game estimate: this country's part of the 620 built in 2025 for all buyers (about 1.7 a day)" }) },
+    { equipment: "thaad", perDay: r(0.1, 0.26, MADE.thaad, { estimate: true, date: SUPPLY_READ, note: "96 a year are built, for the US and other buyers; 400 a year are planned" }) },
+    { equipment: "sm-6", perDay: r(0.34, 0.68, MADE.rtx, { estimate: true, date: SUPPLY_READ, note: "Worked out from the plan: more than 500 a year, two to four times what is built now" }) },
+    { equipment: "tomahawk", perDay: r(0.7, 1.4, MADE.rtx, { estimate: true, date: SUPPLY_READ, note: "Worked out from the plan: more than 1,000 a year, two to four times what is built now" }) },
   ],
   strengths: [
     "Stealth aircraft (F-35, B-2, and F-22s at home) that Iran's battered air defence cannot reliably see.",
     "About 200 tankers in Europe and the Middle East: aircraft can reach anywhere in Iran.",
-    "Satellites, U-2s, RC-135s and drones: the best picture of the battlefield by far.",
+    "Photo and radar satellites, U-2s, RC-135s and drones: the best picture of the battlefield by far.",
+    "MQ-4C Tritons search the sea for a day at a time, 500 km all around them.",
+    "P-8A Poseidons search the sea too, and sink ships with Harpoon missiles from more than 100 km away.",
+    "Missile-warning satellites (SBIRS) see every ballistic missile launch, and roughly where it came from.",
     "Ship-based SM-3 and SM-6 add a layer of missile defence that can move.",
     "The GBU-57 is the only bomb able to reach Fordow.",
   ],
@@ -296,6 +343,14 @@ export const USA: CountryForces = {
     "Uses B-2s with GBU-57s only for the deepest sites.",
     "Rations SM-3 and THAAD for long-range ballistic missiles; Patriot and SM-6 for the rest.",
   ],
+  playbook: {
+    posture: "attack", scouts: 4, hides: false, decoys: 0, saveBelow: 0.5,
+    air: { gapH: 8, baseGapH: 18, groups: 1, maxRisk: 0.35, joint: true },
+    wants: { missile: 3, "air-defence": 2, air: 1.5, naval: 1, command: 1, army: 1, ships: 1.5 },
+    against: { IRN: 1.5 }, guards: ["air", "naval"],
+  },
+  politics: { stays: true, support: 100, why: "Leads the coalition." },
+  network: { joins: "US-led coalition network", aircraftLink: true, how: "Link 16 on its aircraft, ships and air defence. CEC lets Aegis ships fire on what other ships and E-2D radar planes see, without seeing it themselves. Since 12 Jan 2026 it runs the regional air defence cell at Al Udeid.", source: "https://en.wikipedia.org/wiki/Cooperative_Engagement_Capability", post: { base: "USA:caoc", what: "The Combined Air Operations Center at Al Udeid directs coalition air power, and the regional air defence cell inside it (MEAD-CDOC) shares warnings among the partners since 13 Jan 2026. US command can also run from Shaw Air Force Base in South Carolina (first done on 28 Sep 2019), so US forces stay linked to each other.", ifCut: "own", source: "https://www.af.mil/News/Article-Display/Article/1982367/afcent-executes-command-and-control-of-afcent-from-shaw-afb-us/" } },
   sinceThen: [
     "The war began on 28 Feb 2026. After about two months of strikes the Navy moved to a blockade of Iran's ports, which is still its main task in Dec 2026.",
     "About 100 US aircraft were lost or damaged by May 2026; most losses were drones (around 50 MQ-9s).",
@@ -309,6 +364,7 @@ export const USA: CountryForces = {
     { title: "JFeed, 15 Dec 2026: OSINT count of 367 US combat aircraft around Iran", url: ORBAT_DEC, date: DEC },
     { title: "Air & Space Forces, Sep 2026: fighter squadrons rotating through the Middle East", url: ROTATE, date: DEC },
     { title: "ItaMilRadar, 14 Dec 2026: South Dakota F-16s on their way to the Middle East", url: F16_DEC, date: DEC },
+    { title: "Task & Purpose, Jul 2026: the 480th Wild Weasel F-16s go back to the Middle East", url: WEASEL_JUL, date: WEASEL_READ },
     { title: "The Aviationist, 14 Jul 2026: F-22s home from the war", url: F22_HOME, date: DEC },
     { title: "USNI News, 14 Jul 2026: Ford starts its maintenance period", url: FORD_PIA, date: DEC },
     { title: "USNI News, 29 Sep 2026: Kennedy leaves the shipyard; Truman overhaul to 2031", url: JFK, date: DEC },
@@ -321,6 +377,6 @@ export const USA: CountryForces = {
     { title: "THAAD (Wikipedia)", url: W("Terminal_High_Altitude_Area_Defense"), date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/", date: "2026-12-16" },
   ],
-  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
-  approved: null,
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and approved again on 23 Dec 2026. */
+  approved: "2026-12-23",
 };

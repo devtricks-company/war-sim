@@ -1,6 +1,6 @@
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { CSIS, NE, OA, TODAY, W, WAF } from "./sources";
+import { CSIS, NE, OA, TODAY, W, WAF, MADE, SUPPLY_READ } from "./sources";
 
 /**
  * Iran on 20 Dec 2026, ten months into the war and under a US naval blockade. Until 18 Dec 2026
@@ -20,7 +20,15 @@ const SPLIT = "Game estimate: the reported total left in Nov 2026 split by type,
 const LEFT = "https://www.israelhayom.com/2026/11/15/iran-rebuilds-missile-arsenal-intelligence-estimates-up-to-2500-missiles";
 const ALMA = "https://israel-alma.org/irans-missile-arsenal-erosion-rebuilding-renewed-erosion-and-a-further-attempt-to-rebuild/";
 const LOSSES = "https://www.globalmilitary.net/conflicts/iran-2026/";
+const TOMCATS = "https://www.npr.org/2026/03/24/nx-s1-5752380/f14-tomcats-iran-us-israel-airstrikes-top-gun";
 const LAUNCH = "Game estimate: about 400 launchers before the war; 190+ claimed destroyed, some rebuilt; this group's share";
+const TEE = "https://www.irishtimes.com/world/middle-east/2026/04/15/iran-used-chinese-spy-satellite-to-target-us-bases/";
+const BOATS_DAY = "2026-12-25";
+const IRGCN = W("Islamic_Revolutionary_Guard_Corps_Navy");
+const BOATS_LEFT = "https://aerocorner.com/blog/iranian-navy/";
+const BOATS_HALF = "https://www.israelhayom.com/2026/04/23/irans-shadow-fleet-survives-us-strikes-still-threatens-hormuz/";
+const MISSILE_BOATS = "Game estimate: 31 missile boats before the war (IISS: 25 Peykaap II, 6 Zolfaghar). The US says about half of the fast attack boats were destroyed, the Wall Street Journal that more than 60% were left in April 2026. This port's share is a game value";
+const SPEEDBOATS = "Game estimate: 3,000 to 5,000 small boats before the war (IISS), most of them unarmed or lightly armed. Nobody has published how many armed ones are left, or where: this port's share is a game value";
 const BEAT = "Game estimate: long-range air defence was a main target of the 2026 strikes";
 
 export const IRN: CountryForces = {
@@ -54,10 +62,15 @@ export const IRN: CountryForces = {
     { id: "natanz", name: "Natanz enrichment plant", lat: 33.725, lon: 51.725, kind: "nuclear", source: W("Natanz_Nuclear_Facility") },
     { id: "fordow", name: "Fordow enrichment plant", lat: 34.885, lon: 50.995, kind: "nuclear", source: W("Fordow_Fuel_Enrichment_Plant"), note: "About 30 km north of Qom; approximate. Bombed by the US in June 2025." },
     { id: "tehran-ad", name: "Tehran air defence belt", lat: 35.7, lon: 51.42, kind: "air-defence", source: NE, note: "Game position for batteries around the capital." },
+    { id: "ad-hq", name: "Khatam al-Anbiya air defence HQ (Tehran)", lat: 35.76, lon: 51.47, kind: "command", source: "https://www.washingtoninstitute.org/pdf/view/3108/en", note: "Where it is has not been published: a game position in Tehran. Runs Iran's air defence network." },
+    // Bases of the Revolutionary Guard Navy's fast boats (Jay asked, 25 Dec 2026).
+    { id: "jask", name: "Jask naval base", lat: 25.65, lon: 57.772, kind: "naval", source: "https://www.globalsecurity.org/military/world/iran/irgcn.htm", note: "Port of Jask, on the Gulf of Oman. Vessels here were bombed on 2 Mar 2026." },
+    { id: "bushehr-naval", name: "Bushehr naval base", lat: 28.879, lon: 50.838, kind: "naval", source: "https://www.globalmilitary.net/naval_bases/bushehr-naval-base/", note: "Headquarters of the Guard Navy's 2nd region. Storage halls and boats here were hit in March 2026. The source gives a point in the city; this is the harbour nearest to it, 4 km away, so the position is approximate." },
+    { id: "bandar-lengeh", name: "Bandar Lengeh naval base", lat: 26.548, lon: 54.885, kind: "naval", source: "https://israel-alma.org/irgc-naval-installations-targeted/", note: "Headquarters of the Guard Navy's 5th region, for the islands near the Strait of Hormuz. Position of the port, approximate." },
     { id: "kharg", name: "Kharg Island oil terminal", lat: 29.245, lon: 50.31, kind: "oil", source: W("Kharg_Island") },
   ],
   units: [
-    { id: "f14", name: "F-14A squadrons", equipment: "f-14a", base: "isfahan", count: r(17, 22, IRIAF, { date: DEC, note: `${WAF}: up to 25 flyable before the war; 3 documented losses in 2026` }) },
+    { id: "f14", name: "F-14A squadrons", equipment: "f-14a", base: "isfahan", count: r(2, 8, TOMCATS, { estimate: true, date: "2026-12-24", note: "about 10 flyable before the war (Tom Cooper, NPR); 2 to 8 destroyed at Isfahan in March 2026, but some of the 8 seen were decoys. Nobody has a confirmed count" }) },
     { id: "mig29", name: "MiG-29 squadrons", equipment: "mig-29", base: "mehrabad", count: r(16, 24, IRIAF, { estimate: true, date: DEC, note: `${WAF}: 24 before the war; Mehrabad was struck, losses not documented` }) },
     { id: "f4-bushehr", name: "F-4D/E squadrons, Bushehr", equipment: "f-4e", base: "bushehr", count: n(21, IRIAF, { estimate: true, note: "63 F-4 in total (WAF), shared between Bushehr, Bandar Abbas and Hamadan" }) },
     { id: "f4-bandar", name: "F-4 squadron, Bandar Abbas", equipment: "f-4e", base: "bandar-abbas", count: n(20, IRIAF, { estimate: true, date: DEC, note: "share of 63 before the war; 1 documented loss" }) },
@@ -83,7 +96,16 @@ export const IRN: CountryForces = {
     // Navy
     { id: "moudge", name: "Moudge-class frigates", equipment: "moudge", base: "bandar-abbas", count: r(0, 2, LOSSES, { estimate: true, date: DEC, note: "Sabalan, Jamaran and others are listed as lost in 2026; the US and Israel claim 155 Iranian vessels destroyed or damaged" }) },
     { id: "noor-ships", name: "IRGC Navy anti-ship missile batteries", equipment: "noor", base: "bandar-abbas", count: r(10, 30, W("Noor_(missile)"), { estimate: true, date: DEC, note: "coastal launchers and fast boats; still attacking ships in the Strait of Hormuz" }) },
+    // Fast attack boats: each unit is a flotilla (Jay asked, 25 Dec 2026).
+    { id: "boats-abbas", name: "Missile boat flotilla, Bandar Abbas", equipment: "peykaap", base: "bandar-abbas", count: r(4, 8, BOATS_HALF, { estimate: true, date: BOATS_DAY, note: MISSILE_BOATS }) },
+    { id: "boats-jask", name: "Missile boat flotilla, Jask", equipment: "peykaap", base: "jask", count: r(4, 8, BOATS_LEFT, { estimate: true, date: BOATS_DAY, note: MISSILE_BOATS }) },
+    { id: "boats-bushehr", name: "Missile boat flotilla, Bushehr", equipment: "peykaap", base: "bushehr-naval", count: r(2, 6, "https://jamestown.org/assessing-the-state-of-irans-naval-infrastructure-and-tactics/", { estimate: true, date: BOATS_DAY, note: `${MISSILE_BOATS}. Boats at Bushehr were hit in March 2026` }) },
+    { id: "speed-abbas", name: "Speedboat swarm, Bandar Abbas", equipment: "seraj", base: "bandar-abbas", count: r(15, 45, IRGCN, { estimate: true, date: BOATS_DAY, note: SPEEDBOATS }) },
+    { id: "speed-jask", name: "Speedboat swarm, Jask", equipment: "seraj", base: "jask", count: r(10, 30, IRGCN, { estimate: true, date: BOATS_DAY, note: SPEEDBOATS }) },
+    { id: "speed-lengeh", name: "Speedboat swarm, Bandar Lengeh", equipment: "seraj", base: "bandar-lengeh", count: r(15, 45, IRGCN, { estimate: true, date: BOATS_DAY, note: SPEEDBOATS }) },
     { id: "satellite", name: "Noor-3 reconnaissance satellite", equipment: "noor-3", base: "semnan", count: n(1, W("Noor_(satellite)")) },
+    // Added with ISR (Jay asked, 25 Dec 2026).
+    { id: "tee-01b", name: "TEE-01B satellite (bought from China)", equipment: "tee-01b", base: "semnan", count: n(1, TEE, { estimate: true, date: "2026-12-25", note: "Used in March 2026 to photograph US bases before and after strikes. It is run through ground stations of a Chinese company; whether Iran can still use it is not published" }) },
   ],
   stocks: [
     { equipment: "fateh-110", count: r(2100, 2800, WAR, { estimate: true, date: DEC, note: "Game estimate: about 70% of the 3,000-4,000 before the war; short-range numbers are not public" }) },
@@ -100,10 +122,21 @@ export const IRN: CountryForces = {
     { equipment: "paveh", count: r(80, 250, CSIS("paveh"), { estimate: true, date: DEC }) },
     { equipment: "hoveyzeh", count: r(80, 250, CSIS("hoveyzeh"), { estimate: true, date: DEC }) },
     { equipment: "noor", count: r(200, 500, W("Noor_(missile)"), { estimate: true, date: DEC }) },
+    { equipment: "nasr-1", count: r(60, 200, "https://en.wikipedia.org/wiki/Nasr-1", { estimate: true, date: BOATS_DAY, note: "Game estimate: a few full loads for the missile boats that are left. Stocks are not published" }) },
+    { equipment: "rocket-107", count: r(2000, 6000, W("Type_63_multiple_rocket_launcher"), { estimate: true, date: BOATS_DAY, note: "Game estimate: cheap and made in Iran in large numbers" }) },
     { equipment: "shahed-136", count: r(2000, 8000, CSIS("shahed-136"), { estimate: true, date: DEC, note: "Iran still has large numbers and builds hundreds a month" }) },
     { equipment: "shahed-238", count: r(50, 400, W("HESA_Shahed_136"), { estimate: true, date: DEC }) },
     { equipment: "bavar-373", count: r(20, 80, W("Bavar-373"), { estimate: true, date: DEC, note: "interceptors" }) },
     { equipment: "khordad-3", count: r(50, 150, W("3rd_Khordad"), { estimate: true, date: DEC, note: "interceptors" }) },
+  ],
+  /** What comes in each day (step 11). */
+  supply: [
+    { equipment: "fateh-110", perDay: n(0.7, MADE.iranMissiles, { estimate: true, date: SUPPLY_READ, note: "About 50 ballistic missiles a month in all, half the pre-war rate; the split by type is a game estimate" }) },
+    { equipment: "zolfaghar", perDay: n(0.3, MADE.iranMissiles, { estimate: true, date: SUPPLY_READ, note: "About 50 ballistic missiles a month in all, half the pre-war rate; the split by type is a game estimate" }) },
+    { equipment: "kheibar-shekan", perDay: n(0.3, MADE.iranMissiles, { estimate: true, date: SUPPLY_READ, note: "About 50 ballistic missiles a month in all, half the pre-war rate; the split by type is a game estimate" }) },
+    { equipment: "emad", perDay: n(0.2, MADE.iranMissiles, { estimate: true, date: SUPPLY_READ, note: "About 50 ballistic missiles a month in all, half the pre-war rate; the split by type is a game estimate" }) },
+    { equipment: "ghadr", perDay: n(0.17, MADE.iranMissiles, { estimate: true, date: SUPPLY_READ, note: "About 50 ballistic missiles a month in all, half the pre-war rate; the split by type is a game estimate" }) },
+    { equipment: "shahed-136", perDay: r(10, 30, MADE.shahed, { estimate: true, date: SUPPLY_READ, note: "Game estimate: hundreds a month. No rate is published for now; capacity was put at up to 10,000 a month in March 2026" }) },
   ],
   strengths: [
     "Perhaps 1,500-2,500 medium-range missiles left (US and Israeli estimates, Nov 2026) and thousands of short-range ones, and it keeps building more.",
@@ -111,12 +144,14 @@ export const IRN: CountryForces = {
     "Medium-range missiles reach Israel and every Gulf base; short-range missiles reach all Gulf states from the coast.",
     "Missile bases deep in mountains and tunnels; mobile launchers are hard to find.",
     "Partners in Yemen, Iraq and Lebanon can open more fronts.",
+    "Fast attack boats by the dozen, small, low and hidden in coves and tunnels: they reach ships in the Strait of Hormuz and the Gulf of Oman within hours.",
   ],
   weaknesses: [
     "Air force of 1970s-80s aircraft with little spare parts; no match for F-35s or F-22s.",
     "Long-range air defence wrecked in Oct 2024, Jun 2025 and again in the 2026 war.",
-    "Navy largely sunk or damaged; ports blockaded by the US Navy.",
-    "Few satellites: Iran depends on drones and partners to find targets far away.",
+    "Large warships nearly all sunk or damaged; ports blockaded by the US Navy.",
+    "Its fast boats have no air defence: helicopters sink them if they find them in time.",
+    "Few satellites (one coarse camera of its own and one sharp one bought from China): Iran depends on drones and partners to find targets far away.",
     "Launchers, not missiles, limit how fast it can fire: about 400 before the war, perhaps half left.",
     "Oil export runs through Kharg Island, a single point that is easy to hit.",
   ],
@@ -125,8 +160,22 @@ export const IRN: CountryForces = {
     "Answers an attack with large mixed salvos: drones first to load defences, then cruise and ballistic missiles together.",
     "Aims at air bases, air defence radars and oil sites of the states that host US forces.",
     "Keeps part of the missile force hidden in reserve, and asks partners to strike at the same time.",
+    "Sends fast boats against warships near its coast: several groups from different ports, arriving at the same time.",
     "Keeps its fighters close to home for defence; does not seek air battles over the Gulf.",
   ],
+  /**
+   * Decoys: Iran said in Jun 2025 that some launchers Israel hit were dummies (defence-blog.com, 15 Jun 2025).
+   * Nobody publishes how many it has: the number here is a game value.
+   */
+  playbook: {
+    posture: "answer", scouts: 2, hides: true, decoys: 4, saveBelow: 1,
+    waves: { answerH: 1, gapH: 6, share: 0.2, targets: 3, dronesFirstMin: 15, reserve: 0.25 },
+    boats: { answerH: 2, gapH: 12, flotillas: 4 },
+    wants: { air: 3, "air-defence": 2, naval: 2, ships: 2.5, command: 1, army: 1 },
+    against: { USA: 1.5, ISR: 1.4 }, guards: ["command", "nuclear", "missile"],
+  },
+  politics: { stays: true, support: 100, why: "Leads the coalition and fights at home." },
+  network: { joins: "Iran's air defence network", aircraftLink: false, how: "The Khatam al-Anbiya air defence command links radars and batteries, but only partly: in May 2025 its command centre showed radars on separate screens, not one picture. It has no radar planes, and its 1970s fighters have no data link.", source: "https://www.armscontrolwonk.com/archive/1220441/irans-not-so-integrated-air-defenses-at-natanz/", post: { base: "IRN:ad-hq", what: "The national air defence operations centre of the Khatam al-Anbiya air defence HQ joins all radar reports into one picture for more than seven sector centres. If it is cut off, the sectors, and even single batteries, act on their own (Washington Institute, 2017). Where it is has not been published.", ifCut: "alone", source: "https://www.washingtoninstitute.org/pdf/view/3108/en", estimate: true } },
   sinceThen: [
     "From 28 Feb 2026 US and Israeli strikes hit missile bases, launchers, air defence and the navy; the US and Israel claim 190+ launchers and 155 vessels destroyed or damaged.",
     "Iran fired about 650 ballistic missiles at Israel and many more missiles and drones at Gulf bases; most were intercepted.",
@@ -139,10 +188,16 @@ export const IRN: CountryForces = {
     { title: "Israel Hayom, 15 Nov 2026: US intelligence estimates 1,500-2,500 missiles left", url: LEFT, date: DEC },
     { title: "Alma Center, 12 Nov 2026: Iran's missile arsenal, erosion and rebuilding", url: ALMA, date: DEC },
     { title: "Global Military, 2026 Iran war losses tracker (to 4 Dec 2026)", url: LOSSES, date: DEC },
+    { title: "NPR, 24 Mar 2026: Iran's last F-14s", url: TOMCATS, date: "2026-12-24" },
+    { title: "The War Zone, March 2026: F-14s destroyed at Isfahan", url: "https://www.twz.com/air/iranian-f-14-tomcats-meet-their-doom-in-israeli-airstrikes", date: "2026-12-24" },
+    { title: "Aerocorner, 13 Nov 2026: what is left of Iran's navy, with the Wall Street Journal's figure for the fast boats", url: BOATS_LEFT, date: BOATS_DAY },
+    { title: "Israel Hayom, 23 Apr 2026: the fast boats that survived, and how they hide", url: BOATS_HALF, date: BOATS_DAY },
+    { title: "Jamestown Foundation, 12 Jun 2026: Iran's naval bases and tactics", url: "https://jamestown.org/assessing-the-state-of-irans-naval-infrastructure-and-tactics/", date: BOATS_DAY },
+    { title: "Admiralty Trilogy: small boats of the Guard Navy, their weapons and speed", url: "https://admiraltytrilogy.com/scensupp/H002_OriginsHcon2021_IRGCN_Small_Boats_Briefing.pdf", date: BOATS_DAY },
     { title: "Ballistic missile program of Iran (Wikipedia)", url: BMP, date: "2026-12-16" },
     { title: "CSIS Missile Threat: Iran", url: "https://missilethreat.csis.org/country/iran/", date: "2026-12-16" },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/IR/", date: "2026-12-16" },
   ],
-  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and waiting for approval. */
-  approved: null,
+  /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and approved again on 23 Dec 2026. Jay asked for fewer F-14s on 24 Dec 2026. */
+  approved: "2026-12-23",
 };
