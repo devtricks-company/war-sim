@@ -8,13 +8,14 @@ import { ResultsDialog } from "./Results";
 import { RoomConfirm } from "./RoomConfirm";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatClock } from "./deployView";
-import { COUNTRY_BY_ID, forceOnMap, heldAt, isControlled, regionOf } from "../data";
+import { COUNTRY_BY_ID, forceOnMap, forcesOf, heldAt, isControlled, regionOf } from "../data";
 import type { Deployment } from "../sim";
 import { CapabilitySheets } from "./CapabilitySheet";
 import { DetailsPanel, fmtLL } from "./DetailsPanel";
 import { GlobeCanvas } from "./GlobeCanvas";
 import { SIDE_COLORS } from "./colors";
 import { SetupPanel } from "./SetupPanel";
+import { Builder, BuilderBar } from "./Builder";
 import { Operations } from "./Operations";
 import { WarScreens } from "./War";
 import { TurnScreens } from "./Turns";
@@ -33,11 +34,11 @@ const SPEED_LABEL: Record<number, string> = {
 
 export function App() {
   const s = useUi();
-  const cls = ["app", s.leftOpen ? "" : "no-left", s.rightOpen ? "" : "no-right"].join(" ");
+  const cls = ["app", s.build ? "building" : "", s.leftOpen ? "" : "no-left", s.rightOpen && !s.build ? "" : "no-right"].join(" ");
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
       const st = useUi.getState();
       if (st.sheetId || (st.turns && st.turns.phase !== "plan")) return; // the sheet handles its own keys; the cover hides everything
       if (e.key === "Escape" && st.roomConfirm) { st.cancelRoomMove(); return; }
@@ -46,6 +47,7 @@ export function App() {
         if (st.draft) st.cancelDraft(); if (st.photoDraft) st.cancelPhoto(); if (st.raidDraft) st.cancelRaid(); st.setTool("select"); st.clearMarks();
       }
       if (e.key === " " && !st.draft && !st.photoDraft && !st.raidDraft && !st.strike) { e.preventDefault(); st.setPlaying(!st.playing); return; }
+      if (e.key === "Escape" && st.build?.picking != null) st.setBuild({ picking: null });
       if (st.resultsOpen) return; // the Results window covers the map
       const t = TOOLS.find((t) => t.key.toLowerCase() === e.key.toLowerCase());
       if (t) st.setTool(t.id);
@@ -71,13 +73,17 @@ export function App() {
       <header className="topbar">
         <button className="icon" onClick={s.toggleLeft} aria-pressed={s.leftOpen} title="Goals and setup panel">☰</button>
         <span className="title">WAR SIM</span>
-        <MainActions />
-        <span className="spacer" />
-        <TimeControls />
-        <button className="icon" onClick={s.toggleRight} aria-pressed={s.rightOpen} title="Details panel">ⓘ</button>
+        {s.build ? <BuilderBar /> : (
+          <>
+            <MainActions />
+            <span className="spacer" />
+            <TimeControls />
+            <button className="icon" onClick={s.toggleRight} aria-pressed={s.rightOpen} title="Details panel">ⓘ</button>
+          </>
+        )}
       </header>
 
-      {s.leftOpen && <aside className="panel left"><SetupPanel /></aside>}
+      {s.leftOpen && <aside className="panel left">{s.build ? <Builder /> : <SetupPanel />}</aside>}
 
       <main className={["view", s.specId || s.specBase || (s.specContact && s.world.intel[intelSideOf(s)].contacts[s.specContact]) ? "spec-open" : "", s.draft || s.photoDraft || s.raidDraft || s.strike || s.reconOpen ? "plan-open" : ""].join(" ")}>
         <GlobeCanvas />
@@ -109,7 +115,7 @@ export function App() {
         </div>
       </main>
 
-      {s.rightOpen && <aside className="panel right"><DetailsPanel /></aside>}
+      {s.rightOpen && !s.build && <aside className="panel right"><DetailsPanel /></aside>}
       <PlanDrawer />
       <ResultsDialog />
     </div>
@@ -143,7 +149,7 @@ function PlanDrawer() {
 function MainActions() {
   const s = useUi();
   const war = s.setup.A.countries.length > 0 && s.setup.B.countries.length > 0;
-  const sheet = () => s.openSheet(s.sheetId ? null : (s.selectedId && forceOnMap(s.world, s.selectedId) ? s.selectedId : regionOf(s.world).forces[0]!.mapId));
+  const sheet = () => s.openSheet(s.sheetId ? null : (s.selectedId && forceOnMap(s.world, s.selectedId) ? s.selectedId : forcesOf(s.world)[0]!.mapId));
   if (!war) return <nav className="main-actions"><button onClick={sheet} aria-pressed={!!s.sheetId} title="Each country's forces: aircraft, missiles, air defence, bases">Country forces</button></nav>;
   const side = intelSideOf(s);
   const found = Object.values(s.world.intel[side].contacts).filter((c) => c.kind === "group" && c.goneS === null && c.destroyedS === null).length;
@@ -240,7 +246,7 @@ function MapTools() {
       <div className="map-tools-row">
         <button aria-pressed={s.tool === "measure"} onClick={() => toggle("measure")} title="Measure a distance: click two points (D)">📏 Distance</button>
         <button aria-pressed={s.tool === "ring"} onClick={() => toggle("ring")} title="Draw a range ring: set the radius, then click the centre (R)">◎ Range ring</button>
-        <BuildControl />
+        {!s.build && <BuildControl />}
         {(s.measure || s.rings.length > 0) && <button onClick={s.clearMarks} title="Remove distances and range rings">✕ Clear marks</button>}
       </div>
       {s.tool === "ring" && (

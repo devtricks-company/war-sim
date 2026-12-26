@@ -169,7 +169,7 @@ const capKey = (cls: UnitClass): keyof Capacity | null =>
   cls === "aircraft" ? "aircraft" : cls === "launcher" ? "launchers" : cls === "air-defence" ? "airDefence" : cls === "ship" ? "ships" : null;
 
 /** Whether a unit is a flotilla of small, fast boats: one unit with many boats, which goes out only for attacks (boats.ts). */
-export const isFlotilla = (u: DUnit): boolean => { const e = EQUIPMENT_BY_ID.get(u.equipment); return e?.kind === "ship" && !!e.boat; };
+export const isFlotilla = (u: Pick<DUnit, "equipment">): boolean => { const e = EQUIPMENT_BY_ID.get(u.equipment); return e?.kind === "ship" && !!e.boat; };
 
 /** Room a unit takes at a base: a flotilla of small boats lies at one pier, like one ship. */
 const roomFor = (u: DUnit): number => (isFlotilla(u) ? Math.min(1, u.count) : u.count);
@@ -195,7 +195,8 @@ export function initialDeployment(countries: readonly CheckedForces[]): Deployme
       const count = Math.max(1, Math.round(u.count.value));
       const unit: DUnit = {
         id: `${c.id}:${u.id}`, country: c.id, mapId: c.mapId, name: u.name, equipment: u.equipment,
-        count, cls: classOf(e), base: `${c.id}:${u.base}`, move: null,
+        // A made war can start a unit at an ally's base, written in full: "POL:lask" (scenario.ts).
+        count, cls: classOf(e), base: u.base.includes(":") ? u.base : `${c.id}:${u.base}`, move: null,
       };
       if (unit.cls !== "ship" || count === 1 || isFlotilla(unit)) { units[unit.id] = unit; continue; }
       // Every ship is its own unit, so each one shows on the map and takes its own orders.
@@ -274,7 +275,7 @@ export function unitsAt(d: Deployment, baseId: string): { here: DUnit[]; inbound
  * Ships that carry aircraft (carriers and amphibious assault ships). Each leads a group at sea: its
  * aircraft live on the group, so it sails with the group and never leaves it.
  */
-export const carriesAircraft = (u: DUnit): boolean => { const e = EQUIPMENT_BY_ID.get(u.equipment); return e?.kind === "ship" && !!e.aircraft; };
+export const carriesAircraft = (u: Pick<DUnit, "equipment">): boolean => { const e = EQUIPMENT_BY_ID.get(u.equipment); return e?.kind === "ship" && !!e.aircraft; };
 const isCarrier = carriesAircraft;
 
 /**
@@ -306,7 +307,7 @@ const km = (m: number) => Math.round(m / 1000).toLocaleString("en-GB");
 const hours = (h: number) => (h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24 * 10) / 10} days`);
 
 /** Why a kind of unit cannot be kept at a kind of base, or null if it can. */
-export function stationProblem(u: DUnit, b: DBase): string | null {
+export function stationProblem(u: Pick<DUnit, "name" | "equipment" | "cls">, b: Pick<DBase, "name" | "kind" | "atSea" | "built">): string | null {
   const e = EQUIPMENT_BY_ID.get(u.equipment);
   if (!e) return "Unknown equipment.";
   switch (u.cls) {

@@ -12,7 +12,7 @@
  *
  * The same rules hold for the player and the computer. All numbers are game values.
  */
-import { EQUIPMENT_BY_ID, forceOf } from "../data";
+import { EQUIPMENT_BY_ID, forceOf, type CheckedForces } from "../data";
 import type { Outcome, SideOf } from "./deployment";
 import type { World } from "./missions";
 import { roll } from "./random";
@@ -123,32 +123,31 @@ export function orderFireMode(w: World, o: FireModeOrder): Outcome<World> {
   return { ok: true, why, value: { ...w, fireMode: { ...w.fireMode, [o.country]: o.mode } } };
 }
 
-const START = new Map<string, number>();
+/** Worked out once for each country file: a made war has its own files. */
+const START = new WeakMap<CheckedForces, ReadonlyMap<string, number>>();
 /** What a country had of a missile or interceptor at the start of the war (its country file). */
-export function startStock(w: Pick<World, "region">, country: string, equipment: string): number {
-  const key = `${w.region}:${country}:${equipment}`;
-  let n = START.get(key);
-  if (n === undefined) {
-    n = Math.round(forceOf(w, country)?.stocks.find((s) => s.equipment === equipment)?.count.value ?? 0);
-    START.set(key, n);
-  }
-  return n;
+export function startStock(w: Pick<World, "region" | "files">, country: string, equipment: string): number {
+  const f = forceOf(w, country);
+  if (!f) return 0;
+  let stocks = START.get(f);
+  if (!stocks) START.set(f, stocks = new Map([...f.stocks].reverse().map((s) => [s.equipment, Math.round(s.count.value)])));
+  return stocks.get(equipment) ?? 0;
 }
 
-const DECOYS = new Map<string, { unit: string; g: number }[]>();
+const DECOYS = new WeakMap<CheckedForces, readonly { unit: string; g: number }[]>();
 /** The dummy groups a country sets out: spread over its missile launcher units, the largest first. */
-export function decoysOf(w: Pick<World, "region">, country: string): readonly { unit: string; g: number }[] {
-  const key = `${w.region}:${country}`;
-  const hit = DECOYS.get(key);
-  if (hit) return hit;
+export function decoysOf(w: Pick<World, "region" | "files">, country: string): readonly { unit: string; g: number }[] {
   const f = forceOf(w, country);
-  const units = (f?.units ?? [])
+  if (!f) return [];
+  const hit = DECOYS.get(f);
+  if (hit) return hit;
+  const units = f.units
     .filter((u) => { const e = EQUIPMENT_BY_ID.get(u.equipment); return e?.kind === "missile" && e.launch === "ground" && e.target !== "ship"; })
     .sort((a, b) => b.count.value - a.count.value || a.id.localeCompare(b.id));
   const out: { unit: string; g: number }[] = [];
-  for (let i = 0; units.length && i < (f?.playbook.decoys ?? 0); i++) {
+  for (let i = 0; units.length && i < f.playbook.decoys; i++) {
     out.push({ unit: `${country}:${units[i % units.length]!.id}`, g: COVER_RULES.decoyFrom + i });
   }
-  DECOYS.set(key, out);
+  DECOYS.set(f, out);
   return out;
 }

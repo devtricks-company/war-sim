@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import {
   assign, CAMPAIGN_BY_ID, campaignFor, COUNTRY_BY_ID, EMPTY_SETUP, forceOnMap, GULF, ISO3_TO_NUMERIC, isControlled, regionOf, REGION_BY_ID, sideOf, toggleControl, WORLD,
-  type Campaign, type Control, type Region, type Side, type SwapSensorId, type WarSetup,
+  forcesOf, EMPTY_SCENARIO, ScenarioSchema, type Campaign, type Control, type Region, type Scenario, type Side, type SwapSensorId, type WarSetup,
 } from "../data";
 import {
   createGame, widen, orderBuildBase, weaponsFor, orderFlight, orderLaunch, orderPackage, orderSail, orderShipSail, orderUnitMove, orderCargo, moveRoomWarning, planFlight, planLaunch, planPackage, bestSensor, fittedSensor,
@@ -9,12 +9,17 @@ import {
   type Deployment, type DUnit, type Element, type Outcome, type Package, type PackagePlan, type PackageStyle, type Plan, type SideOf, type StrikeRole,
   type StrikeTarget, type Task, type World, type FlightOrder, type CancelOrder, type CargoOrder, type RaidPlan,
   ENGINE_VERSION, airPicture, orderControl, orderFireMode, orderHide, orderRepair, orderWatch, orderUnwatch, orderChecks, orderRaid, orderRaidHome, planRaid, raidArms, raidProblem, raidTargets, isFlotilla, bestLooker, distanceM, replay, warStatus, closedFor, clockText, type FireMode, type Mission, type Order, type WarStatus,
+  campaignOf, madeId, scenarioFiles, scenarioFrom, scenarioPreview, scenarioProblems, scenarioStart, type TrialRun,
 } from "../sim";
 import { EQUIPMENT_BY_ID } from "../data";
 import type { LatLon } from "../shared";
 import type { MapStyle } from "../render";
 import { baseSide, seenLeadShip, visibleSides } from "./deployView";
 import { isFriendlyBase } from "./baseView";
+import { saveScenario } from "./saved";
+import { codeIn, fromBase64Url, readScenario, tidied, toBase64Url } from "./share";
+import { playTrial } from "./trialRunner";
+import { isoOf, withBase, withCountry, withPlace, withUnit } from "./scenarioEdit";
 
 /** Interface state. Battle state will live in the simulation and arrive as belief (step 5). */
 export type Tool = "select" | "measure" | "ring" | "move" | "sail" | "build" | "target" | "photo" | "strike" | "watch";
@@ -115,7 +120,28 @@ export interface War {
   replayT: number;
   /** Opened from someone's share link. */
   shared: boolean;
+  /** Started from the scenario builder: the place of the scenario in "Your scenarios", to go back to it. */
+  draftId?: string;
 }
+
+/** The scenario builder (step 13): the war being made, and what its panel shows. */
+export interface Building {
+  scenario: Scenario;
+  /** Its place in "Your scenarios": every change is kept there at once. */
+  id: string;
+  tab: BuildTab;
+  /** The country whose forces are open, by ISO3. */
+  country: string | null;
+  /** The goal whose bases are picked on the map, by its place in the list. */
+  picking: number | null;
+  /** Wars the computer played against itself to try out the goals; `key` says for which version of the scenario. */
+  trial: Trial | null;
+}
+export type BuildTab = "sides" | "forces" | "goals" | "share";
+/** `hours`: game hours played so far in the wars that are not over yet. */
+export interface Trial { key: string; of: number; runs: TrialRun[]; hours: number; running: boolean }
+/** How many wars a trial plays. */
+export const TRIAL_WARS = 6;
 
 /** Clock speeds: game seconds per real second. */
 export const SPEEDS = [1, 10, 60, 600, 3600] as const;
@@ -166,6 +192,12 @@ export interface UiState {
   turns: Turns | null;
   /** The start screen, shown until the player picks the war or free play. */
   welcome: boolean;
+  /** The scenario builder, when it is open (step 13). The map shows the start of the war being made. */
+  build: Building | null;
+  /** The page with scenarios: yours and the picked ones. */
+  scenariosOpen: boolean;
+  /** A made war about to be played: who you command is asked first. From a link, a list or the builder. */
+  card: { scenario: Scenario; id?: string } | null;
   /** Results window over the map: strikes, enemy waves and losses, each with "Why?" (step 8). */
   resultsOpen: boolean;
   /** Supplies and repairs: damaged bases, stocks and deliveries, and how firm each partner is (step 11). */
@@ -281,10 +313,26 @@ export interface UiState {
   toggleSupplies(): void;
   /** Names the base a country repairs first (null: none). */
   repairFirst(country: string, base: string | null): void;
-  startWar(campaignId: string, choice?: WarChoice): void;
+  /** Starts one of the game's wars by its id, or a made one. */
+  startWar(war: string | Campaign, choice?: WarChoice, draftId?: string): void;
   beginWar(): void;
   /** Free play: set up your own war with the forces of every country, seen from this region. Left out: go on from the war you leave. */
   freePlay(region?: string): void;
+  /** Opens the scenario builder: with a new war, one of the game's wars, or a scenario (`id`: one of yours, changed in its place). */
+  openBuilder(from?: { campaign: string } | { scenario: Scenario; id?: string }): void;
+  /** Leaves the builder for the start screen. The scenario stays in "Your scenarios". */
+  closeBuilder(): void;
+  /** One change to the scenario, or the reason it is refused. `why` is told to the player. */
+  changeScenario(change: (s: Scenario) => Scenario | Outcome<Scenario>): boolean;
+  setBuild(x: Partial<Pick<Building, "tab" | "country" | "picking">>): void;
+  /** Lets the computer play the war against itself a few times, or stops doing so. */
+  runTrial(): void;
+  stopTrial(): void;
+  openScenarios(open: boolean): void;
+  /** `id`: the scenario's place in "Your scenarios", when it is one of yours. */
+  openCard(s: Scenario | null, id?: string): void;
+  /** Opens a link or a code somebody shared: a scenario or a war. */
+  openShared(text: string): Promise<boolean>;
   /** Turns the map to a region, while the start screen is open. */
   showRegion(id: string): void;
   openReplay(): void;
@@ -374,6 +422,9 @@ export const useUi = create<UiState>()((set, get) => ({
   war: null,
   turns: null,
   welcome: true,
+  build: null,
+  scenariosOpen: false,
+  card: null,
   resultsOpen: false,
   suppliesOpen: false,
   selectedContactId: null,
@@ -406,6 +457,7 @@ export const useUi = create<UiState>()((set, get) => ({
 
   clickEarth: (point, countryId) => {
     const s = get();
+    if (s.build && buildClick(s, s.build, point, countryId)) return;
     if (s.tool === "measure") {
       set({ measure: !s.measure || s.measure.b ? { a: point } : { a: s.measure.a, b: point } });
     } else if (s.tool === "ring") {
@@ -443,9 +495,16 @@ export const useUi = create<UiState>()((set, get) => ({
   },
   hoverEarth: (point, countryId) => set({ hover: { point, countryId } }),
   select: (id) => set({ selectedId: id }),
-  assignCountry: (id, side) => set((s) => (s.war || s.turns
+  assignCountry: (id, side) => {
+    if (get().build) {
+      const iso = forceOnMap(WORLD_FILES, id)?.id ?? null;
+      if (get().changeScenario((x) => withCountry(x, id, side)) && side !== "neutral") get().setBuild({ country: iso });
+      return;
+    }
+    set((s) => (s.war || s.turns
     ? { notice: { kind: "refused", text: "The sides are fixed while a war is being played.", n: Date.now() } }
-    : { setup: assign(s.setup, id, side), ...rejoin(s.world, id) })),
+    : { setup: assign(s.setup, id, side), ...rejoin(s.world, id) }));
+  },
   toggleCountryControl: (id) => {
     const s = get();
     if (warLocked(s)) { set(lockedNotice()); return; }
@@ -506,6 +565,7 @@ export const useUi = create<UiState>()((set, get) => ({
   })),
   selectBase: (id) => {
     const s = get();
+    if (s.build) { if (id) buildPick(s, s.build, id); else set({ selectedBaseId: null }); return; }
     if (id?.startsWith("watch:")) {
       const x = s.world.isr?.watches[id.slice(6)];
       if (x && s.tool === "watch") get().addWatch(x.at, x.name);
@@ -568,6 +628,7 @@ export const useUi = create<UiState>()((set, get) => ({
   },
   selectShip: (baseId, unitId) => {
     const s = get();
+    if (s.build) return get().selectBase(baseId);
     // While a tool is waiting for a base (a move, a target), the ship stands for its group.
     if (s.tool !== "select") return get().selectBase(baseId);
     const u = s.deployment.units[unitId];
@@ -577,6 +638,7 @@ export const useUi = create<UiState>()((set, get) => ({
   },
   startMove: (unitId, count) => {
     const s = get();
+    if (s.build) { set({ tool: "move", movingUnitId: unitId, moveCount: null, notice: { kind: "ok", text: "Click the base where it starts. Esc cancels.", n: Date.now() } }); return; }
     if (warLocked(s)) { set(lockedNotice()); return; }
     const u = s.deployment.units[unitId];
     if (!u) return;
@@ -589,6 +651,7 @@ export const useUi = create<UiState>()((set, get) => ({
   },
   moveUnitTo: (unitId, baseId, count, overRoom = false) => {
     const s = get();
+    if (s.build) { startAt(unitId, baseId); return; }
     if (warLocked(s)) { set(lockedNotice()); return; }
     const u = s.deployment.units[unitId];
     if (!u) return;
@@ -631,10 +694,10 @@ export const useUi = create<UiState>()((set, get) => ({
     return r.ok;
   },
   startSail: (baseId) => {
-    if (warLocked(get())) { set(lockedNotice()); return; }
+    if (!get().build && warLocked(get())) { set(lockedNotice()); return; }
     const b = get().deployment.bases[baseId];
     if (!b) return;
-    set({ tool: "sail", sailingBaseId: baseId, sailingUnitId: null, notice: { kind: "ok", text: `Click a point at sea to sail ${b.name} there. Esc cancels.`, n: Date.now() } });
+    set({ tool: "sail", sailingBaseId: baseId, sailingUnitId: null, notice: { kind: "ok", text: get().build ? `Click the point at sea where ${b.name} starts the war. Esc cancels.` : `Click a point at sea to sail ${b.name} there. Esc cancels.`, n: Date.now() } });
   },
   startSailShip: (unitId) => {
     const s = get();
@@ -662,7 +725,7 @@ export const useUi = create<UiState>()((set, get) => ({
     if (w) { get().startWar(w.campaign.id); return; } // in a war, "reset" starts it again
     set({ ...withWorld(freshWorld(regionOf(get().world))), turns: null, selectedBaseId: null, specBase: null, notice: null, draft: null, raidDraft: null, selectedMissionId: null, cancelAsk: null, playing: false });
   },
-  setPlaying: (playing) => { if (!get().turns) set({ playing, steppedAt: performance.now() }); },
+  setPlaying: (playing) => { if (!get().turns && !get().build) set({ playing, steppedAt: performance.now() }); },
   setSpeed: (speed) => set({ speed, steppedAt: performance.now() }),
   tick: (realS) => {
     const s = get();
@@ -864,9 +927,12 @@ export const useUi = create<UiState>()((set, get) => ({
     apply(set, r, {});
     if (r.ok) record({ t: s.world.timeS, kind: "repair", o });
   },
-  startWar: (id, picked) => {
-    const base = CAMPAIGN_BY_ID.get(id);
+  startWar: (which, picked, draftId = which === madeId ? get().war?.draftId : undefined) => {
+    // "Start again" in a made war goes back to the scenario it was made from.
+    const again = get().war?.campaign.made;
+    const base = typeof which !== "string" ? which : which === madeId ? (again ? campaignOf(again) : undefined) : CAMPAIGN_BY_ID.get(which);
     if (!base) return;
+    get().stopTrial();
     // "Start again" and "Play again" keep who commands what.
     const choice: WarChoice = picked ?? get().war?.choice ?? { player: base.player, control: { mode: base.player } };
     const two = choice.turnHours !== undefined;
@@ -876,11 +942,78 @@ export const useUi = create<UiState>()((set, get) => ({
     const start = startWorld(c, aiCountriesOf({ setup: c.setup, turns, world: c }));
     const sides = (m: string) => sideOf(c.setup, m);
     set({
-      ...withWorld(start), setup: c.setup, turns, intelView: choice.player, welcome: false, playing: false, speed: c.speed, draft: null, strike: null, photoDraft: null, raidDraft: null,
+      ...withWorld(start), setup: c.setup, turns, intelView: choice.player, welcome: false, build: null, scenariosOpen: false, card: null, rightOpen: true, brush: "inspect", playing: false, speed: c.speed, draft: null, strike: null, photoDraft: null, raidDraft: null,
       selectedId: null, selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specId: null, specContact: null, specBase: null, cancelAsk: null, resultsOpen: false, suppliesOpen: false, reconOpen: false, notice: null, tool: "select",
-      war: { campaign: c, choice, startAi: start.ai, startS: start.timeS, orders: [], phase: "briefing", status: warStatus(start, c, sides, start.timeS), snaps: [start], final: null, replayT: start.timeS, shared: false },
-      flyTo: flyToRegion(regionOf(c)),
+      war: { campaign: c, choice, startAi: start.ai, startS: start.timeS, orders: [], phase: "briefing", status: warStatus(start, c, sides, start.timeS), snaps: [start], final: null, replayT: start.timeS, shared: false, ...(draftId ? { draftId } : {}) },
+      flyTo: c.made ? flyToWar(c.setup, start) : flyToRegion(regionOf(c)),
     });
+  },
+  openBuilder: (from) => {
+    const c = from && "campaign" in from ? CAMPAIGN_BY_ID.get(from.campaign) : undefined;
+    const scenario = c ? scenarioFrom(c) : from && "scenario" in from ? (from.id ? from.scenario : { ...from.scenario, by: "" }) : EMPTY_SCENARIO; // a changed copy is no longer its maker's
+    const id = (from && "scenario" in from ? from.id : undefined) ?? `s${Date.now().toString(36)}`;
+    get().stopTrial();
+    const world = scenarioPreview(scenario);
+    const setup = setupOf(scenario);
+    set({
+      ...clean(), ...withWorld(world), setup, turns: null, war: null, welcome: false, scenariosOpen: false, card: null, brush: scenario.A.countries.length ? "inspect" : "A", intelView: "A",
+      leftOpen: true, rightOpen: false, opsOpen: false,
+      build: { scenario, id, tab: "sides", country: forceOnMap(world, scenario[scenario.player].countries[0] ?? "")?.id ?? null, picking: null, trial: null },
+      flyTo: scenario.A.countries.length ? flyToWar(setup, world) : flyToRegion(WORLD),
+    });
+  },
+  closeBuilder: () => {
+    get().stopTrial();
+    set({ ...clean(), ...withWorld(START), setup: EMPTY_SETUP, build: null, welcome: true, rightOpen: true, opsOpen: true, brush: "inspect", flyTo: flyToRegion(GULF) });
+  },
+  changeScenario: (change) => {
+    const b = get().build;
+    if (!b) return false;
+    const r = change(b.scenario);
+    if ("ok" in r && !r.ok) { set({ notice: { kind: "refused", text: r.reason, n: Date.now() } }); return false; }
+    const scenario = "ok" in r ? r.value : r;
+    if (scenario === b.scenario) return true;
+    const forces = (["A", "B", "region", "changes", "stance", "goals", "attacker"] as const).some((k) => scenario[k] !== b.scenario[k]);
+    // Another country that started the war, other forces: what the computer tried out before says nothing about it.
+    const old = b.trial && b.trial.key !== trialKey(scenario);
+    if (old) get().stopTrial();
+    set({
+      build: { ...b, scenario, trial: old ? null : get().build?.trial ?? null }, setup: setupOf(scenario),
+      ...(forces ? withWorld(scenarioPreview(scenario)) : {}), ...("ok" in r && r.why ? { notice: { kind: "ok", text: r.why, n: Date.now() } } : {}),
+    });
+    const kept = ScenarioSchema.safeParse(tidied(scenario));
+    if (kept.success) saveScenario(b.id, kept.data, Date.now());
+    return true;
+  },
+  setBuild: (x) => set((s) => {
+    if (!s.build) return {};
+    const tab = x.tab ?? s.build.tab;
+    // Picking sides by clicking belongs to the first tab only; elsewhere a click opens what is there.
+    return { build: { ...s.build, ...x, picking: x.picking !== undefined ? x.picking : x.tab ? null : s.build.picking }, ...(x.tab ? { tool: "select" as const, movingUnitId: null, sailingBaseId: null } : {}), ...(tab !== "sides" && s.brush !== "inspect" ? { brush: "inspect" as const } : {}) };
+  }),
+  runTrial: () => {
+    const b = get().build;
+    if (!b || b.trial?.running || scenarioProblems(b.scenario).stop.length) return;
+    get().stopTrial();
+    set({ build: { ...b, trial: { key: trialKey(b.scenario), of: TRIAL_WARS, runs: [], hours: 0, running: true } } });
+    haltTrial = playTrial(b.scenario, TRIAL_WARS, (runs, hours) => set((s) => (s.build?.trial ? { build: { ...s.build, trial: { ...s.build.trial, runs, hours, running: runs.length < TRIAL_WARS } } } : {})));
+  },
+  stopTrial: () => {
+    haltTrial?.();
+    haltTrial = null;
+    set((s) => (s.build?.trial?.running ? { build: { ...s.build, trial: s.build.trial.runs.length ? { ...s.build.trial, running: false } : null } } : {}));
+  },
+  openScenarios: (scenariosOpen) => set({ scenariosOpen, card: null }),
+  openCard: (scenario, id) => set({ card: scenario && { scenario, ...(id ? { id } : {}) } }),
+  openShared: async (text) => {
+    const x = codeIn(text);
+    const no = (t: string) => { set({ notice: { kind: "refused", text: t, n: Date.now() } }); return false; };
+    if (!x) return no("This is not a link of this game.");
+    if (x.kind === "war") { get().loadShared(x.code); return !!get().war; }
+    const scenario = await readScenario(x.code);
+    if (!scenario) return no("This scenario link could not be read. Part of it may be missing.");
+    set({ card: { scenario } });
+    return true;
   },
   beginWar: () => set((s) => (s.war ? { war: { ...s.war, phase: "playing" }, ...(s.turns ? {} : { notice: { kind: "ok", text: "The war has begun. The clock is paused: plan your first moves, then press ▶.", n: Date.now() } }) } : {})),
   showRegion: (id) => { const r = REGION_BY_ID.get(id); if (r) set({ flyTo: flyToRegion(r) }); },
@@ -915,21 +1048,29 @@ export const useUi = create<UiState>()((set, get) => ({
     const ch = w.choice;
     const code = encodeWar({
       v: 1, e: ENGINE_VERSION, c: w.campaign.id, o: w.orders, end: w.final ? w.final.timeS : null, ai: [...w.startAi],
-      ...(ch.player !== "A" ? { as: ch.player } : {}), ...(ch.turnHours !== undefined ? { two: ch.turnHours } : {}),
+      ...(w.campaign.made ? { s: tidied(w.campaign.made) } : {}), ...(ch.player !== "A" ? { as: ch.player } : {}), ...(ch.turnHours !== undefined ? { two: ch.turnHours } : {}),
     });
     return `${location.origin}${location.pathname}#war=${code}`;
   },
   loadShared: (code) => {
     const data = decodeWar(code);
-    const c = data ? CAMPAIGN_BY_ID.get(data.c) : undefined;
+    const c = data?.s ? campaignOf(data.s) : data ? CAMPAIGN_BY_ID.get(data.c) : undefined;
     if (!data || !c) { set({ notice: { kind: "refused", text: "This war link could not be read.", n: Date.now() } }); return; }
-    get().startWar(c.id, sharedChoice(data, c));
-    if (data.end === null) return; // an invitation: play it from the briefing
+    if (c.made && scenarioProblems(c.made).stop.length) { set({ notice: { kind: "refused", text: "This war was made with another version of the game and cannot be shown.", n: Date.now() } }); return; }
+    get().startWar(c, sharedChoice(data, c));
+    if (typeof data.end !== "number") return; // an invitation: play it from the briefing
     const war = get().war!;
     const start = get().world;
     const sides = (m: string) => sideOf(c.setup, m);
     const snaps: World[] = [start];
-    const final = replay(start, data.o, data.end, sides, (w) => snaps.push(w));
+    let final: World;
+    try {
+      // Links come from anybody: never longer than the war itself, and orders that make no sense stop here.
+      final = replay(start, data.o, Math.min(data.end, start.timeS + c.lengthH * 3600), sides, (w) => snaps.push(w));
+    } catch {
+      set({ notice: { kind: "refused", text: "How this war was played could not be read. You can play it yourself.", n: Date.now() } });
+      return;
+    }
     const status = warStatus(final, war.campaign, sides, start.timeS);
     const old = data.e !== ENGINE_VERSION ? ` It was played with engine ${data.e}; this is ${ENGINE_VERSION}, so results may differ.` : "";
     set({
@@ -1127,6 +1268,90 @@ export const useUi = create<UiState>()((set, get) => ({
   },
 }));
 
+/** The files of every country of the game, whatever war is on the screen. */
+const WORLD_FILES = { region: WORLD.id };
+/** Both sides in full on the map while a war is being made. */
+const setupOf = (s: Scenario): WarSetup => ({ A: s.A, B: s.B, control: { mode: "both" } });
+/** Stops the trial that is running. */
+let haltTrial: (() => void) | null = null;
+/** What a trial depends on: everything but the texts and the numbers of the goals, which are tried on the same wars. */
+export function trialKey(s: Scenario): string {
+  const goals = s.goals.map((g) => (g.kind === "aircraft" || g.kind === "coalition" ? { ...g, max: 0 } : g.kind === "named" || g.kind === "protect" ? g : { ...g, count: 0 }));
+  return JSON.stringify([s.region, s.A.countries, s.B.countries, s.attacker, s.days, s.stance, s.changes, goals]);
+}
+
+/** Turns the map to the countries at war, wherever they are. */
+function flyToWar(setup: WarSetup, w: World): NonNullable<UiState["flyTo"]> {
+  // The smaller countries say where the war is: the forces of the largest stand all over the world.
+  const at = [...setup.A.countries, ...setup.B.countries].flatMap((id) => COUNTRY_BY_ID.get(id) ?? []).filter((c) => { const [x0, y0, x1, y1] = c.bbox; return (x1 - x0) * (y1 - y0) <= 1500; });
+  if (!at.length) return flyToRegion(regionOf(w));
+  const lons = at.map((c) => c.labelAt[0]), lats = at.map((c) => c.labelAt[1]);
+  const mid = (xs: number[]) => (Math.min(...xs) + Math.max(...xs)) / 2, wide = Math.max(Math.max(...lons) - Math.min(...lons), (Math.max(...lats) - Math.min(...lats)) * 1.5);
+  return { target: { lat: mid(lats), lon: mid(lons) }, altitude: Math.min(2.4, Math.max(0.35, wide / 45)), n: Date.now() };
+}
+
+/** A click on the map in the builder. False: it is one of the ordinary map tools. */
+function buildClick(s: UiState, b: Building, point: LatLon, countryId: string | null): boolean {
+  if (s.tool === "measure" || s.tool === "ring") return false;
+  if (s.tool === "sail" && s.sailingBaseId) {
+    const ref = s.sailingBaseId;
+    if (s.changeScenario((x) => withPlace(x, ref, point))) useUi.setState({ tool: "select", sailingBaseId: null });
+  } else if (s.tool === "build" && s.builder) {
+    const iso = s.builder;
+    if (s.changeScenario((x) => withBase(x, s.world, iso, point))) {
+      const last = useUi.getState().build!.scenario.changes[iso]?.bases?.at(-1);
+      useUi.setState({ tool: "select", builder: null, selectedBaseId: last ? `${iso}:${last.id}` : null });
+      s.setBuild({ tab: "forces", country: iso });
+    }
+  } else if (s.tool === "move") {
+    useUi.setState({ notice: { kind: "refused", text: "Click a base marker, or press Esc to cancel.", n: Date.now() } });
+  } else if (countryId && s.brush !== "inspect") {
+    useUi.setState({ selectedId: countryId });
+    s.assignCountry(countryId, s.brush);
+  } else if (countryId && b.picking === null) {
+    const iso = sideOf(s.setup, countryId) ? forceOnMap(s.world, countryId)?.id : undefined;
+    useUi.setState({ selectedId: countryId, selectedBaseId: null });
+    if (iso) s.setBuild({ tab: b.tab === "sides" ? "sides" : "forces", country: iso });
+  }
+  return true;
+}
+
+/** A click on a base in the builder: where a unit starts, a base of a goal, a country for a side, or the base to change. */
+function buildPick(s: UiState, b: Building, id: string): void {
+  const base = s.deployment.bases[id];
+  const owner = base ? s.deployment.countries[base.country] : undefined;
+  if (!base || !owner) return;
+  if (s.tool === "move" && s.movingUnitId) { startAt(s.movingUnitId, id); return; }
+  const side = sideOf(s.setup, owner.mapId);
+  const goal = b.picking !== null ? b.scenario.goals[b.picking] : undefined;
+  if (goal && (goal.kind === "named" || goal.kind === "protect")) {
+    const wanted: Side = goal.kind === "named" ? (b.scenario.attacker === "A" ? "B" : "A") : b.scenario.attacker;
+    if (side !== wanted || base.atSea) { useUi.setState({ notice: { kind: "refused", text: base.atSea ? "Pick a base on land." : `Pick a base of ${b.scenario[wanted].name}.`, n: Date.now() } }); return; }
+    const at = b.picking!;
+    s.changeScenario((x) => ({ ...x, goals: x.goals.map((g, i) => (i === at && g.kind === goal.kind && "bases" in g ? { ...g, bases: g.bases.includes(id) ? g.bases.filter((y) => y !== id) : [...g.bases, id].slice(-12) } : g)) }));
+    return;
+  }
+  if (s.brush !== "inspect") { useUi.setState({ selectedId: owner.mapId }); s.assignCountry(owner.mapId, s.brush); return; }
+  if (!side) { useUi.setState({ selectedId: owner.mapId, notice: { kind: "ok", text: `${owner.name} is on no side. Under 1 Sides, choose a side and click the country.`, n: Date.now() } }); return; }
+  useUi.setState({ selectedBaseId: id, selectedId: owner.mapId });
+  s.setBuild({ tab: "forces", country: base.country });
+}
+
+/** In the builder: a unit starts at this base. */
+function startAt(unitId: string, baseId: string): void {
+  const s = useUi.getState();
+  // On the map every ship is a unit of its own ("USA:ddg-ford.1"); in the scenario they start together.
+  const files = Object.fromEntries(forcesOf(s.world).map((f) => [f.id, f]));
+  const whole = files[isoOf(unitId)]?.units.some((u) => `${isoOf(unitId)}:${u.id}` === unitId) ? unitId : unitId.replace(/\.\d+$/, "");
+  const before = s.build!.scenario;
+  const ok = s.changeScenario((x) => {
+    const next = withUnit(x, whole, { base: baseId });
+    const old = new Set(scenarioFiles(x).notes), why = scenarioFiles(next).notes.find((n) => !old.has(n));
+    return why ? { ok: false, reason: why } : { ok: true, value: next, why: `It starts at ${s.deployment.bases[baseId]!.name.replace(/ \(.*\)$/, "")}.` };
+  });
+  if (ok || before !== useUi.getState().build?.scenario) useUi.setState({ tool: "select", movingUnitId: null, selectedBaseId: baseId });
+}
+
 /** Which coalition a country is in, for the simulation. */
 export const sidesOf = (setup: WarSetup): SideOf => (id) => sideOf(setup, id);
 
@@ -1199,7 +1424,7 @@ function replanStrike(st: StrikeDraft): StrikeDraft {
 /** A notice when one of your reconnaissance flights was shot down during the step. */
 /** The world a war starts from: the campaign's seed, and the computer playing every country nobody commands. */
 export function startWorld(c: Campaign, ai: readonly string[] = aiCountriesOf({ setup: c.setup, turns: null, world: c })): World {
-  return { ...createGame(c.seed, regionOf(c).forces, c.region), ai };
+  return { ...(c.made ? scenarioStart(c.made, c.seed) : createGame(c.seed, regionOf(c).forces, c.region)), ai };
 }
 
 /** Nothing half-planned or selected: for the moment the computer changes hands. */
@@ -1227,11 +1452,13 @@ function sharedChoice(d: SharedWar, c: Campaign): WarChoice {
 }
 
 /** After the war: no more orders until you start again. */
-function warLocked(s: Pick<UiState, "war">): boolean {
+function warLocked(s: Pick<UiState, "war" | "build">): boolean {
+  if (s.build) return true; // a war that is being made has not begun
   return !!s.war && (s.war.phase === "ended" || s.war.phase === "replay");
 }
 function lockedNotice(): Partial<UiState> {
-  return { notice: { kind: "refused", text: "The war is over. Watch the replay, share it, or press Play again.", n: Date.now() } };
+  const text = useUi.getState().build ? "You are still making this war. Press Play this war to begin." : "The war is over. Watch the replay, share it, or press Play again.";
+  return { notice: { kind: "refused", text, n: Date.now() } };
 }
 
 /** What to call a place on the map: the enemy base close to it, or its coordinates. */
@@ -1292,27 +1519,26 @@ interface SharedWar {
   v: 1; e: string; c: string; o: Order[]; end: number | null;
   /** Countries the computer played at the start (ISO3), the side commanded when not A, and the turn length with two players. */
   ai?: string[]; as?: Side; two?: number;
+  /** The scenario, when the war was made in the builder. */
+  s?: Scenario;
 }
 
 export function encodeWar(d: SharedWar): string {
-  const bytes = new TextEncoder().encode(JSON.stringify(d));
-  let bin = "";
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return toBase64Url(new TextEncoder().encode(JSON.stringify(d)));
 }
 
 export function decodeWar(code: string): SharedWar | null {
   try {
-    const bin = atob(code.replace(/-/g, "+").replace(/_/g, "/"));
-    const d = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (ch) => ch.charCodeAt(0)))) as SharedWar;
-    return d && d.v === 1 && Array.isArray(d.o) ? d : null;
+    const d = JSON.parse(new TextDecoder().decode(fromBase64Url(code))) as SharedWar;
+    if (!d || d.v !== 1 || !Array.isArray(d.o)) return null;
+    return d.s === undefined ? d : { ...d, s: ScenarioSchema.parse(d.s) };
   } catch {
     return null;
   }
 }
 
 /** Countries the computer plays (ISO3): every country in the war that nobody commands. None while a coalition is empty. */
-export function aiCountriesOf(s: Pick<UiState, "setup" | "turns"> & { world?: Pick<World, "region"> }): string[] {
+export function aiCountriesOf(s: Pick<UiState, "setup" | "turns"> & { world?: Pick<World, "region" | "files"> }): string[] {
   if (s.setup.A.countries.length === 0 || s.setup.B.countries.length === 0) return [];
   const commanded = (id: string) => (s.turns ? s.turns.people.includes(id) : isControlled(s.setup, id));
   return [...s.setup.A.countries, ...s.setup.B.countries].filter((id) => !commanded(id)).flatMap((id) => { const f = forceOnMap(s.world ?? {}, id); return f ? [f.id] : []; }).sort();

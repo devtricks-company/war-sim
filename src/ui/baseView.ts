@@ -208,8 +208,7 @@ export function capabilities(w: World, bases: readonly DBase[]): Capability[] {
   }
 
   // Missiles and one-way drones fired from launchers and ships.
-  // Carriers and assault ships strike with their aircraft; their few cells hold air defence missiles.
-  const shooters = units.filter(({ u, e }) => (u.cls === "launcher" || (e.kind === "ship" && !e.aircraft && e.role !== "amphibious")) && weaponsFor(w, u.id).length > 0);
+  const shooters = units.filter(({ u, e }) => (u.cls === "launcher" || e.kind === "ship") && weaponsFor(w, u.id).length > 0);
   if (shooters.length > 0) {
     const weapons = new Map<string, number>();
     for (const { u } of shooters) for (const x of weaponsFor(w, u.id)) weapons.set(x.name, x.kind === "missile" || x.kind === "drone" ? x.rangeKm.value : 0);

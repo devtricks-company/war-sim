@@ -93,12 +93,12 @@ export function highEnough(m: Mission, t: number): boolean {
 export type Hidden = "low" | "small" | null;
 
 /** How a type hides from ground radars in the hands of a country (countries say `lowFlight` in their file). */
-export function hiddenAs(w: Pick<World, "region">, country: string, equipment: string): Hidden {
+export function hiddenAs(w: Pick<World, "region" | "files">, country: string, equipment: string): Hidden {
   const e = EQUIPMENT_BY_ID.get(equipment);
   if (e?.kind === "drone") return e.small ? "small" : null;
   return e?.kind === "aircraft" && (e.role === "fighter" || e.role === "strike") && forceOf(w, country)?.lowFlight ? "low" : null;
 }
-export const hiddenBy = (w: Pick<World, "region">, m: Mission): Hidden => hiddenAs(w, m.country, m.equipment);
+export const hiddenBy = (w: Pick<World, "region" | "files">, m: Mission): Hidden => hiddenAs(w, m.country, m.equipment);
 
 /**
  * How far along the ground air defence reaches an aircraft at this height, km: nothing above its ceiling,

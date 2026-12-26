@@ -1,4 +1,5 @@
 import { GULF_EXAMPLE, isControlled, type Control, type Side, type WarSetup } from "./scenario";
+import type { Scenario } from "./scenario-file";
 
 /**
  * Playable wars: the setup, how long the war lasts, the briefing and the goals. Step 9.
@@ -17,7 +18,13 @@ export type GoalDef =
   /** Limit: no more than this many of your aircraft lost. Breaking it loses the war. */
   | { kind: "aircraft"; max: number }
   /** Limit: no more than this many countries of your coalition leave the war. Breaking it loses the war (step 11). */
-  | { kind: "coalition"; max: number };
+  | { kind: "coalition"; max: number }
+  /** Hit at least this share of the aim points at every one of these bases ("ISO:base"). For made wars, as are the next two (step 13). */
+  | { kind: "named"; bases: string[]; share: number }
+  /** Destroy at least this many enemy aircraft or warships, or have this many of its air defence batteries out of action at once. */
+  | { kind: "destroy"; what: "aircraft" | "air-defence" | "ship"; count: number }
+  /** Limit: none of these bases of yours hit this hard. */
+  | { kind: "protect"; bases: string[]; share: number };
 
 export interface Campaign {
   id: string;
@@ -42,6 +49,8 @@ export interface Campaign {
   /** What each side is told at the start. */
   briefing: Record<Side, string[]>;
   goals: GoalDef[];
+  /** Made in the scenario builder (step 13): the scenario it was built from. Its forces come from there, not from the region alone. */
+  made?: Scenario;
 }
 
 export const GULF_CAMPAIGN: Campaign = {

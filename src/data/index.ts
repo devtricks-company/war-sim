@@ -1,5 +1,7 @@
 export * from "./platform";
 export * from "./scenario";
+export * from "./scenario-file";
+export * from "./scenarios";
 export * from "./world";
 export * from "./held";
 export * from "./cities";

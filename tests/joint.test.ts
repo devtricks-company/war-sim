@@ -66,7 +66,7 @@ describe("MALD decoys", () => {
       for (let seed = 1; seed <= 8; seed++) {
         let w = game(seed);
         const t = targetFromBase(w, "A", "IRN:bushehr")!;
-        const p = ok(planPackage(w, "A", singleAttack(t, w.deployment.units["USA:lhd8"]!, "tomahawk", 6), sides));
+        const p = ok(planPackage(w, "A", singleAttack(t, w.deployment.units["USA:ddg-roosevelt.1"]!, "tomahawk", 6), sides));
         const tom = p.missions[0]!;
         w = launch(w, { missions: p.missions, warnings: [], why: "" });
         if (withDecoys) w = decoys(w, t.pos, w.timeS, tom.arriveS[1]! - DECOY_RULES.aheadS - w.timeS, tom.arriveS[1]! - w.timeS + 1800);

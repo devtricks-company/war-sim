@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { COUNTRY_BY_ID, heldOutline, regionOf, sideOf } from "../data";
 import { mountGlobe } from "../render";
 import { NEUTRAL_COLOR, SIDE_COLORS, countryFills, labelClasses } from "./colors";
-import { baseMarkers, movementMarkers } from "./deployView";
+import { baseMarkers, markGoals, movementMarkers } from "./deployView";
 import { launchDemoMissions } from "./demo";
 import { coverageNow } from "./coverageView";
 import { contactMarkers, intelRings, theatreBox, watchMarkers } from "./intelView";
@@ -87,8 +87,8 @@ export function GlobeCanvas() {
       const lastIntel = last ? last.world.intel[intelSideOf(last)] : null;
       const minute = Math.floor(s.world.timeS / 600) !== (last ? Math.floor(last.world.timeS / 600) : -1);
       if (!last || s.deployment !== last.deployment || s.setup !== last.setup || s.selectedBaseId !== last.selectedBaseId
-        || intel !== lastIntel || s.selectedContactId !== last.selectedContactId || minute || s.intelView !== last.intelView || s.specUnit !== last.specUnit || s.specContact !== last.specContact || s.world.repairs !== last.world.repairs || s.world.repairFirst !== last.world.repairFirst || s.world.isr !== last.world.isr) {
-        view.setBases([...baseMarkers(s.deployment, s.setup, s.selectedBaseId, intel.contacts, s.specUnit, closedBases(s), !s.war), ...contactMarkers(s), ...watchMarkers(s)]);
+        || intel !== lastIntel || s.selectedContactId !== last.selectedContactId || minute || s.intelView !== last.intelView || s.specUnit !== last.specUnit || s.specContact !== last.specContact || s.world.repairs !== last.world.repairs || s.world.repairFirst !== last.world.repairFirst || s.world.isr !== last.world.isr || s.build?.scenario !== last.build?.scenario || s.war?.campaign !== last.war?.campaign) {
+        view.setBases([...markGoals(baseMarkers(s.deployment, s.setup, s.selectedBaseId, intel.contacts, s.specUnit, closedBases(s), !s.war), s), ...contactMarkers(s), ...watchMarkers(s)]);
       }
       if (!last || intel !== lastIntel || s.draft !== last.draft || s.photoDraft !== last.photoDraft || s.strike !== last.strike || minute || s.world.missions !== last.world.missions || s.intelView !== last.intelView || s.world.isr !== last.world.isr) {
         view.setIntelRings(intelRings(s));
