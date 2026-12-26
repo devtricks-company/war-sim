@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { EQUIPMENT_BY_ID, FORCES, GULF_EXAMPLE, sideOf } from "../src/data";
+import { EQUIPMENT_BY_ID, FORCES, GULF_EXAMPLE, REGION_BY_ID, sideOf } from "../src/data";
 import {
-  advance, carriesAircraft, createGame, initialDeployment, occupiedBases, orderGroupMove, orderMove, orderShipSail, planMove,
-  replay, sailShipAlone, shipsAt, type Deployment, type Order, type SideOf, type World,
+  advance, attackOptions, carriesAircraft, createGame, initialDeployment, occupiedBases, orderGroupMove, orderMove, orderShipSail, planLaunch, planMove,
+  replay, sailShipAlone, shipCells, shipsAt, targetFromBase, weaponsFor, type Deployment, type Order, type SideOf, type World,
 } from "../src/sim";
 import { enemyTargets } from "../src/sim/recon";
 
@@ -154,5 +154,39 @@ describe("ship orders in the war", () => {
     expect(refused(orderShipSail(flying, "USA:cvn71", ARABIAN_SEA, sides))).toMatch(/in the air/);
     // A destroyer can still leave.
     expect(refused(orderShipSail(flying, "USA:ddg-roosevelt.1", ARABIAN_SEA, sides))).toBe("");
+  });
+});
+
+describe("which ships fire missiles at land and ships", () => {
+  it("carriers and landing ships fire none, in every region: they attack with their aircraft", () => {
+    let seen = 0;
+    for (const [id, r] of REGION_BY_ID) {
+      const w = createGame(1, r.forces, id);
+      for (const u of Object.values(w.deployment.units)) {
+        const e = EQUIPMENT_BY_ID.get(u.equipment);
+        if (e?.kind !== "ship" || (e.role !== "carrier" && e.role !== "amphibious")) continue;
+        seen++;
+        expect(shipCells(u), `${id} ${u.id}`).toBe(0);
+        expect(weaponsFor(w, u.id), `${id} ${u.id}`).toEqual([]);
+      }
+    }
+    expect(seen).toBeGreaterThan(30);
+  });
+
+  it("destroyers of the same group still fire Tomahawks, and an order to the carrier is refused with the reason", () => {
+    const w = createGame(1, FORCES);
+    const at = { lat: 27.5, lon: 57 };
+    expect(weaponsFor(w, "USA:ddg-roosevelt.1").map((e) => e.id)).toEqual(["tomahawk"]);
+    expect(refused(planLaunch(w, { unit: "USA:ddg-roosevelt.1", weapon: "tomahawk", count: 4, target: at }, sides))).toBe("");
+    for (const unit of ["USA:cvn71", "USA:lhd8"]) {
+      expect(refused(planLaunch(w, { unit, weapon: "tomahawk", count: 4, target: at }, sides)), unit).toMatch(/cannot fire Tomahawk/);
+    }
+  });
+
+  it("the strike planner offers the missiles of destroyers only", () => {
+    const w = createGame(1, FORCES);
+    const ships = attackOptions(w, "A", sides, () => true, targetFromBase(w, "A", "IRN:bushehr")!).filter((o) => o.kind === "ship");
+    expect(ships.length).toBeGreaterThan(0);
+    for (const o of ships) expect(EQUIPMENT_BY_ID.get(o.unit.equipment)).toMatchObject({ role: "destroyer" });
   });
 });

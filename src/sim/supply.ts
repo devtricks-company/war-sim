@@ -42,6 +42,8 @@ export function shipCells(u: DUnit): number {
   if (e?.kind !== "ship") return 0;
   // Ships and boats that carry only anti-ship missiles or rockets: that many each.
   if (e.antiShip) return Math.round(e.antiShip.perShip.value * u.count);
+  // Carriers and landing ships attack with their aircraft: their own launchers hold only short-range missiles against aircraft and missiles.
+  if (e.role === "carrier" || e.role === "amphibious") return 0;
   return Math.max(1, Math.round(e.missileCells.value * (e.airDefence.length ? SUPPLY_RULES.strikeCells : 1)));
 }
 
@@ -62,7 +64,7 @@ export function inPort(w: World, u: DUnit, sideOf: SideOf, t = w.timeS): boolean
 export interface Delivery { equipment: string; count: number }
 
 /** What reaches a country on the morning of day `day` (0 is the first day of the war). */
-export function deliveriesOn(w: Pick<World, "region">, country: string, day: number): Delivery[] {
+export function deliveriesOn(w: Pick<World, "region" | "files">, country: string, day: number): Delivery[] {
   const out: Delivery[] = [];
   for (const s of forceOf(w, country)?.supply ?? []) {
     // Less than one a day comes as one every few days.
@@ -134,7 +136,7 @@ export interface SupplyRow {
 }
 
 /** When the next delivery of a weapon reaches a country, and how many. */
-export function nextDelivery(w: Pick<World, "region">, country: string, equipment: string, t: number): { count: number; s: number } | null {
+export function nextDelivery(w: Pick<World, "region" | "files">, country: string, equipment: string, t: number): { count: number; s: number } | null {
   const first = Math.floor((t - SUPPLY_RULES.deliverAtH * H) / DAY) + 1;
   for (let day = Math.max(0, first); day < first + 60; day++) {
     const d = deliveriesOn(w, country, day).find((x) => x.equipment === equipment);

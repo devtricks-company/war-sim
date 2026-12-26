@@ -26,7 +26,7 @@
  *
  * Distances and times that are game choices live in NETWORK_RULES.
  */
-import { EQUIPMENT_BY_ID, forceOf, regionOf } from "../data";
+import { EQUIPMENT_BY_ID, forceOf, forcesOf } from "../data";
 import { distanceM } from "./detmath";
 import type { DUnit, LatLon, Side } from "./deployment";
 import type { Mission, World } from "./missions";
@@ -57,12 +57,12 @@ export const NETWORK_RULES = {
 const KM = 1000;
 
 /** The network a country joins, or null when it fights with its own sensors only. */
-export function networkName(w: Pick<World, "region">, country: string): string | null {
+export function networkName(w: Pick<World, "region" | "files">, country: string): string | null {
   return forceOf(w, country)?.network.joins ?? null;
 }
 
 /** Whether two countries share a live picture when nothing is cut: the same country, or both in the same network. */
-export function sameNetwork(w: Pick<World, "region">, a: string, b: string): boolean {
+export function sameNetwork(w: Pick<World, "region" | "files">, a: string, b: string): boolean {
   if (a === b) return true;
   const n = networkName(w, a);
   return n !== null && n === networkName(w, b);
@@ -139,9 +139,9 @@ export function linkedOver(w: World, at: number, a: string, b: string, p: LatLon
 }
 
 /** The networks a command post runs, and whose countries they link. */
-export function postOf(w: Pick<World, "region">, baseId: string): { network: string; ifCut: "own" | "alone"; countries: string[] } | null {
+export function postOf(w: Pick<World, "region" | "files">, baseId: string): { network: string; ifCut: "own" | "alone"; countries: string[] } | null {
   let out: { network: string; ifCut: "own" | "alone"; countries: string[] } | null = null;
-  for (const c of regionOf(w).forces) {
+  for (const c of forcesOf(w)) {
     if (c.network.post?.base !== baseId || !c.network.joins) continue;
     out ??= { network: c.network.joins, ifCut: c.network.post.ifCut, countries: [] };
     out.countries.push(c.id);
@@ -150,7 +150,7 @@ export function postOf(w: Pick<World, "region">, baseId: string): { network: str
 }
 
 /** Whether a country's combat aircraft carry a data link that brings them new targets on the way. */
-export function aircraftLinked(w: Pick<World, "region">, country: string): boolean {
+export function aircraftLinked(w: Pick<World, "region" | "files">, country: string): boolean {
   return forceOf(w, country)?.network.aircraftLink ?? false;
 }
 

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import {
-  COUNTRY_BY_ID, EQUIPMENT_BY_ID, ISO3_TO_NUMERIC, forceOf, forceOnMap, regionOf, GROUP_TITLES, groupOf, networkLines, postName, playbookLines, sheetTotals, sideOf,
+  COUNTRY_BY_ID, EQUIPMENT_BY_ID, ISO3_TO_NUMERIC, forceOf, forceOnMap, forcesOf, regionOf, GROUP_TITLES, groupOf, networkLines, postName, playbookLines, sheetTotals, sideOf,
   type CountryForces, type SheetGroup, type Sourced, type Total,
 } from "../data";
 import { useUi } from "./store";
@@ -185,7 +185,7 @@ export function CapabilitySheets() {
     <div className="sheets" role="dialog" aria-label="Capability sheets">
       <nav className="sheet-tabs">
         <div className="sheet-tabs-title">Capability sheets</div>
-        {regionOf(world).forces.map((f) => (
+        {forcesOf(world).map((f) => (
           <button key={f.mapId} className={f.mapId === c.mapId ? "on" : ""} onClick={() => openSheet(f.mapId)}>
             <span>{f.name}</span>
             <span className={`tick ${f.approved ? "ok" : ""}`} title={f.approved ? "Approved" : "Waiting for approval"}>{f.approved ? "✓" : "•"}</span>

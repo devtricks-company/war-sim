@@ -54,7 +54,12 @@ export function skyOver(w: { readonly region?: string }, lat: number, lon: numbe
 const BY_ISO: ReadonlyMap<string, ReadonlyMap<string, CheckedForces>> = new Map(PLACES.map((r) => [r.id, new Map(r.forces.map((c) => [c.id, c]))]));
 const BY_MAP_ID: ReadonlyMap<string, ReadonlyMap<string, CheckedForces>> = new Map(PLACES.map((r) => [r.id, new Map(r.forces.map((c) => [c.mapId, c]))]));
 
-/** A country's file as it is in this world's region, by ISO alpha-3. */
-export const forceOf = (w: { readonly region?: string }, iso: string): CheckedForces | undefined => BY_ISO.get(w.region ?? GULF.id)?.get(iso);
+/** Where a world's country files are: those of its region, or its own when the war was made in the scenario builder (`files`, by ISO alpha-3). */
+export interface FilesOf { readonly region?: string; readonly files?: Readonly<Record<string, CheckedForces>> }
+/** A country's file as it is in this world, by ISO alpha-3. */
+export const forceOf = (w: FilesOf, iso: string): CheckedForces | undefined => (w.files ? w.files[iso] : BY_ISO.get(w.region ?? GULF.id)?.get(iso));
 /** The same by map id (ISO numeric). */
-export const forceOnMap = (w: { readonly region?: string }, mapId: string): CheckedForces | undefined => BY_MAP_ID.get(w.region ?? GULF.id)?.get(mapId);
+export const forceOnMap = (w: FilesOf, mapId: string): CheckedForces | undefined =>
+  (w.files ? Object.values(w.files).find((c) => c.mapId === mapId) : BY_MAP_ID.get(w.region ?? GULF.id)?.get(mapId));
+/** Every country file of this world. */
+export const forcesOf = (w: FilesOf): readonly CheckedForces[] => (w.files ? Object.values(w.files) : regionOf(w).forces);

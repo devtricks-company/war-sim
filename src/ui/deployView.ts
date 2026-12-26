@@ -1,4 +1,4 @@
-import { EQUIPMENT_BY_ID, isControlled, sideOf, type WarSetup } from "../data";
+import { EQUIPMENT_BY_ID, isControlled, sideOf, type Campaign, type Scenario, type WarSetup } from "../data";
 import { equipmentIcon, type BaseMarker, type MovementMarker } from "../render";
 import { alongRoute, occupiedBases, progress, roomUsed, seenShipsName, shipsAt, unitsAt, type Contact, type DBase, type Deployment, type DUnit, type Side } from "../sim";
 
@@ -69,6 +69,13 @@ export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string |
     });
   }
   return out;
+}
+
+/** Marks the bases that a made war names in its goals: those to hit and those to protect (step 13). */
+export function markGoals(markers: BaseMarker[], s: { build: { scenario: Scenario } | null; war: { campaign: Campaign } | null }): BaseMarker[] {
+  const goals = s.build?.scenario.goals ?? s.war?.campaign.goals ?? [];
+  const named = new Set(goals.flatMap((g) => (g.kind === "named" || g.kind === "protect" ? g.bases : [])));
+  return named.size ? markers.map((m) => (named.has(m.id) ? { ...m, cls: `${m.cls} goal-base`, name: `${m.name}: a goal of this war`, priority: (m.priority ?? 0) + 2e4 } : m)) : markers;
 }
 
 /** Which unit a base is drawn as: the ship carrying the group's aircraft, else the most aircraft, ships, launchers, then air defence. */

@@ -31,3 +31,5 @@ export * from "./seapatrol";
 export * from "./seahunt";
 export * from "./boats";
 export * from "./opponent-boats";
+export * from "./scenario";
+export * from "./trial";

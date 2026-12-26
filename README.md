@@ -54,7 +54,7 @@ npm run dev      # starts the game, open the address it prints (usually http://l
 | `src/sim` | The simulation engine. Runs in a Web Worker, in tests and later on a server | `shared`, `data`, `zod` |
 | `src/render` | The three.js globe and everything drawn on it | anything |
 | `src/ui` | React panels, Zustand interface state | anything |
-| `src/data` | Equipment catalogue (`equipment/`), country forces (`countries/`), map data and their Zod schemas | `shared`, `zod` |
+| `src/data` | Equipment catalogue (`equipment/`), country forces (`countries/`), regions, scenarios, map data and their Zod schemas | `shared`, `zod` |
 | `src/shared` | Types and geo math used by both sides | nothing from the others |
 | `tests` | Vitest tests | anything |
 | `scripts` | Project tools, such as the architecture check | Node only |
@@ -144,8 +144,9 @@ ports on land, not ships hit at sea (`campaign.ts`).
 - **Japan and the Philippines can leave** when their soil is hit often, and their bases go with them.
 - **Goals:** 3 days: 4 naval bases badly hit and 20 of 370 launchers, at most 8 own bases (13 against a person) and
   40 aircraft. 7 days: 6 naval bases, 38 launchers, at most 14 own bases (20), 80 aircraft and 1 partner.
-- **Balance, computer against computer, seeds 1 to 16:** the coalition wins 9 of 16 three-day wars and 7 of 16
-  seven-day wars. Lost wars end through too many own bases hit or through time. Nobody has played it by hand to the end yet.
+- **Balance, computer against computer, seeds 1 to 16:** the coalition wins 8 of 16 three-day wars and 7 of 16
+  seven-day wars (9 and 7 before engine 0.34.0 took the strike missiles off carriers and landing ships; over 32 seeds
+  three-day wars went from 16 to 17 and seven-day wars from 13 to 11, which is within chance). Lost wars end through too many own bases hit or through time. Nobody has played it by hand to the end yet.
 
 ### The Baltic (step 12)
 
@@ -972,6 +973,13 @@ a day and is slower after that. Drones only need the two hours.
   ([theaviationist.com](https://theaviationist.com/2026/01/06/lockheed-martin-pac-3-mse-production-2000-year/)), 96 THAAD a year ([militarytimes.com](https://www.militarytimes.com/industry/techwatch/2026/06/25/lockheed-martin-wins-over-35-billion-contract-to-quadruple-thaad-production/)), about 50 ballistic missiles
   a month in Iran ([israelhayom.com](https://www.israelhayom.com/2026/11/11/iran-still-builds-50-ballistic-missiles-monthly), 11 Nov 2026). The exact page and date are with each number on the
   capability sheet.
+- Only cruisers, destroyers, frigates, corvettes and missile boats carry missiles against land or ships. Since
+  engine 0.34.0 carriers and landing ships fire none (`shipCells` in `src/sim/supply.ts`): their own launchers hold
+  short-range missiles against aircraft and missiles, and they attack with their aircraft. Before that they could
+  wrongly fire Tomahawks, BrahMos or YJ-18s from their country's stock. A carrier type that does have anti-ship
+  missiles gets them with `antiShip` in its catalogue entry.
+  No goal had to change: 48 three-day Gulf wars with the scripted player (22 won), 48 computer against computer (34)
+  and 32 seven-day ones (29) ended the same before and after, because destroyers fired the missiles instead.
 - Ships carry a limited number of missiles against land and fill up only in a friendly port (24 h). In reality
   that takes far longer: US ships leave the area for about two weeks
   ([twz.com](https://www.twz.com/news-features/navy-warships-have-to-leave-the-red-sea-fight-for-weeks-to-reload-their-missiles-navy-secretary-says)).
@@ -1050,6 +1058,48 @@ play) but not in `REGIONS` (start screen). To give it one: add campaigns and the
   its new government works with the US, so a war between them is made up; the sheet says so.
 - **Left out**: Cuba's MiGs, L-39 jets and helicopters, Venezuela's K-8 and Tucano jets, its submarines and the Tor
   batteries that only one source names.
+
+## The scenario builder and sharing (step 13)
+
+**Build your own war** on the start screen opens the builder: a panel on the left, with the map showing how the
+war starts. Four parts, in any order:
+
+1. **Sides.** Choose a side and click countries on the map, or start from one of the game's wars. All 33 countries work.
+2. **Forces.** Every base of a country with its units: other numbers, another base at the start (Move, then click the
+   base, or drag the line), new units from the catalogue, extra air bases, groups at sea in another place, and the
+   stocks of missiles and bombs. "What you changed" lists it all, each with Undo.
+3. **Goals.** Who must reach them, in 1 to 10 days. Goals: launchers, a number of bases of a kind, bases chosen on the map,
+   aircraft, warships, air defence. Limits: own bases hit, bases to protect, aircraft lost, partners that leave.
+   **Let the computer play it** plays the war 6 times in the background and counts who wins; **Use these numbers** sets the
+   goals so that both sides win about as often.
+4. **Share.** Names, a text for each side, and the link. The whole war is in the link (`#scenario=...`), so no server is needed.
+
+**Scenarios** on the start screen has your own wars (kept in this browser at every change), five picked ones, and a box in
+which to paste a link. A finished war made in the builder can be shared like any other (`#war=...`, with the scenario in it).
+
+| File | What it does |
+|---|---|
+| `src/data/scenario-file.ts` | The format and its limits. A link comes from anybody, so it is read only through this schema |
+| `src/data/scenarios/` | The picked scenarios. To add one a player made: paste its content there with their name in `by` |
+| `src/sim/scenario.ts` | Turns a scenario into country files (`scenarioFiles`), the start of the war and a campaign, and says what does not fit |
+| `src/sim/trial.ts` | Trial wars and fair numbers. A trial keeps every goal's count per hour, so other numbers need no new wars |
+| `src/ui/Builder*.tsx`, `Scenarios.tsx`, `WhoPick.tsx` | The panel, the page, the card before a war |
+| `src/ui/scenarioEdit.ts`, `share.ts`, `saved.ts`, `trialRunner.ts` | Changes as plain functions, links, your scenarios, background work |
+
+- A scenario holds only what differs from the country files, so most links are under 1,000 characters.
+- `World.files` carries the changed country files; the engine reads forces with `forceOf(w, iso)` as before, so a made war
+  runs on the same rules as every other. The ready wars give exactly the same results as before this step.
+- More launchers or batteries bring more missiles in the same proportion. A new type brings what is usual for the
+  countries that have it, unless a stock is set by hand.
+- The computer goes for the bases in the goals first, and faster when the war is short. It never strikes cities, oil or
+  nuclear sites, also when a goal names one: the builder then says that only a person can reach it.
+- A link of another version of the game still opens: what no longer fits is left out and listed.
+
+**Balance of the picked scenarios** (computer against computer): the attacker wins 8 of 16 in One day for Hormuz, and of 8
+wars each 5 in Israel and Iran alone, 6 in The Gulf states hold out, 5 in Taiwan stands alone and 5 in Poland joins in.
+
+**Not in it yet:** wars on the ground, own equipment types, and a public page to which players send their wars. That page
+needs a public address, a small database and somebody who checks what is sent in.
 
 ## Satellite imagery
 

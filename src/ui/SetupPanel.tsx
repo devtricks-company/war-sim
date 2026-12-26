@@ -15,7 +15,7 @@ const BRUSHES: { id: Brush; label: string }[] = [
 ];
 
 export function SetupPanel() {
-  const { setup, brush, setBrush, loadExample, clearSetup, setControl, war, turns, startTurns, setTurnHours, freePlay, startWar, resetDeployment, world } = useUi();
+  const { setup, brush, setBrush, loadExample, clearSetup, setControl, war, turns, startTurns, setTurnHours, freePlay, startWar, resetDeployment, openBuilder, world } = useUi();
   const countries = regionOf(world).forces;
   const mode = setup.control.mode;
   const empty = setup.A.countries.length + setup.B.countries.length === 0;
@@ -36,6 +36,7 @@ export function SetupPanel() {
         {(["A", "B"] as const).map((side) => <WarSide key={side} side={side} />)}
         <div className="row wrap panel-foot">
           <button onClick={() => startWar(war.campaign.id)}>Start again</button>
+          {war.campaign.made && war.draftId && <button onClick={() => openBuilder({ scenario: war.campaign.made!, id: war.draftId! })}>Back to the builder</button>}
           <button onClick={() => freePlay()}>Leave for free play</button>
         </div>
         <div className="version">engine {ENGINE_VERSION}</div>

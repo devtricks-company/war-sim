@@ -22,7 +22,7 @@ export function TurnScreens() {
             <div className="war-title">{name}</div>
             <p>It is your turn. Game time: {formatClock(s.world.timeS)}, turn {tn.round}.</p>
             <p className="muted">The other player should not look at the screen now. Press the button when only you can see it.</p>
-            <button className="primary big-btn" onClick={s.turnReady}>I command the {name}. Show me</button>
+            <button className="primary big-btn" onClick={s.turnReady}>I play {name}. Show me</button>
           </>
         ) : tn.round === 1 ? <FirstTurn /> : <Since />}
       </div>
@@ -50,11 +50,12 @@ function FirstTurn() {
 export function Goals({ goals, lengthH, defends }: { goals: { text: string; limit: boolean; enemy?: true }[]; lengthH: number; defends: boolean }) {
   const win = goals.filter((g) => !g.limit);
   const lose = goals.filter((g) => g.limit);
+  const days = `${lengthH / 24} day${lengthH === 24 ? "" : "s"}`;
   return defends ? (
     <>
       <h3>You win if you do one of these</h3>
       <ul className="goal-list">
-        <li>Hold out for {lengthH / 24} days</li>
+        <li>Hold out for {days}</li>
         {win.map((g, i) => <li key={i}>{g.text}</li>)}
       </ul>
       <h3>You lose if the enemy does all of this in time</h3>
@@ -65,8 +66,11 @@ export function Goals({ goals, lengthH, defends }: { goals: { text: string; limi
       <h3>To win</h3>
       <ul className="goal-list">{win.map((g, i) => <li key={i}>{g.text}</li>)}</ul>
       <h3>You lose if</h3>
-      <ul className="goal-list">{lose.map((g, i) => <li key={i}>you break this limit: {g.text.toLowerCase()}</li>)}</ul>
-      <p className="muted">Or if {lengthH / 24} days pass without the goals met.</p>
+      <ul className="goal-list">
+        {lose.map((g, i) => <li key={i}>you break this limit: {g.text.charAt(0).toLowerCase() + g.text.slice(1)}</li>)}
+        {lose.length === 0 && <li>{days} pass without the goals met</li>}
+      </ul>
+      {lose.length > 0 && <p className="muted">Or if {days} pass without the goals met.</p>}
     </>
   );
 }

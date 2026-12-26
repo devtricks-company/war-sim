@@ -47,7 +47,7 @@ export type Mood = "firm" | "worried" | "wavering" | "left";
 const isoOf = (w: World, mapId: string) => Object.keys(w.deployment.countries).find((k) => w.deployment.countries[k]!.mapId === mapId);
 
 /** Whether a country can leave its coalition at all. */
-export const canLeave = (w: Pick<World, "region">, iso: string): boolean => forceOf(w, iso)?.politics.stays === false;
+export const canLeave = (w: Pick<World, "region" | "files">, iso: string): boolean => forceOf(w, iso)?.politics.stays === false;
 
 export function supportOf(w: World, iso: string): number {
   return w.left?.[iso] ? 0 : w.support?.[iso]?.value ?? forceOf(w, iso)?.politics.support ?? 100;

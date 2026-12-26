@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { COUNTRY_BY_ID, REGIONS, isControlled, regionOf, type Region, type Side } from "../data";
+import { REGIONS, isControlled, regionOf, type Region, type Side } from "../data";
 import { baseState, closedFor, enemyTargets, launcherCount, leftOf, aircraftLost, unitsAt, warStatus } from "../sim";
-import { SIDE_COLORS } from "./colors";
 import { formatClock, formatDuration } from "./deployView";
 import { canHide } from "./StandingOrders";
-import { intelSideOf, sidesOf, TURN_HOURS, useUi } from "./store";
+import { ScenarioCard, ScenariosPage } from "./Scenarios";
+import { codeIn } from "./share";
+import { intelSideOf, sidesOf, useUi } from "./store";
 import { Goals } from "./Turns";
+import { WhoPick, choiceOf, whoIn } from "./WhoPick";
 
 /**
  * The playable war (step 9): the start screen, the briefing, the goals while you play, the end of the
@@ -14,9 +16,14 @@ import { Goals } from "./Turns";
 export function WarScreens() {
   const s = useUi();
   useEffect(() => {
-    const h = location.hash;
-    if (h.startsWith("#war=")) useUi.getState().loadShared(h.slice(5));
+    // A link to a war or a scenario, opened now or pasted into the address bar of a game that is already open.
+    const read = () => { if (codeIn(location.hash)) void useUi.getState().openShared(location.hash); };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
   }, []);
+  if (s.card) return <ScenarioCard s={s.card.scenario} id={s.card.id} />;
+  if (s.scenariosOpen) return <ScenariosPage />;
   if (s.welcome && !s.war) return <Welcome />;
   if (!s.war) return null;
   if (s.war.phase === "briefing") return <Briefing />;
@@ -25,31 +32,18 @@ export function WarScreens() {
   return null; // while playing, the goals and the next step are in the panel on the left (WarGoals)
 }
 
-type Who = "A" | "B" | "some" | "two";
-
 /** The start screen: one click starts the war; where it is, who you command and how long it is can be changed first. */
 function Welcome() {
-  const { startWar, freePlay, showRegion } = useUi();
+  const { startWar, freePlay, showRegion, openBuilder, openScenarios } = useUi();
   const [c, setWar] = useState(REGIONS[0]!.campaigns[0]!);
   const region = regionOf(c);
-  const [who, setWho] = useState<Who>(c.player);
-  const [side, setSide] = useState<Side>(c.player);
-  const [picked, setPicked] = useState<readonly string[]>([c.setup[c.player].countries[0]!]);
-  const [hours, setHours] = useState(3);
-  const names: Record<Who, string> = { A: c.setup.A.name, B: c.setup.B.name, some: "Only some countries", two: "Two players" };
-  const pickSide = (x: Side) => { setSide(x); setPicked([c.setup[x].countries[0]!]); };
+  const [who, setWho] = useState(() => whoIn(c));
   const pickRegion = (r: Region) => {
     const next = r.campaigns.find((x) => x.length === c.length) ?? r.campaigns[0]!;
     setWar(next);
-    setWho(who === "some" || who === "two" ? who : next.player);
-    setSide(next.player);
-    setPicked([next.setup[next.player].countries[0]!]);
+    setWho(whoIn(next, who));
     showRegion(r.id);
   };
-  const attacks = c.attacker, holds = attacks === "A" ? "B" : "A";
-  const start = () => startWar(c.id, who === "two" ? { player: "A", control: { mode: "A" }, turnHours: hours }
-    : who === "some" ? { player: side, control: picked.length === c.setup[side].countries.length ? { mode: side } : { mode: "countries", countries: [...picked] } }
-    : { player: who, control: { mode: who } });
   return (
     <div className="war-modal" role="dialog" aria-label="Start">
       <div className="war-card">
@@ -64,45 +58,19 @@ function Welcome() {
             <p className="muted">{region.about}</p>
           </>
         )}
-        <h3>Who do you command?</h3>
-        <div className="who-grid" role="radiogroup" aria-label="Who do you command?">
-          {(["A", "B", "some", "two"] as const).map((x) => (
-            <button key={x} role="radio" aria-checked={who === x} onClick={() => setWho(x)}>
-              {(x === "A" || x === "B") && <span className="dot" style={{ background: SIDE_COLORS[x].you }} />}{names[x]}
-            </button>
-          ))}
-        </div>
-        {who === attacks && <p className="muted">You attack: find the enemy's launchers and strike them. The computer plays the other side. The best choice for a first war.</p>}
-        {who === holds && <p className="muted">You hold out: hide your launchers and hit back with missiles and drones. The computer attacks you. Harder.</p>}
-        {who === "some" && (
-          <>
-            <div className="seg small" role="radiogroup" aria-label="Side">
-              {(["A", "B"] as const).map((x) => <button key={x} role="radio" aria-checked={side === x} onClick={() => pickSide(x)}>{c.setup[x].name}</button>)}
-            </div>
-            <div className="pick-list">
-              {c.setup[side].countries.map((id) => (
-                <label key={id}><input type="checkbox" checked={picked.includes(id)} disabled={picked.length === 1 && picked[0] === id}
-                  onChange={(e) => setPicked(e.target.checked ? [...picked, id] : picked.filter((x) => x !== id))} /> {COUNTRY_BY_ID.get(id)?.name ?? id}</label>
-              ))}
-            </div>
-            <p className="muted">The computer plays your allies and the other side. You can take over or hand over a country at any time.</p>
-          </>
-        )}
-        {who === "two" && (
-          <>
-            <p className="muted">On this computer, taking turns. Each plans in secret; when both have ended their turn, the clock runs:</p>
-            <div className="seg small" role="radiogroup" aria-label="Hours in a turn">
-              {TURN_HOURS.map((h) => <button key={h} role="radio" aria-checked={hours === h} onClick={() => setHours(h)}>{h} hour{h === 1 ? "" : "s"}</button>)}
-            </div>
-          </>
-        )}
+        <WhoPick c={c} value={who} onChange={setWho} />
         <h3>How long is the war?</h3>
         <div className="who-grid" role="radiogroup" aria-label="How long is the war?">
           {region.campaigns.map((x) => <button key={x.id} role="radio" aria-checked={x.id === c.id} onClick={() => setWar(x)}>{x.length}</button>)}
         </div>
         <p className="muted">{c.about}</p>
-        <button className="primary big-btn" onClick={start}>Play the war: {c.name}{who === "two" ? "" : ` · about ${c.playMin} minutes`}</button>
-        <button className="big-btn" onClick={() => freePlay(region.id)}>Free play: every country in the game, your own sides, no goals</button>
+        <button className="primary big-btn" onClick={() => startWar(c.id, choiceOf(c, who))}>Play the war: {c.name}{who.who === "two" ? "" : ` · about ${c.playMin} minutes`}</button>
+        <h3>Or something else</h3>
+        <div className="else-grid">
+          <button onClick={() => openBuilder()}><b>Build your own war</b><span>Any countries, forces and goals, as a link</span></button>
+          <button onClick={() => openScenarios(true)}><b>Scenarios</b><span>Picked wars, and the ones you made</span></button>
+          <button onClick={() => freePlay(region.id)}><b>Free play</b><span>Every country, your own sides, no goals</span></button>
+        </div>
       </div>
     </div>
   );
@@ -127,7 +95,7 @@ const HOW_TO: Record<"attack" | "hold" | "two", [string, string][]> = {
     ["Plan in secret", "The screen is covered when it is time to change places. Only the player whose turn it is looks at it."],
     ["Give orders", "1 Find targets keeps areas in sight with drones and spy planes. 2 Strike sends aircraft and missiles. Nothing moves yet."],
     ["End your turn", "Press End turn at the top right. When both players have done so, the clock runs, and each reads a report of what happened to their side."],
-    ["Your goals differ", "The attacker must find and strike launchers in time. The other side holds out, or hits so hard that the attacker must stop."],
+    ["Your goals differ", "The attacker must reach its goals in time. The other side holds out, or hits so hard that the attacker must stop."],
     ["Keep going", "Supplies and repairs, on the left, shows damaged bases, stocks and how firm your partners are."],
   ],
 };
@@ -201,6 +169,14 @@ function hint(s: ReturnType<typeof useUi.getState>): string {
     return "Hit the same bases again until half of their aim points are hit, keep some missiles back, and check 3 Results to see what got through.";
   }
   const found = Object.values(w.intel[side].contacts).filter((c) => c.kind === "group" && c.cls === "launcher" && c.goneS === null && c.destroyedS === null && !c.struck);
+  // A made war can have other goals than launchers.
+  if (s.war && !s.war.campaign.goals.some((g) => g.kind === "launchers")) {
+    const named = s.war.campaign.goals.find((g) => g.kind === "named");
+    if (flying && !s.playing) return `Your missions are ready. ${go}`;
+    if (named && !yours.some((m) => m.aim)) return `Your goal is ${named.bases.map((id) => (w.deployment.bases[id]?.name ?? "").replace(/ \(.*\)$/, "")).filter(Boolean).join(" and ")}. Press 1 Find targets to look at it first, then 2 Strike and click it on the map.`;
+    if (!yours.some((m) => m.task === "recon")) return "Look around first: press 1 Find targets at the top, then Watch next to an enemy base. Drones and spy planes take turns there by themselves.";
+    return "Press 2 Strike and click an enemy base or a red icon. Hit the same base again until enough of its aim points are hit. 3 Results shows what got through.";
+  }
   if (!yours.some((m) => m.task === "recon") && !found.length) return "Find the launchers first: press 1 Find targets at the top, then Watch next to an enemy missile base. Drones and spy planes take turns there by themselves.";
   if (found.length) return `You know of ${found.length} launcher group${found.length === 1 ? "" : "s"} not yet struck. Press 2 Strike and click them (red icons) before they move.`;
   if (flying && !s.playing) return `Your missions are ready. ${go}`;
@@ -213,6 +189,7 @@ export function WarGoals() {
   const war = s.war!;
   const st = war.status;
   const side = s.turns ? intelSideOf(s) : war.campaign.player;
+  const yours = st.goals.filter((g) => !g.limit).length, theirs = st.goals.length - yours;
   return (
     <>
       {war.phase === "playing" && (
@@ -227,7 +204,7 @@ export function WarGoals() {
           <b>{formatDuration(st.leftS)} left</b>
           <span className="muted">score {st.score}</span>
         </div>
-        {side !== war.campaign.attacker && <p className="goal-note">Hold out until the time ends, or reach one of the first {["", "", "two", "three"][st.goals.filter((g) => !g.limit).length] ?? ""} goals. You lose when the enemy has met both of its goals.</p>}
+        {side !== war.campaign.attacker && <p className="goal-note">Hold out until the time ends{yours ? `, or reach ${yours === 1 ? "the first goal" : `one of the first ${["", "", "two", "three", "four", "five"][yours] ?? yours} goals`}` : ""}. You lose when the enemy has met {theirs === 1 ? "its goal" : theirs === 2 ? "both of its goals" : "all of its goals"}.</p>}
         {[...st.goals].sort((x, y) => (side === war.campaign.attacker ? 0 : Number(x.limit) - Number(y.limit))).map((g, i) => (
           <div key={i} className={`goal ${g.limit ? "limit" : ""} ${g.met && !g.limit ? "met" : ""}`}>
             <div className="goal-text">{g.enemy ? "" : g.limit ? "Limit: " : g.met ? "✓ " : ""}{g.text}</div>
@@ -298,6 +275,7 @@ function WarEnd() {
           <button onClick={share}>Share this war as a link</button>
           <button onClick={() => s.startWar(war.campaign.id)}>{war.shared ? "Play this war yourself" : "Play again"}</button>
           <button onClick={() => useUi.setState({ war: { ...war, phase: "ended" }, resultsOpen: true })}>Results</button>
+          {c.made && <button onClick={() => s.openBuilder({ scenario: c.made!, ...(war.draftId ? { id: war.draftId } : {}) })}>{war.draftId ? "Back to the builder" : "Change this war in the builder"}</button>}
         </div>
         {copied && <p className="copied">{copied}</p>}
       </div>

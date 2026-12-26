@@ -39,6 +39,8 @@ export const OPPONENT_RULES = {
   postValue: 2,
   /** A base where many aircraft were seen is wanted up to twice as much: at this many aircraft. */
   fullOfAircraft: 40,
+  /** A base that is a goal of the war is wanted this many times more (playbook focus, made wars only). */
+  focusValue: 6,
   /** How much less a base is wanted when all its aim points are hit already. */
   damagedLess: 0.8,
   /** The same for a base it thinks has been repaired since, and for one that is still closed. */
@@ -177,6 +179,7 @@ export function wantedBases(w: World, iso: string, side: Side, p: Playbook, side
     else if (b.built && !contact) continue;
     const why: string[] = [];
     let value = want * (p.against[b.country] ?? 1);
+    if (p.focus?.includes(b.id)) { value *= R.focusValue; why.push("a goal of the war"); }
     const aircraft = (contact?.contents ?? []).filter((x) => EQUIPMENT_BY_ID.get(x.equipment)?.kind === "aircraft").reduce((n, x) => n + x.count, 0);
     if (aircraft > 0) { value *= 1 + Math.min(1, aircraft / R.fullOfAircraft); why.push(`${aircraft} aircraft seen there`); }
     if (t - (w.sources?.[side][b.id] ?? -Infinity) <= R.sourceH * H) { value *= R.sourceValue; why.push("launches seen from there"); }

@@ -259,6 +259,8 @@ export interface World {
   readonly support?: Readonly<Record<string, Support>>;
   /** Countries that left the war. */
   readonly left?: Readonly<Record<string, Left>>;
+  /** Country files of a war made in the scenario builder, by ISO3: used instead of the region's (step 13, scenario.ts). */
+  readonly files?: Readonly<Record<string, CheckedForces>>;
 }
 
 /** The start of a war: every unit at its base. `region` is where it is fought; the countries are normally that region's. */
@@ -292,6 +294,7 @@ export function widen(w: World, countries: readonly CheckedForces[], region: str
     },
     stocks: Object.fromEntries(Object.entries(all.stocks).map(([iso, s]) => [iso, { ...s, ...w.stocks[iso] }])),
     depots: { ...w.depots, ...pick(all.depots, (id) => added.has(id)) },
+    ...(w.files ? { files: { ...Object.fromEntries(countries.map((c) => [c.id, c])), ...w.files } } : {}),
   };
 }
 
@@ -632,7 +635,8 @@ export function weaponsFor(w: World, unitId: string): Equipment[] {
     const e = EQUIPMENT_BY_ID.get(id);
     if (!e || (stock[id] ?? 0) <= 0) continue;
     // Ships with their own kind of anti-ship missile fire that one; fast boats only fire when they go out for an attack (boats.ts).
-    if (own?.kind === "ship" && e.kind === "missile" && !own.boat && (own.antiShip ? own.antiShip.weapon === e.id : e.launch === "ship")) out.push(e);
+    // Ships with no room for such missiles (carriers, landing ships) fire none.
+    if (own?.kind === "ship" && e.kind === "missile" && !own.boat && (own.antiShip ? own.antiShip.weapon === e.id : e.launch === "ship" && shipCells(u) > 0)) out.push(e);
     else if (u.cls === "launcher" && own?.kind === "missile" && e.kind === "missile" && e.launch === "ground" && e.threat === own.threat && (own.id === e.id || (!own.ownLauncher && !e.ownLauncher))) out.push(e);
     else if (u.cls === "launcher" && own?.kind === "drone" && e.kind === "drone" && e.role === "one-way-attack" && (own.id === e.id || (!own.ownLauncher && !e.ownLauncher))) out.push(e);
     else if (u.cls === "launcher" && own?.id === e.id) out.push(e);

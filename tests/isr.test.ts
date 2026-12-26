@@ -267,7 +267,7 @@ describe("intelligence: what strikes did", () => {
     let r = undefined as Parameters<typeof addRepair>[0];
     for (let i = 0; i < 3; i++) r = addRepair(r, RUNWAY, 1, w.timeS, false);
     const b = w.deployment.bases[BASE]!;
-    const m = { id: "S1", kind: "missile", task: "launch", side: "A", country: "USA", unit: "USA:lhd8", count: 4, equipment: "tomahawk", name: "Test strike", waypoints: [{ lat: 26, lon: 52 }, { lat: b.lat, lon: b.lon }], arriveS: [w.timeS - 3000, w.timeS + 60], leaveS: [w.timeS - 3000, w.timeS + 60], labels: ["", ""], targetIndex: 1, orderedS: 0, freeS: 0, minFuel: null, fuel: null, busyUnits: 0, refuelAt: [], tanker: null, oneWay: true, why: "", lost: null, op: null, parent: null, defence: null,
+    const m = { id: "S1", kind: "missile", task: "launch", side: "A", country: "USA", unit: "USA:ddg-roosevelt.1", count: 4, equipment: "tomahawk", name: "Test strike", waypoints: [{ lat: 26, lon: 52 }, { lat: b.lat, lon: b.lon }], arriveS: [w.timeS - 3000, w.timeS + 60], leaveS: [w.timeS - 3000, w.timeS + 60], labels: ["", ""], targetIndex: 1, orderedS: 0, freeS: 0, minFuel: null, fuel: null, busyUnits: 0, refuelAt: [], tanker: null, oneWay: true, why: "", lost: null, op: null, parent: null, defence: null,
       aim: { targetId: `base:${BASE}`, name: b.name, pos: { lat: b.lat, lon: b.lon }, weapon: "tomahawk", weapons: 4 }, result: "test", report: { baseId: BASE, arrived: 4, hits: 3, parts: [{ name: RUNWAY, hits: 1 }] } } as unknown as Mission;
     return { ...w, missions: { ...w.missions, S1: m }, damage: { ...w.damage, [BASE]: 0.4 }, repairs: { ...w.repairs, [BASE]: r! } };
   };

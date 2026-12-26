@@ -68,6 +68,8 @@ export const PlaybookSchema = z.object({
   wants: z.partialRecord(z.enum(["air", "naval", "missile", "air-defence", "army", "command", "ships"]), z.number().min(0)),
   /** Countries it wants to hit more (or less) than others, by ISO alpha-3. */
   against: z.record(z.string().length(3), z.number().min(0)).default({}),
+  /** Bases it wants before all others, as "ISO:base": the goals of a made war (step 13). */
+  focus: z.array(z.string()).optional(),
   /** Kinds of its own bases it protects first: the last interceptors are kept for these. */
   guards: z.array(z.enum(["air", "naval", "missile", "air-defence", "army", "command", "nuclear", "oil"])).default(["air", "naval", "command"]),
 });
