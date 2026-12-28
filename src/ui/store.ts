@@ -206,6 +206,8 @@ export interface UiState {
   resultsOpen: boolean;
   /** The close 3D view of a base (step 16), if it is open. */
   view3d: View3d | null;
+  /** The open drawer's aircraft, weapon, vehicle or ship is shown in 3D beside it. Stays on for the next item until the drawer closes. */
+  model3d: boolean;
   /** The base in the middle of a map that is zoomed in on it: the map offers its 3D view. */
   near3d: string | null;
   /** Supplies and repairs: damaged bases, stocks and deliveries, and how firm each partner is (step 11). */
@@ -321,6 +323,9 @@ export interface UiState {
   /** Opens the 3D view of a base, or of what a strike or attack hit, and plays that attack. */
   open3d(what: { base: string } | { mission: string }): void;
   close3d(): void;
+  /** Shows what is in the open drawer in 3D, and goes back to the map. */
+  open3dModel(): void;
+  close3dModel(): void;
   toggleSupplies(): void;
   /** Names the base a country repairs first (null: none). */
   repairFirst(country: string, base: string | null): void;
@@ -448,6 +453,7 @@ export const useUi = create<UiState>()((set, get) => ({
   card: null,
   resultsOpen: false,
   view3d: null,
+  model3d: false,
   near3d: null,
   suppliesOpen: false,
   selectedContactId: null,
@@ -584,7 +590,7 @@ export const useUi = create<UiState>()((set, get) => ({
   })),
   backToBase: () => { const b = get().specBase; if (b) get().openBase(b); },
   closeSpec: () => set((s) => ({
-    specId: null, specUnit: null, specMission: null, specContact: null, specBase: null,
+    specId: null, specUnit: null, specMission: null, specContact: null, specBase: null, model3d: false,
     selectedContactId: s.specContact && !s.reconOpen ? null : s.selectedContactId,
     selectedMissionId: s.specMission && s.selectedMissionId === s.specMission ? null : s.selectedMissionId,
   })),
@@ -954,6 +960,8 @@ export const useUi = create<UiState>()((set, get) => ({
     return m?.aim ? { view3d: { target: m.aim.targetId, mission: m.id, n }, resultsOpen: false } : {};
   }),
   close3d: () => set({ view3d: null }),
+  open3dModel: () => set({ model3d: true }),
+  close3dModel: () => set({ model3d: false }),
   toggleSupplies: () => set((s) => ({ suppliesOpen: !s.suppliesOpen, resultsOpen: false, rightOpen: true })),
   repairFirst: (country, base) => {
     const s = get();
@@ -980,7 +988,7 @@ export const useUi = create<UiState>()((set, get) => ({
     const sides = (m: string) => sideOf(c.setup, m);
     set({
       ...withWorld(start), setup: c.setup, turns, intelView: choice.player, welcome: false, build: null, scenariosOpen: false, card: null, rightOpen: true, brush: "inspect", playing: false, speed: c.speed, draft: null, strike: null, photoDraft: null, raidDraft: null,
-      selectedId: null, selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specId: null, specContact: null, specBase: null, cancelAsk: null, resultsOpen: false, view3d: null, suppliesOpen: false, reconOpen: false, notice: null, tool: "select",
+      selectedId: null, selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specId: null, specContact: null, specBase: null, cancelAsk: null, resultsOpen: false, view3d: null, model3d: false, suppliesOpen: false, reconOpen: false, notice: null, tool: "select",
       war: { campaign: c, choice, startAi: start.ai, startS: start.timeS, orders: [], phase: "briefing", status: warStatus(start, c, sides, start.timeS), snaps: [start], final: null, replayT: start.timeS, shared: false, ...(draftId ? { draftId } : {}) },
       flyTo: c.made ? flyToWar(c.setup, start) : flyToRegion(regionOf(c)),
     });
@@ -1528,7 +1536,7 @@ export function startWorld(c: Campaign, ai: readonly string[] = aiCountriesOf({ 
 function clean(): Partial<UiState> {
   return {
     playing: false, draft: null, strike: null, photoDraft: null, raidDraft: null, cancelAsk: null, roomConfirm: null, notice: null, tool: "select", movingUnitId: null, sailingBaseId: null, sailingUnitId: null, builder: null,
-    selectedId: null, selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specId: null, specUnit: null, specMission: null, specContact: null, specBase: null, resultsOpen: false, view3d: null, suppliesOpen: false, reconOpen: false, sheetId: null,
+    selectedId: null, selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specId: null, specUnit: null, specMission: null, specContact: null, specBase: null, resultsOpen: false, view3d: null, model3d: false, suppliesOpen: false, reconOpen: false, sheetId: null,
   };
 }
 

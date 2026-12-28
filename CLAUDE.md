@@ -34,7 +34,7 @@ version before adding a package, and pin it.
 | Folder | Contents | May import |
 |---|---|---|
 | `src/sim` | Simulation engine. Runs in a Web Worker, in tests, later on a server | `shared`, `data`, `zod` |
-| `src/render` | three.js globe and everything drawn on it; the close 3D view in `base3d/` | anything |
+| `src/render` | three.js globe and everything drawn on it; the close 3D view of a base in `base3d/`, of one aircraft, weapon or ship in `model3d/` | anything |
 | `src/audio` | Sound effects, music, radio voices, volume settings | nothing from the other folders |
 | `src/ui` | React panels, Zustand interface state | anything |
 | `src/data` | Equipment, country, region and scenario data with Zod schemas | `shared`, `zod` |

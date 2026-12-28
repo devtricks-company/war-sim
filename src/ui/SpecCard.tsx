@@ -100,7 +100,7 @@ function Value({ v }: { v: unknown }) {
  * the sources. Enemy equipment opens it too, with only what your side knows about it.
  */
 export function SpecCard() {
-  const { specId, specUnit, specMission, specContact, specBase, closeSpec, backToBase, deployment, world, setup, intelView, war } = usePanel();
+  const { specId, specUnit, specMission, specContact, specBase, closeSpec, backToBase, deployment, world, setup, intelView, war, model3d, open3dModel, close3dModel } = usePanel();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeSpec(); };
     window.addEventListener("keydown", onKey);
@@ -141,6 +141,10 @@ export function SpecCard() {
         <button className="x" onClick={closeSpec} aria-label="Close">×</button>
       </div>
       <div className="spec-drawer-body" key={specContact ?? specMission ?? specUnit ?? e.id}>
+        <button className={model3d ? "model-btn on" : "model-btn"} aria-pressed={model3d} onClick={model3d ? close3dModel : open3dModel} title={model3d ? "Back to the map" : "Turn it around, come closer and see its weapons"}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 20 7.2v9.6l-8 4.4-8-4.4V7.2zM4.3 7.4 12 11.7l7.7-4.3M12 11.7v9.2" /></svg>
+          {model3d ? "Close the 3D view" : "View in 3D"}
+        </button>
         {photo ? (
           <figure className="spec-photo">
             <img src={photo.file} alt={e.name} loading="lazy" />

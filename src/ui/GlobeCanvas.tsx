@@ -10,6 +10,7 @@ import { contactMarkers, intelRings, subMarkers, theatreBox, watchMarkers } from
 import { interceptPlayer } from "./interceptView";
 import { missionDots, missionRoutes, shownSides } from "./missionView";
 import { frontAreas } from "./frontView";
+import { modelOf } from "./modelView";
 import { MAP_MS, followState } from "./panel";
 import { intelSideOf, sidesOf, useUi } from "./store";
 import { baseNear, countryNear } from "./placeView";
@@ -88,7 +89,7 @@ export function GlobeCanvas() {
     (window as unknown as { __warsimFlyTo?: unknown }).__warsimFlyTo = (lat: number, lon: number, altitude: number) =>
       view.flyTo({ lat, lon }, altitude);
 
-    let last: ReturnType<typeof useUi.getState> | null = null;
+    let last: ReturnType<typeof useUi.getState> | null = null, resting = false;
     const sync = (s: ReturnType<typeof useUi.getState>) => {
       if (!last || s.setup !== last.setup || s.selectedId !== last.selectedId || s.hover.countryId !== last.hover.countryId) {
         view.paint({
@@ -106,7 +107,9 @@ export function GlobeCanvas() {
       }
       if (!last || s.setup !== last.setup || s.world.region !== last.world.region || s.world.land !== last.world.land) view.setFront(frontAreas(s.world, s.setup, sidesOf(s.setup)));
       if (!last || s.measure !== last.measure || s.rings !== last.rings) view.setOverlays({ measure: s.measure, rings: s.rings });
-      if (!!s.view3d !== !!last?.view3d) view.rest(!!s.view3d);
+      // The map rests while a 3D view covers it.
+      const covered = !!s.view3d || (s.model3d && modelOf(s) !== null);
+      if (covered !== resting) view.rest((resting = covered));
       if (s.flyTo && s.flyTo !== last?.flyTo) view.flyTo(s.flyTo.target, s.flyTo.altitude);
       if (!last || s.mapStyle !== last.mapStyle) view.setStyle(s.mapStyle);
       if (!last || s.tool !== last.tool) view.setCursor(s.tool === "select" ? "default" : "crosshair");

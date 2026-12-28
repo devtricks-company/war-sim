@@ -973,6 +973,21 @@ div.mood { font-size: 12px; line-height: 1.4; margin: 4px 0; }
 .sound-list label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text); }
 .sound-list label.off { opacity: 0.5; }
 .sound-list input { width: 100%; }
+/* The 3D view of one aircraft, weapon, vehicle or ship: beside its drawer, so the figures stay in sight. */
+.model-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 36px; font-weight: 600; background: #17405c; border-color: #3d7ea8; color: #fff; }
+.model-btn:hover { background: #1d4f71; }
+.model-btn.on { background: transparent; border-color: var(--line); font-weight: 500; }
+.model-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.model3d { left: min(400px, 92vw); }
+.model3d .view3d-head { right: 200px; }
+.view3d-arms { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #c9d8e2; }
+.view3d-arms select { height: 30px; max-width: 210px; padding: 0 6px; background: #0f2231; color: #fff; border: 1px solid var(--line); border-radius: 4px; font: inherit; font-size: 13px; }
+.view3d-inside { font-size: 12px; color: #c9d8e2; }
+.view3d-bar button[aria-pressed="true"] { background: #1b3a50; color: #fff; }
+.model3d .view3d-hint { padding: 3px 10px; border-radius: 10px; background: rgba(9, 22, 33, 0.55); font-size: 12px; }
+/* Messages about an order given in the drawer stay in sight. */
+.app:has(.model3d) .notice { z-index: 46; top: 76px; }
+@media (max-width: 860px) { .model3d { left: 0; } }
 @media (max-width: 760px) { .view3d-head { right: 16px; top: 56px; } .view3d-bar .divider, .view3d-t { display: none; } }
 
 /* Narrow windows: everything stays on the bar, on one line, with less air and fewer extras. */

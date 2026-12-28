@@ -6,6 +6,7 @@ import { PhotoPlanner, ReconPanel } from "./Recon";
 import { StrikePlanner } from "./StrikePlanner";
 import { ResultsDialog } from "./Results";
 import { BaseView3D } from "./BaseView3D";
+import { ModelView3D } from "./ModelView3D";
 import { SoundButton } from "./SoundButton";
 import { followSounds } from "./soundCues";
 import { sound } from "../audio/sound";
@@ -111,6 +112,7 @@ export function App() {
 
       {s.rightOpen && !s.build && <aside className="panel right"><DetailsPanel /></aside>}
       <PlanDrawer />
+      <ModelView3D />
       <BaseView3D />
       <ResultsDialog />
     </div>

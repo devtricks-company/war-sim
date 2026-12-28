@@ -53,7 +53,7 @@ npm run dev      # starts the game, open the address it prints (usually http://l
 | Folder | What lives there | May import |
 |---|---|---|
 | `src/sim` | The simulation engine. Runs in a Web Worker, in tests and later on a server | `shared`, `data`, `zod` |
-| `src/render` | The three.js globe and everything drawn on it. The close 3D view is in `base3d/` | anything |
+| `src/render` | The three.js globe and everything drawn on it. The close 3D view of a base is in `base3d/`, that of one aircraft, weapon or ship in `model3d/` | anything |
 | `src/audio` | Sound effects, music, radio voices and the volume settings | nothing from the others |
 | `src/ui` | React panels, Zustand interface state | anything |
 | `src/data` | Equipment catalogue (`equipment/`), country forces (`countries/`), regions, scenarios, map data and their Zod schemas | `shared`, `zod` |
@@ -1301,6 +1301,36 @@ recording: the game plays it itself and it follows the war (quiet, calm, tension
   `public/ground/land-*.json`. The credit is on the screen.
 - `python3 scripts/make-radio.py` speaks the radio calls again with Kokoro-82M, an open speech model (Apache 2.0). No
   person's recording is used.
+
+## The 3D view of one aircraft, weapon or ship
+
+Click any aircraft, launcher, tank, ship or satellite, on the map or in a list, and press **View in 3D** at the top of its
+drawer. The item opens beside the drawer, so its figures stay in sight. Drag to turn it, scroll to come closer. It turns by
+itself until you touch it. The next item you click opens in 3D at once, until you close the drawer.
+
+- **How it is shown.** Aircraft and drones: in the air or on the ground. Launchers: ready to fire, on the road, or their
+  missile. Guns: ready to fire or on the road. Submarines: at the surface or under water. Satellites: in orbit.
+- **Weapons.** The list has the weapons that this country has for this aircraft, with the number of a normal load. A flight that
+  you click in the air starts with what it really carries. Stealth aircraft carry them inside the body, so nothing hangs outside.
+- **Person for size** puts someone of 1.8 m beside it. **Side**, **Front**, **Top** and **Back** look from there.
+- **Colours** follow the country that has it: Israeli F-15s are sand and brown, Iranian F-14s too, Ukrainian ones grey and blue.
+- An enemy group that is not identified yet has no 3D view, because your side does not know what it is. What an enemy
+  flight carries is not told either.
+- The view makes way when an order needs a click on the map ("Sail to…", "New target…"). The clock keeps running.
+
+**How real it is.** All shapes are drawn by hand for this game from published lengths, spans and photos: one for each of the 446
+types, some shared by versions of the same family. They are close, but they are not scans: small details, markings and paint can differ. Few photos of military satellites
+exist, so those follow published drawings.
+
+**How it is made.** No model files are loaded; the shapes are made in the browser when you open one.
+
+- `src/render/model3d/kit.ts` has the building blocks (bodies, wings, wheels, engines). `airframes.ts`, `bigplanes.ts`,
+  `drones.ts`, `weapons.ts`, `launchers.ts`, `armour.ts`, `ships.ts` and `space.ts` have the shapes, in metres from the nose back.
+- `catalog.ts` says which shape belongs to which equipment, the ways to show it, and where weapons hang. `coats.ts` has the
+  colours of each country, `marks.ts` the marks on wings and tails, `paint.ts` the painted skin.
+- `scene.ts` makes the sky, sea, ground and space; `view.ts` the camera and the light. They load only when a 3D view is opened.
+- `src/ui/modelView.ts` decides what the player may see; `src/ui/ModelView3D.tsx` has the buttons.
+- New equipment needs an entry here: `tests/model3d.test.ts` fails for a type or a weapon without a model.
 
 ## Satellite imagery
 
