@@ -23,7 +23,7 @@
  */
 import { EQUIPMENT_BY_ID, cloudChance, countryAt, heldAt, regionOf, skyOver, type Equipment, type HeldLand } from "../data";
 import { DEG, dcos, dsin, distanceM } from "./detmath";
-import { isFlotilla, occupiedBases, progress, type DBase, type DUnit, type LatLon, type Side, type SideOf } from "./deployment";
+import { isFlotilla, isSubGroup, occupiedBases, progress, type DBase, type DUnit, type Deployment, type LatLon, type Side, type SideOf } from "./deployment";
 import { missionAt, type Mission, type World } from "./missions";
 import { DECOY_RULES, decoyNear, decoysUp } from "./decoys";
 import { roll } from "./random";
@@ -37,6 +37,7 @@ import { repairsSeen, type Repairs } from "./repair";
 import { HIGH_RULES, clearFor, dodgeOf, filmReadyS, fittedOn, heightKm, hiddenBy, highEnough, samReachKm, type FilmFrame } from "./highflight";
 import { SEA_RULES, landSight, listeningOf, seaLook } from "./seapatrol";
 import { BOATS_SEEN, BOAT_RULES, isBoatGroup } from "./boats";
+import { isTorpedo } from "./undersea";
 
 export const RECON_RULES = {
   /** Sensors look, and air defence fires, at multiples of this many game seconds. */
@@ -318,6 +319,20 @@ export function samOf(e: Equipment | undefined): Target["sam"] {
 
 const other = (s: Side): Side => (s === "A" ? "B" : "A");
 
+/** Not a group whose last ship has left, and not a submarine under water: only those who hunt it can find it (asw.ts). */
+const canBeThere = (d: Deployment, b: DBase, occupied: ReadonlySet<string>): boolean => !b.atSea ? !b.fallen : (occupied.has(b.id) && !isSubGroup(d, b.id));
+
+const baseTarget = (d: Deployment, b: DBase, t: number): Target => ({
+  id: `base:${b.id}`, kind: "base", country: b.country, baseId: b.id, unitId: null, equipment: null, count: 0,
+  name: isBoatGroup(d, b.id) ? BOATS_SEEN : b.name, pos: basePosition(b, t), emits: false, sam: null, publicSite: !b.built && !b.atSea, cls: null,
+});
+
+/** The part of enemyTargets that is ships at sea, for those who look for nothing else. Truth, like that. */
+export function enemyShips(w: World, side: Side, sideOf: SideOf, t: number): Target[] {
+  const d = w.deployment, occupied = occupiedBases(d);
+  return Object.values(d.bases).filter((b) => b.atSea && sideOf(d.countries[b.country]?.mapId ?? "") === other(side) && canBeThere(d, b, occupied)).map((b) => baseTarget(d, b, t));
+}
+
 /**
  * Everything of the side's enemies that can be found, where it really is at time t. Truth: never send
  * this to the screen. With `moves`, groups that moved since the look before say where they came from.
@@ -341,14 +356,7 @@ export function enemyTargets(w: World, side: Side, sideOf: SideOf, t: number, mo
     return was === k ? {} : { from: sitePos(w.seed, unitId, g, was, b, cls, held) };
   };
   const occupied = occupiedBases(d);
-  for (const b of Object.values(d.bases)) {
-    if (!isEnemy(b.country)) continue;
-    if (b.atSea && !occupied.has(b.id)) continue; // a group whose last ship has left: nothing there
-    out.push({
-      id: `base:${b.id}`, kind: "base", country: b.country, baseId: b.id, unitId: null, equipment: null, count: 0,
-      name: isBoatGroup(d, b.id) ? BOATS_SEEN : b.name, pos: basePosition(b, t), emits: false, sam: null, publicSite: !b.built && !b.atSea, cls: null,
-    });
-  }
+  for (const b of Object.values(d.bases)) if (isEnemy(b.country) && canBeThere(d, b, occupied)) out.push(baseTarget(d, b, t));
   for (const u of Object.values(d.units)) {
     if (u.move || !isEnemy(u.country)) continue;
     const cls = groupClassOf(u);
@@ -917,7 +925,7 @@ export function watchLaunches(w: World, t: number, sideOf: SideOf): World {
   let world = w;
   const sideOfBase = (b: DBase | undefined) => (b ? sideOf(w.deployment.countries[b.country]?.mapId ?? "") : undefined);
   const groups = Object.values(w.deployment.bases).filter((b) => b.atSea);
-  const starting = Object.values(w.missions).filter((m) => !m.parent && !m.firedBy && t >= m.leaveS[0]! && t < missionEndS(m) && t - m.leaveS[0]! <= RECON_RULES.launchSeenMin * 60);
+  const starting = Object.values(w.missions).filter((m) => !m.parent && !m.firedBy && !isTorpedo(m) && t >= m.leaveS[0]! && t < missionEndS(m) && t - m.leaveS[0]! <= RECON_RULES.launchSeenMin * 60);
   const hourly = t % H === 0;
   if (!starting.length && !(hourly && groups.length)) return w;
   for (const side of ["A", "B"] as const) {
@@ -1073,7 +1081,7 @@ export function knownEnemyBases(w: World, side: Side, sideOf: SideOf): KnownBase
   const intel = w.intel[side];
   for (const b of Object.values(w.deployment.bases)) {
     const c = w.deployment.countries[b.country];
-    if (!c || sideOf(c.mapId) !== other(side)) continue;
+    if (!c || b.fallen || sideOf(c.mapId) !== other(side)) continue; // a base your side has taken is no target
     const contact = intel.contacts[`base:${b.id}`] ?? null;
     if (!b.built && !b.atSea) out.push({ baseId: b.id, contact });
     else if (contact && contact.destroyedS === null && contact.goneS === null) out.push({ baseId: b.id, contact }); // a group of ships we sank is gone
@@ -1124,7 +1132,7 @@ export function airPicture(w: World, side: Side, sideOf: SideOf, t: number): Air
   if (!eyes.length) return [];
   const out: AirTrack[] = [];
   for (const m of Object.values(w.missions)) {
-    if (m.side === side || t <= m.leaveS[0]! || t >= missionEndS(m)) continue; // what leaves this very moment is not seen yet
+    if (m.side === side || t <= m.leaveS[0]! || t >= missionEndS(m) || isTorpedo(m)) continue; // what leaves this very moment is not seen yet, and torpedoes never are
     const pos = missionAt(m, t).position;
     const e = EQUIPMENT_BY_ID.get(m.equipment);
     const ballistic = e?.kind === "missile" && (e.threat === "ballistic" || e.threat === "hypersonic");

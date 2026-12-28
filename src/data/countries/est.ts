@@ -1,3 +1,4 @@
+import { EST_ARMY } from "../armies/baltic";
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
 import { NE, OA, TODAY, W } from "./sources";
@@ -22,11 +23,13 @@ export const EST: CountryForces = {
     { id: "amari", name: "Ämari air base", lat: 59.26, lon: 24.208, kind: "air", source: OA("EEEI") },
     { id: "tapa", name: "Tapa army base", lat: 59.26, lon: 25.96, kind: "army", source: NE, note: "Approximate: position of the town." },
     { id: "coast", name: "Coastal missile unit, northern Estonia", lat: 59.45, lon: 25.3, kind: "missile", source: NE, note: "Game position on the coast east of the capital." },
+    ...EST_ARMY.bases,
   ],
   units: [
     { id: "himars", name: "HIMARS battery", equipment: "atacms", base: "tapa", count: n(6, LAND, { date: READ, note: "delivered in April 2025" }) },
     { id: "blue-spear", name: "Blue Spear coastal launchers", equipment: "blue-spear", base: "coast", count: est(2, 4, W("Gabriel_(missile)"), "In use since Feb 2024; the number is not published") },
     { id: "iris", name: "IRIS-T SLM fire unit", equipment: "iris-t-slm", base: "amari", count: n(1, IRIS, { date: READ, note: "the first of three, handed over in June 2026" }) },
+    ...EST_ARMY.units,
   ],
   stocks: [
     { equipment: "atacms", count: est(12, 24, W("MGM-140_ATACMS"), "18 were in the order of 2022") },

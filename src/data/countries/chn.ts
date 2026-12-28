@@ -34,6 +34,8 @@ const AIR = "Game estimate: a fighter brigade has about 24 to 36 aircraft; which
 const FORWARD = "Game estimate: aircraft of other bases take turns at this airfield close to the strait";
 const SHIPS = "Game estimate: this port's part of the ships in service (35 Type 052D, 46 Type 054A, 8 Type 071, 4 Type 075), not counting those in repair";
 const STOCK = "Game estimate: this type's part of the totals the Pentagon published in Dec 2025 (900 short-range, 1,300 medium-range, 550 intermediate-range and 300 ground-launched cruise missiles), less those that stay with forces elsewhere";
+const SUBS = W("People's_Liberation_Army_Navy_Submarine_Force");
+const IN_ALL = "Game estimate of those ready to sail. In all: 21 Yuan, 13 Song, 10 Kilo and about 8 Shang";
 const est = (lo: number, hi: number, src: string, note: string) => r(lo, hi, src, { estimate: true, date: D, note });
 
 export const CHN: CountryForces = {
@@ -94,6 +96,9 @@ export const CHN: CountryForces = {
     { id: "zhanjiang", name: "Zhanjiang naval base", lat: 21.27, lon: 110.358, kind: "naval", source: W("South_Sea_Fleet") },
     { id: "yulin", name: "Yulin naval base (Hainan)", lat: 18.225, lon: 109.529, kind: "naval", source: W("Yulin_Naval_Base") },
     { id: "qingdao", name: "Qingdao naval base", lat: 36.111, lon: 120.576, kind: "naval", source: W("North_Sea_Fleet"), note: "Home of the Liaoning. The other ships of the Northern Theater are not in this war." },
+    // Submarines at sea (step 14).
+    { id: "ssk-bashi", name: "Submarine south of Taiwan", lat: 21.0, lon: 120.9, kind: "naval", atSea: true, source: SUBS, note: "Game position: where submarines are is secret." },
+    { id: "ssn-philsea", name: "Nuclear submarine in the Philippine Sea", lat: 22.9, lon: 125.3, kind: "naval", atSea: true, source: SUBS, note: "Game position: where submarines are is secret." },
     // Air defence and command.
     { id: "fuzhou-ad", name: "Air defence sites, Fuzhou", lat: 25.98, lon: 119.3, kind: "air-defence", source: NE, note: "Game position near the city." },
     { id: "xiamen-ad", name: "Air defence sites, Xiamen and Zhangzhou", lat: 24.5615, lon: 117.6564, kind: "air-defence", source: OA("CN-0183"), note: "Position of the Zhangzhou airfield." },
@@ -178,6 +183,17 @@ export const CHN: CountryForces = {
     { id: "t052-zhanjiang", name: "Type 052D destroyers, Zhanjiang", equipment: "type-052d", base: "zhanjiang", count: est(2, 5, NAVY, SHIPS) },
     { id: "t054-zhanjiang", name: "Type 054A frigates, Zhanjiang", equipment: "type-054a", base: "zhanjiang", count: est(3, 6, NAVY, SHIPS) },
     { id: "t071-zhanjiang", name: "Type 071 transport docks, Zhanjiang", equipment: "type-071", base: "zhanjiang", count: est(2, 4, NAVY, SHIPS) },
+    // Submarines.
+    { id: "ssk-bashi", name: "Yuan-class submarine at sea", equipment: "yuan", base: "ssk-bashi", count: n(1, SUBS, { date: D, estimate: true, note: IN_ALL }) },
+    { id: "ssn-philsea", name: "Shang-class submarine at sea", equipment: "type-093", base: "ssn-philsea", count: n(1, SUBS, { date: D, estimate: true, note: IN_ALL }) },
+    { id: "yuan-xiangshan", name: "Yuan-class submarines, Ningbo", equipment: "yuan", base: "xiangshan", count: est(3, 5, SUBS, `${IN_ALL}. Their port is on Daxie Island, 50 km away`) },
+    { id: "kilo-xiangshan", name: "Kilo-class submarines, Ningbo", equipment: "kilo", base: "xiangshan", count: est(1, 3, SUBS, `${IN_ALL}. Their port is on Daxie Island, 50 km away`) },
+    { id: "yuan-yulin", name: "Yuan-class submarines, Hainan", equipment: "yuan", base: "yulin", count: est(1, 3, SUBS, IN_ALL) },
+    { id: "song-yulin", name: "Song-class submarines, Hainan", equipment: "song", base: "yulin", count: est(1, 3, SUBS, IN_ALL) },
+    { id: "shang-yulin", name: "Shang-class nuclear submarines, Hainan", equipment: "type-093", base: "yulin", count: est(1, 3, SUBS, IN_ALL) },
+    // Sea patrol.
+    { id: "kq200-lingshui", name: "KQ-200 sea patrol, Lingshui", equipment: "kq-200", base: "lingshui", count: est(4, 8, W("Shaanxi_KQ-200"), "Game estimate: more than 20 in all by 2023, in four regiments") },
+    { id: "kq200-ningbo", name: "KQ-200 sea patrol, Ningbo", equipment: "kq-200", base: "jiaxing", count: est(3, 6, W("Shaanxi_KQ-200"), "Game estimate: more than 20 in all by 2023. At home at Zhuangqiao near Ningbo, 120 km away; put here to keep the map simple") },
     // Space.
     { id: "yaogan-o", name: "Yaogan camera satellites", equipment: "yaogan-optical", base: "nanjing", count: est(8, 16, SPACE, "Game estimate: 144 Yaogan satellites launched since 2006 and some 300 others that watch the ground; how many sharp cameras work today is not published") },
     { id: "yaogan-r", name: "Yaogan radar satellites", equipment: "yaogan-radar", base: "nanjing", count: est(5, 10, SPACE, "Game estimate: 144 Yaogan satellites launched since 2006; how many carry radar and work today is not published") },
@@ -240,7 +256,7 @@ export const CHN: CountryForces = {
     "Moves its launchers after they fire, and keeps part of its missiles back.",
   ],
   playbook: {
-    posture: "attack", scouts: 4, hides: true, decoys: 4, saveBelow: 0.6,
+    posture: "attack", submarines: { answerH: 0, gapH: 6, most: 8 }, scouts: 4, hides: true, decoys: 4, saveBelow: 0.6,
     waves: { answerH: 1, gapH: 8, share: 0.15, targets: 3, dronesFirstMin: 0, reserve: 0.3 },
     air: { gapH: 10, baseGapH: 14, groups: 1, maxRisk: 0.3, supportRisk: 0.35, joint: false },
     boats: { answerH: 2, gapH: 12, flotillas: 3 },

@@ -1,3 +1,4 @@
+import { IND_ARMY } from "../armies/south-asia";
 import { n as num, r as span } from "../sourced";
 import type { CountryForces } from "./schema";
 import { TODAY, W } from "./sources";
@@ -8,7 +9,7 @@ import { TODAY, W } from "./sources";
  * totals (258 Su-30MKI, 36 Rafale and so on) are published, how many each base has is not. Rockets and
  * missiles: the regiments are published, where they stand is not, so their places here are game positions.
  *
- * Left out: everything reported to carry nuclear warheads (Agni, Prithvi, Nirbhay, submarines), the
+ * Left out: everything reported to carry nuclear warheads (Agni, Prithvi, Nirbhay, the nuclear submarines), the
  * Eastern Fleet, most of the army and the bases far from this war.
  */
 const D = "2026-12-25";
@@ -30,6 +31,7 @@ const PINAKA = W("Pinaka_multi-barrel_rocket_launcher");
 const NET = W("Air_Force_Network");
 const MADE = "https://idrw.org/brahmos-inventory-in-indian-armed-forces-set-to-surpass-1500-units-new-lucknow-plant-to-boost-annual-production-to-300-missiles/";
 const SHIPS20 = "https://newsonair.gov.in/indian-navy-deploys-20-ships-in-western-arabian-sea-to-ensure-safe-transit-of-trade-amid-ongoing-west-asia-crisis/";
+const KALVARI = W("Kalvari-class_submarine_(2015)");
 const DEC21 = "https://www.aljazeera.com/news/2026/12/21/killing-of-pakistani-man-by-india-border-forces-deepens-diplomatic-tensions";
 
 const PER = "Game estimate: 13 to 18 aircraft in a squadron; the total for the type is published, the share of each base is not";
@@ -85,6 +87,8 @@ export const IND: CountryForces = {
     { id: "goa", name: "INS Hansa (Goa)", lat: 15.381, lon: 73.831, kind: "air", source: W("INS_Hansa") },
     { id: "rajali", name: "INS Rajali (Arakkonam)", lat: 13.071, lon: 79.691, kind: "air", source: W("INS_Rajali") },
     { id: "vikrant-csg", name: "INS Vikrant carrier group", lat: 18.6, lon: 69.2, kind: "naval", atSea: true, source: SHIPS20, note: "Game position. In December 2026 the navy had 20 ships out in the western Arabian Sea; where the carrier was is not published. In May 2025 it sailed with its group in this sea." },
+    { id: "western-fleet", name: "Destroyers and frigates off the Gulf of Kutch", lat: 21.3, lon: 67.7, kind: "naval", atSea: true, source: SHIPS20, note: "Game position. In December 2026 the navy had 20 ships out in the western Arabian Sea; where they were is not published." },
+    { id: "ssk-kutch", name: "Submarine off the Gulf of Kutch", lat: 22.6, lon: 67.2, kind: "naval", atSea: true, source: KALVARI, note: "Game position: where submarines are is secret." },
     // Missiles and rockets
     { id: "beas", name: "BrahMos and rocket units, Beas area", lat: 31.55, lon: 75.33, kind: "missile", source: WAR25, note: `${GAME_PLACE} Pakistan said in May 2025 that it had hit a BrahMos store at Beas; India denied it.` },
     { id: "nagrota", name: "Rocket units, Nagrota area", lat: 32.8, lon: 74.92, kind: "missile", source: WAR25, note: GAME_PLACE },
@@ -95,6 +99,7 @@ export const IND: CountryForces = {
     // Command
     { id: "iaccs", name: "Air command and control centre, Barnala", lat: 30.37, lon: 75.55, kind: "command", source: NET, note: "One of five centres of the Air Force's control network. The town is published, the place is not: approximate." },
     { id: "hassan", name: "Satellite control centre, Hassan", lat: 13.072, lon: 76.099, kind: "command", source: W("Master_Control_Facility"), note: "India's main centre for steering satellites. Which one receives military pictures is not published: a game choice." },
+    ...IND_ARMY.bases,
   ],
   units: [
     // Fighters
@@ -164,9 +169,15 @@ export const IND: CountryForces = {
     { id: "vikrant-destroyers", name: "Destroyers with the carrier", equipment: "kolkata", base: "vikrant-csg", count: n(3, NAVY, { estimate: true, note: "Which ships sail with it changes" }), names: ["INS Mormugao", "INS Chennai", "INS Surat"] },
     { id: "vikrant-frigates", name: "Frigates with the carrier", equipment: "talwar", base: "vikrant-csg", count: n(2, NAVY, { estimate: true, note: "Which ships sail with it changes" }), names: ["INS Tushil", "INS Tamal"] },
     { id: "vikrant-air", name: "MiG-29K on INS Vikrant", equipment: "mig-29k", base: "vikrant-csg", count: r(12, 18, W("INS_Vikrant_(2013)"), { estimate: true }) },
-    { id: "destroyers", name: "Western Fleet destroyers", equipment: "kolkata", base: "mumbai", count: n(4, NAVY), names: ["INS Visakhapatnam", "INS Imphal", "INS Kolkata", "INS Kochi"] },
-    { id: "frigates", name: "Western Fleet frigates", equipment: "talwar", base: "mumbai", count: n(6, NAVY), names: ["INS Talwar", "INS Trishul", "INS Tabar", "INS Teg", "INS Tarkash", "INS Trikand"] },
+    { id: "destroyers", name: "Western Fleet destroyers", equipment: "kolkata", base: "mumbai", count: n(2, NAVY, { estimate: true, note: "Which ships are at sea changes" }), names: ["INS Visakhapatnam", "INS Imphal"] },
+    { id: "destroyers-sea", name: "Western Fleet destroyers at sea", equipment: "kolkata", base: "western-fleet", count: n(2, NAVY, { estimate: true, note: "Which ships are at sea changes" }), names: ["INS Kolkata", "INS Kochi"] },
+    { id: "frigates", name: "Western Fleet frigates", equipment: "talwar", base: "mumbai", count: n(5, NAVY, { estimate: true, note: "Which ships are at sea changes" }), names: ["INS Trishul", "INS Tabar", "INS Teg", "INS Tarkash", "INS Trikand"] },
+    { id: "frigates-sea", name: "Western Fleet frigate at sea", equipment: "talwar", base: "western-fleet", count: n(1, NAVY, { estimate: true, note: "Which ships are at sea changes" }), names: ["INS Talwar"] },
     { id: "veer", name: "Missile corvettes, Mumbai", equipment: "veer", base: "mumbai", count: n(7, NAVY) },
+    { id: "ssk-kutch", name: "Kalvari-class submarine at sea", equipment: "kalvari", base: "ssk-kutch", count: n(1, KALVARI, { estimate: true, note: "Game estimate: six in all" }) },
+    { id: "kalvari", name: "Kalvari-class submarines, Mumbai", equipment: "kalvari", base: "mumbai", count: r(2, 4, KALVARI, { estimate: true, note: "Game estimate: six in all, one of them at sea, some in repair" }) },
+    { id: "shishumar", name: "Shishumar-class submarines, Mumbai", equipment: "shishumar", base: "mumbai", count: r(1, 3, W("Shishumar-class_submarine"), { estimate: true, note: "Game estimate: four in all, some in repair" }) },
+    { id: "sindhughosh", name: "Sindhughosh-class submarines, Mumbai", equipment: "kilo", base: "mumbai", count: r(1, 2, W("Sindhughosh-class_submarine"), { estimate: true, note: "Game estimate: six are left, split between Mumbai and the east coast" }) },
     { id: "vikramaditya", name: "Aircraft carrier in port", equipment: "vikramaditya", base: "karwar", count: n(1, NAVY), names: ["INS Vikramaditya"] },
     { id: "mig29k-goa", name: "MiG-29K, naval air base Goa", equipment: "mig-29k", base: "goa", count: r(16, 24, W("Indian_Naval_Air_Arm"), { estimate: true, note: "About 40 in all, less those on the carrier" }) },
     { id: "p8-goa", name: "P-8I sea patrol, Goa", equipment: "p-8a", base: "goa", count: n(4, W("Indian_Naval_Air_Arm"), { estimate: true, note: "12 in all, in two squadrons. The Indian version is almost the same as the P-8A" }) },
@@ -175,6 +186,7 @@ export const IND: CountryForces = {
     { id: "cartosat", name: "Cartosat-3 and Cartosat-2 series", equipment: "cartosat", base: "hassan", count: n(1, W("Cartosat-3"), { note: "The game counts the group as one" }) },
     { id: "risat", name: "RISAT-2B and 2BR1", equipment: "risat", base: "hassan", count: n(1, W("RISAT-2BR1"), { note: "The game counts the group as one" }) },
     { id: "emisat", name: "EMISAT", equipment: "emisat", base: "hassan", count: n(1, W("EMISAT")) },
+    ...IND_ARMY.units,
   ],
   stocks: [
     { equipment: "brahmos-land", count: r(200, 340, BRAHMOS, { estimate: true, note: "65 to 100 missiles in a regiment; three regiments and the Air Force's launchers" }) },
@@ -227,11 +239,12 @@ export const IND: CountryForces = {
     "Keeps the fight short and limited: military targets only, and it says so.",
   ],
   playbook: {
-    posture: "attack", scouts: 2, hides: true, decoys: 2, saveBelow: 0.5,
+    posture: "attack", submarines: { answerH: 0, gapH: 8, most: 5 }, scouts: 2, hides: true, decoys: 2, saveBelow: 0.5,
     waves: { answerH: 1, gapH: 6, share: 0.4, targets: 3, dronesFirstMin: 20, reserve: 0.2 },
     air: { gapH: 4, baseGapH: 5, groups: 2, maxRisk: 0.25 },
     boats: { answerH: 2, gapH: 12, flotillas: 2 },
-    wants: { missile: 3, "air-defence": 2, air: 2.5, naval: 1.5, command: 1, army: 1, ships: 1.5 },
+    ground: { from: 1.5, most: 1, answerH: 12 },
+    wants: { front: 1, missile: 3, "air-defence": 2, air: 2.5, naval: 1.5, command: 1, army: 1, ships: 1.5 },
     guards: ["air", "missile", "command"],
   },
   politics: { stays: true, support: 100, why: "It fights this war on its own." },

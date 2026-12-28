@@ -7,6 +7,7 @@ import {
 import { formatClock, formatDuration } from "./deployView";
 import { stateLine } from "./Repairs";
 import { SideSwitch } from "./SideSwitch";
+import { usePanel, usePick } from "./panel";
 import { intelSideOf, sidesOf, useUi } from "./store";
 
 const n0 = (n: number) => Math.round(n).toLocaleString("en-GB");
@@ -35,7 +36,7 @@ const lowRows = (w: World, iso: string): SupplyRow[] => supplyRows(w, iso).filte
 
 /** Three lines in the panel on the left, and the way into the full list. */
 export function SupplyCard() {
-  const s = useUi();
+  const s = usePanel();
   const w = s.world;
   const side = intelSideOf(s);
   const isos = countriesOf(w, s.setup, side);
@@ -65,7 +66,7 @@ export function SupplyCard() {
 
 /** The full list, in the panel on the right. */
 export function SuppliesPanel() {
-  const s = useUi();
+  const s = usePanel();
   if (!s.suppliesOpen) return null;
   const w = s.world;
   const side = intelSideOf(s);
@@ -121,7 +122,7 @@ export function SuppliesPanel() {
 }
 
 function Moods({ isos, own }: { isos: readonly string[]; own: boolean }) {
-  const w = useUi((s) => s.world);
+  const w = usePick((s) => s.world);
   return (
     <ul className={`mood-list${own ? "" : " theirs"}`}>
       {isos.map((iso) => {
@@ -141,7 +142,7 @@ function Moods({ isos, own }: { isos: readonly string[]; own: boolean }) {
 
 /** One country's stocks: what is low in the summary, everything when opened. */
 function CountryStock({ iso }: { iso: string }) {
-  const { world: w, setup } = useUi();
+  const { world: w, setup } = usePanel();
   const [open, setOpen] = useState(false);
   const rows = supplyRows(w, iso);
   const low = rows.filter((r) => r.low);
@@ -175,7 +176,7 @@ function CountryStock({ iso }: { iso: string }) {
 
 /** Sends interceptors to an ally with the same system, on the cargo aircraft that gets there first. */
 function GiftPlanner({ iso }: { iso: string }) {
-  const { world: w, setup, sendCargo } = useUi();
+  const { world: w, setup, sendCargo } = usePanel();
   const [open, setOpen] = useState(false);
   const [pick, setPick] = useState("");
   const [amount, setAmount] = useState(0);

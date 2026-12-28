@@ -6,7 +6,7 @@ import { feature, mergeArcs } from "topojson-client";
 import type { GeometryCollection, MultiPolygon as TopoMultiPolygon, Polygon as TopoPolygon, Topology } from "topojson-specification";
 import type { MultiPolygon, Polygon as GeoPolygon } from "geojson";
 import world from "world-atlas/countries-50m.json";
-import { pointInPolygon, ringArea, ringCentroid, type Polygon } from "../shared/polygon";
+import { pointInPolygon, ringArea, ringCentroid, type Polygon, type Ring } from "../shared/polygon";
 
 export interface Country {
   readonly id: string;
@@ -116,10 +116,47 @@ const DATE_LINE: ReadonlyMap<Polygon, Polygon> = new Map(COUNTRIES.flatMap((c) =
   const q = acrossDateLine(p);
   return q ? [[p, q] as const] : [];
 })));
-const inOutline = (lon: number, lat: number, p: Polygon): boolean => {
-  const q = DATE_LINE.get(p);
-  return q ? [lon, lon + 360, lon - 360].some((x) => pointInPolygon(x, lat, q)) : pointInPolygon(lon, lat, p);
-};
+
+/**
+ * Each ring of an outline with its own box, and its edges sorted into bands of one degree of latitude. Whether a
+ * point is inside depends only on the edges at its latitude, so a look at one band gives the same answer as a look at
+ * them all (pointInRing), many times faster. Ships and submarines ask this for every stretch of water they sail.
+ */
+interface BandedRing { box: readonly [number, number, number, number]; south: number; bands: readonly Float64Array[] }
+function bandsOf(ring: Ring): BandedRing {
+  let w = 540, s = 90, e = -540, n = -90;
+  for (const [lon, lat] of ring) { w = Math.min(w, lon); e = Math.max(e, lon); s = Math.min(s, lat); n = Math.max(n, lat); }
+  const south = Math.floor(s);
+  const lists: number[][] = Array.from({ length: Math.max(0, Math.floor(n) - south + 1) }, () => []);
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i]!, [xj, yj] = ring[j]!;
+    if (yi === yj) continue;
+    for (let k = Math.floor(Math.min(yi, yj)); k <= Math.floor(Math.max(yi, yj)); k++) lists[k - south]!.push(xi, yi, xj, yj);
+  }
+  return { box: [w, s, e, n], south, bands: lists.map((l) => Float64Array.from(l)) };
+}
+function inBands(lon: number, lat: number, b: BandedRing): boolean {
+  const [w, s, e, n] = b.box;
+  if (lon < w || lon > e || lat < s || lat > n) return false;
+  const edges = b.bands[Math.floor(lat) - b.south]!;
+  let inside = false;
+  for (let i = 0; i < edges.length; i += 4) {
+    const yi = edges[i + 1]!, yj = edges[i + 3]!;
+    if (yi > lat !== yj > lat && lon < ((edges[i + 2]! - edges[i]!) * (lat - yi)) / (yj - yi) + edges[i]!) inside = !inside;
+  }
+  return inside;
+}
+
+/** The rings of an outline in bands, made when first asked for. The first is the outline itself, the others are holes. */
+const banded = new Map<Polygon, readonly BandedRing[]>();
+function inOutline(lon: number, lat: number, p: Polygon): boolean {
+  const straight = DATE_LINE.get(p);
+  let rings = banded.get(p);
+  if (!rings) banded.set(p, rings = (straight ?? p).map(bandsOf));
+  const [outer, ...holes] = rings;
+  const inside = (x: number) => !!outer && inBands(x, lat, outer) && !holes.some((h) => inBands(x, lat, h));
+  return inside(lon) || (!!straight && (inside(lon + 360) || inside(lon - 360)));
+}
 
 /** The country at a point, or undefined for sea. */
 export function countryAt(lat: number, lon: number): Country | undefined {

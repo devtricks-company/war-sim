@@ -1,6 +1,6 @@
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, regionOf, sideOf } from "../data";
 import { equipmentIcon, flightIcon, type BaseMarker, type IntelRing, type MissionDot } from "../render";
-import { ISR_RULES, airPicture, enemyTargets, flightSensor, sensorOf, stillThere, watchRadiusKm, watchesOf, type Contact, type LatLon, type Sighted, type World } from "../sim";
+import { ISR_RULES, airPicture, doubtKm, enemyTargets, flightSensor, sensorOf, stillThere, subContacts, subName, watchRadiusKm, watchesOf, type Contact, type LatLon, type Sighted, type World } from "../sim";
 import { formatDuration, visibleSides } from "./deployView";
 import { intelSideOf, sidesOf, type useUi } from "./store";
 
@@ -38,6 +38,8 @@ export function contactMarkers(s: State): BaseMarker[] {
   for (const c of Object.values(s.world.intel[side].contacts)) {
     // Destroyed groups come off the map; they stay in the Find targets list, marked destroyed.
     if (c.kind !== "group" || c.destroyedS !== null) continue;
+    // Free play: its country was taken off its side, so what was found of it leaves the map with its bases.
+    if (!s.war && !sideOf(s.setup, s.world.deployment.countries[c.country]?.mapId ?? "")) continue;
     const still = stillThere(c, s.world.timeS);
     const ad = c.cls === "air-defence";
     const type = knownType(c);
@@ -70,6 +72,18 @@ export function contactMarkers(s: State): BaseMarker[] {
   return out;
 }
 
+/** Submarines of the enemy that your side has heard: the drawing of any submarine, because nobody can tell which it is. */
+export function subMarkers(s: State): BaseMarker[] {
+  const side = intelSideOf(s);
+  if (s.war?.phase === "replay") return []; // every submarine is drawn where it really is
+  return subContacts(s.world, side).map((c) => ({
+    id: `contact:${c.id}`, name: `${subName(c)} · heard ${ago(s.world, c.seenS)} by ${c.by} · within ${Math.round(doubtKm(c, s.world.timeS))} km`,
+    lat: c.lat, lon: c.lon, icon: "?", svg: equipmentIcon("__submarine"), leadSelected: c.id === s.specContact,
+    cls: ["contact", "sub-mark", `side-${side === "A" ? "b" : "a"}`, c.sure ? "lvl-identified" : "lvl-suspected", c.id === s.selectedContactId ? "selected" : ""].join(" "),
+    badge: c.sure ? "" : "?", priority: (c.id === s.selectedContactId ? 1e6 : 0) + 700,
+  }));
+}
+
 /** An eye in the middle of each area you keep in sight. A click opens Surveillance. */
 export function watchMarkers(s: State): BaseMarker[] {
   const side = intelSideOf(s);
@@ -90,6 +104,8 @@ export function intelRings(s: State): IntelRing[] {
     const env = e?.kind === "air-defence" ? e.envelopes.find((v) => v.threat === "aircraft") : undefined;
     if (env && stillThere(c, s.world.timeS) > 0) out.push({ center: c, radiusM: env.rangeKm.value * 1000, kind: "danger" });
   }
+  // Where a submarine that was heard can be by now.
+  if (s.war?.phase !== "replay") for (const c of subContacts(s.world, side)) out.push({ center: c, radiusM: Math.max(1, doubtKm(c, s.world.timeS)) * 1000, kind: "error" });
   for (const x of watchesOf(s.world, side)) out.push({ center: x.at, radiusM: watchRadiusKm(x) * 1000, kind: "watch" });
   const d = s.draft;
   if (d?.target && (d.mode === "flight" || d.mode === "retarget")) {

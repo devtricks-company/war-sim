@@ -9,7 +9,7 @@ import { W } from "./sources";
  * are almost never published, so they are game baselines, marked as estimates, set the same way
  * for every side: a modern interceptor against the threat it was built for starts near 0.7-0.85,
  * against a threat it was not built for much lower. Step 8 checks them against the published
- * results of real attacks (Israel 2024-2025, the Gulf in 2026) and adjusts.
+ * results of real attacks (Israel 2024-2025, the Persian Gulf in 2026) and adjusts.
  */
 const PK = "Game baseline, not a published figure; checked against real attacks in step 8";
 const pk = (value: number, page: string, note = PK) => n(value, W(page), { estimate: true, note });
@@ -96,7 +96,7 @@ export const AIR_DEFENCE: Equipment[] = [
   },
   {
     id: "patriot-pac2", kind: "air-defence", name: "Patriot PAC-2 GEM-T", origin: "USA", layer: "medium", platform: "ground",
-    summary: "Older Patriot interceptor with a blast warhead. Longer range against aircraft, weaker against ballistic missiles. Most Gulf batteries fire it.",
+    summary: "Older Patriot interceptor with a blast warhead. Longer range against aircraft, weaker against ballistic missiles. Most Persian Gulf batteries fire it.",
     sources: [W("MIM-104_Patriot")],
     envelopes: [
       { threat: "ballistic", rangeKm: n(40, W("MIM-104_Patriot"), { estimate: true, note: "same as original PAC-3 against ballistic missiles" }), pk: pk(0.45, "MIM-104_Patriot") },

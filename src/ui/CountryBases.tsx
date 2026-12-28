@@ -1,9 +1,10 @@
+import { usePanel } from "./panel";
 import { useState } from "react";
 import { sideOf } from "../data";
 import { occupiedBases, roomUsed, type DBase } from "../sim";
 import { visibleSides } from "./deployView";
 import { theatreBox } from "./intelView";
-import { useUi } from "./store";
+
 
 const AREAS = ["In the war area", "Elsewhere in the world"] as const;
 
@@ -12,7 +13,7 @@ const AREAS = ["In the war area", "Elsewhere in the world"] as const;
  * Clicking one flies the map there and opens it, so its units can be moved (to the war or anywhere else).
  */
 export function CountryBases({ mapId }: { mapId: string }) {
-  const s = useUi();
+  const s = usePanel();
   const { deployment: d, setup, selectedBaseId, selectBase, flyToPoint } = s;
   const [open, setOpen] = useState(false);
   const side = sideOf(setup, mapId);

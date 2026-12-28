@@ -18,6 +18,8 @@ const FLAMINGO = W("FP-5_Flamingo");
 const FLAMINGO_HITS = "https://unn.ua/en/news/only-11-confirmed-successful-uses-in-a-year-why-the-flamingo-missile-failed-to-meet-the-expectations-of-the-ukrainian-armed-forces";
 const NEPTUNE = W("R-360_Neptune");
 const NEPTUNE_HITS = "https://en.defence-ua.com/weapon_and_tech/five_successful_neptune_cruise_missile_strikes_in_30_days_how_many_su_34s_and_defense_industry_facilities_were_hit-20442.html";
+const HARPOON = W("Harpoon_(missile)");
+const HARPOON_TRUCK = "https://militarnyi.com/en/news/harpoon-coastal-defense-system-shown-in-service-with-ukrainian-navy-for-the-first-time/";
 const SAPSAN = W("1KR1_Sapsan");
 const FP7 = "https://www.armyrecognition.com/focus-analysis-conflicts/army/conflicts-in-the-world/russia-ukraine-war-2022/ukraine-fp-7-ballistic-missile-first-combat-use";
 const FP7_AJ = "https://www.aljazeera.com/amp/news/2026/12/24/whats-an-fp-7-ukraines-first-indigenously-produced-ballistic-missile";
@@ -169,6 +171,16 @@ export const UKRAINE_WAR: Equipment[] = [
     warheadKg: s(150, NEPTUNE),
     guidance: "Inertial, radar seeker at the end",
     jammable: false, manoeuvring: false,
+  },
+  {
+    id: "harpoon-coast", kind: "missile", name: "RGM-84 Harpoon (coast)", origin: "USA", threat: "cruise", launch: "ground", target: "ship", ownLauncher: true,
+    summary: "The American ship missile on trucks. Ukraine has fired it at Russian ships since June 2022 and showed the launcher for the first time in July 2026.",
+    sources: [HARPOON, HARPOON_TRUCK],
+    rangeKm: s(124, HARPOON, "67 nautical miles for the older version; newer ones fly farther"),
+    speedKmh: s(864, HARPOON),
+    warheadKg: s(221, HARPOON),
+    guidance: "Inertial, radar seeker at the end",
+    jammable: true, manoeuvring: false,
   },
   {
     id: "neptune-long", kind: "missile", name: "Long Neptune", origin: "UKR", threat: "cruise", launch: "ground", target: "land", ownLauncher: true,

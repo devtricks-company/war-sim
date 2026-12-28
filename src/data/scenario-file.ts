@@ -50,10 +50,12 @@ export const GoalSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("protect"), bases: z.array(RefSchema).min(1).max(12), share: Share }),
   z.object({ kind: z.literal("aircraft"), max: z.number().int().min(0).max(2000) }),
   z.object({ kind: z.literal("coalition"), max: z.number().int().min(0).max(30) }),
+  z.object({ kind: z.literal("push"), km: z.number().min(1).max(40), count: z.number().int().min(1).max(30) }),
+  z.object({ kind: z.literal("line"), km: z.number().min(0).max(40) }),
 ]);
 export type ScenarioGoal = z.infer<typeof GoalSchema>;
 /** Goals to reach; the others are limits not to break. */
-export const ATTACK_GOALS: ReadonlySet<ScenarioGoal["kind"]> = new Set(["launchers", "bases", "named", "destroy"]);
+export const ATTACK_GOALS: ReadonlySet<ScenarioGoal["kind"]> = new Set(["launchers", "bases", "named", "destroy", "push"]);
 
 /** How the computer plays a side: as each country file says, every country strikes from the first hour, or none strikes by itself. */
 export const StanceSchema = z.enum(["usual", "attack", "defend"]);

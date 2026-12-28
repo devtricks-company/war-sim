@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import {
-  assign, CAMPAIGN_BY_ID, campaignFor, COUNTRY_BY_ID, EMPTY_SETUP, forceOnMap, GULF, ISO3_TO_NUMERIC, isControlled, regionOf, REGION_BY_ID, sideOf, toggleControl, WORLD,
+  airAsw, assign, CAMPAIGN_BY_ID, campaignFor, COUNTRY_BY_ID, EMPTY_SETUP, forceOnMap, GULF, ISO3_TO_NUMERIC, isControlled, regionOf, REGION_BY_ID, sideOf, toggleControl, WORLD,
   forcesOf, EMPTY_SCENARIO, ScenarioSchema, type Campaign, type Control, type Region, type Scenario, type Side, type SwapSensorId, type WarSetup,
 } from "../data";
 import {
@@ -9,6 +9,7 @@ import {
   type Deployment, type DUnit, type Element, type Outcome, type Package, type PackagePlan, type PackageStyle, type Plan, type SideOf, type StrikeRole,
   type StrikeTarget, type Task, type World, type FlightOrder, type CancelOrder, type CargoOrder, type RaidPlan,
   ENGINE_VERSION, airPicture, orderControl, orderFireMode, orderHide, orderRepair, orderWatch, orderUnwatch, orderChecks, orderRaid, orderRaidHome, planRaid, raidArms, raidProblem, raidTargets, isFlotilla, bestLooker, distanceM, replay, warStatus, closedFor, clockText, type FireMode, type Mission, type Order, type WarStatus,
+  busyCount, orderShips, orderSub, seaState, type ShipsOrder, type SubOrder, orderCoast, orderFront, type CoastOrder, type FrontOrder,
   campaignOf, madeId, scenarioFiles, scenarioFrom, scenarioPreview, scenarioProblems, scenarioStart, type TrialRun,
 } from "../sim";
 import { EQUIPMENT_BY_ID } from "../data";
@@ -124,6 +125,9 @@ export interface War {
   draftId?: string;
 }
 
+/** The close 3D view: whose place it is ("base:..." or "grp:...", or "point"), and the strike or attack it plays. */
+export interface View3d { target: string; mission: string | null; /** Counts up, so that the same attack can be asked for again. */ n: number }
+
 /** The scenario builder (step 13): the war being made, and what its panel shows. */
 export interface Building {
   scenario: Scenario;
@@ -200,6 +204,10 @@ export interface UiState {
   card: { scenario: Scenario; id?: string } | null;
   /** Results window over the map: strikes, enemy waves and losses, each with "Why?" (step 8). */
   resultsOpen: boolean;
+  /** The close 3D view of a base (step 16), if it is open. */
+  view3d: View3d | null;
+  /** The base in the middle of a map that is zoomed in on it: the map offers its 3D view. */
+  near3d: string | null;
   /** Supplies and repairs: damaged bases, stocks and deliveries, and how firm each partner is (step 11). */
   suppliesOpen: boolean;
   /** Contact picked in the reconnaissance panel or on the map. */
@@ -310,6 +318,9 @@ export interface UiState {
   /** Plans a flight to look at something found: the aircraft that can be there soonest, ready to launch. */
   lookAt(contactId: string): void;
   toggleResults(): void;
+  /** Opens the 3D view of a base, or of what a strike or attack hit, and plays that attack. */
+  open3d(what: { base: string } | { mission: string }): void;
+  close3d(): void;
   toggleSupplies(): void;
   /** Names the base a country repairs first (null: none). */
   repairFirst(country: string, base: string | null): void;
@@ -348,6 +359,16 @@ export interface UiState {
   cancelRaid(): void;
   /** Calls everything of one attack back to port. */
   callRaidHome(op: string): void;
+  /** Orders to one of your submarines (step 14); sailing goes through startSailShip and a click at sea. */
+  orderSubmarine(o: SubOrder): void;
+  /** Orders to a group of warships at sea: stop, hold fire, fire, or go after enemy ships. */
+  orderGroup(o: ShipsOrder): void;
+  /** Tells one of your army groups at the front to attack or to hold its ground. */
+  orderArmy(o: FrontOrder): void;
+  /** Tells your coastal batteries to hold their fire, or to fire at enemy warships by themselves. */
+  orderBatteries(units: string[], act: CoastOrder["act"]): void;
+  /** Plans an armed patrol over the place where a submarine was heard: the nearest aircraft that can hunt it, ready to launch. */
+  sendSubHunter(contactId: string): void;
   startPhoto(unit: string): void;
   setPhotoPoint(p: LatLon): void;
   sendPhoto(): void;
@@ -426,6 +447,8 @@ export const useUi = create<UiState>()((set, get) => ({
   scenariosOpen: false,
   card: null,
   resultsOpen: false,
+  view3d: null,
+  near3d: null,
   suppliesOpen: false,
   selectedContactId: null,
   cancelAsk: null,
@@ -490,7 +513,7 @@ export const useUi = create<UiState>()((set, get) => ({
       set({ notice: { kind: "refused", text: "Click a base marker to send the unit there, or press Esc to cancel.", n: Date.now() } });
     } else {
       set({ selectedId: countryId });
-      if (countryId && s.brush !== "inspect") set({ setup: assign(s.setup, countryId, s.brush) });
+      if (countryId && s.brush !== "inspect") get().assignCountry(countryId, s.brush);
     }
   },
   hoverEarth: (point, countryId) => set({ hover: { point, countryId } }),
@@ -501,9 +524,11 @@ export const useUi = create<UiState>()((set, get) => ({
       if (get().changeScenario((x) => withCountry(x, id, side)) && side !== "neutral") get().setBuild({ country: iso });
       return;
     }
+    // Its bases come on the map now. Of a country without forces nothing would, so say why.
+    const none = side !== "neutral" && !forceOnMap(get().world, id);
     set((s) => (s.war || s.turns
     ? { notice: { kind: "refused", text: "The sides are fixed while a war is being played.", n: Date.now() } }
-    : { setup: assign(s.setup, id, side), ...rejoin(s.world, id) }));
+    : { setup: assign(s.setup, id, side), ...rejoin(s.world, id), ...(none ? { notice: { kind: "ok", text: `${COUNTRY_BY_ID.get(id)?.name ?? id} has no forces in the game yet, so no bases appear.`, n: Date.now() } } : {}) }));
   },
   toggleCountryControl: (id) => {
     const s = get();
@@ -577,6 +602,14 @@ export const useUi = create<UiState>()((set, get) => ({
       if (at) get().addWatch({ lat: at.lat, lon: at.lon }, id.startsWith("contact:") ? placeName(s.world, s.setup, intelSideOf(s), at) : at.name.replace(/ \(.*\)$/, ""));
       return;
     }
+    if (id?.startsWith("contact:sub:")) {
+      // Something under water: a flight can be sent there, but no strike or photo finds it.
+      const c = seaState(s.world).contacts[intelSideOf(s)][id.slice(8)];
+      if (s.tool === "target" && s.draft && c) { set({ tool: "select" }); get().editDraftTarget({ lat: c.lat, lon: c.lon }); return; }
+      if (s.tool === "strike" || s.tool === "photo") { set({ notice: { kind: "refused", text: "Bombs, missiles and photos do not reach a submarine under water. Send a patrol aircraft: click the mark.", n: Date.now() } }); return; }
+      get().openContact(id.slice(8));
+      return;
+    }
     if (id?.startsWith("contact:")) {
       const c = id.slice(8);
       const side = intelSideOf(s);
@@ -612,9 +645,6 @@ export const useUi = create<UiState>()((set, get) => ({
       return;
     }
     if (id && s.tool === "move" && s.movingUnitId) return get().moveUnitTo(s.movingUnitId, id);
-    // While you pick sides, a base of a neutral country stands for its country.
-    const owner = id ? s.deployment.countries[s.deployment.bases[id]?.country ?? ""]?.mapId : undefined;
-    if (owner && s.brush !== "inspect" && !s.war && !s.turns && !sideOf(s.setup, owner)) { set({ selectedId: owner }); get().assignCountry(owner, s.brush); return; }
     set({ selectedBaseId: id });
     // One of your side's bases: the drawer shows everything there. Closing the base closes its drawer.
     if (id && isFriendlyBase(s.world, s.setup, id)) { get().openBase(id); return; }
@@ -917,6 +947,13 @@ export const useUi = create<UiState>()((set, get) => ({
     set({ notice: { kind: "ok", text: "The aircraft that can look soonest is ready. Press Launch on the right, or change the plan.", n: Date.now() } });
   },
   toggleResults: () => set((s) => ({ resultsOpen: !s.resultsOpen })),
+  open3d: (what) => set((s) => {
+    const n = (s.view3d?.n ?? 0) + 1;
+    if ("base" in what) return s.deployment.bases[what.base] ? { view3d: { target: `base:${what.base}`, mission: null, n }, resultsOpen: false } : {};
+    const m = s.world.missions[what.mission];
+    return m?.aim ? { view3d: { target: m.aim.targetId, mission: m.id, n }, resultsOpen: false } : {};
+  }),
+  close3d: () => set({ view3d: null }),
   toggleSupplies: () => set((s) => ({ suppliesOpen: !s.suppliesOpen, resultsOpen: false, rightOpen: true })),
   repairFirst: (country, base) => {
     const s = get();
@@ -943,7 +980,7 @@ export const useUi = create<UiState>()((set, get) => ({
     const sides = (m: string) => sideOf(c.setup, m);
     set({
       ...withWorld(start), setup: c.setup, turns, intelView: choice.player, welcome: false, build: null, scenariosOpen: false, card: null, rightOpen: true, brush: "inspect", playing: false, speed: c.speed, draft: null, strike: null, photoDraft: null, raidDraft: null,
-      selectedId: null, selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specId: null, specContact: null, specBase: null, cancelAsk: null, resultsOpen: false, suppliesOpen: false, reconOpen: false, notice: null, tool: "select",
+      selectedId: null, selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specId: null, specContact: null, specBase: null, cancelAsk: null, resultsOpen: false, view3d: null, suppliesOpen: false, reconOpen: false, notice: null, tool: "select",
       war: { campaign: c, choice, startAi: start.ai, startS: start.timeS, orders: [], phase: "briefing", status: warStatus(start, c, sides, start.timeS), snaps: [start], final: null, replayT: start.timeS, shared: false, ...(draftId ? { draftId } : {}) },
       flyTo: c.made ? flyToWar(c.setup, start) : flyToRegion(regionOf(c)),
     });
@@ -1194,6 +1231,67 @@ export const useUi = create<UiState>()((set, get) => ({
     apply(set, r, {});
     if (r.ok) record({ t: s.world.timeS, kind: "raidHome", side, o: { op } });
   },
+  orderSubmarine: (o) => {
+    const s = get();
+    const u = s.deployment.units[o.unit];
+    if (!u || refuseOrder(set, s, u.mapId)) return;
+    const r = orderSub(s.world, o, sidesOf(s.setup));
+    apply(set, r, {});
+    if (r.ok) record({ t: s.world.timeS, kind: "sub", o });
+  },
+  orderGroup: (o) => {
+    const s = get();
+    const b = s.deployment.bases[o.base];
+    if (!b || refuseOrder(set, s, s.deployment.countries[b.country]?.mapId ?? "")) return;
+    const r = orderShips(s.world, o, sidesOf(s.setup));
+    apply(set, r, {});
+    if (r.ok) record({ t: s.world.timeS, kind: "ships", o });
+  },
+  orderArmy: (o) => {
+    const s = get();
+    const b = s.deployment.bases[o.base];
+    if (!b || refuseOrder(set, s, s.deployment.countries[b.country]?.mapId ?? "")) return;
+    const r = orderFront(s.world, o, sidesOf(s.setup));
+    apply(set, r, {});
+    if (r.ok) record({ t: s.world.timeS, kind: "front", o });
+  },
+  orderBatteries: (units, act) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    const mine = units.filter((id) => { const u = s.deployment.units[id]; return !!u && isControlled(s.setup, u.mapId); });
+    let world = s.world, why = "";
+    for (const unit of mine) {
+      const r = orderCoast(world, { unit, act }, sidesOf(s.setup));
+      if (!r.ok) continue;
+      world = r.value;
+      why = mine.length === 1 ? r.why : act === "hold" ? "Your coastal batteries hold their fire: they do not attack ships by themselves." : "Your coastal batteries fire at enemy warships that come within reach of their missiles.";
+      record({ t: s.world.timeS, kind: "coast", o: { unit, act } });
+    }
+    if (world !== s.world) set({ ...withWorld(world), notice: { kind: "ok", text: why, n: Date.now() } });
+  },
+  sendSubHunter: (contactId) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    const c = seaState(s.world).contacts[intelSideOf(s)][contactId];
+    if (!c) return;
+    const refuse = (text: string) => set({ notice: { kind: "refused", text, n: Date.now() } });
+    const all = Object.values(s.deployment.units).filter((u) => u.cls === "aircraft" && !!airAsw(u.equipment) && u.count > 0 && isControlled(s.setup, u.mapId));
+    if (!all.length) { refuse("You command no aircraft that hunts submarines."); return; }
+    const free = all.filter((u) => !u.move && u.count - busyCount(s.world, u.id) > 0)
+      .map((u) => ({ u, m: distanceM(s.deployment.bases[u.base] ?? c, c) })).sort((a, b) => a.m - b.m || a.u.id.localeCompare(b.u.id));
+    if (!free.length) { refuse("All your aircraft that hunt submarines are out or resting."); return; }
+    // The nearest first, over the place as long as its fuel allows.
+    for (const { u } of free.slice(0, 3)) for (const loiterH of [6, 4, 2, 1]) {
+      if (!planFlight(s.world, { unit: u.id, count: 1, task: "patrol", target: { lat: c.lat, lon: c.lon }, loiterH }, sidesOf(s.setup)).ok) continue;
+      get().startDraft(u.id, "flight");
+      set({ tool: "select" });
+      get().editDraft({ task: "patrol", count: 1, loiterH });
+      get().editDraftTarget({ lat: c.lat, lon: c.lon });
+      set({ rightOpen: true, notice: { kind: "ok", text: "The nearest aircraft that hunts submarines is ready. Press Launch on the right, or change the plan.", n: Date.now() } });
+      return;
+    }
+    refuse("None of your aircraft that hunt submarines can reach that place now.");
+  },
   setPhotoPoint: (point) => set((s) => (s.photoDraft ? { photoDraft: { ...s.photoDraft, point } } : {})),
   sendPhoto: () => {
     const s = get();
@@ -1332,7 +1430,6 @@ function buildPick(s: UiState, b: Building, id: string): void {
     return;
   }
   if (s.brush !== "inspect") { useUi.setState({ selectedId: owner.mapId }); s.assignCountry(owner.mapId, s.brush); return; }
-  if (!side) { useUi.setState({ selectedId: owner.mapId, notice: { kind: "ok", text: `${owner.name} is on no side. Under 1 Sides, choose a side and click the country.`, n: Date.now() } }); return; }
   useUi.setState({ selectedBaseId: id, selectedId: owner.mapId });
   s.setBuild({ tab: "forces", country: base.country });
 }
@@ -1431,7 +1528,7 @@ export function startWorld(c: Campaign, ai: readonly string[] = aiCountriesOf({ 
 function clean(): Partial<UiState> {
   return {
     playing: false, draft: null, strike: null, photoDraft: null, raidDraft: null, cancelAsk: null, roomConfirm: null, notice: null, tool: "select", movingUnitId: null, sailingBaseId: null, sailingUnitId: null, builder: null,
-    selectedId: null, selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specId: null, specUnit: null, specMission: null, specContact: null, specBase: null, resultsOpen: false, suppliesOpen: false, reconOpen: false, sheetId: null,
+    selectedId: null, selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specId: null, specUnit: null, specMission: null, specContact: null, specBase: null, resultsOpen: false, view3d: null, suppliesOpen: false, reconOpen: false, sheetId: null,
   };
 }
 
@@ -1593,6 +1690,8 @@ function lossNotice(s: UiState, next: World): Partial<UiState> {
   const oldLog = s.world.intel[side].log;
   const fresh = next.intel[side].log.filter((l) => l.s > (oldLog.at(-1)?.s ?? -1) && /^Incoming /.test(l.text));
   if (fresh.length) return say("alert", `${fresh.at(-1)!.text} Open Results to follow it.`);
+  const sea = seaNews(next.intel[side].log.filter((l) => l.s > (oldLog.at(-1)?.s ?? -1)).map((l) => l.text));
+  if (sea) return say(sea.good ? "ok" : "alert", sea.text);
   const boats = boatNews(next.intel[side].log.filter((l) => l.s > (oldLog.at(-1)?.s ?? -1)).map((l) => l.text));
   if (boats) return say("alert", boats);
   const delivered = Object.values(next.missions).filter((m) => yours(m) && m.cargo && m.result && !s.world.missions[m.id]?.result);
@@ -1610,6 +1709,18 @@ function lossNotice(s: UiState, next: World): Partial<UiState> {
     return say("ok", `${ours ? `${ours === 1 ? "One" : ours} of your strikes landed` : ""}${ours && theirs ? "; " : ""}${theirs ? `${theirs} enemy salvo${theirs === 1 ? "" : "s"} arrived` : ""}. See Results for what happened and why.`);
   }
   return {};
+}
+
+/** The news from under and on the sea that matters most: your ships hit, your submarines lost, submarines sunk or heard, ships fired at. */
+export function seaNews(fresh: readonly string[]): { text: string; good: boolean } | null {
+  for (const [what, good] of [
+    [/ was hit by (a torpedo|\d+ torpedoes) /, false], [/ was sunk by .*torpedo/, false], [/ heard torpedoes and turned away/, false], [/ was attacked with torpedoes and got away/, false],
+    [/: hit\. A .* was sunk\./, true], [/: \d+ hits?, .* (sunk|damaged)\. \(\d+% per torpedo/, true], [/ something under water, /, false], [/ fired at .* from \d+ km: /, true], [/ fired \d+ × .*torpedo.* at /, true],
+  ] as const) {
+    const text = fresh.filter((x) => what.test(x)).at(-1);
+    if (text) return { text, good };
+  }
+  return null;
 }
 
 /** The news about fast boats that matters most: boats lost or seen near your ships, then what an attack did. Null when there is none. */
@@ -1707,6 +1818,14 @@ function replan(d: Draft): Draft {
   return { ...d, plan };
 }
 
+/** Refuses an order to forces that you do not command, or once the war is over. */
+function refuseOrder(set: (p: Partial<UiState>) => void, s: UiState, mapId: string): boolean {
+  if (warLocked(s)) { set(lockedNotice()); return true; }
+  if (isControlled(s.setup, mapId)) return false;
+  set({ notice: { kind: "refused", text: `You do not control ${COUNTRY_BY_ID.get(mapId)?.name ?? "that country"}; the computer does.`, n: Date.now() } });
+  return true;
+}
+
 /** Applies an order's result: the new world and a notice saying how long it takes, or why it was refused. */
 function apply(
   set: (p: Partial<UiState>) => void,
@@ -1718,3 +1837,12 @@ function apply(
   // A refused move or sail order ends the tool, so the next click on the map does something ordinary.
   else set({ notice: { kind: "refused", text: r.reason, n: Date.now() }, ...(onOk.tool === "select" && !("selectedBaseId" in onOk) ? { tool: "select", movingUnitId: null, sailingBaseId: null, sailingUnitId: null } : {}) });
 }
+
+// A country taken off its side takes its bases off the map (free play), so none of them stays selected or open.
+useUi.subscribe((s, before) => {
+  if (s.war || (s.setup === before.setup && !before.war)) return;
+  const d = s.deployment, off = (iso: string | undefined) => { const c = iso ? d.countries[iso] : undefined; return !!c && !sideOf(s.setup, c.mapId); };
+  const baseOff = (id: string | null) => !!id && off(d.bases[id]?.country);
+  if (baseOff(s.specBase) || (s.specUnit && off(d.units[s.specUnit]?.country))) s.closeSpec();
+  if (baseOff(s.selectedBaseId)) useUi.setState({ selectedBaseId: null });
+});

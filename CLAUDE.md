@@ -34,7 +34,8 @@ version before adding a package, and pin it.
 | Folder | Contents | May import |
 |---|---|---|
 | `src/sim` | Simulation engine. Runs in a Web Worker, in tests, later on a server | `shared`, `data`, `zod` |
-| `src/render` | three.js globe and everything drawn on it | anything |
+| `src/render` | three.js globe and everything drawn on it; the close 3D view in `base3d/` | anything |
+| `src/audio` | Sound effects, music, radio voices, volume settings | nothing from the other folders |
 | `src/ui` | React panels, Zustand interface state | anything |
 | `src/data` | Equipment, country, region and scenario data with Zod schemas | `shared`, `zod` |
 | `src/shared` | Types and geo math used by both sides | nothing from the other folders |
@@ -80,6 +81,11 @@ something pass. Move the code instead.
 - Distances and positions in metres and degrees, 64-bit on the CPU. Draw relative to the camera
   to avoid 32-bit jitter close to the ground.
 - Comments explain why, in plain English.
+- The clock makes a new world ten times a second. Panels read the state with `usePanel()` or `usePick()`
+  (`src/ui/panel.ts`), never with `useUi()`, so they are drawn again only when something they show changes.
+  On the map, write to the page only what changed (`src/render/keep.ts`).
+- Never walk through all units (or all missions) for each base: free play has over 500 bases and 1,200
+  units. Make one list by base and keep it by `deployment.units`, as `unitsAt` does (`src/sim/deployment.ts`).
 
 ## Checking visual work
 

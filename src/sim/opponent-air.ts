@@ -16,7 +16,7 @@
  * A country whose playbook gives air.supportRisk leaves escorts and radar hunters out of a package when air
  * defence it knows of would shoot them down with a higher chance than that: cruise missiles do not need them.
  */
-import { EQUIPMENT_BY_ID, forceOf, type Playbook } from "../data";
+import { EQUIPMENT_BY_ID, airAsw, forceOf, type Playbook } from "../data";
 import { distanceM, intermediate } from "./detmath";
 import { threatOf } from "./defence";
 import type { DUnit, LatLon, Side, SideOf } from "./deployment";
@@ -28,7 +28,9 @@ import {
   knownSamsCovering, orderPackage, planPackage, suggestPackage, targetFromBase, targetFromContact, type Package, type PackageStyle, type StrikeTarget, type UnitFilter,
 } from "./strike";
 import { antiShipLoad } from "./seahunt";
-import { SEA_RULES, seaPatrolOf, seaSpots } from "./seapatrol";
+import { ASW_RULES } from "./asw";
+import { subContacts } from "./undersea";
+import { SEA_RULES, overSea, seaPatrolOf, seaSpots } from "./seapatrol";
 import { weaselKit } from "./weasel";
 
 export const AIR_RULES = {
@@ -96,11 +98,13 @@ function seaTick(w: World, iso: string, side: Side, p: Playbook, sideOf: SideOf,
   if (!units.length) return w;
   const out = Object.values(w.missions).filter((m) => m.side === side && m.kind === "flight" && !m.lost && seaPatrolOf(m.equipment) && flying(m, t));
   if (out.some((m) => m.leaveS[m.targetIndex]! > t + SEA_RULES.computerNextH * H)) return w;
-  for (const spot of seaSpots(w, side, sideOf).slice(0, AIR_RULES.tryPlaces)) {
+  // Where its side has just heard a submarine first, then off the enemy's ports.
+  const marks = subContacts(w, side).filter((c) => t - c.seenS <= ASW_RULES.goFreshH * H && overSea(c)).map((c) => ({ at: { lat: c.lat, lon: c.lon } }));
+  for (const spot of [...marks, ...seaSpots(w, side, sideOf)].slice(0, AIR_RULES.tryPlaces)) {
     let best: { plan: Plan; score: number } | null = null;
     for (const u of units) {
       for (const loiterH of SEA_RULES.computerStayH) {
-        const r = planFlight(w, { unit: u.id, count: 1, task: antiShipLoad(u.equipment) ? "patrol" : "recon", target: spot.at, loiterH }, sideOf);
+        const r = planFlight(w, { unit: u.id, count: 1, task: antiShipLoad(u.equipment) || airAsw(u.equipment) ? "patrol" : "recon", target: spot.at, loiterH }, sideOf);
         if (!r.ok) continue;
         const m = r.value.missions[0]!;
         if (knownDanger(w, side, m).risk > (p.air?.maxRisk ?? AIR_RULES.scoutRisk)) break;

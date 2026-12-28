@@ -205,7 +205,7 @@ const PARTNERS_AIR: Equipment[] = [
   },
   {
     id: "e-7a", kind: "aircraft", name: "E-7A Wedgetail", origin: "AUS", role: "awacs", carrier: false, signature: "large",
-    summary: "Radar plane on a Boeing 737 with a fixed radar on its back. Australia flies six, and sent one to the Gulf in 2026.",
+    summary: "Radar plane on a Boeing 737 with a fixed radar on its back. Australia flies six, and sent one to the Persian Gulf in 2026.",
     sources: [E7],
     maxSpeedKmh: g(955, E7, "Boeing 737-700 it is built on"), cruiseSpeedKmh: p(853, E7), combatRadiusKm: p(3250, E7, "half of the 6,500 km range"), airRefuel: true,
     sensorRangeKm: g(400, E7, "over 600 km at most, for high targets; the game counts less, as for the E-767"),

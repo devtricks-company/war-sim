@@ -8,6 +8,7 @@ import { equipmentIcon } from "../render";
 import { formatDuration } from "./deployView";
 import { ago, howText } from "./intelView";
 import { SeaWatchIdea } from "./SeaPatrol";
+import { usePanel } from "./panel";
 import { intelSideOf, sidesOf, useUi } from "./store";
 
 const eqName = (id: string) => EQUIPMENT_BY_ID.get(id)?.name ?? id;
@@ -17,7 +18,7 @@ const Icon = ({ eq }: { eq: string }) => <span className="mini-icon" dangerously
 
 /** Surveillance: the areas you keep in sight, ideas for more, and the map of what was seen. */
 export function SurveillanceTab() {
-  const s = useUi();
+  const s = usePanel();
   const side = intelSideOf(s);
   const sides = sidesOf(s.setup);
   const w = s.world;
@@ -52,7 +53,7 @@ export function SurveillanceTab() {
 
 /** One standing watch: who is there, who comes next, what was found, and the button to end it. */
 function WatchCard({ x }: { x: Watch }) {
-  const s = useUi();
+  const s = usePanel();
   const w = s.world, t = w.timeS;
   const flights = watchFlights(w, x.id);
   const there = flights.filter((m) => missionAt(m, t).status === "holding");
@@ -86,7 +87,7 @@ function WatchCard({ x }: { x: Watch }) {
 
 /** The coverage map: which areas your sensors saw, and how long ago. */
 export function SeenToggle() {
-  const { showSeen, toggleSeen } = useUi();
+  const { showSeen, toggleSeen } = usePanel();
   return (
     <div className="seen-toggle">
       <label><input type="checkbox" checked={showSeen} onChange={toggleSeen} /> Colour the map by what we have seen</label>
@@ -103,7 +104,7 @@ export function SeenLegend() {
 
 /** Intelligence: tips that need a look, how strikes went, and enemy scouts. The list of everything found follows it (Recon.tsx). */
 export function IntelligenceTop() {
-  const s = useUi();
+  const s = usePanel();
   const side = intelSideOf(s);
   const sides = sidesOf(s.setup);
   const w = s.world;
@@ -169,7 +170,7 @@ const struckByUs = (w: World, side: "A" | "B", baseId: string) => Object.values(
 
 /** A rough, fresh find: what it is, how old, and who is looking, or the button to send someone. */
 function Tip({ c }: { c: Contact }) {
-  const s = useUi();
+  const s = usePanel();
   const w = s.world, t = w.timeS;
   const side = intelSideOf(s);
   const eyes = Object.values(w.missions).filter((m) => m.side === side && m.kind === "flight" && t >= m.leaveS[0]! && t < missionEndS(m) && looksLive(m));
@@ -189,7 +190,7 @@ function Tip({ c }: { c: Contact }) {
 
 /** Enemy drones and spy planes your radars see now, and your base they are closest to. */
 function useScouts() {
-  const s = useUi();
+  const s = usePanel();
   const side = intelSideOf(s);
   const { world, setup } = s;
   return useMemo(() => {

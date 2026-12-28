@@ -1,3 +1,4 @@
+import { LBN_ARMY } from "../armies/levant";
 import { r } from "../sourced";
 import type { CountryForces } from "./schema";
 import { NE, TODAY, W } from "./sources";
@@ -25,12 +26,14 @@ export const LBN: CountryForces = {
     { id: "south", name: "South Lebanon launch areas", lat: 33.377, lon: 35.484, kind: "missile", source: NE, note: "Nabatieh area; approximate." },
     { id: "beirut", name: "Dahieh, Beirut (leadership)", lat: 33.85, lon: 35.51, kind: "command", source: NE, note: "Approximate." },
     { id: "bekaa", name: "Bekaa Valley depots (Baalbek)", lat: 34.006, lon: 36.207, kind: "missile", source: NE, note: "Approximate." },
+    ...LBN_ARMY.bases,
   ],
   units: [
     { id: "rockets", name: "Rocket units", equipment: "grad", base: "south", count: r(100, 300, HAS, { estimate: true, note: `${EST}; launchers` }) },
     { id: "heavy-rockets", name: "Heavy rocket units", equipment: "fajr-5", base: "south", count: r(20, 60, HAS, { estimate: true, note: `${EST}; launchers` }) },
     { id: "precision", name: "Precision missile units (Fateh-110 / M-600)", equipment: "fateh-110", base: "bekaa", count: r(5, 20, HAS, { estimate: true, note: `${EST}; launchers` }) },
     { id: "drones", name: "Drone units", equipment: "shahed-136", base: "bekaa", count: r(5, 20, HAS, { estimate: true, note: `${EST}; launch teams` }) },
+    ...LBN_ARMY.units,
   ],
   stocks: [
     { equipment: "grad", count: r(5000, 20000, HAS, { estimate: true, date: "2026-12-20", note: "Game estimate for Dec 2026: what was there before the war, less what was fired or destroyed; 40,000-150,000 before 2024" }) },

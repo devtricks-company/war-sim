@@ -21,7 +21,7 @@ export const MISSILES: Equipment[] = [
   // ---------------------------------------------------------------- Iran: ballistic
   {
     id: "fateh-110", kind: "missile", name: "Fateh-110 / Fateh-313", origin: "IRN", threat: "ballistic", launch: "ground", target: "land",
-    summary: "Iran's main short-range solid-fuel missile, also supplied to Hezbollah (as M-600) and Iraqi militias. Reaches the Gulf states from Iran's coast.",
+    summary: "Iran's main short-range solid-fuel missile, also supplied to Hezbollah (as M-600) and Iraqi militias. Reaches the Persian Gulf states from Iran's coast.",
     sources: [CSIS("fateh-110")],
     rangeKm: r(200, 500, CSIS("fateh-110"), { note: "Fateh-110 200-300 km, Fateh-313 about 500 km" }),
     speedKmh: n(4900, W("Fateh-110"), { note: "Mach 4" }),
@@ -32,7 +32,7 @@ export const MISSILES: Equipment[] = [
   },
   {
     id: "zolfaghar", kind: "missile", name: "Zolfaghar", origin: "IRN", threat: "ballistic", launch: "ground", target: "land",
-    summary: "Solid-fuel missile with a separating warhead. Reaches all Gulf states from western Iran.",
+    summary: "Solid-fuel missile with a separating warhead. Reaches all Persian Gulf states from western Iran.",
     sources: [CSIS("zolfaghar")],
     rangeKm: n(700, CSIS("zolfaghar")),
     speedKmh: n(7400, CSIS("zolfaghar"), { estimate: true, note: "about Mach 6 on re-entry for this range" }),
@@ -299,7 +299,7 @@ export const MISSILES: Equipment[] = [
   },
   {
     id: "storm-shadow", kind: "missile", name: "Storm Shadow / SCALP", origin: "GBR", threat: "cruise", launch: "air", target: "land",
-    summary: "European air-launched cruise missile, carried by Gulf Rafales, Typhoons and Mirages.",
+    summary: "European air-launched cruise missile, carried by the Rafales, Typhoons and Mirages of the Persian Gulf states.",
     sources: [W("Storm_Shadow")],
     weightKg: n(1300, W("Storm_Shadow")),
     rangeKm: r(250, 550, W("Storm_Shadow"), { note: "550 km; export versions may be limited to under 300 km" }),

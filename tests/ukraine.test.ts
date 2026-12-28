@@ -119,7 +119,7 @@ describe("what this war adds to the rules", () => {
     expect(samReachKm(sam, null, "low")).toBe(40);
     expect(samReachKm(sam, null, "small")).toBe(reach("drone"));
     expect(samReachKm(sam, null, null)).toBe(reach("aircraft"));
-    // Both sides fly low here; no country in the Gulf war says so.
+    // Both sides fly low here; no country in the Persian Gulf war says so.
     for (const f of UKRAINE.forces) expect(f.lowFlight, f.id).toBeDefined();
     for (const f of GULF.forces) expect(f.lowFlight, f.id).toBeUndefined();
   });

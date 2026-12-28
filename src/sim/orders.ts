@@ -20,6 +20,10 @@ import { orderFireMode, orderHide, type FireModeOrder, type HideOrder } from "./
 import { orderControl, type ControlOrder } from "./opponent";
 import { orderRepair, type RepairOrder } from "./repair";
 import { sidesNow } from "./politics";
+import { orderSub, type SubOrder } from "./submarines";
+import { orderShips, type ShipsOrder } from "./surface";
+import { orderCoast, type CoastOrder } from "./coast";
+import { orderFront, type FrontOrder } from "./land";
 import { orderRaid, orderRaidHome, type RaidHomeOrder, type RaidOrder } from "./boats";
 
 export type Order =
@@ -42,7 +46,11 @@ export type Order =
   | { t: number; kind: "unwatch"; id: string }
   | { t: number; kind: "checks"; side: Side; on: boolean }
   | { t: number; kind: "raid"; side: Side; o: RaidOrder }
-  | { t: number; kind: "raidHome"; side: Side; o: RaidHomeOrder };
+  | { t: number; kind: "raidHome"; side: Side; o: RaidHomeOrder }
+  | { t: number; kind: "sub"; o: SubOrder }
+  | { t: number; kind: "ships"; o: ShipsOrder }
+  | { t: number; kind: "coast"; o: CoastOrder }
+  | { t: number; kind: "front"; o: FrontOrder };
 
 /** Carries out one order on a world at its current time. */
 export function applyOrder(w: World, o: Order, sidesAtStart: SideOf): Outcome<World> {
@@ -70,6 +78,10 @@ export function applyOrder(w: World, o: Order, sidesAtStart: SideOf): Outcome<Wo
     case "checks": return orderChecks(w, o.side, o.on);
     case "raid": return orderRaid(w, o.side, o.o, sideOf);
     case "raidHome": return orderRaidHome(w, o.side, o.o);
+    case "sub": return orderSub(w, o.o, sideOf);
+    case "ships": return orderShips(w, o.o, sideOf);
+    case "coast": return orderCoast(w, o.o, sideOf);
+    case "front": return orderFront(w, o.o, sideOf);
     case "build": {
       const r = orderBuildBase({ ...w.deployment, timeS: w.timeS }, o.country, o.at, sideOf, regionOf(w).held);
       return r.ok ? { ok: true, why: r.why, value: { ...w, deployment: r.value } } : r;

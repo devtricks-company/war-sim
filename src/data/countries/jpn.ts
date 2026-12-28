@@ -17,6 +17,8 @@ const YOKOTA = "https://www.stripes.com/theaters/asia_pacific/2026-12-03/us-forc
 const SQN = "Game estimate: about 20 aircraft in a squadron, less those in repair";
 const AEGIS = "Game estimate: 8 Aegis destroyers in all, split between four home ports; one or two in repair";
 const DDG = "Game estimate: launchers on the islands; the number is not published";
+const SORYU = W("S%C5%8Dry%C5%AB-class_submarine");
+const SUBS = "Game estimate of those ready to sail. In all: 12 Soryu, 5 Taigei and 6 older Oyashio, at Kure and Yokosuka";
 const est = (lo: number, hi: number, src: string, note: string) => r(lo, hi, src, { estimate: true, date: D, note });
 
 export const JPN: CountryForces = {
@@ -40,6 +42,7 @@ export const JPN: CountryForces = {
     { id: "komaki", name: "Komaki Air Base (tankers)", lat: 35.256, lon: 136.924, kind: "air", source: OA("RJNA") },
     { id: "sasebo", name: "Sasebo naval base", lat: 33.163, lon: 129.711, kind: "naval", source: W("United_States_Fleet_Activities_Sasebo") },
     { id: "yokosuka", name: "Yokosuka naval base (Japanese side)", lat: 35.286, lon: 139.654, kind: "naval", source: W("JMSDF_Yokosuka_Naval_Base") },
+    { id: "ssk-okinawa", name: "Submarine west of Okinawa", lat: 26.9, lon: 126.3, kind: "naval", atSea: true, source: SORYU, note: "Game position: where submarines are is secret." },
     { id: "miyako", name: "Miyako Island missile base", lat: 24.75, lon: 125.33, kind: "army", source: T12, note: "Position approximate. About 370 km from Taiwan." },
     { id: "ishigaki", name: "Ishigaki Island missile base", lat: 24.4, lon: 124.17, kind: "army", source: T12, note: "Position approximate. About 240 km from Taiwan." },
     { id: "kengun", name: "Camp Kengun, Kumamoto (long-range missiles)", lat: 32.78, lon: 130.76, kind: "army", source: T12, note: "Position approximate." },
@@ -73,6 +76,12 @@ export const JPN: CountryForces = {
     // Ships.
     { id: "aegis-sasebo", name: "Aegis destroyers, Sasebo", equipment: "maya", base: "sasebo", count: est(2, 4, SHIPS, AEGIS) },
     { id: "aegis-yokosuka", name: "Aegis destroyers, Yokosuka", equipment: "maya", base: "yokosuka", count: est(2, 3, SHIPS, AEGIS) },
+    // Submarines and sea patrol.
+    { id: "ssk-okinawa", name: "Soryu-class submarine at sea", equipment: "soryu", base: "ssk-okinawa", count: n(1, SORYU, { date: D, estimate: true, note: SUBS }) },
+    { id: "soryu", name: "Soryu-class submarines, Yokosuka", equipment: "soryu", base: "yokosuka", count: est(2, 4, SORYU, SUBS) },
+    { id: "taigei", name: "Taigei-class submarines, Yokosuka", equipment: "taigei", base: "yokosuka", count: est(1, 3, W("Taigei-class_submarine"), SUBS) },
+    { id: "p1-kanoya", name: "P-1 sea patrol, Kanoya", equipment: "p-1", base: "nyutabaru", count: est(8, 14, W("Kawasaki_P-1"), "Game estimate: 34 in service in March 2023. At home at Kanoya, 100 km away; put here to keep the map simple") },
+    { id: "p3c-naha", name: "P-3C sea patrol, Naha", equipment: "p-3c", base: "naha", count: est(6, 14, W("Lockheed_P-3_Orion"), "Game estimate: about 35 were left in March 2023") },
     // Space.
     { id: "igs-o", name: "Information Gathering Satellites, camera", equipment: "igs-optical", base: "ichigaya", count: est(2, 4, W("Information_Gathering_Satellite"), "Game estimate: how many work today is not published") },
     { id: "igs-r", name: "Information Gathering Satellites, radar", equipment: "igs-radar", base: "ichigaya", count: est(3, 5, W("Information_Gathering_Satellite"), "Game estimate: how many work today is not published") },
@@ -86,6 +95,8 @@ export const JPN: CountryForces = {
     { equipment: "type-12", count: est(100, 250, T12, "Game estimate") },
     { equipment: "tomahawk", count: est(50, 200, W("Tomahawk_(missile)"), "Game estimate: 400 ordered, the first arrived in 2026") },
     { equipment: "asm-3a", count: est(60, 160, W("ASM-3"), "Game estimate") },
+    { equipment: "harpoon", count: est(60, 180, W("Harpoon_(missile)"), "Game estimate: for the sea patrol aircraft, together with Japan's own missiles of this kind") },
+    { equipment: "type-90", count: est(60, 160, W("Type_90_ship-to-ship_missile"), "Game estimate: eight on each destroyer, and some in store") },
     { equipment: "gbu-38", count: est(500, 2000, JASDF, "Game estimate") },
   ],
   supply: [
@@ -109,7 +120,7 @@ export const JPN: CountryForces = {
     "Shoots down whatever flies toward Japan, and sinks ships that come close to its islands.",
     "Its aircraft and ships join its allies; it does not plan strikes on China by itself.",
   ],
-  playbook: { posture: "defend", joins: true, scouts: 1, hides: true, decoys: 0, saveBelow: 0.6, wants: {}, guards: ["air", "naval", "command"] },
+  playbook: { posture: "defend", submarines: { answerH: 2, gapH: 8, most: 5 }, joins: true, scouts: 1, hides: true, decoys: 0, saveBelow: 0.6, wants: {}, guards: ["air", "naval", "command"] },
   politics: { stays: false, support: 70, why: "Its government says a war over Taiwan could threaten Japan's own survival, but in a poll of November 2025 people were split: about half for joining in, and nearly as many against." },
   network: {
     joins: "US-led coalition network", aircraftLink: true,

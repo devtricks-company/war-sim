@@ -8,9 +8,9 @@
  */
 import {
   EQUIPMENT_BY_ID, ISO3_TO_NUMERIC, countryAt, heldAt,
-  type Base as DataBase, type CheckedForces, type Equipment, type HeldLand,
+  type Base as DataBase, type CheckedForces, type Equipment, type HeldLand, type Submarine,
 } from "../data";
-import { distanceM } from "./detmath";
+import { distanceM, intermediate } from "./detmath";
 import { passagesText, seaRoute } from "./searoute";
 
 export type Side = "A" | "B";
@@ -18,7 +18,7 @@ export type Side = "A" | "B";
 export type SideOf = (mapId: string) => Side | undefined;
 
 /** What a unit needs from a base. */
-export type UnitClass = "aircraft" | "launcher" | "air-defence" | "ship" | "space";
+export type UnitClass = "aircraft" | "launcher" | "air-defence" | "ship" | "space" | "ground";
 
 export interface Capacity {
   /** Aircraft and reconnaissance drones. */
@@ -52,6 +52,8 @@ export interface DBase {
   atSea: boolean;
   /** On land its owner holds inside the host country in a war: ground units drive there from home. */
   occupied?: true;
+  /** The front has passed it and the enemy holds it: nothing can be there (land.ts). */
+  fallen?: true;
   /** Built by the player during the game. */
   built: boolean;
   /** Game time when a built base is ready, or when a group in port or in repair can sail. 0 when ready. */
@@ -115,6 +117,7 @@ export const RULES = {
     command: { aircraft: 0, launchers: 0, airDefence: 4, ships: 0 },
     nuclear: { aircraft: 0, launchers: 0, airDefence: 6, ships: 0 },
     oil: { aircraft: 0, launchers: 0, airDefence: 4, ships: 0 },
+    front: { aircraft: 0, launchers: 0, airDefence: 6, ships: 0 },
   } satisfies Record<DataBase["kind"], Capacity>,
   /** A group at sea: aircraft room comes from its carriers; this is room for escorts. */
   groupShips: 12,
@@ -138,6 +141,8 @@ export const RULES = {
   roadSetupH: 6,
   roadKmh: 40,
   roadFactor: 1.3,
+  /** Tanks and artillery go by road or rail only, through land of their own side: at most this far over sea or through land of others, km. */
+  roadGapKm: 45,
   /** Ground units by air: hours to arrange the airlift and set up, and transport speed. */
   airliftSetupH: 30,
   airliftKmh: 750,
@@ -156,12 +161,15 @@ export function classOf(e: Equipment): UnitClass {
   switch (e.kind) {
     case "aircraft": return "aircraft";
     case "drone": return e.role === "one-way-attack" ? "launcher" : "aircraft";
+    // A torpedo is never a unit of its own: submarines, ships and aircraft carry it.
+    case "torpedo":
     case "missile": return "launcher";
     case "air-defence":
     case "radar": return "air-defence";
     case "ship": return "ship";
     case "satellite":
     case "warning-satellite": return "space";
+    case "ground": return "ground";
   }
 }
 
@@ -170,6 +178,29 @@ const capKey = (cls: UnitClass): keyof Capacity | null =>
 
 /** Whether a unit is a flotilla of small, fast boats: one unit with many boats, which goes out only for attacks (boats.ts). */
 export const isFlotilla = (u: Pick<DUnit, "equipment">): boolean => { const e = EQUIPMENT_BY_ID.get(u.equipment); return e?.kind === "ship" && !!e.boat; };
+
+/** What the catalogue says about a submarine, or undefined for all other units. */
+export function submarineOf(u: Pick<DUnit, "equipment">): Submarine | undefined {
+  const e = EQUIPMENT_BY_ID.get(u.equipment);
+  return e?.kind === "ship" ? e.submarine : undefined;
+}
+export const isSubmarine = (u: Pick<DUnit, "equipment">): boolean => !!submarineOf(u);
+
+/** The groups at sea that are one submarine, kept as long as no unit changes: many looks ask for it. */
+const subGroups = new WeakMap<Deployment["units"], ReadonlySet<string>>();
+
+/** Whether a group at sea is a submarine: no radar, satellite or patrol sees it, only those who hunt it under water (asw.ts). */
+export function isSubGroup(d: Deployment, baseId: string): boolean {
+  let groups = subGroups.get(d.units);
+  if (!groups) subGroups.set(d.units, groups = new Set(Object.values(d.units).filter(isSubmarine).map((u) => u.base)));
+  return groups.has(baseId) && !!d.bases[baseId]?.atSea;
+}
+
+/** The speed a ship keeps up on a long trip, knots. A submarine goes only as fast as it stays quiet. */
+const tripKn = (u: DUnit): number => {
+  const e = EQUIPMENT_BY_ID.get(u.equipment);
+  return submarineOf(u)?.quietKn.value ?? (e?.kind === "ship" ? e.maxSpeedKn.value : 20) * RULES.shipSpeedShare;
+};
 
 /** Room a unit takes at a base: a flotilla of small boats lies at one pier, like one ship. */
 const roomFor = (u: DUnit): number => (isFlotilla(u) ? Math.min(1, u.count) : u.count);
@@ -242,15 +273,30 @@ function carrierRoom(units: Readonly<Record<string, DUnit>>, baseId: string): nu
 
 // ------------------------------------------------------------------ questions about the state
 
+interface AtBase { here: DUnit[]; inbound: DUnit[]; used: Capacity }
+// Asked for every base on the map in every tick, and the same until a unit changes: all units are walked
+// through once for all bases, not once for each base.
+const byBase = new WeakMap<Deployment["units"], ReadonlyMap<string, AtBase>>();
+function atBase(d: Deployment, baseId: string): AtBase | undefined {
+  let known = byBase.get(d.units);
+  if (!known) {
+    const by = new Map<string, AtBase>();
+    for (const u of Object.values(d.units)) {
+      const id = u.move ? u.move.to : u.base;
+      let at = by.get(id);
+      if (!at) by.set(id, at = { here: [], inbound: [], used: { aircraft: 0, launchers: 0, airDefence: 0, ships: 0 } });
+      (u.move ? at.inbound : at.here).push(u);
+      const k = capKey(u.cls);
+      if (k) at.used[k] += roomFor(u);
+    }
+    byBase.set(d.units, known = by);
+  }
+  return known.get(baseId);
+}
+
 /** How much of each kind of room a base uses, counting units on their way there. */
 export function roomUsed(d: Deployment, baseId: string): Capacity {
-  const used: Capacity = { aircraft: 0, launchers: 0, airDefence: 0, ships: 0 };
-  for (const u of Object.values(d.units)) {
-    const there = u.move ? u.move.to === baseId : u.base === baseId;
-    const k = capKey(u.cls);
-    if (there && k) used[k] += roomFor(u);
-  }
-  return used;
+  return { ...(atBase(d, baseId)?.used ?? { aircraft: 0, launchers: 0, airDefence: 0, ships: 0 }) };
 }
 
 /** How many more units of a class fit at a base, counting units on their way there. */
@@ -263,12 +309,8 @@ export function roomLeft(d: Deployment, baseId: string, cls: UnitClass): number 
 
 /** Units at a base (not counting ones that left), and units on their way to it. */
 export function unitsAt(d: Deployment, baseId: string): { here: DUnit[]; inbound: DUnit[] } {
-  const here: DUnit[] = [], inbound: DUnit[] = [];
-  for (const u of Object.values(d.units)) {
-    if (u.move?.to === baseId) inbound.push(u);
-    else if (!u.move && u.base === baseId) here.push(u);
-  }
-  return { here, inbound };
+  const at = atBase(d, baseId);
+  return { here: [...(at?.here ?? [])], inbound: [...(at?.inbound ?? [])] };
 }
 
 /**
@@ -282,20 +324,35 @@ const isCarrier = carriesAircraft;
  * Bases with something at them or on the way to them. A group at sea whose last ship has left is
  * not in this set: it is no longer drawn, found or aimed at.
  */
-export function occupiedBases(d: Deployment): Set<string> {
+export function occupiedBases(d: Deployment): ReadonlySet<string> {
+  const known = occupied.get(d.units);
+  if (known) return known;
   const out = new Set<string>();
   for (const u of Object.values(d.units)) {
     if (u.count < 1) continue;
     out.add(u.move ? u.move.to : u.base);
   }
+  occupied.set(d.units, out);
   return out;
 }
+// Asked for many times in every tick, and the same until a unit changes.
+const occupied = new WeakMap<Deployment["units"], ReadonlySet<string>>();
+const ships = new WeakMap<Deployment["units"], ReadonlyMap<string, DUnit[]>>();
 
 /** Ships at a base, not counting ones that have left: the group's carrier (if any) first, then by id. */
 export function shipsAt(d: Deployment, baseId: string): DUnit[] {
-  return Object.values(d.units)
-    .filter((u) => u.base === baseId && !u.move && u.cls === "ship" && u.count >= 1)
-    .sort((a, b) => Number(isCarrier(b)) - Number(isCarrier(a)) || a.id.localeCompare(b.id));
+  let known = ships.get(d.units);
+  if (!known) {
+    const by = new Map<string, DUnit[]>();
+    for (const u of Object.values(d.units)) {
+      if (u.move || u.cls !== "ship" || u.count < 1) continue;
+      const list = by.get(u.base);
+      if (list) list.push(u); else by.set(u.base, [u]);
+    }
+    for (const list of by.values()) list.sort((a, b) => Number(isCarrier(b)) - Number(isCarrier(a)) || a.id.localeCompare(b.id));
+    ships.set(d.units, known = by);
+  }
+  return [...(known.get(baseId) ?? [])];
 }
 
 /** Where a base is, or for a group under way, where it is going (units fly to meet it there). */
@@ -321,7 +378,10 @@ export function stationProblem(u: Pick<DUnit, "name" | "equipment" | "cls">, b: 
         ? null : `${b.name} is not a place for launchers. Choose an air base, a missile base, an army base, a port or a base you built.`;
     case "air-defence":
       return b.atSea ? "Land air defence batteries cannot be based at sea." : null;
+    case "ground":
+      return b.kind === "front" || b.kind === "army" ? null : `${b.name} is not a place for ${e.kind === "ground" && e.role === "infantry" ? "infantry" : "tanks and artillery"}. Choose an army group at the front or an army base.`;
     case "ship":
+      if (b.atSea && isSubmarine(u)) return `${u.name} works alone: a submarine does not join a group of ships.`;
       if (b.atSea && isFlotilla(u)) return `${u.name} stays in port between attacks: small boats carry little fuel and cannot stay at sea.`;
       return b.atSea || b.kind === "naval" ? null : `${b.name} is not a port. Ships go to naval bases or groups at sea.`;
   }
@@ -358,10 +418,12 @@ export function planMove(d: Deployment, unitId: string, toBaseId: string, sideOf
   if (u.base === toBaseId) return { ok: false, reason: `${u.name} is already at ${to.name}.` };
   if (isCarrier(u)) return { ok: false, reason: `${u.name} carries the group's aircraft, so it leads its own group and cannot join another or go into port. Sail it on the map instead.` };
   if (from.move && from.atSea) return { ok: false, reason: `${from.name} is sailing. Wait until it arrives before moving units off it.` };
+  if (to.fallen) return { ok: false, reason: `${to.name} is in the enemy's hands.` };
   if (to.built && to.readyAtS > d.timeS) return { ok: false, reason: `${to.name} is still being built. It is ready in ${hours((to.readyAtS - d.timeS) / H)}.` };
 
   const station = stationProblem(u, to);
   if (station) return { ok: false, reason: station };
+  if (isSubGroup(d, to.id)) return { ok: false, reason: `${to.name} is a submarine. It works alone.` };
   if (u.cls === "aircraft" && to.atSea && to.capacity.aircraft === 0) {
     return { ok: false, reason: `${to.name} has no carrier or assault ship for aircraft to fly from.` };
   }
@@ -387,14 +449,19 @@ export function planMove(d: Deployment, unitId: string, toBaseId: string, sideOf
       why += `; it reaches about ${km(f.rangeM)} km on one tank, so tankers fly with it and refuel it ${f.stops} time${f.stops > 1 ? "s" : ""} in the air`;
     }
   } else if (u.cls === "ship") {
-    const kn = e.kind === "ship" ? e.maxSpeedKn.value : 20;
-    const kmh = kn * RULES.shipSpeedShare * 1.852;
+    const kn = tripKn(u);
+    const kmh = kn * 1.852;
     const sea = seaRoute(a, b);
     if (!sea) return { ok: false, reason: `${u.name} cannot reach ${to.name} by sea.` };
     route = sea.points;
     const prepH = isFlotilla(u) ? RULES.boatPrepH : RULES.shipPrepH;
     h = prepH + sea.lengthM / 1000 / kmh;
-    why = `about ${km(sea.lengthM)} km by sea${passagesText(sea.passages)} at ${Math.round(kn * RULES.shipSpeedShare)} knots, plus ${prepH} h to sail`;
+    why = `about ${km(sea.lengthM)} km by sea${passagesText(sea.passages)} at ${Math.round(kn)} knots, plus ${prepH} h to sail`;
+  } else if (u.cls === "ground") {
+    const gap = roadGap(d, u.country, a, b, [from, to].flatMap((x) => (x.occupied ? [x.hostMapId] : [])), sideOf);
+    if (gap) return { ok: false, reason: `${u.name} goes by road or rail, and ${gap} in the way to ${to.name}. Tanks and artillery are too heavy to fly in any number.` };
+    h = RULES.roadSetupH + (dist * RULES.roadFactor) / 1000 / RULES.roadKmh;
+    why = `about ${km(dist * RULES.roadFactor)} km by road and rail at ${RULES.roadKmh} km/h, plus ${RULES.roadSetupH} h to pack up and set up`;
   } else if (from.hostMapId === to.hostMapId || from.occupied || to.occupied) {
     h = RULES.roadSetupH + (dist * RULES.roadFactor) / 1000 / RULES.roadKmh;
     why = `about ${km(dist * RULES.roadFactor)} km by road at ${RULES.roadKmh} km/h, plus ${RULES.roadSetupH} h to pack up and set up`;
@@ -413,6 +480,22 @@ export function planMove(d: Deployment, unitId: string, toBaseId: string, sideOf
     why: `Takes ${hours(h)}: ${why}.`,
   };
 }
+
+/** What stops an army on the straight way between two places: the sea, or land that is not on its side (`held`: countries it holds a part of). Null when it can drive. */
+function roadGap(d: Deployment, country: string, a: LatLon, b: LatLon, held: readonly string[], sideOf: SideOf): string | null {
+  const mine = sideOf(d.countries[country]?.mapId ?? "");
+  const steps = Math.max(2, Math.ceil(distanceM(a, b) / 1000 / ROAD_STEP_KM));
+  const step = distanceM(a, b) / 1000 / steps;
+  let sea = 0, foreign = 0, name = "";
+  for (let k = 1; k < steps; k++) {
+    const p = intermediate(a, b, k / steps);
+    const c = countryAt(p.lat, p.lon);
+    if (!c) sea += step;
+    else if (sideOf(c.id) !== mine && !held.includes(c.id)) { foreign += step; name = c.name; }
+  }
+  return sea > RULES.roadGapKm ? "the sea is" : foreign > RULES.roadGapKm ? `${name} is` : null;
+}
+const ROAD_STEP_KM = 15;
 
 const ROOM_LABEL = { aircraft: "aircraft", launchers: "launchers", airDefence: "air defence batteries", ships: "ships" } as const;
 
@@ -498,13 +581,13 @@ export function orderGroupMove(d: Deployment, baseId: string, to: LatLon, sideOf
   const ships = Object.values(d.units).filter((u) => u.base === baseId && !u.move && u.cls === "ship");
   if (ships.length === 0) return { ok: false, reason: `${b.name} has no ships left.` };
   let kn = Infinity;
-  for (const s of ships) { const e = EQUIPMENT_BY_ID.get(s.equipment); if (e?.kind === "ship") kn = Math.min(kn, e.maxSpeedKn.value); }
+  for (const s of ships) kn = Math.min(kn, tripKn(s));
   const from = { lat: b.lat, lon: b.lon };
   const sea = seaRoute(from, to);
   if (!sea) return { ok: false, reason: `${b.name} cannot reach that point by sea. Choose a point it can sail to.` };
-  const kmh = kn * RULES.shipSpeedShare * 1.852;
+  const kmh = kn * 1.852;
   const h = RULES.shipPrepH + sea.lengthM / 1000 / kmh;
-  const why = `Takes ${hours(h)}: about ${km(sea.lengthM)} km by sea${passagesText(sea.passages)} at ${Math.round(kn * RULES.shipSpeedShare)} knots${ships.length > 1 ? " (the slowest ship sets the pace)" : ""}, plus ${RULES.shipPrepH} h to sail.`;
+  const why = `Takes ${hours(h)}: about ${km(sea.lengthM)} km by sea${passagesText(sea.passages)} at ${Math.round(kn)} knots${ships.length > 1 ? " (the slowest ship sets the pace)" : ""}, plus ${RULES.shipPrepH} h to sail.`;
   const move: GroupMove = { from, to: { lat: to.lat, lon: to.lon }, departS: d.timeS, arriveS: d.timeS + Math.round(h * H), why, route: sea.points };
   return { ok: true, why, value: { ...d, bases: { ...d.bases, [baseId]: { ...b, move } } } };
 }

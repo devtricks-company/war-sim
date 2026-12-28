@@ -1,3 +1,4 @@
+import { LTU_ARMY } from "../armies/baltic";
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
 import { NE, OA, TODAY, W } from "./sources";
@@ -25,12 +26,14 @@ export const LTU: CountryForces = {
     { id: "siauliai", name: "Šiauliai air base", lat: 55.894, lon: 23.395, kind: "air", source: OA("EYSA") },
     { id: "kaunas", name: "Air Defence Battalion (Kaunas)", lat: 54.96, lon: 24.08, kind: "air-defence", source: OA("EYKA") },
     { id: "pabrade", name: "Pabradė army base", lat: 54.98, lon: 25.77, kind: "army", source: NE, note: "Approximate: position of the town." },
+    ...LTU_ARMY.bases,
   ],
   units: [
     { id: "typhoon-ita", name: "Italian Eurofighters (air policing)", equipment: "typhoon", base: "siauliai", count: n(4, ITALY, { date: READ, note: "flown by Italy for NATO since Aug 2026" }) },
     { id: "f16-bel", name: "Belgian F-16s (air policing)", equipment: "f-16", base: "siauliai", count: n(6, BELGIUM, { estimate: true, date: READ, note: "flown by Belgium for NATO since Oct 2026" }) },
     { id: "nasams", name: "NASAMS batteries", equipment: "nasams", base: "kaunas", count: est(2, 4, NASAMS, "two since 2020, more arriving since April 2026") },
     { id: "himars", name: "HIMARS battery", equipment: "atacms", base: "pabrade", count: est(2, 8, HIMARS, "first ones handed over in May 2026, of eight ordered") },
+    ...LTU_ARMY.units,
   ],
   stocks: [
     { equipment: "atacms", count: est(6, 18, HIMARS, "18 were in the order of 2022; how many have come is not published") },

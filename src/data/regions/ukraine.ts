@@ -1,6 +1,7 @@
 import type { Campaign } from "../campaigns";
 import { RUS_UKRAINE } from "../countries/rus-ukraine";
 import { UKR } from "../countries/ukr";
+import type { FrontSector } from "../fronts";
 import type { HeldLand } from "../held";
 import { n } from "../sourced";
 import type { CloudBand } from "../weather";
@@ -9,8 +10,8 @@ import { checked, type Region } from "./region";
 /**
  * Russia and Ukraine (roadmap step 12): the long-range part of a war that is really going on. Drones, missiles
  * and aircraft against launchers, air bases and air defence, from the end of December 2026 on.
- * The game has no nuclear weapons, no ground war (the front line stands still) and no attacks on cities, power
- * plants or oil: only military targets, for both sides.
+ * The armies at the front came with step 14. The game has no nuclear weapons and no attacks on cities, power plants
+ * or oil: only military targets, for both sides.
  */
 const WEATHER = "https://weatherspark.com/y/96633/Average-Weather-in-Kiev-Ukraine-Year-Round";
 const EST = { estimate: true, date: "2026-12-26" } as const;
@@ -45,11 +46,30 @@ const HELD: HeldLand = {
     { title: "Institute for the Study of War, 17 Dec 2026", url: "https://www.criticalthreats.org/analysis/russian-offensive-campaign-assessment-december-17-2026" },
     { title: "UN General Assembly resolution 68/262 on Crimea", url: "https://en.wikipedia.org/wiki/United_Nations_General_Assembly_Resolution_68/262" },
   ],
-  note: "Approximate, about 20 December 2026. Russia holds the shaded part of Ukraine: Crimea since 2014, the rest since 2022 or, in the Donbas, partly through forces it backed since 2014. The front line does not move in the game.",
+  note: "Approximate, about 20 December 2026. Russia holds the shaded part of Ukraine: Crimea since 2014, the rest since 2022 or, in the Donbas, partly through forces it backed since 2014. In the game the line moves when an army group attacks with enough strength.",
 };
 
+/**
+ * The parts of the front where the armies can move (step 14, land part). Russia pushes west and north-west, Ukraine the
+ * other way. In reality the whole line moves by a few hundred metres on a good day: Russia took between 83 and 113 km²
+ * in all of 2026 by the counts of independent observers, 8,350 by its own. The game lets a much stronger side move
+ * faster than anybody has since 2023, so that three days can matter. The Dnipro and the northern border stand still.
+ */
+const PACE = "Trenches, mines and drones on both sides stop nearly every attack. In 2026 the line hardly moved.";
+const FRONTS: readonly FrontSector[] = [
+  { id: "ua-kupiansk", name: "Kupiansk", groups: ["UKR:front-kupiansk", "RUS:front-kupiansk"], push: 270, line: HELD.front.slice(0, 5), defence: 2, pace: 5, why: `${PACE} Here the Oskil river lies behind Ukraine's lines.` },
+  { id: "ua-lyman", name: "Lyman and Sloviansk", groups: ["UKR:front-lyman", "RUS:front-lyman"], push: 265, line: HELD.front.slice(4, 9), defence: 2, pace: 5, why: `${PACE} Here are woods and the Donets river.` },
+  { id: "ua-kostiantynivka", name: "Kostiantynivka", groups: ["UKR:front-kostiantynivka", "RUS:front-kostiantynivka"], push: 305, line: HELD.front.slice(8, 12), defence: 1.8, pace: 5, why: `${PACE} Here the fighting goes from house to house, in towns.` },
+  { id: "ua-pokrovsk", name: "Dobropillia and Pokrovsk", groups: ["UKR:front-pokrovsk", "RUS:front-pokrovsk"], push: 320, line: HELD.front.slice(11, 16), defence: 1.7, pace: 6, why: `${PACE} Here is open land behind the mining towns.` },
+  { id: "ua-zaporizhzhia", name: "Huliaipole and Orikhiv", groups: ["UKR:front-huliaipole", "RUS:front-huliaipole"], push: 325, line: HELD.front.slice(15), defence: 1.6, pace: 8, why: `${PACE} Here is open steppe, and Ukraine has been attacking since February 2026.` },
+];
+
 const REAL = "This war began when Russia invaded Ukraine on 24 February 2022. It is really going on, and people die in it every day. The game shows only its long-range part, with simplified rules and many estimates. It is not a prediction.";
-const RULES = "The front line does not move, and there are no nuclear weapons. In reality Russia also strikes homes and power plants, and Ukraine strikes oil refineries: in the game only military targets count, for both sides.";
+const LAND = {
+  A: "The armies face each other in five sectors, listed under The front on land on the left. Russia has more troops at every one of them, but trenches, mines and drones favour the defender: hold, and hit the army groups that attack you. If Russia pushes the front back too far, you lose the war.",
+  B: "The armies face each other in five sectors, listed under The front on land on the left. You have more troops at every one of them, but trenches, mines and drones favour the defender. Hit Ukraine's groups with bombs and drones first, bring up your reserves, and attack where you are clearly stronger.",
+} as const;
+const RULES = "In reality the front hardly moves; in the game a much stronger attack can push it a few kilometres a day. There are no nuclear weapons. In reality Russia also strikes homes and power plants, and Ukraine strikes oil refineries: in the game only military targets count, for both sides.";
 
 export const UKRAINE_CAMPAIGN: Campaign = {
   id: "ukraine-3",
@@ -73,6 +93,7 @@ export const UKRAINE_CAMPAIGN: Campaign = {
       "Late December 2026, the fifth winter of the war. A short holiday truce has just ended, and the strikes have begun again. You command Ukraine's long-range war: hundreds of FP-1 and Liutyi drones, Neptune and Flamingo cruise missiles, about 100 fighters and strike aircraft, and an air defence with very few Patriot interceptors left.",
       "Russia fires jet drones by the hundred, cruise missiles from bombers far away, and Iskander ballistic missiles that arrive within minutes. Its launchers stand in the woods behind the border, and its aircraft on fields within reach of your drones. Its air defence is strong, but thin in many places, most of all in Crimea.",
       "You have three days. Find the launchers and destroy them, and hit the air bases. Send cheap drones first, so that the few missiles you have get through. Keep the Patriots for ballistic missiles. Your jets fly low, so air defence sees them only from about 40 km off: send them round the batteries you have found, not over them.",
+      LAND.A,
       REAL,
       RULES,
     ],
@@ -80,15 +101,17 @@ export const UKRAINE_CAMPAIGN: Campaign = {
       "Late December 2026, the fifth winter of the war. A short holiday truce has just ended, and the strikes have begun again. You command Russia's long-range forces against Ukraine: jet drones and Geran-2, Iskander missiles, bombers with cruise missiles, and about 200 fighters and strike aircraft near the front.",
       "Ukraine is short of interceptors for ballistic missiles, but it stops most drones, and it hits back: its drones and Neptune missiles reach your launch areas and nearly all your air bases. Your air defence has lost much this year and cannot be everywhere.",
       "You have three days. Hold out until the time runs out, or hit so many of Ukraine's bases, or destroy so many of its aircraft, that its campaign fails. Move your launchers after they fire, and spread your aircraft: what stands in the open is found.",
+      LAND.B,
       REAL,
       RULES,
     ],
   },
   goals: [
-    { kind: "launchers", count: 16 },
+    { kind: "launchers", count: 14 },
     { kind: "bases", baseKinds: ["air"], count: 5, share: 0.5 },
     { kind: "defend", count: 8, countVsPerson: 14, share: 0.5 },
     { kind: "aircraft", max: 40 },
+    { kind: "line", km: 5 },
   ],
 };
 
@@ -106,6 +129,7 @@ export const UKRAINE_WEEK: Campaign = {
       UKRAINE_CAMPAIGN.briefing.A[0]!,
       UKRAINE_CAMPAIGN.briefing.A[1]!,
       "You have seven days, and the first strikes will not decide it. Bases you hit are repaired within a day or two and work again. New drones come every day, but only a handful of missiles and hardly any Patriot interceptors: decide what they are for.",
+      LAND.A,
       REAL,
       RULES,
     ],
@@ -113,15 +137,17 @@ export const UKRAINE_WEEK: Campaign = {
       UKRAINE_CAMPAIGN.briefing.B[0]!,
       UKRAINE_CAMPAIGN.briefing.B[1]!,
       "You have seven days. New drones come every day, but you fire missiles faster than they are made. Runways and roads to your launchers can be repaired, but only a few at a time, so choose which base to repair first.",
+      LAND.B,
       REAL,
       RULES,
     ],
   },
   goals: [
-    { kind: "launchers", count: 20 },
+    { kind: "launchers", count: 16 },
     { kind: "bases", baseKinds: ["air"], count: 8, share: 0.5 },
     { kind: "defend", count: 14, countVsPerson: 20, share: 0.5 },
     { kind: "aircraft", max: 65 },
+    { kind: "line", km: 10 },
   ],
 };
 
@@ -136,5 +162,6 @@ export const UKRAINE: Region = {
   dated: "20 Dec 2026, in the fifth year of the war",
   sinceHeading: "What has happened so far",
   held: [HELD],
+  fronts: FRONTS,
   campaigns: [UKRAINE_CAMPAIGN, UKRAINE_WEEK],
 };

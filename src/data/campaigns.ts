@@ -24,7 +24,11 @@ export type GoalDef =
   /** Destroy at least this many enemy aircraft or warships, or have this many of its air defence batteries out of action at once. */
   | { kind: "destroy"; what: "aircraft" | "air-defence" | "ship"; count: number }
   /** Limit: none of these bases of yours hit this hard. */
-  | { kind: "protect"; bases: string[]; share: number };
+  | { kind: "protect"; bases: string[]; share: number }
+  /** Push the front at least this many km forward in this many sectors (step 14, land.ts). */
+  | { kind: "push"; km: number; count: number }
+  /** Limit: in no sector of the front pushed back more than this many km. Breaking it loses the war. */
+  | { kind: "line"; km: number };
 
 export interface Campaign {
   id: string;
@@ -56,7 +60,7 @@ export interface Campaign {
 export const GULF_CAMPAIGN: Campaign = {
   id: "gulf-1",
   region: "gulf",
-  name: "Gulf war game",
+  name: "Persian Gulf war game",
   length: "3 days",
   about: "Strike hard and fast.",
   setup: GULF_EXAMPLE,
@@ -94,7 +98,7 @@ export const GULF_CAMPAIGN: Campaign = {
 export const GULF_WEEK: Campaign = {
   ...GULF_CAMPAIGN,
   id: "gulf-7",
-  name: "Gulf war game, seven days",
+  name: "Persian Gulf war game, seven days",
   length: "7 days",
   about: "Bases are repaired, stocks run down and countries can leave: plan ahead.",
   lengthH: 168,

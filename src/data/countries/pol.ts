@@ -1,3 +1,4 @@
+import { POL_ARMY } from "../armies/baltic";
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
 import { NE, OA, TODAY, W } from "./sources";
@@ -35,6 +36,7 @@ export const POL: CountryForces = {
     { id: "artillery-east", name: "Rocket artillery, eastern Poland", lat: 52.15, lon: 22.27, kind: "missile", source: NE, note: "Game position near Siedlce." },
     { id: "gdynia", name: "Gdynia naval base", lat: 54.53, lon: 18.55, kind: "naval", source: NAVY },
     { id: "warsaw-air", name: "Air Operations Centre (Warsaw)", lat: 52.18, lon: 21.06, kind: "command", source: NE, note: "Approximate." },
+    ...POL_ARMY.bases,
   ],
   units: [
     { id: "f16-krzesiny", name: "31st Tactical Air Base, F-16C/D", equipment: "f-16", base: "krzesiny", count: est(20, 28, PAF, "47 F-16C/D in all at two bases; some are being modernised") },
@@ -53,6 +55,7 @@ export const POL: CountryForces = {
     { id: "nsm", name: "Coastal missile unit, NSM", equipment: "nsm", base: "siemirowice", count: est(6, 12, NAVY, "12 launchers in two squadrons") },
     { id: "orkan", name: "Orkan missile boats", names: ["Orkan", "Piorun", "Grom"], equipment: "orkan", base: "gdynia", count: n(3, NAVY, { date: READ }) },
     { id: "iceye", name: "ICEYE radar satellites", equipment: "iceye", base: "warsaw-air", count: est(1, 3, W("ICEYE"), "Three ordered in May 2025; the first was launched in Nov 2025") },
+    ...POL_ARMY.units,
   ],
   stocks: [
     { equipment: "ctm-290", count: est(80, 250, CTM, "Game estimate: the first ones came in Oct 2026; the number is not published") },
@@ -87,7 +90,8 @@ export const POL: CountryForces = {
     posture: "attack", scouts: 2, hides: true, decoys: 1, saveBelow: 0.7,
     waves: { answerH: 2, gapH: 12, share: 0.25, targets: 1, dronesFirstMin: 0, reserve: 0.3 },
     air: { gapH: 8, baseGapH: 24, groups: 2, maxRisk: 0.25, supportRisk: 0.3 },
-    wants: { missile: 3, "air-defence": 2, air: 1.5, naval: 1, command: 0.5 },
+    ground: { from: 1.3, most: 1, answerH: 0 },
+    wants: { front: 1, missile: 3, "air-defence": 2, air: 1.5, naval: 1, command: 0.5 },
     against: { RUS: 1.2 }, guards: ["command", "air", "naval"],
   },
   politics: { stays: true, support: 100, why: "Next to Kaliningrad and Belarus, and spends more of its income on defence than any other NATO country." },

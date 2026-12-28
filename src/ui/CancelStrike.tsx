@@ -1,6 +1,7 @@
-import { missionAt, opTargetOf, planCancel, strikesOnTheWay, type CancelOrder, type Mission, type World } from "../sim";
+import { isTorpedo, missionAt, opTargetOf, planCancel, strikesOnTheWay, type CancelOrder, type Mission, type World } from "../sim";
 import { formatClock, formatDuration } from "./deployView";
-import { intelSideOf, useUi } from "./store";
+import { usePanel } from "./panel";
+import { intelSideOf } from "./store";
 
 /**
  * Cancelling a strike on a target, or one mission. The button first shows what would happen (flights turn for home,
@@ -8,7 +9,7 @@ import { intelSideOf, useUi } from "./store";
  * "Yes, cancel it" gives the order.
  */
 export function CancelButton({ order, mini }: { order: CancelOrder; mini?: boolean }) {
-  const { world, cancelAsk, askCancel } = useUi();
+  const { world, cancelAsk, askCancel } = usePanel();
   if (cancelAsk?.where === "card" && sameOrder(cancelAsk.order, order)) return <CancelConfirm />;
   const plan = planCancel(world, order);
   if (!plan.ok) return null;
@@ -24,7 +25,7 @@ const sameOrder = (a: CancelOrder, b: CancelOrder) =>
 
 /** The question before a strike or a mission is cancelled, with what would happen. */
 export function CancelConfirm() {
-  const { world, cancelAsk, confirmCancel, keepMission } = useUi();
+  const { world, cancelAsk, confirmCancel, keepMission } = usePanel();
   if (!cancelAsk) return null;
   const plan = planCancel(world, cancelAsk.order);
   const single = "mission" in cancelAsk.order;
@@ -64,7 +65,7 @@ export function MissionCancel({ m, yours }: { m: Mission; yours: boolean }) {
 
 /** On an enemy base's or a found target's card: your strikes on their way to it, each with a Cancel button. */
 export function StrikesOnTheWay({ target }: { target: string }) {
-  const s = useUi();
+  const s = usePanel();
   if (s.war && (s.war.phase === "ended" || s.war.phase === "replay")) return null;
   const list = strikesOnTheWay(s.world, intelSideOf(s), target);
   const ask = s.cancelAsk?.where === "card" && !("mission" in s.cancelAsk.order) && s.cancelAsk.order.target === target ? s.cancelAsk.order : null;
@@ -116,7 +117,7 @@ export function cancelByMission(world: World, missions: readonly Mission[]): Map
       if (p.ok) for (const x of p.value.missions) out.set(x.id, { order, what: p.value.what });
       else if (single && m.kind === "flight" && missionAt(m, world.timeS).status !== "returning") out.set(m.id, { note: "Too late", why: p.reason });
     }
-    if (!out.has(m.id) && m.kind === "missile") out.set(m.id, { note: "Already fired", why: "A missile in the air cannot be called back." });
+    if (!out.has(m.id) && m.kind === "missile") out.set(m.id, { note: "Already fired", why: isTorpedo(m) ? "A torpedo in the water cannot be called back." : "A missile in the air cannot be called back." });
   }
   return out;
 }

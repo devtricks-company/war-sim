@@ -32,13 +32,13 @@ export const PICKED: readonly { id: string; about: string; scenario: Scenario }[
   },
   {
     id: "gulf-states-alone",
-    about: "You defend. Iran attacks the Arab Gulf states, and the United States stays out of it.",
+    about: "You defend. Iran attacks the Arab states of the Persian Gulf, and the United States stays out of it.",
     scenario: {
-      ...BASE, name: "The Gulf states hold out", region: "gulf", attacker: "B", player: "A", days: 3, stance: { A: "usual", B: "attack" },
-      A: { name: "Gulf states", countries: ["682", "784", "414", "048", "634", "512"] }, B: { name: "Iran and partners", countries: ["364", "887", "368"] },
+      ...BASE, name: "The Persian Gulf states hold out", region: "gulf", attacker: "B", player: "A", days: 3, stance: { A: "usual", B: "attack" },
+      A: { name: "Persian Gulf states", countries: ["682", "784", "414", "048", "634", "512"] }, B: { name: "Iran and partners", countries: ["364", "887", "368"] },
       story: {
-        A: "The American forces have gone home. Iran wants to show that it now rules the Gulf. Keep your air bases open for three days, and hit its launchers when you find them.",
-        B: "The Americans are gone. Close the air bases of the Gulf states before anybody comes to help them.",
+        A: "The American forces have gone home. Iran wants to show that it now rules the Persian Gulf. Keep your air bases open for three days, and hit its launchers when you find them.",
+        B: "The Americans are gone. Close the air bases of the Persian Gulf states before anybody comes to help them.",
       },
       goals: [{ kind: "bases", baseKinds: ["air"], count: 10, share: 0.5 }, { kind: "defend", count: 5, share: 0.5 }],
     },
@@ -66,7 +66,7 @@ export const PICKED: readonly { id: string; about: string; scenario: Scenario }[
         A: "Poland and Lithuania now fight beside Ukraine. Their fighters and rocket launchers are fresh. Use them, while Kaliningrad and Belarus are close to your own bases.",
         B: "Two more countries have entered the war against you, but Belarus is with you now. Their air bases are in easy reach from Kaliningrad and Belarus.",
       },
-      goals: [{ kind: "launchers", count: 17 }, { kind: "bases", baseKinds: ["air"], count: 4, share: 0.5 }, { kind: "defend", count: 9, share: 0.5 }, { kind: "aircraft", max: 45 }],
+      goals: [{ kind: "launchers", count: 17 }, { kind: "bases", baseKinds: ["air"], count: 4, share: 0.5 }, { kind: "defend", count: 9, share: 0.5 }, { kind: "aircraft", max: 50 }],
     },
   },
 ];

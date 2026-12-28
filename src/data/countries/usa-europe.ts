@@ -1,3 +1,4 @@
+import { USA_GUESTS } from "../armies/baltic";
 import { n, r } from "../sourced";
 import type { CheckedForces } from "./schema";
 import { CountrySchema } from "./schema";
@@ -46,6 +47,7 @@ export const USA_EUROPE: CheckedForces = CountrySchema.parse({
     { id: "himars-poland", name: "HIMARS batteries, 41st Field Artillery Brigade", equipment: "atacms", base: "bemowo", count: est(6, 10, HIMARS, "The brigade is at Grafenwöhr and sends launchers to Poland and the Baltic states in turns") },
     { id: "mlrs-graf", name: "M270 launchers, 41st Field Artillery Brigade", equipment: "atacms", base: "grafenwohr", count: est(16, 32, FIRES, "two battalions; out of reach from here, they must move first") },
     { id: "aegis-ashore", name: "SPY-1 radar, Redzikowo", equipment: "aegis-ashore", base: "redzikowo", count: n(1, REDZIKOWO, { date: READ }) },
+    ...USA_GUESTS,
   ],
   stocks: USA.stocks.filter((s) => s.equipment !== "thaad").map((s) =>
     s.equipment === "patriot-pac3" ? { ...s, count: est(100, 250, AIR_DEFENDERS, "Game estimate: what is left for Europe of 600 to 1,100 in the whole army") }
@@ -74,7 +76,8 @@ export const USA_EUROPE: CheckedForces = CountrySchema.parse({
   playbook: {
     ...USA.playbook,
     air: { gapH: 5, baseGapH: 14, groups: 2, maxRisk: 0.3, joint: true, supportRisk: 0.35 },
-    wants: { missile: 3, "air-defence": 2, air: 1.5, naval: 1, command: 1, army: 0.5, ships: 1.5 },
+    ground: { from: 2, most: 0 },
+    wants: { front: 0.5, missile: 3, "air-defence": 2, air: 1.5, naval: 1, command: 1, army: 0.5, ships: 1.5 },
     against: { RUS: 1.2 }, guards: ["command", "air", "naval"],
   },
   politics: { stays: true, support: 100, why: "Leads NATO's air war." },

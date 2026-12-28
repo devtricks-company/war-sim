@@ -1,5 +1,6 @@
 import type { Campaign } from "../campaigns";
 import { CountrySchema, type CheckedForces, type CountryForces } from "../countries/schema";
+import type { FrontSector } from "../fronts";
 import type { HeldLand } from "../held";
 import type { CloudBand } from "../weather";
 
@@ -11,7 +12,7 @@ import type { CloudBand } from "../weather";
 export interface Region {
   /** Stored in every world and share link: never change it. */
   id: string;
-  /** For the choice on the start screen: "The Gulf". */
+  /** For the choice on the start screen: "The Persian Gulf". */
   name: string;
   /** One sentence: who fights whom, and what is different here. */
   about: string;
@@ -29,6 +30,8 @@ export interface Region {
   sinceHeading: string;
   /** Land one country holds inside another, drawn on the map with the front line. Only its holder may build a base there. */
   held?: readonly HeldLand[];
+  /** Where armies face each other on land (step 14). Left out: no ground war here. */
+  fronts?: readonly FrontSector[];
   /** Made of these regions (the whole world, for free play): the sky over a place is that of the nearest one, see `skyOver`. */
   parts?: readonly Region[];
   /** The wars that can be played here, the shortest first. */

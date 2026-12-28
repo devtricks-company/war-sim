@@ -3,7 +3,8 @@ import { isControlled } from "../data";
 import { equipmentIcon } from "../render";
 import { arrivalsFor, type Arrival, type DUnit } from "../sim";
 import { formatClock, formatDuration } from "./deployView";
-import { sidesOf, useUi } from "./store";
+import { usePanel, usePick } from "./panel";
+import { sidesOf } from "./store";
 import { opensSpec, useSpecSelected } from "./opensSpec";
 
 const FILTERS: [string, (u: DUnit) => boolean][] = [
@@ -12,6 +13,7 @@ const FILTERS: [string, (u: DUnit) => boolean][] = [
   ["Air defence", (u) => u.cls === "air-defence"],
   ["Launchers", (u) => u.cls === "launcher"],
   ["Ships", (u) => u.cls === "ship"],
+  ["Army", (u) => u.cls === "ground"],
 ];
 
 /**
@@ -19,7 +21,7 @@ const FILTERS: [string, (u: DUnit) => boolean][] = [
  * with how many and how long. Pick a number and press Bring.
  */
 export function BringForces({ baseId }: { baseId: string }) {
-  const { world, setup, deployment: d } = useUi();
+  const { world, setup, deployment: d } = usePanel();
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState(0);
   const list = useMemo(
@@ -48,8 +50,8 @@ export function BringForces({ baseId }: { baseId: string }) {
 }
 
 function BringRow({ a, baseId, fromName, now }: { a: Arrival; baseId: string; fromName: string; now: number }) {
-  const moveUnitTo = useUi((s) => s.moveUnitTo);
-  const openSpec = useUi((s) => s.openSpec);
+  const moveUnitTo = usePick((s) => s.moveUnitTo);
+  const openSpec = usePick((s) => s.openSpec);
   const specSelected = useSpecSelected(a.unit.equipment, a.unit.id);
   const [n, setN] = useState(a.count);
   const count = Math.max(1, Math.min(a.count, Math.round(n) || 1));

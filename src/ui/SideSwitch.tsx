@@ -1,9 +1,10 @@
 import { visibleSides } from "./deployView";
-import { intelSideOf, useUi } from "./store";
+import { usePanel } from "./panel";
+import { intelSideOf } from "./store";
 
 /** If you command countries on both sides: whose reports to show. */
 export function SideSwitch() {
-  const s = useUi();
+  const s = usePanel();
   if (visibleSides(s.setup).size < 2) return null;
   const side = intelSideOf(s);
   return (

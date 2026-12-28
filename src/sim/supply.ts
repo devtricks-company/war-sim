@@ -44,6 +44,8 @@ export function shipCells(u: DUnit): number {
   if (e.antiShip) return Math.round(e.antiShip.perShip.value * u.count);
   // Carriers and landing ships attack with their aircraft: their own launchers hold only short-range missiles against aircraft and missiles.
   if (e.role === "carrier" || e.role === "amphibious") return 0;
+  // A submarine has launchers for such missiles or it has none; its torpedoes are counted apart (submarines.ts).
+  if (e.submarine) return Math.round(e.missileCells.value * u.count);
   return Math.max(1, Math.round(e.missileCells.value * (e.airDefence.length ? SUPPLY_RULES.strikeCells : 1)));
 }
 

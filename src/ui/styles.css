@@ -62,6 +62,8 @@ button[aria-pressed="true"] { color: var(--accent); }
 
 :root { --a: #2f7de1; --b: #e0533d; }
 .globe-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+/* What moves every frame: a layer of its own, above the bases. */
+.globe-labels.flying { z-index: 3; will-change: transform; contain: strict; }
 .country-label {
   position: absolute; left: 0; top: 0; font-size: 11px; color: #9fb6c4; white-space: nowrap;
   text-shadow: 0 0 3px #000, 0 0 2px #000; letter-spacing: 0.02em;
@@ -209,9 +211,6 @@ button.primary:hover { filter: brightness(1.1); }
 .base-marker.side-a.yours .icon { background: var(--a); }
 .base-marker.side-b .icon { background: #86312a; }
 .base-marker.side-b.yours .icon { background: var(--b); }
-.base-marker.neutral .icon { background: #4a5963; border-color: #c3d0d8; }
-.base-marker.neutral .badge { color: #c3d0d8; font-weight: 400; }
-.base-marker.neutral.has-svg .icon { width: 22px; height: 22px; opacity: 0.85; }
 .base-marker.sea .icon { border-radius: 50%; width: 22px; height: 22px; font-size: 13px; }
 .base-marker.building .icon { border-style: dashed; opacity: 0.75; }
 .base-marker.selected .icon { outline: 2px solid #ffe08a; outline-offset: 2px; }
@@ -598,6 +597,8 @@ button.unit-icon.selected, button.unit-icon.selected:hover { color: #ffe08a; bor
 /* Simpler layout (20 Dec 2026): main actions in the top bar, time on the right, map tools on the map. */
 .topbar { gap: 10px; }
 .topbar .title { margin-right: 6px; }
+.topbar button, .topbar .title, .topbar .badge { white-space: nowrap; }
+.topbar .icon, .topbar .sound { flex: none; }
 .main-actions { display: flex; align-items: center; gap: 6px; }
 .main-actions button { height: 34px; padding: 0 12px; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
 .main-actions button[aria-pressed="true"] { background: #1b3a50; color: #fff; border-color: var(--accent); }
@@ -920,3 +921,78 @@ div.mood { font-size: 12px; line-height: 1.4; margin: 4px 0; }
 .base-marker.goal-base .icon { box-shadow: 0 0 0 1px #0009, 0 0 0 4px #ffd27acc, 0 0 12px 4px #ffd27a88; }
 .scenario-acts { display: flex; flex-direction: column; gap: 6px; flex: none; }
 .war-card input { background: #0a1620; color: var(--text); border: 1px solid var(--line); border-radius: 4px; font: inherit; font-size: 13px; }
+
+/* The front on land (step 14): the list on the left, the army group's card and its name on the map */
+.overlay-label.front { color: #fff2b0; border: 1px solid #fff2b055; font-family: inherit; font-size: 11px; padding: 1px 5px; }
+.front-card { font-size: 12px; }
+.front-card ul { list-style: none; margin: 0; padding: 0; }
+.front-card li { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid #ffffff14; }
+.front-card li:first-child { border-top: 0; padding-top: 0; }
+.front-row { flex: 1; min-width: 0; height: auto; border: 0; background: none; padding: 0; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.front-row:hover b { text-decoration: underline; }
+.front-row .sub { display: block; color: var(--muted); font-size: 11px; line-height: 1.35; }
+.front-row .good { color: #6fdc8c; }
+.front-row .bad { color: #ff9e8a; }
+.front-table th { font-weight: 400; color: var(--muted); text-align: right; padding-right: 6px; }
+.front-table + .hint { margin-bottom: 8px; }
+.why-list { margin: 6px 0; padding-left: 16px; font-size: 12px; color: var(--muted); line-height: 1.4; }
+.why-list li { margin-bottom: 4px; }
+.warn-text { color: #ffc857; }
+.base-marker.fallen .icon { opacity: 0.55; border-style: dashed; filter: grayscale(0.7); }
+
+/* The close 3D view of a base (step 16): over the map and its drawers, under the top bar and Results. */
+.view3d { position: fixed; top: 52px; left: 0; right: 0; bottom: 0; z-index: 44; background: #0b1016; color: #fff; overflow: hidden; }
+.view3d:focus { outline: none; }
+.view3d-canvas { position: absolute; inset: 0; }
+.view3d-canvas canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+.view3d-canvas canvas:active { cursor: grabbing; }
+.view3d-head { position: absolute; top: 14px; left: 16px; right: 220px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
+.view3d-name, .view3d-what { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; background: rgba(9, 22, 33, 0.72); border-radius: 6px; font-size: 12px; line-height: 1.4; color: #c9d8e2; max-width: 460px; }
+.view3d-name b, .view3d-what b { font-size: 15px; font-weight: 600; color: #fff; }
+.view3d-what b.enemy { color: #ffb3a6; }
+.view3d-what b.own { color: #a9dcff; }
+.view3d-close { position: absolute; top: 14px; right: 16px; height: 34px; padding: 0 14px; background: rgba(9, 22, 33, 0.85); }
+.view3d-wait { position: absolute; inset: 0; display: grid; place-items: center; padding: 30px; text-align: center; font-size: 15px; pointer-events: none; }
+.view3d-foot { position: absolute; left: 16px; right: 16px; bottom: 26px; display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
+.view3d-line { max-width: 720px; padding: 6px 14px; background: rgba(4, 10, 16, 0.66); border-radius: 6px; font-size: 17px; line-height: 1.4; text-align: center; }
+.view3d-line span { margin-right: 10px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: #8fd0a4; }
+.view3d-result { max-width: 720px; padding: 8px 14px; background: rgba(9, 22, 33, 0.88); border: 1px solid #ffd27a55; border-radius: 6px; font-size: 14px; line-height: 1.45; }
+.view3d-bar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; padding: 8px 10px; background: rgba(9, 22, 33, 0.85); border: 1px solid var(--line); border-radius: 8px; pointer-events: auto; }
+.view3d-bar button { height: 30px; }
+.view3d-bar .play { min-width: 86px; }
+.view3d-bar .seg button { flex: none; padding: 0 10px; overflow: visible; }
+.view3d-bar input[type="range"] { width: min(260px, 40vw); }
+.view3d-bar .divider { width: 1px; height: 22px; background: var(--line); }
+.view3d-t { min-width: 58px; font-size: 12px; font-variant-numeric: tabular-nums; color: #c9d8e2; }
+.view3d-hint { font-size: 13px; color: #dbe6ee; }
+.view3d-credit { position: absolute; right: 10px; bottom: 5px; font-size: 10px; color: #ffffffa0; pointer-events: none; }
+.near3d { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); z-index: 4; height: 34px; padding: 0 16px; background: rgba(9, 22, 33, 0.92); border-color: var(--accent); color: #fff; font-weight: 600; }
+.row-buttons { display: flex; gap: 6px; flex: none; }
+.sound-list { min-width: 230px; padding: 8px; gap: 8px; }
+.sound-list button { height: 32px; border: 1px solid var(--line); text-align: center; }
+.sound-list label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text); }
+.sound-list label.off { opacity: 0.5; }
+.sound-list input { width: 100%; }
+@media (max-width: 760px) { .view3d-head { right: 16px; top: 56px; } .view3d-bar .divider, .view3d-t { display: none; } }
+
+/* Narrow windows: everything stays on the bar, on one line, with less air and fewer extras. */
+@media (max-width: 1420px) {
+  .topbar { gap: 6px; padding: 0 8px; }
+  .topbar .title { display: none; }
+  .main-actions button { padding: 0 8px; font-size: 13px; }
+  .main-actions .divider { margin: 0; }
+  .time-controls .clock { font-size: 14px; padding: 0 2px; }
+  .time-controls .play { min-width: 78px; }
+}
+@media (max-width: 1190px) {
+  .main-actions .step-num, .main-actions .divider { display: none; }
+  .main-actions, .time-controls { gap: 4px; }
+  .main-actions .badge { padding: 1px 5px; }
+  .time-controls select.speed { width: 104px; }
+}
+@media (max-width: 1020px) {
+  .topbar { gap: 4px; padding: 0 4px; }
+  .main-actions button { padding: 0 5px; font-size: 12px; }
+  .time-controls .play { min-width: 66px; }
+  .time-controls select.speed { width: 70px; }
+}

@@ -3,6 +3,7 @@ import { EQUIPMENT_BY_ID, isControlled } from "../data";
 import { equipmentIcon } from "../render";
 import { missionAt, missionEndS, type Mission } from "../sim";
 import { formatDuration, visibleSides } from "./deployView";
+import { usePanel, usePick } from "./panel";
 import { useUi } from "./store";
 import { opensSpec } from "./opensSpec";
 import { RaidRow, useRaids } from "./Boats";
@@ -15,7 +16,7 @@ const STATUS: Record<string, string> = {
 
 /** The operations list: every mission of your side in the air or about to be, with where it is going and its fuel. */
 export function Operations() {
-  const { world, setup, opsOpen, toggleOps, selectedMissionId, selectMission, flyToPoint, war, cancelAsk, deployment } = useUi();
+  const { world, setup, opsOpen, toggleOps, selectedMissionId, selectMission, flyToPoint, war, cancelAsk, deployment } = usePanel();
   const seen: ReadonlySet<string> = useUi.getState().war?.phase === "replay" ? new Set(["A", "B"]) : visibleSides(setup);
   const t = world.timeS;
   // The question opens at the top of the list: scroll there when a row further down was clicked.
@@ -63,8 +64,8 @@ function Row({ m, t, selected, onClick, cancel, ally }: { m: Mission; t: number;
   const next = done ? "—" : s.status !== "holding" ? m.labels[s.next]
     : `Leaves ${m.cargo ? m.labels[s.next]?.replace(/^(Load|Unload) at /, "") : m.labels[s.next]?.toLowerCase()}`;
   const ref = useRef<HTMLTableRowElement>(null);
-  const openSpec = useUi((st) => st.openSpec);
-  const askCancel = useUi((st) => st.askCancel);
+  const openSpec = usePick((st) => st.openSpec);
+  const askCancel = usePick((st) => st.askCancel);
   // Picked on the map: bring its row into view.
   useEffect(() => { if (selected) ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [selected]);
   return (

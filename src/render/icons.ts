@@ -7,19 +7,19 @@ import { EQUIPMENT_BY_ID } from "../data";
  * 64 x 64 box. Parts are drawn in order: wings and tails, then the body, then the details (cockpit
  * glass, intakes, nozzles, engines, deck markings), so the drawing has some depth even when small.
  */
-type P = readonly [number, number];
+export type P = readonly [number, number];
 type Style = "fill" | "dark" | "shade" | "glass" | "tyre";
-type Part =
+export type Part =
   /** Right half of a symmetric outline, nose first; mirrored to make the whole. */
-  | { k: "half"; pts: readonly P[]; s: Style }
+  | { k: "half"; pts: readonly P[]; s: Style; t?: "fin" }
   /** A shape on the right side, drawn again mirrored on the left. */
-  | { k: "pair"; pts: readonly P[]; s: Style }
+  | { k: "pair"; pts: readonly P[]; s: Style; t?: "pod" | "prop" | "wheel" }
   /** A shape drawn as given (for things that are not symmetric, like a carrier's deck). */
   | { k: "poly"; pts: readonly P[]; s: Style }
   | { k: "ell"; x: number; y: number; rx: number; ry: number; s: Style; pair?: boolean }
   /** A thin detail line: panel lines, deck markings. */
   | { k: "line"; pts: readonly P[]; pair?: boolean; dash?: boolean; w?: number };
-interface Design {
+export interface Design {
   len: number; span: number; parts: readonly Part[];
   /** Widen long, thin things (missiles, ships) by this much so they still read on the map. */
   xs?: number;
@@ -35,10 +35,10 @@ const line = (pts: P[], both = false, dash = false, w?: number): Part => ({ k: "
 const box = (x0: number, y0: number, x1: number, y1: number, s: Style, both = false): Part =>
   both ? pair(s, [x0, y0], [x1, y0], [x1, y1], [x0, y1]) : poly(s, [x0, y0], [x1, y0], [x1, y1], [x0, y1]);
 /** A thin centred fin seen from above (a vertical tail). */
-const fin = (y0: number, y1: number, w: number): Part => half("fill", [0, y0], [w * 0.5, y0 + (y1 - y0) * 0.15], [w, y1], [0, y1]);
+const fin = (y0: number, y1: number, w: number): Part => ({ k: "half", s: "fill", t: "fin", pts: [[0, y0], [w * 0.5, y0 + (y1 - y0) * 0.15], [w, y1], [0, y1]] });
 /** A jet engine pod on a pylon, centred on x, from y0 to y1, with its intake. */
 const pod = (x: number, y0: number, y1: number, r: number): Part[] => [
-  pair("fill", [x - r, y0 + r * 0.4], [x - r * 0.8, y0], [x + r * 0.8, y0], [x + r, y0 + r * 0.4], [x + r * 0.9, y1 - r * 0.3], [x + r * 0.5, y1], [x - r * 0.5, y1], [x - r * 0.9, y1 - r * 0.3]),
+  { k: "pair", s: "fill", t: "pod", pts: [[x - r, y0 + r * 0.4], [x - r * 0.8, y0], [x + r * 0.8, y0], [x + r, y0 + r * 0.4], [x + r * 0.9, y1 - r * 0.3], [x + r * 0.5, y1], [x - r * 0.5, y1], [x - r * 0.9, y1 - r * 0.3]] },
   ell(x, y0 + r * 0.15, r * 0.6, r * 0.18, "dark", true),
 ];
 /** Propeller disc of a turboprop or a pusher, seen edge-on from above. */
@@ -312,6 +312,34 @@ const D: Record<string, Design> = {
     box(-0.35, 4.2, 0.35, 5.0, "dark"),
     line([[-1.1, 22.6], [1.1, 22.6]]), line([[-1.1, 27.4], [1.1, 27.4]]),
   ] },
+  // Kawasaki P-1: four small jets, and the magnet sensor in a long tail boom.
+  p1: { len: 38.0, span: 35.4, parts: [
+    pair("fill", [1.8, 14.0], [16.9, 19.2], [17.7, 20.6], [17.7, 21.6], [6.0, 20.4], [1.8, 20.8]),
+    pair("fill", [1.1, 30.2], [6.4, 32.6], [6.4, 34.0], [0.9, 34.2]),
+    ...pod(4.6, 13.0, 17.0, 0.85), ...pod(8.7, 14.4, 18.4, 0.85),
+    half("fill", [0, 0], [0.8, 0.6], [1.5, 1.7], [1.9, 3.2], [2.0, 5.0], [2.0, 24.5], [1.5, 29.5], [0.8, 33.0], [0.3, 34.2], [0.25, 38.0], [0, 38.0]),
+    fin(26.8, 35.0, 0.22),
+    pair("dark", [0.3, 1.7], [1.35, 2.2], [1.35, 2.8], [0.3, 2.6]),
+    line([[-1.2, 22.4], [1.2, 22.4]]),
+  ] },
+  // P-3 Orion: straight wings, four propellers, and the magnet sensor in the tail boom.
+  p3: { len: 35.6, span: 30.4, parts: [
+    pair("fill", [1.6, 12.4], [15.2, 13.6], [15.2, 15.4], [1.6, 17.2]),
+    pair("fill", [0.9, 28.0], [6.5, 29.2], [6.5, 30.8], [0.8, 31.2]),
+    ...pod(4.6, 10.2, 15.8, 0.62), ...pod(9.6, 10.8, 15.8, 0.62), prop(4.6, 10.0, 2.05), prop(9.6, 10.6, 2.05),
+    half("fill", [0, 0], [0.8, 0.6], [1.4, 1.6], [1.72, 3.0], [1.75, 21.0], [1.3, 26.5], [0.7, 30.2], [0.22, 31.4], [0.2, 35.6], [0, 35.6]),
+    fin(24.6, 32.0, 0.22),
+    pair("dark", [0.3, 1.6], [1.25, 2.1], [1.25, 2.7], [0.3, 2.5]),
+  ] },
+  // KQ-200: a cargo plane's body with a radar under the chin and a very long tail boom.
+  kq200: { len: 40.0, span: 38.0, parts: [
+    pair("fill", [1.9, 12.8], [19.0, 14.2], [19.0, 16.0], [1.9, 17.6]),
+    pair("fill", [1.0, 30.0], [6.6, 31.0], [6.6, 32.8], [0.9, 33.2]),
+    ...pod(5.0, 10.4, 16.0, 0.7), ...pod(10.2, 11.0, 16.0, 0.7), prop(5.0, 10.2, 2.0), prop(10.2, 10.8, 2.0),
+    half("fill", [0, 0], [1.0, 0.5], [1.7, 1.6], [2.05, 3.2], [2.05, 23.0], [1.5, 28.5], [0.8, 32.4], [0.24, 33.4], [0.2, 40.0], [0, 40.0]),
+    ell(0, 2.6, 1.4, 1.2, "shade"),
+    fin(26.0, 34.0, 0.24),
+  ] },
   kc46: { len: 50.5, span: 48.1, parts: [
     pair("fill", [2.4, 17.5], [24.05, 30.8], [24.05, 32.4], [9.5, 27.0], [2.4, 27.5]),
     pair("fill", [1.7, 41.0], [9.3, 46.0], [9.3, 47.6], [1.4, 48.0]),
@@ -463,6 +491,12 @@ const D: Record<string, Design> = {
     pair("fill", [0.17, 5.8], [0.8, 6.4], [0.8, 6.6], [0.17, 6.6]),
     half("fill", [0, 0], [0.08, 0.4], [0.15, 1.2], [0.17, 1.8], [0.17, 6.6], [0, 6.6]),
   ] },
+  torpedo: { len: 5.8, span: 0.8, xs: 2.2, parts: [
+    pair("fill", [0.2, 5.0], [0.4, 5.25], [0.4, 5.6], [0.12, 5.6]),
+    half("fill", [0, 0], [0.18, 0.12], [0.26, 0.45], [0.26, 4.7], [0.1, 5.6], [0, 5.6]),
+    box(-0.32, 5.6, 0.32, 5.8, "dark"),
+    line([[-0.26, 1.3], [0.26, 1.3]]),
+  ] },
   // ------------------------------------------------------------------ ships (bow up, starboard on the right)
   carrier: { len: 333, span: 81, xs: 1.3, parts: [
     poly("fill", [0, 0], [11, 4], [19, 13], [24, 30], [27, 48], [28, 118], [37, 122], [37, 142], [28, 146], [28, 162], [37, 166], [37, 182], [29, 186], [29, 262], [37, 266], [37, 282], [29, 286], [28, 312], [24, 333], [-22, 333], [-29, 320], [-33, 300], [-36, 250], [-40, 200], [-41.5, 162], [-40, 140], [-30, 120], [-25, 104], [-23, 60], [-18, 30], [-11, 10]),
@@ -516,6 +550,24 @@ const D: Record<string, Design> = {
     ell(0, 18, 1.5, 1.9, "dark"),
     poly("dark", [-1.6, 44], [1.6, 44], [1.6, 52], [-1.6, 52]),
     ell(0, 84, 3.6, 3.6, "shade"),
+  ] },
+  // Submarines: a round bow, the tower with its planes, and the cross of rudders before the propeller.
+  submarine: { len: 72, span: 13, xs: 1.35, parts: [
+    pair("fill", [2.0, 62.0], [6.4, 65.0], [6.4, 67.6], [1.2, 67.6]),
+    pair("fill", [1.6, 23.6], [5.4, 24.6], [5.4, 27.0], [1.6, 27.4]),
+    half("fill", [0, 0], [1.6, 0.7], [2.9, 2.6], [3.7, 6.0], [4.0, 11.0], [4.0, 45.0], [3.4, 54.0], [2.2, 62.0], [0.9, 68.6], [0, 68.6]),
+    half("shade", [0, 4.0], [1.5, 7.0], [1.9, 14.0], [1.9, 48.0], [1.2, 58.0], [0, 62.0]),
+    half("dark", [0, 19.4], [1.0, 21.0], [1.35, 24.0], [1.15, 29.6], [0.4, 33.4], [0, 33.8]),
+    ell(0, 23.0, 0.45, 0.8, "fill"),
+    box(-2.6, 69.0, 2.6, 71.4, "dark"),
+  ] },
+  // The same, with the two rows of hatches over its missile tubes behind the tower.
+  ssgn: { len: 170, span: 24, xs: 1.7, parts: [
+    pair("fill", [4.0, 150.0], [12.0, 155.0], [12.0, 160.0], [2.4, 161.0]),
+    half("fill", [0, 0], [3.0, 1.4], [5.0, 6.0], [6.2, 14.0], [6.4, 24.0], [6.4, 120.0], [5.2, 137.0], [3.2, 152.0], [1.4, 163.0], [0, 163.0]),
+    half("dark", [0, 34.0], [1.8, 37.0], [2.2, 42.0], [1.8, 50.0], [0, 56.0]),
+    ...grid(-2.4, 64, 4.8, 7.2, 2, 11, 1.5),
+    box(-4.0, 164.0, 4.0, 169.0, "dark"),
   ] },
   // Fast boats: a low, sharp hull with the cabin in the middle, and the weapons bright on top.
   missileboat: { len: 17.3, span: 3.8, xs: 1.75, parts: [
@@ -621,6 +673,58 @@ const D: Record<string, Design> = {
     ell(0, 1.6, 0.85, 0.85, "shade"),
     box(1.45, 0.5, 1.9, 1.3, "dark", true), box(1.45, 1.9, 1.9, 2.7, "dark", true),
   ] },
+  // The front on land (step 14): tanks and armoured vehicles with their tracks, guns with long barrels, soldiers on foot.
+  tank: { len: 9.7, span: 3.7, xs: 1.15, parts: [
+    box(1.15, 2.7, 1.85, 9.5, "tyre", true),
+    ...[3.4, 4.3, 5.2, 6.1, 7.0, 7.9, 8.8].map((y) => line([[1.25, y], [1.8, y]], true, false, 0.4)),
+    half("fill", [0, 2.9], [1.0, 2.9], [1.2, 3.6], [1.2, 9.5], [0, 9.5]),
+    line([[-1.0, 8.6], [1.0, 8.6]]), line([[-1.0, 9.0], [1.0, 9.0]]),
+    box(-0.13, 0, 0.13, 4.6, "fill"), box(-0.2, 1.9, 0.2, 2.5, "dark"),
+    half("fill", [0, 4.1], [0.55, 4.2], [1.15, 5.2], [1.15, 6.6], [0.8, 7.7], [0, 7.8]),
+    half("shade", [0, 6.6], [0.95, 6.6], [0.7, 7.5], [0, 7.6]),
+    ell(0.5, 5.7, 0.3, 0.33, "dark"), ell(-0.5, 5.9, 0.25, 0.28, "glass"),
+  ] },
+  ifv: { len: 6.9, span: 3.2, xs: 1.1, parts: [
+    box(1.05, 0.5, 1.6, 6.6, "tyre", true),
+    ...[1.2, 2.1, 3.0, 3.9, 4.8, 5.7].map((y) => line([[1.15, y], [1.55, y]], true, false, 0.4)),
+    half("fill", [0, 0.1], [0.8, 0.1], [1.15, 0.9], [1.15, 6.8], [0, 6.8]),
+    line([[-1.1, 1.3], [1.1, 1.3]]),
+    box(-0.8, 5.0, -0.08, 6.4, "shade"), box(0.08, 5.0, 0.8, 6.4, "shade"),
+    box(-0.08, 0.6, 0.08, 3.0, "dark"),
+    ell(0, 3.4, 0.72, 0.8, "fill"), ell(0.22, 3.5, 0.24, 0.26, "dark"),
+    box(-0.95, 2.9, -0.72, 4.0, "dark"),
+  ] },
+  wheeled: { len: 7.7, span: 3.0, xs: 1.1, parts: [
+    ...wheels(1.05, 0.45, [1.3, 2.8, 4.7, 6.2], 1.05),
+    half("fill", [0, 0], [0.75, 0], [1.15, 1.0], [1.15, 7.4], [0.95, 7.7], [0, 7.7]),
+    line([[-1.1, 1.5], [1.1, 1.5]]), box(-0.75, 5.6, 0.75, 7.2, "shade"),
+    box(-0.08, 0.9, 0.08, 3.4, "dark"),
+    ell(0, 3.9, 0.72, 0.85, "fill"), ell(0.2, 4.0, 0.25, 0.27, "dark"),
+  ] },
+  howitzer: { len: 11.8, span: 3.5, xs: 1.2, parts: [
+    box(1.1, 4.4, 1.75, 11.5, "tyre", true),
+    ...[5.2, 6.1, 7.0, 7.9, 8.8, 9.7, 10.6].map((y) => line([[1.2, y], [1.7, y]], true, false, 0.4)),
+    half("fill", [0, 4.3], [0.9, 4.3], [1.2, 5.0], [1.2, 11.5], [0, 11.5]),
+    box(-0.16, 0.5, 0.16, 7.0, "fill"), box(-0.3, 0, 0.3, 0.8, "dark"), box(-0.24, 5.0, 0.24, 6.9, "fill"),
+    half("fill", [0, 6.6], [0.9, 6.7], [1.3, 7.5], [1.3, 11.3], [0, 11.3]),
+    box(-0.95, 9.6, 0.95, 11.0, "shade"), ell(0.6, 8.3, 0.3, 0.32, "dark"), ell(-0.6, 8.5, 0.26, 0.28, "glass"),
+  ] },
+  truckgun: { len: 10.0, span: 2.9, xs: 1.3, parts: [
+    ...wheels(1.05, 0.42, [1.6, 5.4, 6.9], 1.15),
+    box(-1.15, 0, 1.15, 2.7, "fill"), box(-0.95, 0.25, 0.95, 0.85, "glass"),
+    box(-0.95, 2.9, 0.95, 9.2, "fill"), box(-0.95, 2.9, 0.95, 9.2, "shade"),
+    box(-0.2, 1.4, 0.2, 7.6, "fill"), box(-0.34, 0.9, 0.34, 1.6, "dark"),
+    box(-0.6, 6.6, 0.6, 8.8, "fill"), pair("fill", [0.7, 8.4], [1.35, 9.7], [1.0, 10.0], [0.45, 8.9]),
+  ] },
+  towedgun: { len: 10.2, span: 3.8, parts: [
+    pair("fill", [0.25, 5.6], [0.6, 5.6], [1.7, 9.9], [1.2, 10.1]),
+    box(0.95, 4.2, 1.5, 6.0, "tyre", true),
+    box(-1.0, 4.7, 1.0, 5.3, "fill"),
+    box(-0.17, 0.5, 0.17, 6.8, "fill"), box(-0.32, 0, 0.32, 0.8, "dark"), box(-0.4, 4.0, 0.4, 6.9, "fill"),
+  ] },
+  infantry: { len: 3.4, span: 3.2, parts: ([[0, 0.75], [-1.0, 2.3], [1.0, 2.3]] as const).flatMap(([x, y]): Part[] => [
+    ell(x, y, 0.55, 0.3, "fill"), box(x + 0.12, y - 0.75, x + 0.24, y + 0.25, "dark"), ell(x, y, 0.27, 0.29, "fill"), ell(x, y + 0.02, 0.14, 0.15, "shade"),
+  ]) },
   // A small interceptor drone: a pointed body with four rotors on short arms.
   quad: { len: 1.1, span: 1.1, parts: [
     pair("fill", [0.05, 0.42], [0.36, 0.2], [0.4, 0.26], [0.09, 0.5]),
@@ -681,6 +785,11 @@ const BY_ID: Readonly<Record<string, string>> = {
   "su-57": "f22", "tu-160": "b1", "an-26": "c17", "il-76": "c17",
   "fp-1": "twinboom", "fp-2": "twinboom", liutyi: "twinboom", "geran-5": "shahedjet",
   "samp-t": "sam_tubes", "buk-m1": "sam", "interceptor-drones": "quad", "admiral-grigorovich": "frigate", eram: "jassm",
+  // Submarines and what hunts them (step 14)
+  "los-angeles": "submarine", virginia: "submarine", "ohio-ssgn": "ssgn", "p-1": "p1", "p-3c": "p3", "kq-200": "kq200",
+  "harpoon-ship": "cruise", "type-90": "cruise",
+  // The front on land (step 14)
+  boxer: "wheeled", stryker: "wheeled", rosomak: "wheeled", "btr-80": "wheeled", caesar: "truckgun", bohdana: "truckgun", "sh-15": "truckgun", m777: "towedgun", "fpv-team": "quad",
   // Cuba and Venezuela
   "su-30mk2": "flanker", "y-8": "c17", "kh-31a": "cruise", "kh-29t": "bomb", "p-15m": "cruise",
   "s-75": "hawk", "s-125": "hawk", "pechora-2m": "sam_tubes", kub: "sam", "s-300vm": "sam_tubes",
@@ -689,6 +798,7 @@ const BY_ID: Readonly<Record<string, string>> = {
 
 function keyFor(id: string): string {
   if (id === "__ballistic") return "ballistic";
+  if (id === "__submarine") return "submarine"; // one of the enemy's, type not known
   const k = BY_ID[id];
   if (k) return k;
   const e = EQUIPMENT_BY_ID.get(id);
@@ -699,11 +809,13 @@ function keyFor(id: string): string {
     case "missile":
       if (e.launch !== "ground") return e.threat === "cruise" ? "cruise" : e.threat === "rocket" ? "rocket" : "ballistic";
       return e.threat === "rocket" ? "mlrs" : e.threat === "cruise" ? "tel_box" : "tel";
+    case "torpedo": return "torpedo";
     case "air-defence": return "sam";
     case "radar": return "radar";
     case "satellite":
     case "warning-satellite": return "sat";
-    case "ship": return e.role === "carrier" ? "carrier" : e.role === "amphibious" ? "lha" : e.role === "destroyer" || e.role === "cruiser" ? "destroyer" : e.role === "frigate" ? "frigate" : e.role === "fast-attack" ? "missileboat" : "corvette";
+    case "ground": return e.role === "tank" ? "tank" : e.role === "vehicle" ? "ifv" : e.role === "artillery" ? "howitzer" : "infantry";
+    case "ship": return e.role === "submarine" ? "submarine" : e.role === "carrier" ? "carrier" : e.role === "amphibious" ? "lha" : e.role === "destroyer" || e.role === "cruiser" ? "destroyer" : e.role === "frigate" ? "frigate" : e.role === "fast-attack" ? "missileboat" : "corvette";
   }
 }
 
@@ -791,9 +903,16 @@ export function iconTurns(id: string): boolean {
   return keyFor(id) !== "sat";
 }
 
+/** The layout in metres behind a drawing, and its name, for the models of the 3D view. `flying`: a missile instead of its launcher truck. */
+export function designOf(id: string, flying = false): { key: string; design: Design } {
+  const key = id === "__interceptor" ? "interceptor" : flying ? flightKeyFor(id) : keyFor(id);
+  return { key: D[key] ? key : "f16", design: D[key] ?? D["f16"]! };
+}
+
 /** Every drawing by name, for the contact sheet in the tests. */
 export const ICON_KEYS: readonly string[] = Object.keys(D);
 export const iconForKey = svgOf;
+export const designForKey = (key: string): Design => D[key] ?? D["f16"]!;
 
 /** Most silhouettes drawn for one flight or move; bigger groups show this many. */
 export const MAX_FORMATION = 24;

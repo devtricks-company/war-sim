@@ -1,3 +1,4 @@
+import { BLR_ARMY } from "../armies/baltic";
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
 import { NE, OA, TODAY, W } from "./sources";
@@ -26,6 +27,7 @@ export const BLR: CountryForces = {
     { id: "osipovichi", name: "465th Missile Brigade (Osipovichi)", lat: 53.3, lon: 28.65, kind: "missile", source: NE, note: "Approximate: position of the town." },
     { id: "ad-grodno", name: "Air defence sites, Grodno region", lat: 53.65, lon: 23.95, kind: "air-defence", source: NE, note: "Game position." },
     { id: "ad-minsk", name: "Air defence sites, Minsk region", lat: 53.75, lon: 27.33, kind: "air-defence", source: NE, note: "Game position." },
+    ...BLR_ARMY.bases,
   ],
   units: [
     { id: "su30", name: "Su-30SM squadron", equipment: "su-30sm", base: "baranovichi", count: est(12, 16, AIR, "8 Su-30SM and about 8 Su-30SM2") },
@@ -38,6 +40,7 @@ export const BLR: CountryForces = {
     { id: "s300-minsk", name: "S-300PS batteries, Minsk", equipment: "s-300ps", base: "ad-minsk", count: est(2, 4, LIST, "part of the same 48 launchers") },
     { id: "buk", name: "Buk batteries", equipment: "buk-m3", base: "baranovichi", count: est(2, 4, LIST, "16 launchers, made into Buk-MB: weaker than the Buk-M3 they are played as") },
     { id: "tor", name: "Tor-M2K launchers", equipment: "tor-m2", base: "baranovichi", count: est(8, 16, LIST, "21 or more in all") },
+    ...BLR_ARMY.units,
   ],
   stocks: [
     { equipment: "iskander-m", count: est(20, 30, LIST, "25 missiles in 2022") },
@@ -67,7 +70,8 @@ export const BLR: CountryForces = {
   playbook: {
     posture: "answer", scouts: 0, hides: true, decoys: 1, saveBelow: 0.8,
     waves: { answerH: 3, gapH: 12, share: 0.25, targets: 1, dronesFirstMin: 0, reserve: 0.4 },
-    wants: { air: 2, "air-defence": 2, army: 2, missile: 1.5 },
+    ground: { from: 1.4, most: 1, answerH: 12 },
+    wants: { front: 1, air: 2, "air-defence": 2, army: 2, missile: 1.5 },
     against: { LTU: 1.2, POL: 1.2 }, guards: ["air", "air-defence", "missile"],
   },
   politics: { stays: false, support: 60, why: "Its leaders depend on Russia, but they have kept their own army out of the war in Ukraine." },

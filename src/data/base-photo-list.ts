@@ -1386,7 +1386,7 @@ export const BASE_PHOTO_LIST: Readonly<Record<string, BasePhoto>> = {
     "license": "Public domain",
     "licenseUrl": null,
     "page": "https://commons.wikimedia.org/wiki/File:Marine_Aircraft_Group_11_at_Shaikh_Isa_airfield_1991.JPEG",
-    "caption": "US Marine aircraft at Isa just after the Gulf War, March 1991."
+    "caption": "US Marine aircraft at Isa just after the Persian Gulf War, March 1991."
   },
   "israel-thaad": {
     "file": "photos/bases/israel-thaad.jpg",

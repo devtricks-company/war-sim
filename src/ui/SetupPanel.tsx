@@ -2,10 +2,12 @@ import { useState } from "react";
 import { COUNTRY_BY_ID, REGIONS, isControlled, regionOf, sideOf, type Side } from "../data";
 import { SIDE_COLORS } from "./colors";
 import { ENGINE_VERSION, leftOf } from "../sim";
+import { FrontCard } from "./Front";
 import { StandingOrders } from "./StandingOrders";
 import { SupplyCard } from "./Supplies";
 import { WarGoals } from "./War";
-import { TURN_HOURS, useUi, type Brush } from "./store";
+import { usePanel } from "./panel";
+import { TURN_HOURS, type Brush } from "./store";
 
 const BRUSHES: { id: Brush; label: string }[] = [
   { id: "inspect", label: "Inspect" },
@@ -15,7 +17,7 @@ const BRUSHES: { id: Brush; label: string }[] = [
 ];
 
 export function SetupPanel() {
-  const { setup, brush, setBrush, loadExample, clearSetup, setControl, war, turns, startTurns, setTurnHours, freePlay, startWar, resetDeployment, openBuilder, world } = useUi();
+  const { setup, brush, setBrush, loadExample, clearSetup, setControl, war, turns, startTurns, setTurnHours, freePlay, startWar, resetDeployment, openBuilder, world } = usePanel();
   const countries = regionOf(world).forces;
   const mode = setup.control.mode;
   const empty = setup.A.countries.length + setup.B.countries.length === 0;
@@ -25,6 +27,7 @@ export function SetupPanel() {
       <>
         <div className="war-name">{war.campaign.name}</div>
         <WarGoals />
+        <FrontCard />
         <SupplyCard />
         {war.phase === "playing" && (
           <>
@@ -47,7 +50,7 @@ export function SetupPanel() {
   return (
     <>
       <h2>War setup</h2>
-      <p className="hint">The forces of {countries.length} countries are on the map. Grey bases belong to countries on no side.</p>
+      <p className="hint">{countries.length} countries have forces in the game. A country's bases appear on the map when you put it on a side.</p>
       <div className="row setup-pick">
         <select value="" onChange={(e) => loadExample(e.target.value)} aria-label="Load an example war">
           <option value="" disabled>Load an example war…</option>
@@ -93,6 +96,7 @@ export function SetupPanel() {
 
       <Coalition side="A" />
       <Coalition side="B" />
+      {!empty && <FrontCard />}
       {!empty && <SupplyCard />}
       {!empty && (
         <div className="row panel-foot">
@@ -106,7 +110,7 @@ export function SetupPanel() {
 
 /** One side in a war: who plays it, and for your own side which countries you command yourself. */
 function WarSide({ side }: { side: Side }) {
-  const { setup, war, turns, world, toggleCountryControl, select, flyToCountry } = useUi();
+  const { setup, war, turns, world, toggleCountryControl, select, flyToCountry } = usePanel();
   const left = leftOf(world, side).map((iso) => world.deployment.countries[iso]!.name);
   const [open, setOpen] = useState(false);
   const all = setup[side].countries;
@@ -139,7 +143,7 @@ function WarSide({ side }: { side: Side }) {
 }
 
 function Coalition({ side }: { side: Side }) {
-  const { setup, turns, world, renameCoalition, assignCountry, toggleCountryControl, select, selectedId, flyToCountry } = useUi();
+  const { setup, turns, world, renameCoalition, assignCountry, toggleCountryControl, select, selectedId, flyToCountry } = usePanel();
   const c = setup[side];
   return (
     <section className="coalition" style={{ borderColor: SIDE_COLORS[side].you }}>

@@ -27,6 +27,8 @@ const MIG29 = W("Mikoyan_MiG-29");
 const MIG29K = W("Mikoyan_MiG-29K");
 const IL78 = W("Ilyushin_Il-78");
 const A50 = W("Beriev_A-50");
+const YJ62 = W("YJ-62");
+const ZARB = "https://quwa.org/daily-news/pakistan-navy-inducts-new-anti-ship-missile-zarb/";
 const PHALCON = "https://www.globalsecurity.org/military/world/india/phalcon.htm";
 const NETRA = W("DRDO_AEW%26CS");
 const JF17 = W("CAC/PAC_JF-17_Thunder");
@@ -469,6 +471,16 @@ export const SOUTH_ASIA: Equipment[] = [
     warheadKg: n(200, REK, { estimate: true, note: "explosive in a 1,000 lb bomb" }),
     cepM: n(20, REK, { note: "less than 20 m" }),
     guidance: "Inertial and satellite navigation",
+    jammable: true, manoeuvring: false,
+  },
+  {
+    id: "zarb", kind: "missile", name: "Zarb (C-602)", origin: "CHN", threat: "cruise", launch: "ground", target: "ship", ownLauncher: true,
+    summary: "Chinese ship missile on trucks that guard Pakistan's coast, in service since 2016.",
+    sources: [YJ62, ZARB],
+    rangeKm: r(280, 300, YJ62, { note: "280 km for the export version; Pakistan closed 300 km of sea for its test" }),
+    speedKmh: r(735, 980, YJ62),
+    warheadKg: n(300, YJ62),
+    guidance: "Inertial, radar seeker at the end",
     jammable: true, manoeuvring: false,
   },
   {

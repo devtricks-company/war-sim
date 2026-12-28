@@ -7,7 +7,8 @@ import {
 } from "../sim";
 import { inverse } from "../shared";
 import { formatClock, formatDuration } from "./deployView";
-import { sidesOf, useUi } from "./store";
+import { usePanel, usePick } from "./panel";
+import { sidesOf } from "./store";
 import { TypeIcon } from "./TypeIcon";
 
 const n0 = (n: number) => n.toLocaleString("en-GB");
@@ -15,7 +16,7 @@ const eqName = (id: string) => EQUIPMENT_BY_ID.get(id)?.name ?? id;
 
 /** "Weapons stored here": the bombs and air-launched missiles this base holds, by country. */
 export function WeaponsHere({ baseId }: { baseId: string }) {
-  const { world, deployment: d } = useUi();
+  const { world, deployment: d } = usePanel();
   const list = depotList(world, baseId);
   const coming = Object.values(world.missions).filter((m) => m.cargo && m.cargo.to === baseId && m.result === null && !(m.lost && m.lost.s <= world.timeS));
   const many = new Set(list.map((x) => x.country)).size > 1;
@@ -55,8 +56,8 @@ interface Source { country: string; weapon: string; base: string; count: number 
  * delivers soonest and how many aircraft the load needs; both can be changed.
  */
 export function CargoPlanner({ baseId, mode }: { baseId: string; mode: "to" | "from" }) {
-  const { world, setup, deployment: d } = useUi();
-  const sendCargo = useUi((s) => s.sendCargo);
+  const { world, setup, deployment: d } = usePanel();
+  const sendCargo = usePick((s) => s.sendCargo);
   const [open, setOpen] = useState(false);
   const [pick, setPick] = useState("");
   const [other, setOther] = useState("");

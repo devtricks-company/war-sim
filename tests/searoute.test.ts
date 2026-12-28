@@ -62,7 +62,7 @@ describe("sea routes", () => {
     expect(differ).toBe(0);
   }, 20_000);
 
-  it("Norfolk to the Gulf goes through Gibraltar, Suez, Bab el-Mandeb and Hormuz", () => {
+  it("Norfolk to the Persian Gulf goes through Gibraltar, Suez, Bab el-Mandeb and Hormuz", () => {
     const r = seaRoute({ lat: 36.9, lon: -75.6 }, { lat: 26.6, lon: 50.9 })!;
     expect(r.passages).toEqual(["the Strait of Gibraltar", "the Suez Canal", "Bab el-Mandeb", "the Strait of Hormuz"]);
     expect(r.lengthM / 1000).toBeGreaterThan(14_500);

@@ -62,7 +62,7 @@ function usualStock(e: Equipment): number {
 /** Whether a type can be added to a country's forces in the builder. Carriers lead a group of their own, and satellites are few and in orbit. */
 export function canAdd(e: Equipment): boolean {
   if (e.kind === "ship") return !e.aircraft;
-  if (e.kind === "satellite" || e.kind === "warning-satellite") return false;
+  if (e.kind === "satellite" || e.kind === "warning-satellite" || e.kind === "torpedo") return false;
   if (e.kind === "missile") return e.launch === "ground" && (e.target === "land" || e.target === "bunker" || e.target === "ship");
   if (e.kind === "air-defence") return e.platform === "ground";
   return true;
@@ -242,12 +242,19 @@ export function countSide(fs: readonly CheckedForces[]): SideCount {
       else if (e.kind === "air-defence") out.batteries += n;
       else if (cls === "ship" && !isFlotilla(u)) out.ships += n;
     }
-    for (const b of f.bases) if (!b.atSea) { out.bases++; out.byKind[b.kind] = (out.byKind[b.kind] ?? 0) + 1; }
+    for (const b of f.bases) if (!b.atSea && b.kind !== "front") { out.bases++; out.byKind[b.kind] = (out.byKind[b.kind] ?? 0) + 1; }
   }
   return out;
 }
 
-const KIND_WORD: Record<Base["kind"], string> = { air: "air", naval: "naval", missile: "missile", "air-defence": "air defence", army: "army", command: "command", nuclear: "nuclear", oil: "oil" };
+/** The sectors of the region's front where the armies of the two sides face each other, for goals about the front line. */
+export function frontOf(s: Scenario): string[] {
+  const { A, B } = scenarioFiles(s);
+  const at = (fs: readonly CheckedForces[], id: string) => fs.some((f) => f.bases.some((b) => b.kind === "front" && `${f.id}:${b.id}` === id));
+  return (REGION_BY_ID.get(regionId(s))?.fronts ?? []).filter(({ groups: [x, y] }) => (at(A, x) && at(B, y)) || (at(B, x) && at(A, y))).map((x) => x.name);
+}
+
+const KIND_WORD: Record<Base["kind"], string> = { air: "air", naval: "naval", missile: "missile", "air-defence": "air defence", army: "army", command: "command", front: "front", nuclear: "nuclear", oil: "oil" };
 
 /** What is wrong with a scenario: `stop` must be put right before it can be played, `notes` is good to know. */
 export function scenarioProblems(s: Scenario): { stop: string[]; notes: string[] } {
@@ -258,6 +265,7 @@ export function scenarioProblems(s: Scenario): { stop: string[]; notes: string[]
   const files = { A, B };
   const me = countSide(files[s.attacker]), them = countSide(files[other(s.attacker)]);
   if (!attack.length) stop.push(`Give ${s[s.attacker].name} at least one goal to reach.`);
+  const front = frontOf(s).length;
   const has = (side: Side, id: string) => files[side].some((f) => f.bases.some((b) => `${f.id}:${b.id}` === id && !b.atSea));
   for (const g of s.goals) {
     if (g.kind === "launchers" && g.count > them.launchers) stop.push(`The goal asks for ${g.count} launchers, but the other side has ${them.launchers}.`);
@@ -273,6 +281,8 @@ export function scenarioProblems(s: Scenario): { stop: string[]; notes: string[]
     if (g.kind === "named" && g.bases.some((id) => files[other(s.attacker)].some((f) => f.bases.some((b) => `${f.id}:${b.id}` === id && (b.kind === "oil" || b.kind === "nuclear"))))) notes.push("One of the chosen bases is an oil or nuclear site. The computer never strikes those, so only a person can reach that goal.");
     if (g.kind === "named" && g.bases.some((id) => !has(other(s.attacker), id))) stop.push("A base in the goals does not belong to the other side. Take it out of the goal.");
     if (g.kind === "protect" && g.bases.some((id) => !has(s.attacker, id))) stop.push(`A base to protect does not belong to ${s[s.attacker].name}. Take it out of the limit.`);
+    if (g.kind === "push" && g.count > front) stop.push(front ? `The goal asks for ground in ${g.count} sectors of the front, but there are ${front}.` : "The goal asks for ground at the front, but no armies of the two sides face each other. Remove that goal.");
+    if (g.kind === "line" && !front) notes.push("The limit about the front line has no effect: no armies of the two sides face each other.");
     if (g.kind === "coalition" && g.max >= me.partners) notes.push("No limit is needed for partners that leave: there are not that many that can.");
   }
   return { stop: [...new Set(stop)], notes };
@@ -293,6 +303,7 @@ export function suggestGoals(s: Scenario): ScenarioGoal[] {
   if (!out.length && them.batteries) out.push({ kind: "destroy", what: "air-defence", count: some(them.batteries, 0.3) });
   out.push({ kind: "defend", count: Math.max(1, some(me.bases, 0.25)), share: 0.5 });
   if (me.aircraft >= 10) out.push({ kind: "aircraft", max: Math.max(5, some(me.aircraft, 0.15, 120)) });
+  if (frontOf(s).length) out.push({ kind: "line", km: 10 });
   if (s.days >= 5 && me.partners >= 2) out.push({ kind: "coalition", max: Math.max(1, Math.round(me.partners / 3)) });
   return out;
 }

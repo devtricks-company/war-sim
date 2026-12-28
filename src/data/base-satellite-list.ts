@@ -33,6 +33,7 @@ export const BASE_SATELLITE_LIST: readonly string[] = [
   "elmendorf",
   "erbil",
   "fort-bliss",
+  "guam-naval",
   "haifa",
   "hatzerim",
   "hatzor",

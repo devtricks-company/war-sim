@@ -7,7 +7,7 @@ import { n, type Sourced } from "./sourced";
  *
  * Public figures are coarse: Iran's long-term mean cloud fraction is about 27%, and winter is the
  * cloudiest season, more so in the north and over the Zagros and Alborz mountains than on the
- * Gulf coast. The bands below are our estimates around those figures.
+ * Persian Gulf coast. The bands below are our estimates around those figures.
  */
 const IRAN_CLOUD = "https://gdij.usb.ac.ir/article_9062_20015df68770e2441d58524847da4226.pdf?lang=en";
 const NOTE = "Iran's long-term mean cloud fraction is 27.4%; winter (December to February) is cloudier, the north more than the south";
@@ -19,10 +19,10 @@ export interface CloudBand {
   chance: Sourced;
 }
 
-/** The Gulf and the Middle East. Other regions have their own (regions/). */
+/** The Persian Gulf and the Middle East. Other regions have their own (regions/). */
 export const CLOUD_BANDS: readonly CloudBand[] = [
   { fromLat: -90, chance: n(0.1, IRAN_CLOUD, { estimate: true, note: "Arabian Peninsula and Red Sea: mostly clear in winter" }) },
-  { fromLat: 24, chance: n(0.2, IRAN_CLOUD, { estimate: true, note: `Gulf coast and southern Iran. ${NOTE}` }) },
+  { fromLat: 24, chance: n(0.2, IRAN_CLOUD, { estimate: true, note: `Persian Gulf coast and southern Iran. ${NOTE}` }) },
   { fromLat: 30, chance: n(0.35, IRAN_CLOUD, { estimate: true, note: `Central Iran, Zagros, Iraq, Jordan. ${NOTE}` }) },
   { fromLat: 34, chance: n(0.45, IRAN_CLOUD, { estimate: true, note: `Northern Iran, Levant, northern Iraq. ${NOTE}` }) },
 ];

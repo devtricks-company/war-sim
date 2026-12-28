@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, forcesOf, regionOf, ISO3_TO_NUMERIC, PHOTOS, isControlled, loadsFor, type CheckedForces, type Equipment, type Sourced, type WarSetup } from "../data";
-import { DECOY_RULES, EW_RULES, MISSION_RULES, WEASEL_RULES, airPicture, carriesAircraft, gameChanceNote, harmsLeft, isFlotilla, missionAt, raidOf, retargetable, unitsAt, type Contact, type DUnit, type Mission } from "../sim";
+import { DECOY_RULES, EW_RULES, MISSION_RULES, WEASEL_RULES, airPicture, carriesAircraft, gameChanceNote, harmsLeft, isFlotilla, isSubmarine, isTorpedo, missionAt, raidOf, retargetable, seaState, unitsAt, type Contact, type DUnit, type Mission } from "../sim";
 import { shipSail } from "./BasePanel";
 import { formatClock, formatDuration } from "./deployView";
 import { equipmentIcon } from "../render";
@@ -8,20 +8,23 @@ import { Num } from "./CapabilitySheet";
 import { ContactFacts } from "./Recon";
 import { knownType } from "./intelView";
 import { shownSides } from "./missionView";
-import { intelSideOf, ownTarget, sidesOf, useUi } from "./store";
+import { usePanel } from "./panel";
+import { intelSideOf, ownTarget, sidesOf } from "./store";
 import { MissionCancel } from "./CancelStrike";
 import { photoFromBase } from "./baseView";
 import { PhotoCredit } from "./PhotoCredit";
 import { HighFlightRows, HighFlightSpecs } from "./HighFlight";
 import { AttackShips, HelicopterLine, RaidBlock, ShipSpecs } from "./Boats";
 import { SeaPatrolRows, SeaPatrolSpecs } from "./SeaPatrol";
+import { ShipSeaSpecs, SubMarkDrawer, SubmarineOrders, SubmarineSpecs, TorpedoSpecs, subHelicopterLine } from "./Undersea";
 
 /**
  * Orders for one of your ships, right in its drawer: sail it on its own, sail its whole group, or
  * send it to join another group or a port.
  */
 function ShipOrders({ u }: { u: DUnit }) {
-  const { deployment: d, world, setup, startSailShip, startSail, startMove, sailingUnitId, sailingBaseId, movingUnitId } = useUi();
+  const { deployment: d, world, setup, startSailShip, startSail, startMove, sailingUnitId, sailingBaseId, movingUnitId } = usePanel();
+  if (isSubmarine(u)) return <SubmarineOrders u={u} />;
   if (u.cls !== "ship" || u.move || !isControlled(setup, u.mapId)) return null;
   const b = d.bases[u.base];
   if (!b) return null;
@@ -59,9 +62,10 @@ const FIELDS: [string, string][] = [
   ["role", "Role"], ["layer", "Defence layer"], ["platform", "Based on"], ["threat", "Threat class"], ["launch", "Launched from"],
   ["target", "Hits"], ["signature", "Radar signature"], ["carrier", "Flies from ships"],
   ["maxSpeedKmh", "Top speed, km/h"], ["cruiseSpeedKmh", "Cruise speed, km/h"], ["speedKmh", "Speed near target, km/h"],
-  ["maxSpeedKn", "Top speed, knots"], ["combatRadiusKm", "Combat radius, km"], ["ferryRangeKm", "Longest flight on its own fuel, km"], ["rangeKm", "Range, km"],
+  ["maxSpeedKn", "Top speed, knots"], ["speedKn", "Speed, knots"], ["size", "Size"], ["combatRadiusKm", "Combat radius, km"], ["ferryRangeKm", "Longest flight on its own fuel, km"], ["rangeKm", "Range, km"],
   ["enduranceH", "Endurance, hours"], ["airRefuel", "Refuels in the air"], ["fuelOffloadKg", "Fuel it can give, kg"], ["payloadKg", "Cargo it carries, kg"],
   ["sensorRangeKm", "Sees out to, km"], ["movingTargetRadar", "Follows moving vehicles"], ["radarRangeKm", "Radar range, km"], ["maxAltitudeKm", "Highest intercept, km"],
+  ["gunMm", "Main gun, mm"], ["weightT", "Weight, t"], ["roadKmh", "Speed on roads, km/h"], ["crew", "Crew"], ["class", "Class in the game"], ["classWhy", "Why that class"],
   ["warheadKg", "Warhead, kg"], ["weightKg", "Weight, kg"], ["cepM", "Accuracy (half land within), m"], ["guidance", "Guidance"],
   ["jammable", "Can be jammed"], ["manoeuvring", "Manoeuvres to dodge"], ["inFlightUpdate", "New target in flight"],
   ["launchersPerBattery", "Launchers per battery"], ["interceptorsPerLauncher", "Interceptors per launcher"],
@@ -72,7 +76,7 @@ const FIELDS: [string, string][] = [
 ];
 
 const KIND: Record<Equipment["kind"], string> = {
-  aircraft: "Aircraft", drone: "Drone", missile: "Missile or bomb", "air-defence": "Air defence system", ship: "Ship", satellite: "Satellite", "warning-satellite": "Missile-warning satellite", radar: "Radar",
+  aircraft: "Aircraft", drone: "Drone", missile: "Missile or bomb", torpedo: "Torpedo", "air-defence": "Air defence system", ship: "Ship", satellite: "Satellite", "warning-satellite": "Missile-warning satellite", radar: "Radar", ground: "Ground forces",
 };
 
 const isSourced = (v: unknown): v is Sourced => typeof v === "object" && v !== null && "value" in v && "source" in v;
@@ -96,13 +100,15 @@ function Value({ v }: { v: unknown }) {
  * the sources. Enemy equipment opens it too, with only what your side knows about it.
  */
 export function SpecCard() {
-  const { specId, specUnit, specMission, specContact, specBase, closeSpec, backToBase, deployment, world, setup, intelView, war } = useUi();
+  const { specId, specUnit, specMission, specContact, specBase, closeSpec, backToBase, deployment, world, setup, intelView, war } = usePanel();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeSpec(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [closeSpec]);
   // An enemy group: its type comes from what is known now, so the drawer fills in by itself once a sensor identifies it.
+  const mark = specContact?.startsWith("sub:") ? seaState(world).contacts[intelSideOf({ setup, intelView })][specContact] : undefined;
+  if (mark) return <SubMarkDrawer c={mark} />;
   const contact = specContact ? world.intel[intelSideOf({ setup, intelView })].contacts[specContact] : undefined;
   const type = contact ? knownType(contact) : specId;
   const e = type ? EQUIPMENT_BY_ID.get(type) : undefined;
@@ -118,6 +124,7 @@ export function SpecCard() {
   const users = operators(e.id, forcesOf(world));
   const enemyTrack = !!mission && !shownSides({ setup, war }).has(mission.side);
   // Opened from a base: the way back to it, and this type photographed there (or in that country's service).
+  const antiSub = unit && !mission && deployment.bases[unit.base]?.atSea ? subHelicopterLine(world, unit) : null;
   const fromBase = specBase && !mission && !contact ? deployment.bases[specBase] : undefined;
   const there = fromBase ? photoFromBase(world, fromBase.id, e.id, specUnit) : null;
   return (
@@ -155,6 +162,7 @@ export function SpecCard() {
             <h3 className="sub-h">This unit</h3>
             <p>{unit.name}: {unit.count} at {deployment.bases[unit.move?.to ?? unit.base]?.name === unit.name ? "sea" : deployment.bases[unit.move?.to ?? unit.base]?.name}{unit.move ? ` (on the way, arrives ${formatClock(unit.move.arriveS)})` : ""}.</p>
             <HelicopterLine u={unit} />
+            {antiSub && <p>Against submarines: {antiSub}.</p>}
             <ShipOrders u={unit} />
           </div>
         )}
@@ -240,7 +248,8 @@ export function SpecCard() {
         )}
         {e.kind === "aircraft" && <HighFlightSpecs e={e} />}
         {(e.kind === "drone" || e.kind === "aircraft") && <SeaPatrolSpecs e={e} />}
-        {e.kind === "ship" && <ShipSpecs e={e} />}
+        {e.kind === "ship" && <><ShipSpecs e={e} /><SubmarineSpecs e={e} /><ShipSeaSpecs e={e} /></>}
+        {e.kind === "torpedo" && <TorpedoSpecs e={e} />}
         {defences.length > 0 && <p className="hint">Air defence on board: {defences.map((d) => EQUIPMENT_BY_ID.get(d)?.name ?? d).join(", ")}.</p>}
         {loads.length > 0 && (
           <>
@@ -279,7 +288,7 @@ function ContactBlock({ c }: { c: Contact }) {
 
 /** Something found but not identified yet: no photo or figures, because your side does not know what it is. */
 function UnknownContact({ c }: { c: Contact }) {
-  const { closeSpec } = useUi();
+  const { closeSpec } = usePanel();
   return (
     <aside className="spec-drawer" role="dialog" aria-label={`${c.name}, not identified yet`}>
       <div className="spec-drawer-head">
@@ -302,7 +311,7 @@ function UnknownContact({ c }: { c: Contact }) {
 
 /** An enemy flight or missile on your radar: only what the radar sees, and the warning of where it is going. */
 function TrackBlock({ m }: { m: Mission }) {
-  const { world, setup, intelView } = useUi();
+  const { world, setup, intelView } = usePanel();
   const side = intelSideOf({ setup, intelView });
   const t = world.timeS;
   const track = airPicture(world, side, sidesOf(setup), t).find((a) => a.id === m.id);
@@ -331,7 +340,7 @@ function TrackBlock({ m }: { m: Mission }) {
 
 /** What the flight or missile that was clicked is doing now. */
 function MissionBlock({ m }: { m: Mission }) {
-  const { world, deployment, setup, war, draft, startRetarget } = useUi();
+  const { world, deployment, setup, war, draft, startRetarget } = usePanel();
   const s = missionAt(m, world.timeS);
   const unit = deployment.units[m.unit];
   // New orders: for your own flights still out, unless the war is over.
@@ -361,7 +370,7 @@ function MissionBlock({ m }: { m: Mission }) {
           <SeaPatrolRows m={m} />
           {unit && <tr><td>From</td><td>{unit.name}</td></tr>}
           <tr><td>How many</td><td>{m.count}</td></tr>
-          {s.status !== "lost" && s.status !== "landed" && s.status !== "arrived" && <tr><td>Next</td><td>{s.status === "preparing" && m.kind === "flight" ? "Takes off" : s.status === "holding" ? `Leaves ${m.labels[s.next]?.toLowerCase()}` : m.labels[s.next]} in {formatDuration(s.etaS)}</td></tr>}
+          {s.status !== "lost" && s.status !== "landed" && s.status !== "arrived" && !isTorpedo(m) && <tr><td>Next</td><td>{s.status === "preparing" && m.kind === "flight" ? "Takes off" : s.status === "holding" ? `Leaves ${m.labels[s.next]?.toLowerCase()}` : m.labels[s.next]} in {formatDuration(s.etaS)}</td></tr>}
           {m.aim && <tr><td>Target</td><td>{m.aim.name}</td></tr>}
           {m.aim?.weapon && <tr><td>Weapons</td><td>{m.aim.weapons} × {EQUIPMENT_BY_ID.get(m.aim.weapon)?.name ?? m.aim.weapon}</td></tr>}
           {m.cargo && <tr><td>Cargo</td><td>{m.cargo.amount} × {EQUIPMENT_BY_ID.get(m.cargo.weapon)?.name}</td></tr>}

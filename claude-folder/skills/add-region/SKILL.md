@@ -19,10 +19,12 @@ names a region or a country: if you need new engine code for a region, stop and 
    about half of the wars, and the limits. Briefings for both sides: neutral, a hypothetical war, no cities.
 5. **Map**: sea lane points for its ports (`sealanes.ts`), ISO codes (`iso.ts`), a satellite picture
    (`scripts/fetch-imagery.ts`).
-   A war with a front line that stands still: `held` in the region file (who holds which part of a country, the
+   Land that one country holds inside another: `held` in the region file (who holds which part of a country, the
    front line, the date and sources) and `occupied: true` on the bases that stand there. See `ukraine.ts`.
+   Armies that face each other: `fronts` in the region file (sectors, `src/data/fronts.ts`) and a base of kind
+   `front` on either side of each sector in the country files. See `baltic.ts` and `src/data/armies/`.
 6. **Free play**: add the region to `PARTS` in `src/data/regions/world.ts`. A country that already has a file in
    another region needs `together` there, so that nothing is counted twice.
    A region can be in free play only, without a war: see `caribbean.ts`.
 7. **Test**: `npx vitest run tests/regions.test.ts tests/free-play.test.ts`. Then let the computer play both sides over 16 seeds and
-   set the goals from that. Check that the Gulf war still gives the same results.
+   set the goals from that. Check that the Persian Gulf war still gives the same results.

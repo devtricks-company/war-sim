@@ -8,6 +8,7 @@
  * same orders as a player (boats.ts).
  */
 import { EQUIPMENT_BY_ID, type Playbook } from "../data";
+import { distanceM } from "./detmath";
 import { isFlotilla, type DUnit, type Side, type SideOf } from "./deployment";
 import { orderRaid, planRaid, raidArms, raidProblem, raidTargets } from "./boats";
 import type { World } from "./missions";
@@ -43,7 +44,10 @@ export function raidTick(w0: World, iso: string, side: Side, p: Playbook, sideOf
   const wanted = wantedBases(w, iso, side, p, sideOf, t).filter((x) => known.has(`base:${x.base.id}`));
   for (const x of wanted) {
     const target = `base:${x.base.id}`;
+    const at = w.intel[side].contacts[target]!;
     const reaches = units.filter((u) => {
+      // Farther than it can go even in a straight line: no need to look for the way by sea.
+      if (distanceM(w.deployment.bases[u.base]!, at) / 1000 > Math.min(raidArms(u)!.reachKm, isFlotilla(u) ? Infinity : RAID_RULES.shipReachKm)) return false;
       const r = planRaid(w, side, { units: [u.id], target }, sideOf);
       return r.ok && (isFlotilla(u) || r.value.legs[0]!.km <= RAID_RULES.shipReachKm);
     });

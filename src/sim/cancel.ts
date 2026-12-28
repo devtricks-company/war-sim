@@ -24,6 +24,7 @@ import type { Outcome, Side } from "./deployment";
 import { missionAt, planHome, type Mission, type World } from "./missions";
 import { clockText, missionEndS } from "./recon";
 import { changeDepot, planCargoBack } from "./cargo";
+import { isTorpedo } from "./undersea";
 
 /** Calls off a strike package's attack on one target. */
 export interface StrikeCancelOrder {
@@ -128,6 +129,8 @@ function planMissionCancel(w: World, id: string, note?: string): Outcome<CancelP
   };
 
   if (m.kind === "missile") {
+    // A torpedo swims from the moment it is fired, and never came out of a country's store.
+    if (isTorpedo(m)) return { ok: false, reason: `Too late to cancel: ${weaponsText([m])} already in the water. A torpedo cannot be called back.` };
     // Until the clock passes the launch time, nothing has left the launcher.
     if (t > m.leaveS[0]!) return { ok: false, reason: `Too late to cancel: ${weaponsText([m])} already in the air. A missile cannot be called back.` };
     return done({

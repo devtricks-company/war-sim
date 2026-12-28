@@ -4,7 +4,8 @@ import {
   type BaseState, type DBase, type PartState, type World,
 } from "../sim";
 import { baseSide, formatClock, formatDuration, visibleSides } from "./deployView";
-import { intelSideOf, useUi, type UiState } from "./store";
+import { usePanel } from "./panel";
+import { intelSideOf, type UiState } from "./store";
 
 /** What a damaged part means for the base, in a few words. */
 function effectOf(w: World, p: PartState, b: DBase): string {
@@ -28,7 +29,7 @@ export function stateLine(s: BaseState, sure: boolean): string {
  * and the button to repair this base first. For an enemy base: what your own crews' reports suggest.
  */
 export function WorkingOrder({ b, known, side }: { b: DBase; known: boolean; side: "A" | "B" }) {
-  const { world, setup, repairFirst } = useUi();
+  const { world, setup, repairFirst } = usePanel();
   const s = known ? baseState(world, b.id) : believedState(world, side, b.id);
   const mine = isControlled(setup, world.deployment.countries[b.country]?.mapId ?? "");
   const look = known ? undefined : world.intel[side].contacts[`base:${b.id}`]?.damage;
@@ -64,7 +65,7 @@ export function WorkingOrder({ b, known, side }: { b: DBase; known: boolean; sid
  * post, what your own crews' reports suggest.
  */
 function PostLine({ b, known, side }: { b: DBase; known: boolean; side: "A" | "B" }) {
-  const { world } = useUi();
+  const { world } = usePanel();
   const post = postOf(world, b.id);
   if (!post) return null;
   const until = known ? cutUntil(world, b.id, world.timeS) : believedCut(world, side, b.id, world.timeS);

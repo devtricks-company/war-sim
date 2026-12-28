@@ -1,3 +1,4 @@
+import { PAK_ARMY } from "../armies/south-asia";
 import { n as num, r as span } from "../sourced";
 import type { CountryForces } from "./schema";
 import { TODAY, W } from "./sources";
@@ -9,7 +10,7 @@ import { TODAY, W } from "./sources";
  * not publish how many launchers it has or where they are: numbers are estimates and places game positions.
  *
  * Left out: everything reported to carry nuclear warheads (Shaheen, Ghaznavi, Babur, Nasr, Ra'ad), the
- * garrisons that are said to house them, submarines (roadmap step 14), and the forces that face Afghanistan.
+ * garrisons that are said to house them; and the forces that face Afghanistan.
  */
 const D = "2026-12-25";
 type Opts = Parameters<typeof num>[2];
@@ -19,6 +20,7 @@ const r = (lo: number, hi: number, s: string, o: Omit<NonNullable<Opts>, "range"
 const SQ = "https://www.scramble.nl/planning/orbats/pakistan/pakistan-air-force";
 const FLEET = W("List_of_active_Pakistan_Air_Force_aircraft");
 const BASES = W("List_of_Pakistan_Air_Force_bases");
+const ZARB = "https://quwa.org/daily-news/pakistan-navy-inducts-new-anti-ship-missile-zarb/";
 const NAVY = W("List_of_active_Pakistan_Navy_ships");
 const ARMY = W("List_of_equipment_of_the_Pakistan_Army");
 const WAR25 = W("2025_India%E2%80%93Pakistan_conflict");
@@ -32,6 +34,7 @@ const LY80 = "https://quwa.org/pakistan/pakistan-air-defence/ly-80-hq-16-medium-
 const ADC = W("Air_Defence_Command_(Pakistan)");
 const LINK17 = "https://quwa.org/daily-news/link-17-pakistans-homegrown-data-link-system";
 const NAVY_DRILL = "https://timesofislamabad.com/13-12-2026/pakistan-navy-plans-live-firing-exercises-in-arabian-sea/";
+const AGOSTA = W("Agosta-class_submarine");
 const DEC21 = "https://www.aljazeera.com/news/2026/12/21/killing-of-pakistani-man-by-india-border-forces-deepens-diplomatic-tensions";
 
 const PER = "Game estimate: 14 to 18 aircraft in a squadron; the total for the type is published, the share of each base is not";
@@ -72,6 +75,9 @@ export const PAK: CountryForces = {
     // Navy
     { id: "karachi-naval", name: "Karachi naval dockyard", lat: 24.8, lon: 66.97, kind: "naval", source: W("Karachi_Naval_Dockyard"), note: "Approximate. Only the navy's part: the commercial port next to it is not a target." },
     { id: "ormara", name: "Jinnah Naval Base (Ormara)", lat: 25.201, lon: 64.667, kind: "naval", source: W("Jinnah_Naval_Base") },
+    { id: "frigates-sea", name: "Frigates off Karachi", lat: 24.1, lon: 65.9, kind: "naval", atSea: true, source: NAVY_DRILL, note: "Game position. The navy announced live firing in the Arabian Sea for December 2026." },
+    { id: "ssk-makran", name: "Submarine off the Makran coast", lat: 23.7, lon: 65.4, kind: "naval", atSea: true, source: AGOSTA, note: "Game position: where submarines are is secret." },
+    { id: "coast-karachi", name: "Coastal missiles, Karachi", lat: 24.87, lon: 66.72, kind: "missile", source: ZARB, note: "Game position west of the city: the trucks move along the coast." },
     // Army Rocket Force Command
     { id: "kharian-rockets", name: "Rocket brigade, Kharian area", lat: 32.75, lon: 73.8, kind: "missile", source: ARFC, note: GAME_PLACE },
     { id: "jhelum-rockets", name: "Missile brigade, Jhelum area", lat: 32.95, lon: 73.45, kind: "missile", source: ARFC, note: GAME_PLACE },
@@ -84,6 +90,7 @@ export const PAK: CountryForces = {
     { id: "lahore-ad", name: "Army air defence, Lahore", lat: 31.45, lon: 74.2, kind: "air-defence", source: HQ9, note: "Game position. India said it hit an air defence radar near Lahore in May 2025." },
     { id: "karachi-ad", name: "Army air defence, Karachi", lat: 24.97, lon: 67.2, kind: "air-defence", source: HQ9, note: "Game position." },
     { id: "ad-command", name: "Air Defence Command (Rawalpindi)", lat: 33.59, lon: 73.08, kind: "command", source: ADC, note: "Headquarters at Chaklala, next to Nur Khan. Approximate." },
+    ...PAK_ARMY.bases,
   ],
   units: [
     // Fighters
@@ -147,14 +154,23 @@ export const PAK: CountryForces = {
       id: `fm90-${base}`, name: `FM-90 battery, ${name}`, equipment: "fm-90", base, count: n(1, ARMY, { estimate: true, note: "Number and places are a game choice" }),
     })),
     // Navy
-    { id: "tughril", name: "Tughril-class frigates", equipment: "tughril", base: "karachi-naval", count: n(3, NAVY), names: ["PNS Tughril", "PNS Taimur", "PNS Tippu Sultan"] },
+    { id: "tughril", name: "Tughril-class frigates", equipment: "tughril", base: "karachi-naval", count: n(1, NAVY, { estimate: true, note: "Four in all; the split is a game value" }), names: ["PNS Tippu Sultan"] },
+    { id: "tughril-sea", name: "Tughril-class frigates at sea", equipment: "tughril", base: "frigates-sea", count: n(2, NAVY, { estimate: true, note: "Four in all; the split is a game value" }), names: ["PNS Tughril", "PNS Taimur"] },
     { id: "tughril-ormara", name: "Tughril-class frigate, Ormara", equipment: "tughril", base: "ormara", count: n(1, NAVY, { estimate: true, note: "Four in all; the split is a game value" }), names: ["PNS Shah Jahan"] },
-    { id: "zulfiquar", name: "Zulfiquar-class frigates", equipment: "zulfiquar", base: "karachi-naval", count: n(3, NAVY), names: ["PNS Zulfiquar", "PNS Shamsheer", "PNS Saif"] },
+    { id: "zulfiquar", name: "Zulfiquar-class frigates", equipment: "zulfiquar", base: "karachi-naval", count: n(2, NAVY, { estimate: true, note: "Four in all; the split is a game value" }), names: ["PNS Shamsheer", "PNS Saif"] },
+    { id: "zulfiquar-sea", name: "Zulfiquar-class frigate at sea", equipment: "zulfiquar", base: "frigates-sea", count: n(1, NAVY, { estimate: true, note: "Four in all; the split is a game value" }), names: ["PNS Zulfiquar"] },
     { id: "zulfiquar-ormara", name: "Zulfiquar-class frigate, Ormara", equipment: "zulfiquar", base: "ormara", count: n(1, NAVY, { estimate: true, note: "Four in all; the split is a game value" }), names: ["PNS Aslat"] },
     { id: "babur", name: "Babur-class corvettes", equipment: "babur-corvette", base: "karachi-naval", count: n(2, NAVY), names: ["PNS Babur", "PNS Khaibar"] },
     { id: "azmat", name: "Azmat-class missile boats", equipment: "azmat", base: "karachi-naval", count: n(4, NAVY), names: ["PNS Azmat", "PNS Dehshat", "PNS Himmat", "PNS Haibat"] },
+    { id: "zarb", name: "Coastal missile launchers (Zarb)", equipment: "zarb", base: "coast-karachi", count: r(4, 12, ZARB, { estimate: true, note: "Game estimate: the number is not published" }) },
+    { id: "ssk-makran", name: "Agosta 90B-class submarine at sea", equipment: "agosta-90b", base: "ssk-makran", count: n(1, AGOSTA, { estimate: true, note: "Game estimate: three in all" }) },
+    { id: "agosta", name: "Agosta 90B-class submarine, Karachi", equipment: "agosta-90b", base: "karachi-naval", count: n(1, AGOSTA, { estimate: true, note: "Game estimate: three in all, one of them at sea, one in repair. Two older Agosta 70s are left out" }) },
+    { id: "hangor", name: "Hangor-class submarine, Karachi", names: ["PNS Hangor"], equipment: "hangor", base: "karachi-naval", count: n(1, W("Hangor-class_submarine"), { note: "The first of eight, in service since 2026" }) },
+    // Sea patrol
+    { id: "p3c", name: "P-3C Orion sea patrol", equipment: "p-3c", base: "masroor", count: r(2, 4, W("Lockheed_P-3_Orion"), { estimate: true, note: "At home at the naval air station Mehran, also in Karachi; how many still fly is not published" }) },
     // Satellites
     { id: "satellites", name: "PRSS-1 and PRSC-EO photo satellites", equipment: "prss-1", base: "ad-command", count: n(1, W("Space_and_Upper_Atmosphere_Research_Commission"), { estimate: true, note: "The game counts the group as one. Where the military gets the pictures is not published: a game position" }) },
+    ...PAK_ARMY.units,
   ],
   stocks: [
     { equipment: "a-100", count: r(400, 900, ARMY, { estimate: true, note: "More than 450 are listed" }) },
@@ -169,7 +185,9 @@ export const PAK: CountryForces = {
     { equipment: "ls-6", count: r(50, 200, W("Chengdu_J-10"), { estimate: true, note: `${TOTAL}. For the J-10CE` }) },
     { equipment: "gbu-31", count: r(100, 300, W("Joint_Direct_Attack_Munition"), { estimate: true, note: `${TOTAL}. For the F-16s; Pakistan is listed as a user` }) },
     { equipment: "cm-302", count: n(16, W("Tughril-class_frigate"), { estimate: true, note: "Four on each of four frigates" }) },
+    { equipment: "zarb", count: r(20, 80, ZARB, { estimate: true, note: TOTAL }) },
     { equipment: "yj-83", count: r(80, 120, NAVY, { estimate: true, note: "C-802: eight on each older frigate and missile boat" }) },
+    { equipment: "harpoon", count: r(10, 40, W("Harpoon_(missile)"), { estimate: true, note: `${TOTAL}. For the P-3C` }) },
     { equipment: "hq-9p", count: r(50, 140, HQ9, { estimate: true, note: ROUNDS }) },
     { equipment: "hq-9b", count: r(16, 60, HQ9, { estimate: true, note: ROUNDS }) },
     { equipment: "hq-16", count: r(360, 700, LY80, { estimate: true, note: ROUNDS }) },
@@ -205,11 +223,12 @@ export const PAK: CountryForces = {
     "Keeps the navy near the coast, to guard Karachi.",
   ],
   playbook: {
-    posture: "answer", scouts: 2, hides: true, decoys: 3, saveBelow: 0.5,
+    posture: "answer", submarines: { answerH: 1, gapH: 8, most: 3 }, scouts: 2, hides: true, decoys: 3, saveBelow: 0.5,
     waves: { answerH: 1, gapH: 6, share: 0.35, targets: 3, dronesFirstMin: 15, reserve: 0.2 },
     air: { gapH: 6, baseGapH: 6, groups: 1, maxRisk: 0.25 },
     boats: { answerH: 2, gapH: 12, flotillas: 2 },
-    wants: { air: 3, "air-defence": 2, missile: 2.5, naval: 1, command: 1, army: 1, ships: 1.5 },
+    ground: { from: 1.5, most: 1, answerH: 12 },
+    wants: { front: 1, air: 3, "air-defence": 2, missile: 2.5, naval: 1, command: 1, army: 1, ships: 1.5 },
     guards: ["air", "missile", "command"],
   },
   politics: { stays: true, support: 100, why: "It fights this war on its own." },

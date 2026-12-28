@@ -183,10 +183,11 @@ describe("which ships fire missiles at land and ships", () => {
     }
   });
 
-  it("the strike planner offers the missiles of destroyers only", () => {
+  it("the strike planner offers the missiles of destroyers and submarines only", () => {
     const w = createGame(1, FORCES);
     const ships = attackOptions(w, "A", sides, () => true, targetFromBase(w, "A", "IRN:bushehr")!).filter((o) => o.kind === "ship");
     expect(ships.length).toBeGreaterThan(0);
-    for (const o of ships) expect(EQUIPMENT_BY_ID.get(o.unit.equipment)).toMatchObject({ role: "destroyer" });
+    for (const o of ships) expect(["destroyer", "submarine"], o.unit.id).toContain((EQUIPMENT_BY_ID.get(o.unit.equipment) as { role: string }).role);
+    expect(ships.every((o) => o.weapon === "tomahawk")).toBe(true); // not the Harpoons on their decks
   });
 });

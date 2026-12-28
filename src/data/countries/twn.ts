@@ -89,6 +89,8 @@ export const TWN: CountryForces = {
     { id: "tuochiang", name: "Tuo Chiang-class corvettes", equipment: "tuo-chiang", base: "suao", count: est(6, 10, NAVY, "Game estimate: 9 or 10 built") },
     { id: "boats-keelung", name: "Missile boat flotilla, Keelung", equipment: "kuang-hua-6", base: "keelung", count: est(8, 12, NAVY, "Game estimate: 30 in all, in flotillas at several ports") },
     { id: "boats-zuoying", name: "Missile boat flotilla, Zuoying", equipment: "kuang-hua-6", base: "zuoying", count: est(8, 12, NAVY, "Game estimate: 30 in all, in flotillas at several ports") },
+    { id: "hailung", name: "Hai Lung-class submarines", names: ["Hai Lung (793)", "Hai Hu (794)"], equipment: "hai-lung", base: "zuoying", count: n(2, W("Hai_Lung-class_submarine"), { date: D, estimate: true, note: "Its only submarines fit for war. The first one it built itself, Hai Kun, is still being tested" }) },
+    { id: "p3c", name: "P-3C Orion sea patrol, Pingtung", equipment: "p-3c", base: "pingtung", count: est(8, 12, W("Lockheed_P-3_Orion"), "12 delivered between 2013 and 2017; how many are ready is not published") },
     { id: "formosat", name: "Formosat-8 camera satellite", equipment: "formosat-8", base: "hengshan", count: n(1, W("Formosat-8"), { date: D }) },
   ],
   stocks: [
@@ -128,7 +130,7 @@ export const TWN: CountryForces = {
     "Sinks ships in the strait with missiles from trucks, boats and aircraft.",
   ],
   playbook: {
-    posture: "answer", joins: true, scouts: 0, hides: true, decoys: 2, saveBelow: 0.7,
+    posture: "answer", submarines: { answerH: 1, gapH: 12, most: 2 }, joins: true, scouts: 0, hides: true, decoys: 2, saveBelow: 0.7,
     waves: { answerH: 2, gapH: 10, share: 0.3, targets: 2, dronesFirstMin: 0, reserve: 0.25 },
     air: { gapH: 6, baseGapH: 10, groups: 2, maxRisk: 0.35, supportRisk: 0.35, joint: false },
     boats: { answerH: 3, gapH: 12, flotillas: 2 },

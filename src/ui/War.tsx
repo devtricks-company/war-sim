@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { REGIONS, isControlled, regionOf, type Region, type Side } from "../data";
-import { baseState, closedFor, enemyTargets, launcherCount, leftOf, aircraftLost, unitsAt, warStatus } from "../sim";
+import { baseState, closedFor, enemyTargets, groundLost, groundOf, isTorpedo, type SideOf, type World, launcherCount, leftOf, sectorsOf, aircraftLost, unitsAt, warStatus } from "../sim";
 import { formatClock, formatDuration } from "./deployView";
 import { canHide } from "./StandingOrders";
 import { ScenarioCard, ScenariosPage } from "./Scenarios";
 import { codeIn } from "./share";
+import { usePanel } from "./panel";
 import { intelSideOf, sidesOf, useUi } from "./store";
 import { Goals } from "./Turns";
 import { WhoPick, choiceOf, whoIn } from "./WhoPick";
@@ -14,7 +15,7 @@ import { WhoPick, choiceOf, whoIn } from "./WhoPick";
  * war, and the truth replay.
  */
 export function WarScreens() {
-  const s = useUi();
+  const s = usePanel();
   useEffect(() => {
     // A link to a war or a scenario, opened now or pasted into the address bar of a game that is already open.
     const read = () => { if (codeIn(location.hash)) void useUi.getState().openShared(location.hash); };
@@ -34,7 +35,7 @@ export function WarScreens() {
 
 /** The start screen: one click starts the war; where it is, who you command and how long it is can be changed first. */
 function Welcome() {
-  const { startWar, freePlay, showRegion, openBuilder, openScenarios } = useUi();
+  const { startWar, freePlay, showRegion, openBuilder, openScenarios } = usePanel();
   const [c, setWar] = useState(REGIONS[0]!.campaigns[0]!);
   const region = regionOf(c);
   const [who, setWho] = useState(() => whoIn(c));
@@ -101,12 +102,13 @@ const HOW_TO: Record<"attack" | "hold" | "two", [string, string][]> = {
 };
 
 function Briefing() {
-  const { war, beginWar, startWar } = useUi();
+  const { war, beginWar, startWar, world, setup } = usePanel();
   const [step, setStep] = useState(0);
   if (!war) return null;
   const c = war.campaign;
   const two = war.choice.turnHours !== undefined;
-  const how = HOW_TO[two ? "two" : c.player === c.attacker ? "attack" : "hold"];
+  const basic = HOW_TO[two ? "two" : c.player === c.attacker ? "attack" : "hold"];
+  const how = sectorsOf(world, sidesOf(setup)).length ? [...basic, HOW_TO_LAND] : basic;
   return (
     <div className="war-modal" role="dialog" aria-label="Briefing">
       <div className="war-card">
@@ -185,7 +187,7 @@ function hint(s: ReturnType<typeof useUi.getState>): string {
 
 /** The war's goals, the time left and what to do next, for the panel on the left. */
 export function WarGoals() {
-  const s = useUi();
+  const s = usePanel();
   const war = s.war!;
   const st = war.status;
   const side = s.turns ? intelSideOf(s) : war.campaign.player;
@@ -220,7 +222,7 @@ export function WarGoals() {
 }
 
 function WarEnd() {
-  const s = useUi();
+  const s = usePanel();
   const [copied, setCopied] = useState("");
   const war = s.war!;
   const c = war.campaign;
@@ -232,7 +234,7 @@ function WarEnd() {
   const final = war.final ?? s.world;
   const l = launcherCount(final, enemy, sides);
   const own = launcherCount(final, side, sides);
-  const salvos = (by: Side) => new Set(Object.values(final.missions).filter((m) => m.side === by && m.aim && m.kind === "missile").map((m) => m.op)).size;
+  const salvos = (by: Side) => new Set(Object.values(final.missions).filter((m) => m.side === by && m.aim && m.kind === "missile" && !isTorpedo(m)).map((m) => m.op)).size;
   const waves = salvos(enemy), fired = salvos(side);
   const found = Object.values(final.intel[side].contacts).filter((x) => x.kind === "group" && !x.decoy).length;
   const dummies = Object.values(final.intel[side].contacts).filter((x) => x.decoy).length;
@@ -270,6 +272,7 @@ function WarEnd() {
             You lost {aircraftLost(final, side)} aircraft.
           </p>
         )}
+        <GroundEnd world={final} side={side} sides={sides} names={[c.setup[side].name, c.setup[enemy].name]} two={two} />
         <div className="row wrap">
           <button className="primary" onClick={s.openReplay}>Truth replay: see what was really there</button>
           <button onClick={share}>Share this war as a link</button>
@@ -283,8 +286,25 @@ function WarEnd() {
   );
 }
 
+/** One more line on how to play, for wars in which armies face each other. */
+const HOW_TO_LAND: [string, string] = ["The front on land", "The list on the left shows every sector of the front. Attack sends a group forward, Hold keeps it where it is. Strikes on an enemy group make its next attack weaker."];
+
+/** The war on land at the end: how far the front moved, and what both sides lost on the ground. Nothing when nobody fought there. */
+function GroundEnd({ world, side, sides, names, two }: { world: World; side: Side; sides: SideOf; names: readonly [string, string]; two: boolean }) {
+  const moved = groundOf(world, side, sides).filter((x) => Math.abs(x.km) >= 0.5).sort((a, b) => Math.abs(b.km) - Math.abs(a.km));
+  const sum = (x: Side) => groundLost(world, x, sides).reduce((n, y) => n + y.count, 0);
+  const own = sum(side), theirs = sum(side === "A" ? "B" : "A");
+  if (!moved.length && !own && !theirs) return null;
+  return (
+    <p className="muted">
+      On land: {moved.length ? moved.map((x) => `${x.km > 0 ? (two ? names[0] : "you") : two ? names[1] : "the enemy"} gained ${Math.round(Math.abs(x.km))} km at ${x.sector.s.name}`).join(", ") : "the front did not move"}.
+      {" "}In the fighting on the ground {two ? names[0] : "you"} lost {own} and {two ? names[1] : "the enemy"} {theirs} tanks, vehicles, guns and teams.
+    </p>
+  );
+}
+
 function ReplayBar() {
-  const s = useUi();
+  const s = usePanel();
   const war = s.war!;
   const [playing, setPlaying] = useState(false);
   const end = war.final!.timeS;

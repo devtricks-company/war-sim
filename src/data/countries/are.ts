@@ -17,7 +17,7 @@ export const ARE: CountryForces = {
   asOf: TODAY,
   summary:
     "A small, rich and well-equipped force: modern F-16 Block 60s and Mirages, Saab GlobalEye radar " +
-    "planes, and the only Gulf state besides Saudi Arabia with THAAD. Its cities, oil and Al Dhafra " +
+    "planes, and the only Persian Gulf state besides Saudi Arabia with THAAD. Its cities, oil and Al Dhafra " +
     "(home to US aircraft) are within reach of Iran's short-range missiles.",
   bases: [
     { id: "al-dhafra", name: "Al Dhafra Air Base", lat: 24.248, lon: 54.548, kind: "air", source: OA("OMAM") },

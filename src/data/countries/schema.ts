@@ -11,7 +11,8 @@ export const BaseSchema = z.object({
   name: z.string().min(1),
   lat: z.number().min(-90).max(90),
   lon: z.number().min(-180).max(180),
-  kind: z.enum(["air", "naval", "missile", "air-defence", "army", "command", "nuclear", "oil"]),
+  /** front: an army group that faces the enemy in a sector of the region's front (src/data/fronts.ts). It moves with the line. */
+  kind: z.enum(["air", "naval", "missile", "air-defence", "army", "command", "nuclear", "oil", "front"]),
   /** ISO alpha-3 of the host when the base is in another country (US forces at Al Dhafra: "ARE"). */
   host: z.string().length(3).optional(),
   /**

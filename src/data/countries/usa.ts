@@ -44,6 +44,10 @@ const P8_DIEGO = "https://www.meforum.org/mef-reports/out-of-range-poised-to-str
 const P8_SIG = "https://www.dvidshub.net/image/10155067";
 const P8_KADENA = "https://www.dvidshub.net/news/562418/vp-26-arrives-us-7th-fleet-routine-operations";
 const P8_WINGS = "https://www.scramble.nl/military-news/us-navy-plans-to-shift-active-vp-squadrons-to-reserve";
+const SUBS_READ = "2026-12-26";
+const DENA = "https://news.usni.org/2026/03/04/video-u-s-attack-boat-torpedoes-iranian-frigate-off-sri-lanka";
+const SSGN = "https://www.twz.com/sea/prized-ohio-class-guided-missile-submarine-uss-georgia-heading-into-retirement";
+const SUBRON15 = W("Submarine_Squadron_15");
 const HARPOON_NEW = "https://www.navy.mil/Press-Office/News-Stories/display-news/Article/4582449/navy-completes-final-deliveries-of-300-harpoon-missiles/";
 /** The day the pages about radar and missile-warning satellites were read. */
 const ISR_READ = "2026-12-25";
@@ -145,6 +149,10 @@ export const USA: CountryForces = {
     { id: "blockade-ddg", name: "Destroyers on the blockade line (Gulf of Oman)", lat: 24.4, lon: 58.9, kind: "naval", atSea: true, source: INSS_DEC, note: "12 US destroyers were in the region on 30 Nov 2026, 10 of them in the Arabian Sea; those not escorting a carrier are shown here. Position approximate." },
     { id: "redsea-ddg", name: "Destroyers in the Red Sea", lat: 20.0, lon: 38.8, kind: "naval", atSea: true, source: INSS_DEC, note: "USS Jason Dunham and USS Gonzalez, 30 Nov 2026. Position approximate." },
     { id: "med-ddg", name: "Destroyer in the eastern Mediterranean", lat: 34.0, lon: 31.0, kind: "naval", atSea: true, source: INSS_DEC, note: "USS Bulkeley, 30 Nov 2026. Position approximate." },
+    // Submarines (step 14). The Navy never says where they are.
+    { id: "ssn-oman", name: "Attack submarine in the Gulf of Oman", lat: 24.75, lon: 58.45, kind: "naval", atSea: true, source: DENA, note: "Game position: where submarines are is secret. That one is in the region is likely: a US submarine sank the frigate Dena off Sri Lanka on 4 Mar 2026." },
+    { id: "ssgn-indian", name: "Cruise missile submarine in the Indian Ocean", lat: 8.0, lon: 66.0, kind: "naval", atSea: true, source: SSGN, note: "Game position: where submarines are is secret. From here it needs about a day to come within Tomahawk range of Iran." },
+    { id: "guam-naval", name: "Naval Base Guam (submarines)", lat: 13.443, lon: 144.665, kind: "naval", source: SUBRON15 },
     { id: "kadena", name: "Kadena Air Base, Okinawa", lat: 26.356, lon: 127.768, kind: "air", host: "JPN", source: OA("RODN") },
     { id: "misawa", name: "Misawa Air Base (F-16)", lat: 40.703, lon: 141.368, kind: "air", host: "JPN", source: OA("RJSM") },
     { id: "osan", name: "Osan Air Base (F-16)", lat: 37.091, lon: 127.03, kind: "air", host: "KOR", source: OA("RKSO") },
@@ -168,6 +176,9 @@ export const USA: CountryForces = {
     { id: "ddg-blockade", name: "Blockade destroyers", equipment: "arleigh-burke", base: "blockade-ddg", count: n(5, INSS_DEC, { estimate: true, date: DEC, note: "12 destroyers in the region on 30 Nov 2026, 10 in the Arabian Sea; 5 escort the carriers. USS Donald Cook is one of them." }) },
     { id: "ddg-redsea", name: "Red Sea destroyers", names: ["USS Jason Dunham", "USS Gonzalez"], equipment: "arleigh-burke", base: "redsea-ddg", count: n(2, INSS_DEC, { date: DEC }) },
     { id: "ddg-med", name: "Mediterranean destroyer", names: ["USS Bulkeley"], equipment: "arleigh-burke", base: "med-ddg", count: n(1, INSS_DEC, { date: DEC }) },
+    // Submarines (step 14).
+    { id: "ssn-oman", name: "Attack submarine, Gulf of Oman", equipment: "los-angeles", base: "ssn-oman", count: n(1, DENA, { estimate: true, date: SUBS_READ, note: "Game estimate: a submarine of this class, USS Charlotte, fought in this war" }) },
+    { id: "ssgn-indian", name: "USS Florida", equipment: "ohio-ssgn", base: "ssgn-indian", count: n(1, SSGN, { estimate: true, date: SUBS_READ, note: "Game estimate: three are left in service, Ohio, Michigan and Florida. That this one is here is a game choice" }) },
     // Support
     { id: "e3", name: "E-3 Sentry", equipment: "e-3", base: "prince-sultan", count: dec(4, 6, LOSSES, "Game estimate: 6 were at Prince Sultan in Feb 2026; one E-3 was lost in the war") },
     { id: "kc135", name: "KC-135R tankers", equipment: "kc-135r", base: "al-udeid", count: dec(50, 70, INSS_DEC, "Game estimate: 207 KC-135s and KC-46s in Europe and the Middle East on 1 Dec 2026, split between bases") },
@@ -175,7 +186,7 @@ export const USA: CountryForces = {
     { id: "kc46", name: "KC-46A tankers", equipment: "kc-46a", base: "prince-sultan", count: dec(20, 30, INSS_DEC, "Game estimate: share of the 207 tankers in Europe and the Middle East") },
     { id: "rc135", name: "RC-135 Rivet Joint", equipment: "rc-135", base: "al-udeid", count: r(2, 4, W("Boeing_RC-135"), { estimate: true }) },
     { id: "u2", name: "U-2S", equipment: "u-2s", base: "al-dhafra", count: r(2, 4, W("Lockheed_U-2"), { estimate: true }) },
-    { id: "triton", name: "MQ-4C Triton detachment (Sigonella)", equipment: "mq-4c", base: "sigonella", count: r(1, 3, TRITON_DEC, { estimate: true, date: ISR_READ, note: "A detachment of VUP-19 that has flown over the Gulf from Sicily since its stay at Al Dhafra ended in May 2026. One was lost over the Gulf on 9 Apr 2026; another arrived on 12 Dec 2026. The number is not published" }) },
+    { id: "triton", name: "MQ-4C Triton detachment (Sigonella)", equipment: "mq-4c", base: "sigonella", count: r(1, 3, TRITON_DEC, { estimate: true, date: ISR_READ, note: "A detachment of VUP-19 that has flown over the Persian Gulf from Sicily since its stay at Al Dhafra ended in May 2026. One was lost over the Persian Gulf on 9 Apr 2026; another arrived on 12 Dec 2026. The number is not published" }) },
     { id: "p8-psab", name: "P-8A Poseidon detachment (Prince Sultan)", equipment: "p-8a", base: "prince-sultan", count: r(2, 6, P8_PSAB, { estimate: true, date: ISR_READ, note: "Game estimate: 4 or 5 were at Isa Air Base in Bahrain until the start of Jul 2026 (@EGYOSINT, 12 Jul 2026) and one moved to Prince Sultan in Jun; where they are now is not published" }) },
     { id: "p8-diego", name: "P-8A Poseidon detachment (Diego Garcia)", equipment: "p-8a", base: "diego-garcia", count: n(2, P8_DIEGO, { date: ISR_READ, note: "Two seen on a satellite photo of 24 Oct 2026" }) },
     { id: "p8-sig", name: "P-8A Poseidon detachment (Sigonella)", equipment: "p-8a", base: "sigonella", count: r(2, 4, P8_SIG, { estimate: true, date: ISR_READ, note: "A detachment flies from Sicily over the Mediterranean; the number is not published" }) },
@@ -184,7 +195,7 @@ export const USA: CountryForces = {
     // Bombers
     // Air and missile defence
     { id: "thaad-isr", name: "THAAD battery in Israel", equipment: "thaad", base: "israel-thaad", count: n(1, W("Terminal_High_Altitude_Area_Defense"), { note: "deployed since October 2024" }) },
-    { id: "thaad-gulf", name: "THAAD batteries in the Gulf", equipment: "thaad", base: "prince-sultan", count: r(1, 2, W("Terminal_High_Altitude_Area_Defense"), { estimate: true, note: "US Army has 8 batteries in total" }) },
+    { id: "thaad-gulf", name: "THAAD batteries in the Persian Gulf", equipment: "thaad", base: "prince-sultan", count: r(1, 2, W("Terminal_High_Altitude_Area_Defense"), { estimate: true, note: "US Army has 8 batteries in total" }) },
     { id: "tpy2", name: "AN/TPY-2 radars", equipment: "tpy-2", base: "israel-thaad", count: r(2, 3, W("AN/TPY-2_transportable_radar"), { estimate: true }) },
     { id: "patriot-udeid", name: "Patriot batteries, Al Udeid", equipment: "patriot-pac3", base: "al-udeid", count: r(2, 3, W("MIM-104_Patriot"), { estimate: true }) },
     { id: "patriot-kwt", name: "Patriot batteries, Kuwait", equipment: "patriot-pac3", base: "arifjan", count: r(2, 3, W("MIM-104_Patriot"), { estimate: true }) },
@@ -214,8 +225,11 @@ export const USA: CountryForces = {
     { id: "patriot-bliss", name: "Patriot battalions (Fort Bliss)", equipment: "patriot-pac3", base: "fort-bliss", count: est(4, 8, W("Fort_Bliss")) },
     { id: "thaad-bliss", name: "THAAD battery (Fort Bliss)", equipment: "thaad", base: "fort-bliss", count: est(1, 2, W("Terminal_High_Altitude_Area_Defense"), "US Army has 8 batteries in total") },
     { id: "ddg-norfolk", name: "Atlantic Fleet destroyers", equipment: "arleigh-burke", base: "norfolk", count: est(6, 10, W("Naval_Station_Norfolk"), "Game estimate: destroyers ready to sail, not counting ones in repair") },
+    { id: "ssn-norfolk", name: "Atlantic Fleet attack submarines", equipment: "virginia", base: "norfolk", count: est(2, 4, W("Virginia-class_submarine"), "Game estimate: those ready to sail of the submarines at Norfolk and Groton") },
     { id: "ddg-sandiego", name: "Pacific Fleet destroyers (San Diego)", equipment: "arleigh-burke", base: "san-diego", count: est(6, 10, W("Naval_Base_San_Diego"), "Game estimate: destroyers ready to sail, not counting ones in repair") },
+    { id: "ssn-sandiego", name: "Pacific Fleet attack submarines (San Diego)", equipment: "los-angeles", base: "san-diego", count: est(1, 3, W("Los_Angeles-class_submarine"), "Game estimate: those ready to sail") },
     { id: "ddg-pearl", name: "Pacific Fleet destroyers (Pearl Harbor)", equipment: "arleigh-burke", base: "pearl-harbor", count: est(4, 8, W("Joint_Base_Pearl_Harbor\u2013Hickam"), "Game estimate: destroyers ready to sail") },
+    { id: "ssn-pearl", name: "Pacific Fleet attack submarines (Pearl Harbor)", equipment: "virginia", base: "pearl-harbor", count: est(2, 4, W("Virginia-class_submarine"), "Game estimate: those ready to sail") },
     { id: "triton-home", name: "VUP-19 Triton squadron", equipment: "mq-4c", base: "mayport", count: r(4, 8, TRITON_APR, { estimate: true, date: ISR_READ, note: "The Navy had about 20 Tritons in Apr 2026, some still in test or training; how many are ready at Mayport is not published" }) },
     { id: "p8-jax", name: "P-8A Poseidon squadrons (Jacksonville)", equipment: "p-8a", base: "jacksonville", count: r(20, 30, P8_WINGS, { estimate: true, date: ISR_READ, note: "Six squadrons and the training squadron, of about 136 P-8As in all; how many are at home and ready is not published" }) },
     { id: "p8-whidbey", name: "P-8A Poseidon squadrons (Whidbey Island)", equipment: "p-8a", base: "whidbey-island", count: r(15, 25, P8_WINGS, { estimate: true, date: ISR_READ, note: "Six squadrons and one of the reserve; how many are at home and ready is not published" }) },
@@ -265,6 +279,7 @@ export const USA: CountryForces = {
     { id: "ddg-rota", name: "Missile defence destroyers (Rota)", equipment: "arleigh-burke", base: "rota", count: est(4, 6, W("Naval_Station_Rota"), "Being raised from 4 to 6 destroyers") },
     // Pacific
     { id: "ddg-yokosuka", name: "Seventh Fleet destroyers (Yokosuka)", equipment: "arleigh-burke", base: "yokosuka", count: est(6, 9, W("United_States_Fleet_Activities_Yokosuka"), "Game estimate: forward-deployed destroyers ready to sail") },
+    { id: "ssn-guam", name: "Submarine Squadron 15 (Guam)", equipment: "los-angeles", base: "guam-naval", count: est(2, 4, SUBRON15, "Game estimate: four or five are based here, of two classes; some are out at sea or in repair") },
     { id: "cvn73", name: "USS George Washington", equipment: "nimitz", base: "washington-csg", count: n(1, FLEET_DEC, { date: DEC, note: "Its air wing flies from Iwakuni while the ship is in port" }) },
     { id: "cvw-gw-f35", name: "Washington air wing (ashore at Iwakuni): F-35C", equipment: "f-35c", base: "iwakuni", count: n(10, W("Nimitz-class_aircraft_carrier"), { estimate: true, note: CVW, date: DEC }) },
     { id: "cvw-gw-f18", name: "Washington air wing (ashore at Iwakuni): F/A-18E/F", equipment: "fa-18ef", base: "iwakuni", count: n(36, W("Nimitz-class_aircraft_carrier"), { estimate: true, note: CVW, date: DEC }) },
@@ -307,6 +322,7 @@ export const USA: CountryForces = {
     { equipment: "gbu-31", count: r(10000, 30000, W("GBU-31"), { estimate: true }) },
     { equipment: "agm-88", count: r(1000, 3000, W("AGM-88_HARM"), { estimate: true }) },
     { equipment: "harpoon", count: r(300, 700, HARPOON_NEW, { estimate: true, date: ISR_READ, note: "Game estimate: the number of missiles for aircraft in US stores is not published; the 300 built in the last contract (Apr 2026) went mainly to other countries" }) },
+    { equipment: "harpoon-ship", count: r(100, 400, W("Harpoon_(missile)"), { estimate: true, date: SUBS_READ, note: "Game estimate: eight on each of the 28 oldest destroyers, and some in store" }) },
     { equipment: "gbu-39", count: r(4000, 10000, W("GBU-39_Small_Diameter_Bomb"), { estimate: true, date: WEASEL_READ, note: `${WARUSE}; more than 17,000 built for all buyers` }) },
     { equipment: "gbu-38", count: r(10000, 30000, W("Joint_Direct_Attack_Munition"), { estimate: true, date: WEASEL_READ, note: "Game estimate: 550,000 JDAM kits of all sizes built by Jan 2024" }) },
     { equipment: "mald", count: r(1000, 3000, W("ADM-160_MALD"), { estimate: true, date: "2026-12-24", note: `${WARUSE}; the 1,000th MALD-J was delivered in May 2014 and production went on; MALD wreckage was found in Iran in Sep 2026` }) },
@@ -338,13 +354,13 @@ export const USA: CountryForces = {
     "Depends on host countries agreeing to the use of their bases.",
   ],
   doctrine: [
-    "Protects first: its own bases and ships, then Israel and the Gulf partners.",
+    "Protects first: its own bases and ships, then Israel and the Persian Gulf partners.",
     "Opens with suppression of air defence (EA-18G, HARM, cruise missiles), then hunts launchers.",
     "Uses B-2s with GBU-57s only for the deepest sites.",
     "Rations SM-3 and THAAD for long-range ballistic missiles; Patriot and SM-6 for the rest.",
   ],
   playbook: {
-    posture: "attack", scouts: 4, hides: false, decoys: 0, saveBelow: 0.5,
+    posture: "attack", submarines: { answerH: 0, gapH: 12, most: 4 }, scouts: 4, hides: false, decoys: 0, saveBelow: 0.5,
     air: { gapH: 8, baseGapH: 18, groups: 1, maxRisk: 0.35, joint: true },
     wants: { missile: 3, "air-defence": 2, air: 1.5, naval: 1, command: 1, army: 1, ships: 1.5 },
     against: { IRN: 1.5 }, guards: ["air", "naval"],

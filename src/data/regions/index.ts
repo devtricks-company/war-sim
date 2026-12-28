@@ -28,7 +28,7 @@ export const REGION_BY_ID: ReadonlyMap<string, Region> = new Map(PLACES.map((r) 
 export const CAMPAIGNS: readonly Campaign[] = REGIONS.flatMap((r) => r.campaigns);
 export const CAMPAIGN_BY_ID: ReadonlyMap<string, Campaign> = new Map(CAMPAIGNS.map((c) => [c.id, c]));
 
-/** The region of a world (or a campaign), from its id. Worlds from before step 12 have none: the Gulf. */
+/** The region of a world (or a campaign), from its id. Worlds from before step 12 have none: the Persian Gulf. */
 export function regionOf(w: { readonly region?: string }): Region {
   const r = REGION_BY_ID.get(w.region ?? GULF.id);
   if (!r) throw new Error(`unknown region ${w.region}`);

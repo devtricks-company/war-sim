@@ -14,7 +14,7 @@ export function visibleSides(setup: WarSetup): Set<Side> {
 }
 
 const ICON: Record<DBase["kind"], string> = {
-  air: "✈", naval: "⚓", missile: "M", "air-defence": "D", army: "G", command: "★", nuclear: "☢", oil: "⛽",
+  air: "✈", naval: "⚓", missile: "M", "air-defence": "D", army: "G", command: "★", nuclear: "☢", oil: "⛽", front: "⚔",
 };
 
 export function baseSide(d: Deployment, setup: WarSetup, b: DBase): Side | undefined {
@@ -23,19 +23,19 @@ export function baseSide(d: Deployment, setup: WarSetup, b: DBase): Side | undef
 }
 
 /**
- * Base markers for countries in the war. Enemy bases show only when your side knows of them: real
- * bases are public, but a base built during the war or a group at sea must be found first, and then
- * shows where it was seen. What is inside shows once a sensor has looked. With `neutrals` (free play, to
- * pick sides from) the bases of countries on no side show too, in grey, with their main equipment.
+ * Base markers for countries in the war. A country's bases come on the map when it is put on a side, and
+ * leave it again with the country (Jay asked 28 Dec 2026). Enemy bases show only when your side knows of
+ * them: real bases are public, but a base built during the war or a group at sea must be found first, and
+ * then shows where it was seen. What is inside shows once a sensor has looked.
  */
-export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string | null, intel?: Readonly<Record<string, Contact>>, specUnit: string | null = null, closed: ReadonlySet<string> = new Set(), neutrals = false): BaseMarker[] {
+export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string | null, intel?: Readonly<Record<string, Contact>>, specUnit: string | null = null, closed: ReadonlySet<string> = new Set()): BaseMarker[] {
   const seen = visibleSides(setup);
   const out: BaseMarker[] = [];
   const occupied = occupiedBases(d);
   for (const b of Object.values(d.bases)) {
     const side = baseSide(d, setup, b);
-    if (!side && !neutrals) continue;
-    const known = !side || seen.has(side);
+    if (!side) continue;
+    const known = seen.has(side);
     // A group of your own whose last ship has left is gone. (An enemy one still shows where it was seen.)
     if (known && b.atSea && !occupied.has(b.id)) continue;
     const used = roomUsed(d, b.id);
@@ -49,23 +49,24 @@ export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string |
     const badge = !known ? (contact?.contents ? (seenAircraft ? `${seenAircraft}?` : "seen") : "") : b.atSea ? (b.capacity.aircraft || used.aircraft ? `${used.aircraft} ac` : "") : used.aircraft ? `${used.aircraft}` : "";
     out.push({
       id: b.id,
-      name: `${b.atSea ? seenShipsName(b.name, contact) : b.name} (${owner.name})${closed.has(b.id) ? known ? ": closed, being repaired" : ": probably closed, being repaired" : ""}`,
+      name: `${b.atSea ? seenShipsName(b.name, contact) : b.name} (${owner.name})${b.fallen ? ": taken, behind the front now" : closed.has(b.id) ? known ? ": closed, being repaired" : ": probably closed, being repaired" : ""}`,
       lat: pos.lat,
       lon: pos.lon,
       icon: b.atSea ? "⛴" : ICON[b.kind],
       cls: [
-        side ? `side-${side.toLowerCase()}` : "neutral",
+        `side-${side.toLowerCase()}`,
         isControlled(setup, owner.mapId) ? "yours" : "",
         b.id === selectedId ? "selected" : "",
         b.readyAtS > d.timeS ? "building" : "",
         b.atSea ? "sea" : "",
-        closed.has(b.id) ? "closed" : "",
+        closed.has(b.id) && !b.fallen ? "closed" : "",
+        b.fallen ? "fallen" : "",
       ].join(" "),
-      badge,
+      badge: b.fallen ? "" : badge,
       ...(known ? mainIcon(d, b) : {}),
-      ...(known && side && b.atSea ? formation(d, b, specUnit) : {}),
+      ...(known && b.atSea ? formation(d, b, specUnit) : {}),
       ...(!known && b.atSea ? seenShipIcon(contact) : {}),
-      priority: (b.id === selectedId ? 1e6 : 0) - (side ? 0 : 1e5) + (b.atSea ? 5000 : 0) + (b.kind === "air" ? 1000 : 0) + used.aircraft + used.ships * 10 + used.airDefence,
+      priority: (b.id === selectedId ? 1e6 : 0) + (b.atSea ? 5000 : 0) + (b.kind === "air" ? 1000 : 0) + used.aircraft + used.ships * 10 + used.airDefence,
     });
   }
   return out;
@@ -79,13 +80,15 @@ export function markGoals(markers: BaseMarker[], s: { build: { scenario: Scenari
 }
 
 /** Which unit a base is drawn as: the ship carrying the group's aircraft, else the most aircraft, ships, launchers, then air defence. */
-const CLASS_RANK: Record<DUnit["cls"], number> = { aircraft: 4, ship: 3, launcher: 2, "air-defence": 1, space: 0 };
+const CLASS_RANK: Record<DUnit["cls"], number> = { aircraft: 4, ship: 3, launcher: 2, "air-defence": 1, ground: 0.5, space: 0 };
+const ROLE_RANK = { tank: 3, vehicle: 2, artillery: 1, infantry: 0 } as const;
 export function mainUnit(d: Deployment, b: DBase): DUnit | undefined {
   let best: DUnit | undefined, score = -1;
   for (const u of unitsAt(d, b.id).here) {
     if (u.count < 1) continue; // destroyed: never drawn
     const e = EQUIPMENT_BY_ID.get(u.equipment);
-    const s = (e?.kind === "ship" && e.aircraft ? 1e6 : 0) + CLASS_RANK[u.cls] * 1e4 + u.count;
+    // An army is drawn as a tank, not as its many small teams.
+    const s = (e?.kind === "ship" && e.aircraft ? 1e6 : 0) + CLASS_RANK[u.cls] * 1e4 + (e?.kind === "ground" ? ROLE_RANK[e.role] * 1e3 + Math.min(999, u.count) : u.count);
     if (s > score) { score = s; best = u; }
   }
   return best;

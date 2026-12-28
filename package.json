@@ -17,7 +17,8 @@
     "fetch-photos": "node scripts/fetch-photos.ts",
     "fetch-base-photos": "node scripts/fetch-base-photos.ts",
     "new-photos": "node scripts/new-photos.ts",
-    "fetch-base-satellite": "node scripts/fetch-base-satellite.ts"
+    "fetch-base-satellite": "node scripts/fetch-base-satellite.ts",
+    "fetch-ground": "node scripts/fetch-ground.ts"
   },
   "dependencies": {
     "@mapbox/vector-tile": "3.0.0",
@@ -39,6 +40,7 @@
     "@types/topojson-client": "3.1.5",
     "@types/topojson-specification": "1.0.5",
     "@vitejs/plugin-react": "6.3.1",
+    "geotiff": "3.0.5",
     "sharp": "0.35.6",
     "typescript": "7.0.2",
     "vite": "8.4.4",

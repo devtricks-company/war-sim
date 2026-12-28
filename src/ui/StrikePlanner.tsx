@@ -5,6 +5,7 @@ import {
   type AttackKind, type AttackOption, type DUnit, type Element, type StrikeRole, type StrikeTarget,
 } from "../sim";
 import { formatDuration } from "./deployView";
+import { usePanel } from "./panel";
 import { canUseOf, intelSideOf, sidesOf, useUi } from "./store";
 
 const ROLE: Record<StrikeRole, string> = {
@@ -40,7 +41,7 @@ function firstCount(o: AttackOption): number {
 
 /** The strike planner: targets, the suggested package, one time on target, warnings, launch. */
 export function StrikePlanner() {
-  const s = useUi();
+  const s = usePanel();
   const st = s.strike;
   const side = intelSideOf(s);
   const sides = sidesOf(s.setup);

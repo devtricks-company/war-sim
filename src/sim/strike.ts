@@ -32,11 +32,12 @@ import { cutUntil, postOf, redirectFor } from "./network";
 import { weaselKit } from "./weasel";
 import { SEA_RULES, laserOn, seenShipsName } from "./seapatrol";
 import { BOAT_RULES } from "./boats";
+import { isTorpedo } from "./undersea";
 import { DECOY_RULES, JOINT_RULES, decoyEndS, decoyFlightS, decoyRelease, isDecoy } from "./decoys";
 
 export const STRIKE_RULES = {
   /** Weapons needed to cover a base, by kind: runways and shelters, piers, launch pads, buildings. */
-  aimPoints: { air: 8, naval: 6, missile: 6, "air-defence": 4, army: 6, command: 4, nuclear: 8, oil: 6 } as Record<string, number>,
+  aimPoints: { air: 8, naval: 6, missile: 6, "air-defence": 4, army: 6, command: 4, nuclear: 8, oil: 6, front: 6 } as Record<string, number>,
   /** A point on the map with nothing known there. */
   pointAimPoints: 4,
   /** Weapons per air defence battery (radar and launchers). */
@@ -102,6 +103,8 @@ export const STRIKE_RULES = {
   /** Hits that put a ship out of action; a carrier or assault ship takes more. */
   shipHitsOut: 2,
   carrierHitsOut: 4,
+  /** Vehicles or guns destroyed by one hit of a 450 kg warhead on an army group: they are spread out and dug in. Smaller warheads destroy fewer. */
+  vehiclesPerHit: 2,
   /** Share of each weapon in a base's store destroyed by one hit on the store: weapons are kept in many separate bunkers. */
   storeShare: 0.05,
 } as const;
@@ -827,7 +830,7 @@ export function orderPackage(w: World, side: Side, pkg: Package, sideOf: SideOf)
 
 /** Whether a mission delivers weapons itself (a stand-off weapon's own mission does it for the aircraft). */
 function delivers(m: Mission): boolean {
-  return !!m.aim && !m.aim.released && m.result === null && !m.cancelled;
+  return !!m.aim && !m.aim.released && m.result === null && !m.cancelled && !isTorpedo(m);
 }
 
 /** Strikes that reach their target during this tick: roll each weapon, destroy what is hit, tell both sides. */
@@ -903,7 +906,7 @@ function groundFlights(w: World, baseId: string, t: number, sideOf: SideOf): Wor
 }
 
 /** What a hit on a part of a base can destroy. */
-type PartEffect = "aircraft" | "ships" | "radars" | "store" | null;
+type PartEffect = "aircraft" | "ships" | "radars" | "store" | "vehicles" | "guns" | null;
 
 /**
  * What each kind of base is made of: the parts weapons land on, with weights (a share of the base's
@@ -917,6 +920,7 @@ export const BASE_PARTS: Readonly<Record<string, readonly (readonly [string, num
   army: [["Barracks", 2, null], ["Vehicle parks", 2, null], ["Stores", 1, null], ["Command", 1, null]],
   command: [["Command buildings", 2, null], ["Communications", 1, null], ["Bunker", 1, null]],
   nuclear: [["Underground halls", 4, null], ["Entrances and tunnels", 2, null], ["Power and support buildings", 2, null]],
+  front: [["Tanks and vehicles", 5, "vehicles"], ["Artillery positions", 3, "guns"], ["Supply dumps", 2, null], ["Field command posts", 1, null]],
   oil: [["Storage tanks", 3, null], ["Processing plant", 2, null], ["Loading terminal", 1, null]],
 };
 
@@ -1052,10 +1056,14 @@ function resolve(w: World, m: Mission, at: number, sideOf: SideOf, weapons: numb
       const need = STRIKE_RULES.aimPoints[b?.kind ?? "army"] ?? 6;
       const eff = hits * perf.points * (b?.kind === "nuclear" && weapon?.kind === "missile" && weapon.target !== "bunker" ? STRIKE_RULES.bunkerShare : 1);
       const before = damage[target.baseId] ?? 0;
+      // An army group is no fixed place: what counts is what it lost, and its supplies and command posts (repairs).
+      const army = b?.kind === "front";
       const share = Math.min(1, before + eff / need);
-      damage = { ...damage, [target.baseId]: share };
-      report.shareBefore = before;
-      report.shareAfter = share;
+      if (!army) {
+        damage = { ...damage, [target.baseId]: share };
+        report.shareBefore = before;
+        report.shareAfter = share;
+      }
       // Where each hit landed, and what it destroyed there.
       const parts = partsOf(w, target.baseId);
       const here = Object.values(w.deployment.units).filter((u) => u.base === target.baseId && !u.move);
@@ -1099,6 +1107,16 @@ function resolve(w: World, m: Mission, at: number, sideOf: SideOf, weapons: numb
             if (n >= out - 0.005) { const cur = unitNow(u.id); units = { ...units, [u.id]: { ...cur, count: 0 } }; destroy(u, 1, "ship"); }
             else report.damaged.push({ unit: u.id, country: u.country, equipment: u.equipment, hits: n, outAt: out });
           }
+        } else if (part.effect === "vehicles" || part.effect === "guns") {
+          const on = here.filter((u) => u.cls === "ground" && unitNow(u.id).count > 0);
+          const guns = on.filter((u) => { const x = EQUIPMENT_BY_ID.get(u.equipment); return x?.kind === "ground" && x.role === "artillery"; });
+          const some = part.effect === "guns" ? guns : on.filter((u) => !guns.includes(u));
+          const u = pickWeighted(some.length ? some : on, (x) => unitNow(x.id).count, r2);
+          if (u) {
+            const cur = unitNow(u.id);
+            const n = Math.min(cur.count, Math.floor(STRIKE_RULES.vehiclesPerHit * perf.points + r));
+            if (n > 0) { units = { ...units, [u.id]: { ...cur, count: cur.count - n } }; destroy(u, n, "vehicle"); }
+          }
         } else if (part.effect === "store") {
           // A share of every weapon kept in the base's store (bombs and air-launched missiles).
           for (const [country, byWeapon] of Object.entries(depots[target.baseId] ?? {}).sort(([x], [y]) => x.localeCompare(y))) {
@@ -1118,7 +1136,8 @@ function resolve(w: World, m: Mission, at: number, sideOf: SideOf, weapons: numb
       effect = `${Math.round(share * 100)}% of the base's aim points now hit${perf.points !== 1 ? ` (each hit counts as ${perf.points} aim points for its warhead)` : ""}${b?.kind === "nuclear" && weapon?.kind === "missile" && weapon.target !== "bunker" ? " (ordinary bombs count half against a buried site)" : ""}`;
       const lostText = destroyedText(report);
       // Ships at sea have no aim points of a base: what counts is which of them are hit.
-      if (b?.atSea && lostText) effect = lostText;
+      if (army) effect = [lostText || "no vehicles destroyed", ...["Supply dumps", "Field command posts"].filter((x) => report.parts.some((y) => y.name === x)).map((x) => `${x.toLowerCase()} hit`)].join(", ");
+      else if (b?.atSea && lostText) effect = lostText;
       else if (lostText) effect += `; ${lostText}`;
       // The command post of a network: enough hits cut the network until it is repaired.
       const post = postOf(w, target.baseId);
@@ -1179,6 +1198,7 @@ export function destroyedText(r: DamageReport): string {
     const name = eqName(d.equipment);
     if (d.what === "aircraft") out.push(`${d.count} ${name} destroyed on the ground`);
     else if (d.what === "ship") out.push(boatType(d.equipment) ? `${d.count} ${name}${d.count === 1 ? "" : "s"} sunk` : `${name} put out of action`);
+    else if (d.what === "vehicle") out.push(`${d.count} ${name} destroyed`);
     else if (d.what === "radar") out.push(`${d.count} ${name} knocked out for about ${REPAIR_RULES.radarBackH} h`);
   }
   for (const d of r.damaged) out.push(`${eqName(d.equipment)} damaged`);

@@ -1,3 +1,4 @@
+import { usePanel, usePick } from "./panel";
 import { useEffect, useMemo, useState } from "react";
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID } from "../data";
 import { roomUsed, unitsAt } from "../sim";
@@ -6,14 +7,14 @@ import { GROUPS, basesHere, capabilities, facilities, inventory, isFriendlyBase,
 import { formatClock, formatDuration } from "./deployView";
 import { opensSpec, useSpecSelected } from "./opensSpec";
 import { PhotoCredit } from "./PhotoCredit";
-import { useUi } from "./store";
+
 
 export const BASE_KIND: Record<string, string> = {
   air: "Air base", naval: "Naval base", missile: "Missile base", "air-defence": "Air defence site", army: "Army base",
-  command: "Command centre", nuclear: "Nuclear site", oil: "Oil and gas site",
+  command: "Command centre", nuclear: "Nuclear site", oil: "Oil and gas site", front: "Army group at the front",
 };
 
-const CAP_ICON: Record<CapabilityId, string> = { strike: "🎯", guard: "✈", fire: "🚀", defend: "🛡", warn: "📡", see: "👁", sea: "🌊", listen: "👂", jam: "📶", refuel: "⛽", airlift: "📦", space: "🛰", launches: "🔥", boats: "🚤", sink: "🚢" };
+const CAP_ICON: Record<CapabilityId, string> = { strike: "🎯", guard: "✈", fire: "🚀", defend: "🛡", warn: "📡", see: "👁", sea: "🌊", listen: "👂", jam: "📶", refuel: "⛽", airlift: "📦", space: "🛰", launches: "🔥", boats: "🚤", sink: "🚢", subs: "🌀", asw: "🔎", land: "⚔", coast: "⚓" };
 
 /**
  * The base drawer: opens on the left when one of your side's bases is clicked. A photo of the real
@@ -21,7 +22,7 @@ const CAP_ICON: Record<CapabilityId, string> = { strike: "🎯", guard: "✈", f
  * drawer; its "Back" button returns here. Orders (move, mission, cargo) stay in the panel on the right.
  */
 export function BaseDrawer() {
-  const { specBase, specId, specContact, closeSpec, world, setup, deployment: d } = useUi();
+  const { specBase, specId, specContact, closeSpec, world, setup, deployment: d } = usePanel();
   const shown = specBase && !specId && !specContact ? d.bases[specBase] : undefined;
   useEffect(() => {
     if (!shown) return;
@@ -56,7 +57,7 @@ export function BaseDrawer() {
         <PlacePhoto baseId={b.id} />
         {shared && <p className="hint">{owners.join(" and ")} share this airfield, so everything of both is shown.</p>}
 
-        <h3 className="sub-h">What this {b.atSea ? "group" : "base"} can do</h3>
+        <h3 className="sub-h">What this {b.atSea || b.kind === "front" ? "group" : "base"} can do</h3>
         {can.length === 0 ? <p className="hint">Nothing now: no aircraft, air defence or launchers are here.{b.kind === "air" ? " It is an open airfield: move aircraft here with Bring forces here, on the right." : ""}</p> : (
           <ul className="cap-list">
             {can.map((c) => (
@@ -105,15 +106,15 @@ export function BaseDrawer() {
 
 /** The photo of the place, with small pictures to switch between when there are more. */
 function PlacePhoto({ baseId }: { baseId: string }) {
-  const b = useUi((s) => s.deployment.bases[baseId])!;
-  const flyToPoint = useUi((s) => s.flyToPoint);
+  const b = usePick((s) => s.deployment.bases[baseId])!;
+  const flyToPoint = usePick((s) => s.flyToPoint);
   const photos = placePhotos(b);
   const [at, setAt] = useState(0);
   const p = photos[at] ?? photos[0];
   if (!p) {
     return (
       <div className="spec-photo none place-none">
-        <span className="hint">{b.built ? "Built during this war: no photo." : b.kind === "air-defence" ? "These batteries stand in several places, so there is no one picture." : `No photo of this ${b.atSea ? "group" : "place"} yet.`}</span>
+        <span className="hint">{b.built ? "Built during this war: no photo." : b.kind === "air-defence" ? "These batteries stand in several places, so there is no one picture." : b.kind === "front" ? "The troops stand along the whole front, so there is no one picture." : `No photo of this ${b.atSea ? "group" : "place"} yet.`}</span>
         <button onClick={() => flyToPoint(b.lat, b.lon, 0.004)}>See it on the map</button>
       </div>
     );
@@ -134,7 +135,7 @@ function PlacePhoto({ baseId }: { baseId: string }) {
 const TAKEN = { base: "Taken here", country: "", type: "" } as const;
 
 function ItemCard({ x, owner }: { x: Item; owner: string | undefined }) {
-  const openSpec = useUi((s) => s.openSpec);
+  const openSpec = usePick((s) => s.openSpec);
   const selected = useSpecSelected(x.equipment, x.unit ?? undefined);
   const title = [x.photo?.caption, x.units.length > 1 ? x.units.join(", ") : null, "Click for its specification"].filter(Boolean).join(". ");
   return (

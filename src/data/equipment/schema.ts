@@ -263,6 +263,23 @@ export const MissileSchema = z.object({
   decoy: z.object({ looksLike: z.literal("aircraft"), enduranceMin: SourcedSchema }).optional(),
 });
 
+/**
+ * A torpedo. It runs under water, so no air defence can stop it. Heavy ones are fired by submarines at
+ * ships and at other submarines. Light ones are dropped or fired by aircraft, helicopters and warships at
+ * submarines. What the game does with them is in src/sim/submarines.ts and src/sim/asw.ts.
+ */
+export const TorpedoSchema = z.object({
+  ...base,
+  kind: z.literal("torpedo"),
+  size: z.enum(["heavy", "light"]),
+  rangeKm: SourcedSchema,
+  speedKn: SourcedSchema,
+  warheadKg: SourcedSchema,
+  weightKg: SourcedSchema.optional(),
+  guidance: z.string().min(1),
+});
+export type Torpedo = z.infer<typeof TorpedoSchema>;
+
 /** Engagement envelope of an air defence system against one threat class. */
 export const EnvelopeSchema = z.object({
   threat: ThreatClass,
@@ -325,10 +342,38 @@ const FastBoat = z.object({
 });
 export type FastBoat = z.infer<typeof FastBoat>;
 
+/** How loud a submarine is under water. The real figures are secret, so the game knows three classes only. */
+export const Noise = z.enum(["very-quiet", "quiet", "noisy"]);
+export type Noise = z.infer<typeof Noise>;
+
+/** A submarine: how it moves, hides and fights (src/sim/submarines.ts). */
+const Submarine = z.object({
+  /** What drives it: a reactor (never has to come up), an air-independent engine (weeks without air), or diesel and batteries. */
+  power: z.enum(["nuclear", "aip", "diesel"]),
+  noise: Noise,
+  /** Why that class. */
+  noiseWhy: z.string().min(1),
+  /** Speed under water at which it stays quiet, knots. It sails and hunts at this speed. */
+  quietKn: SourcedSchema,
+  /** The heavy torpedo it carries, by catalogue id, how many weapons in all, and through how many tubes. */
+  torpedo: z.string().min(1),
+  torpedoes: SourcedSchema,
+  tubes: SourcedSchema,
+  depthM: SourcedSchema,
+  /** Days at sea. */
+  enduranceDays: SourcedSchema,
+  crew: SourcedSchema,
+  lengthM: SourcedSchema,
+  /** Weight under water, tonnes. */
+  weightT: SourcedSchema,
+  kit: z.array(KitLineSchema).min(1),
+});
+export type Submarine = z.infer<typeof Submarine>;
+
 export const ShipSchema = z.object({
   ...base,
   kind: z.literal("ship"),
-  role: z.enum(["carrier", "cruiser", "destroyer", "frigate", "corvette", "fast-attack", "amphibious"]),
+  role: z.enum(["carrier", "cruiser", "destroyer", "frigate", "corvette", "fast-attack", "amphibious", "submarine"]),
   maxSpeedKn: SourcedSchema,
   /** Missile cells or launchers for air defence and strike. */
   missileCells: SourcedSchema,
@@ -340,7 +385,8 @@ export const ShipSchema = z.object({
   antiShip: z.object({ weapon: z.string().min(1), perShip: SourcedSchema }).optional(),
   helicopters: Helicopters.optional(),
   boat: FastBoat.optional(),
-});
+  submarine: Submarine.optional(),
+}).refine((s) => (s.role === "submarine") === !!s.submarine, "a submarine needs its submarine part, and nothing else has one");
 
 export const SatelliteSchema = z.object({
   ...base,
@@ -372,15 +418,38 @@ export const RadarSchema = z.object({
   rangeKm: SourcedSchema,
 });
 
+/**
+ * Tanks, armoured vehicles, artillery and infantry: what army groups at a front are made of (step 14). A unit counts
+ * its main vehicles or guns; for infantry, its teams with anti-tank missiles. How they fight is in src/sim/land.ts.
+ */
+export const GroundSchema = z.object({
+  ...base,
+  kind: z.literal("ground"),
+  role: z.enum(["tank", "vehicle", "artillery", "infantry"]),
+  /** Main gun or gun-howitzer, mm. Not for infantry. */
+  gunMm: SourcedSchema.optional(),
+  /** How far its main weapon reaches, km. */
+  rangeKm: SourcedSchema,
+  weightT: SourcedSchema.optional(),
+  roadKmh: SourcedSchema.optional(),
+  crew: SourcedSchema.optional(),
+  /** How it compares with others of its kind, for the fighting: a class of the game, and why. */
+  class: z.enum(["new", "modern", "old"]),
+  classWhy: z.string().min(1),
+});
+export type Ground = z.infer<typeof GroundSchema>;
+
 export const EquipmentSchema = z.discriminatedUnion("kind", [
   AircraftSchema,
   DroneSchema,
   MissileSchema,
+  TorpedoSchema,
   AirDefenceSchema,
   ShipSchema,
   SatelliteSchema,
   WarningSatelliteSchema,
   RadarSchema,
+  GroundSchema,
 ]);
 
 export type Equipment = z.infer<typeof EquipmentSchema>;

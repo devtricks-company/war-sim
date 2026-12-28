@@ -1,3 +1,4 @@
+import { FIN_ARMY, FIN_GUNS } from "../armies/baltic";
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
 import { OA, TODAY, W } from "./sources";
@@ -26,6 +27,8 @@ export const FIN: CountryForces = {
     { id: "pirkkala", name: "Pirkkala air base (Satakunta Air Wing, Tampere)", lat: 61.414, lon: 23.604, kind: "air", source: OA("EFTP") },
     { id: "ad-south", name: "Air defence sites, southern Finland", lat: 60.35, lon: 24.75, kind: "air-defence", source: W("NASAMS"), note: "Game position north of the capital." },
     { id: "upinniemi", name: "Upinniemi naval base", lat: 60.03, lon: 24.38, kind: "naval", source: NAVY },
+    { id: "coast", name: "Coastal missiles, Gulf of Finland", lat: 60.05, lon: 24.0, kind: "missile", source: W("RBS_15"), note: "Game position west of Upinniemi: the trucks move along the coast." },
+    ...FIN_ARMY.bases,
   ],
   units: [
     { id: "f18-rovaniemi", name: "Lapland Air Wing, F/A-18C", equipment: "fa-18cd", base: "rovaniemi", count: est(16, 24, FAF, HORNETS) },
@@ -33,12 +36,15 @@ export const FIN: CountryForces = {
     { id: "f18-kuopio", name: "Karelia Air Wing, F/A-18C", equipment: "fa-18cd", base: "kuopio", count: est(20, 28, FAF, HORNETS) },
     { id: "nasams", name: "NASAMS II batteries", equipment: "nasams", base: "ad-south", count: est(4, 8, W("NASAMS"), "24 launchers in 8 fire units") },
     { id: "hamina", name: "Hamina missile boats", names: ["Hamina", "Tornio", "Hanko", "Pori"], equipment: "hamina", base: "upinniemi", count: n(4, NAVY, { date: READ }) },
+    { id: "gabriel-coast", name: "Coastal missile trucks (Gabriel V)", equipment: "blue-spear", base: "coast", count: est(4, 12, W("RBS_15"), "Game estimate: four batteries were bought in the 1980s and part of them went to Ukraine; the Gabriel V takes the place of their old missiles. The number of trucks is not published") },
     { id: "iceye", name: "ICEYE radar satellites", equipment: "iceye", base: "pirkkala", count: est(1, 3, W("ICEYE"), "Three ordered in Sept 2025; the second was launched in Jan 2026") },
+    ...FIN_ARMY.units,
+    ...FIN_GUNS,
   ],
   stocks: [
     { equipment: "jassm", count: n(70, W("AGM-158_JASSM"), { date: READ }) },
     { equipment: "gbu-31", count: est(100, 400, FAF, "Game estimate: guided bombs") },
-    { equipment: "blue-spear", count: est(30, 80, W("Gabriel_(missile)"), "Game estimate: Gabriel V, the same missile, for the Hamina boats") },
+    { equipment: "blue-spear", count: est(30, 80, W("Gabriel_(missile)"), "Game estimate: Gabriel V, the same missile, for the Hamina boats and the trucks on the coast") },
     { equipment: "nasams", count: est(100, 250, W("NASAMS"), "Game estimate: about one to two loads") },
     { equipment: "essm", count: est(40, 90, NAVY, "Game estimate: for the Hamina boats") },
   ],
@@ -63,6 +69,7 @@ export const FIN: CountryForces = {
   playbook: {
     posture: "answer", joins: true, scouts: 0, hides: false, decoys: 0, saveBelow: 0.7,
     air: { gapH: 12, baseGapH: 24, groups: 1, maxRisk: 0.25, supportRisk: 0.3 },
+    ground: { from: 2, most: 0 },
     wants: { missile: 3, "air-defence": 1.5, air: 2, naval: 1 }, guards: ["air", "naval"],
   },
   politics: { stays: false, support: 90, why: "Joined NATO in 2023 because of the war in Ukraine; support for defending the country is among the highest in Europe." },

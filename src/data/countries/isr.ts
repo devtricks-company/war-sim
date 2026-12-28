@@ -1,3 +1,4 @@
+import { ISR_ARMY } from "../armies/levant";
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
 import { OA, NE, TODAY, W, WAF, MADE, SUPPLY_READ } from "./sources";
@@ -7,6 +8,7 @@ import { OA, NE, TODAY, W, WAF, MADE, SUPPLY_READ } from "./sources";
  * 2026). Fighter numbers barely changed; drones and interceptors were used up. Interceptor stocks
  * are never published, so they are our estimates and marked as such.
  */
+const SUBS_READ = "2026-12-26";
 const IAF = W("Israeli_Air_Force");
 const WAR = W("2026_Iran_war");
 
@@ -34,6 +36,7 @@ export const ISR: CountryForces = {
     { id: "ad-north", name: "Air defence sites, north", lat: 32.8, lon: 35.2, kind: "air-defence", source: NE, note: "Game position: covers Haifa and the Lebanese border." },
     { id: "ad-south", name: "Air defence sites, south", lat: 31.0, lon: 34.9, kind: "air-defence", source: NE, note: "Game position: covers the Negev bases and Dimona." },
     { id: "dimona", name: "Shimon Peres Negev Nuclear Research Center (Dimona)", lat: 31.001, lon: 35.146, kind: "nuclear", source: W("Shimon_Peres_Negev_Nuclear_Research_Center") },
+    ...ISR_ARMY.bases,
   ],
   units: [
     { id: "f35i", name: "F-35I Adir squadrons", equipment: "f-35a", base: "nevatim", count: n(48, IAF, { note: WAF }) },
@@ -56,8 +59,13 @@ export const ISR: CountryForces = {
     { id: "ofek-o", name: "Ofek optical satellites", equipment: "ofek-optical", base: "palmachim", count: r(2, 4, W("Ofeq"), { estimate: true }) },
     { id: "ofek-r", name: "Ofek radar satellites", equipment: "ofek-radar", base: "palmachim", count: r(1, 2, W("Ofeq"), { estimate: true }) },
     { id: "lora", name: "LORA missile launchers", equipment: "lora", base: "ad-south", count: r(2, 6, W("LORA_(missile)"), { estimate: true }) },
+    // Submarines (step 14).
+    { id: "dolphin", name: "Dolphin-class submarines", equipment: "dolphin", base: "haifa", count: r(2, 4, W("Dolphin-class_submarine"), { estimate: true, date: SUBS_READ, note: "Game estimate of those ready to sail: six in all, the newest, Drakon, arrived in September 2026" }) },
+    ...ISR_ARMY.units,
   ],
   stocks: [
+    { equipment: "harpoon-ship", count: r(16, 60, W("Harpoon_(missile)"), { estimate: true, date: SUBS_READ, note: "Game estimate: eight on each older corvette, and some in store" }) },
+    { equipment: "blue-spear", count: r(32, 90, W("Gabriel_(missile)"), { estimate: true, date: SUBS_READ, note: "Game estimate: eight on each Sa'ar 6, and some in store. Israel calls it Gabriel V" }) },
     { equipment: "arrow-3", count: r(20, 80, WAR, { estimate: true, date: "2026-12-20", note: `${"Game estimate after ten months of war: what was there before, less what was used, plus resupply"}; no public number` }) },
     { equipment: "arrow-2", count: r(20, 80, WAR, { estimate: true, date: "2026-12-20", note: `${"Game estimate after ten months of war: what was there before, less what was used, plus resupply"}; no public number` }) },
     { equipment: "davids-sling", count: r(50, 150, W("David's_Sling"), { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply" }) },
@@ -92,13 +100,13 @@ export const ISR: CountryForces = {
     "Lets Iron Dome ignore rockets heading for open ground.",
   ],
   playbook: {
-    posture: "attack", scouts: 3, hides: false, decoys: 0, saveBelow: 0.5,
+    posture: "attack", submarines: { answerH: 1, gapH: 24, most: 1 }, scouts: 3, hides: false, decoys: 0, saveBelow: 0.5,
     air: { gapH: 10, baseGapH: 24, groups: 1, maxRisk: 0.35 },
     wants: { missile: 3, "air-defence": 2, air: 1.5, army: 1.5, command: 1, naval: 1 },
     against: { LBN: 1.4, IRN: 1.3 }, guards: ["air", "command", "nuclear"],
   },
   politics: { stays: true, support: 100, why: "Fights for its own safety and does not depend on the coalition." },
-  network: { joins: "US-led coalition network", aircraftLink: true, how: "Its own network joins Arrow, David's Sling and Iron Dome with Green Pine radars and Eitam radar planes. Part of the US Central Command since 2021, so it shares warning with the US and the Gulf.", source: "https://jinsa.org/wp-content/uploads/2026/03/The-Eroding-Shield-3.26.pdf", post: { base: "USA:caoc", what: "Its link to the coalition runs through the regional air defence cell (MEAD-CDOC) in the CAOC at Al Udeid, which shares warnings among the partners since 13 Jan 2026. Israel keeps its own national network.", ifCut: "own", source: "https://www.jpost.com/middle-east/article-883254" } },
+  network: { joins: "US-led coalition network", aircraftLink: true, how: "Its own network joins Arrow, David's Sling and Iron Dome with Green Pine radars and Eitam radar planes. Part of the US Central Command since 2021, so it shares warning with the US and the Persian Gulf states.", source: "https://jinsa.org/wp-content/uploads/2026/03/The-Eroding-Shield-3.26.pdf", post: { base: "USA:caoc", what: "Its link to the coalition runs through the regional air defence cell (MEAD-CDOC) in the CAOC at Al Udeid, which shares warnings among the partners since 13 Jan 2026. Israel keeps its own national network.", ifCut: "own", source: "https://www.jpost.com/middle-east/article-883254" } },
   sinceThen: [
     "From 28 Feb 2026 Israel struck Iran together with the US; Iran fired about 650 ballistic missiles at Israel.",
     "About 24 Israeli aircraft were lost or damaged, mostly drones (21 drone losses documented by 4 Dec 2026).",

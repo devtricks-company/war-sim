@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EQUIPMENT_BY_ID, FORCES, FORCES_BY_ISO, GULF_EXAMPLE, sideOf } from "../src/data";
 import {
-  DEFENCE_RULES, EW_RULES, canScramble, createGame, defend, fireWave, jamFactor, launch, missionAt, orderFlight, orderPackage, planLaunch, step, suggestPackage,
+  DEFENCE_RULES, EW_RULES, canScramble, createGame, defend, fireWave, isTorpedo, jamFactor, launch, missionAt, orderFlight, orderPackage, planLaunch, step, suggestPackage,
   targetFromBase, type Mission, type SideOf, type World,
 } from "../src/sim";
 
@@ -185,7 +185,7 @@ describe("the computer answers strikes", () => {
 
   it("every arrived salvo says what the air defence did", () => {
     const w = step(struck(), 12 * H, sides);
-    const arrived = Object.values(w.missions).filter((m) => m.kind === "missile" && m.result);
+    const arrived = Object.values(w.missions).filter((m) => m.kind === "missile" && m.result && !isTorpedo(m)); // no air defence meets a torpedo
     expect(arrived.length).toBeGreaterThan(0);
     for (const m of arrived) {
       expect(m.defence!.at(-1)).toMatch(/of \d+ got through\.$/);

@@ -9,11 +9,11 @@
  * Speeds, ranges and fuel come from the equipment catalogue. Preparation times, the fuel reserve
  * and how many fighters one tanker serves are game rules in MISSION_RULES.
  */
-import { EQUIPMENT_BY_ID, isAirWeapon, type CheckedForces, type Equipment, type SwapSensorId } from "../data";
+import { DECK_MISSILES, EQUIPMENT_BY_ID, isAirWeapon, type CheckedForces, type Equipment, type SwapSensorId } from "../data";
 import { distanceM, intermediate } from "./detmath";
 import {
   RULES as DEPLOY_RULES, advance, carriesAircraft, ferryNeed, initialDeployment, overRoomText, roomUsed, orderGroupMove as deployGroupMove, orderMove as deployMove,
-  sailShipAlone as deployShipSail, roomLeft, splitUnit,
+  sailShipAlone as deployShipSail, roomLeft, splitUnit, isSubGroup, isSubmarine, shipsAt,
   type DBase, type Deployment, type DUnit, type UnitMove, type LatLon, type Outcome, type Side, type SideOf,
 } from "./deployment";
 import { ENGINE_VERSION } from "./engine";
@@ -35,6 +35,12 @@ import { HIGH_RULES, fittedSensor, highFlightOf, pilotProblem, sensorWarning, te
 import { SEA_RULES, lowUntil, seaPatrolOf, watchLimitH, wayRound, type LowSpell } from "./seapatrol";
 import { boatsTick, raidOf, raidOfGroup, type BoatsState } from "./boats";
 import { cellsLeft, shipCells, supplyTick } from "./supply";
+import { orderSub, subsTick } from "./submarines";
+import { aswTick } from "./asw";
+import { surfaceTick } from "./surface";
+import { coastTick } from "./coast";
+import { landTick, type LandState } from "./land";
+import type { SeaState } from "./undersea";
 import { hostProblem, politicsTick, sidesNow, type Left, type Support } from "./politics";
 
 export const MISSION_RULES = {
@@ -179,7 +185,7 @@ export interface DamageReport {
   missed: string;
 }
 
-export type DamageWhat = "aircraft" | "launcher" | "air-defence" | "radar" | "ship";
+export type DamageWhat = "aircraft" | "launcher" | "air-defence" | "radar" | "ship" | "vehicle";
 
 /**
  * A mission's job in a strike package. Joint attacks (decoys.ts) add: decoy (aircraft that release
@@ -255,6 +261,10 @@ export interface World {
   readonly stockLog?: readonly { s: number; stocks: World["stocks"] }[];
   /** Attacks by fast boats and ships, and the helicopters that hunt them (boats.ts). */
   readonly boats?: BoatsState;
+  /** Submarines, the hunt for them, and warships that attack other ships (undersea.ts). */
+  readonly sea?: SeaState;
+  /** The fronts on land: how far each sector has moved, who attacks, and what it cost (land.ts). */
+  readonly land?: LandState;
   /** Support for the war in each country that was hit, by ISO3 (politics.ts). */
   readonly support?: Readonly<Record<string, Support>>;
   /** Countries that left the war. */
@@ -322,11 +332,20 @@ export function step(w: World, seconds: number, sideOf: SideOf = NO_SIDES): Worl
     world = watchLaunches(world, t, sides);
     // Fast boats sail, fire and are hunted (boats.ts). Their missiles arrive at the next tick.
     world = boatsTick(world, t, sides);
+    // Warships at sea look out for each other and fire (surface.ts).
+    world = surfaceTick(world, t, sides);
+    // Coastal missiles fire at the enemy warships their side tracks (coast.ts).
+    world = coastTick(world, t, sides);
+    // Submarines listen, sail and fire torpedoes (submarines.ts), and are hunted (asw.ts).
+    world = subsTick(world, t, sides);
+    world = aswTick(world, t, sides);
     world = ewTick(world, t, sides);
     // Armed patrols at sea fire at the warships they track (seahunt.ts).
     world = seaHuntTick(world, t, sides);
     world = landingTick(world, t, tick);
     world = strikeTick(world, t, sides);
+    // Army groups at the front fight, and the line moves (land.ts).
+    world = landTick(world, t, sides);
     world = isrTick(world, t, sides);
     world = politicsTick(world, t, sides);
     world = opponentTick(world, t, sidesNow(world, sideOf));
@@ -635,8 +654,8 @@ export function weaponsFor(w: World, unitId: string): Equipment[] {
     const e = EQUIPMENT_BY_ID.get(id);
     if (!e || (stock[id] ?? 0) <= 0) continue;
     // Ships with their own kind of anti-ship missile fire that one; fast boats only fire when they go out for an attack (boats.ts).
-    // Ships with no room for such missiles (carriers, landing ships) fire none.
-    if (own?.kind === "ship" && e.kind === "missile" && !own.boat && (own.antiShip ? own.antiShip.weapon === e.id : e.launch === "ship" && shipCells(u) > 0)) out.push(e);
+    // Ships with no room for such missiles (carriers, landing ships) fire none. Missiles against ships from launchers on deck are the crew's own business (surface.ts).
+    if (own?.kind === "ship" && e.kind === "missile" && !own.boat && (own.antiShip ? own.antiShip.weapon === e.id : e.launch === "ship" && !DECK_MISSILES.has(e.id) && shipCells(u) > 0)) out.push(e);
     else if (u.cls === "launcher" && own?.kind === "missile" && e.kind === "missile" && e.launch === "ground" && e.threat === own.threat && (own.id === e.id || (!own.ownLauncher && !e.ownLauncher))) out.push(e);
     else if (u.cls === "launcher" && own?.kind === "drone" && e.kind === "drone" && e.role === "one-way-attack" && (own.id === e.id || (!own.ownLauncher && !e.ownLauncher))) out.push(e);
     else if (u.cls === "launcher" && own?.id === e.id) out.push(e);
@@ -1258,6 +1277,7 @@ export function arrivalsFor(w: World, toBaseId: string, sideOf: SideOf, canUse: 
 export function orderSail(w: World, baseId: string, to: LatLon, sideOf: SideOf): Outcome<World> {
   const raid = raidOfGroup(w, baseId);
   if (raid) return { ok: false, reason: `${w.deployment.bases[baseId]?.name} is on an attack and finds its own way. You can call it back.` };
+  if (isSubGroup(w.deployment, baseId)) return orderSub(w, { unit: shipsAt(w.deployment, baseId)[0]?.id ?? "", act: "sail", to }, sideOf);
   const air = airborneFrom(w, baseId);
   if (air) return { ok: false, reason: air };
   const r = deployGroupMove({ ...w.deployment, timeS: w.timeS }, baseId, to, sideOf);
@@ -1265,7 +1285,7 @@ export function orderSail(w: World, baseId: string, to: LatLon, sideOf: SideOf):
 }
 
 /** Why a group cannot sail yet because its aircraft are flying (they need its deck to land on), or null. */
-function airborneFrom(w: World, baseId: string): string | null {
+export function airborneFrom(w: World, baseId: string): string | null {
   for (const m of Object.values(w.missions)) {
     const u = w.deployment.units[m.unit];
     if (u?.base === baseId && w.timeS < missionEndS(m) && !m.oneWay) {
@@ -1281,6 +1301,7 @@ function airborneFrom(w: World, baseId: string): string | null {
  */
 export function orderShipSail(w: World, unitId: string, to: LatLon, sideOf: SideOf): Outcome<World> {
   const u = w.deployment.units[unitId];
+  if (u && isSubmarine(u)) return orderSub(w, { unit: unitId, act: "sail", to }, sideOf);
   if (u && raidOf(w, unitId)) return { ok: false, reason: `${u.name} is on an attack and finds its own way. You can call it back.` };
   if (u && carriesAircraft(u)) {
     const air = airborneFrom(w, u.base);
