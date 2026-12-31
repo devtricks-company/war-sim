@@ -265,7 +265,7 @@ export const RUS_UKRAINE: CountryForces = {
     "Keeps its fighters and bombers out of reach of Ukraine's air defence.",
   ],
   playbook: {
-    posture: "attack", submarines: { answerH: 1, gapH: 24, most: 1 }, scouts: 2, hides: true, decoys: 3, saveBelow: 0.7,
+    posture: "attack", submarines: { answerH: 1, gapH: 24, most: 1 }, scouts: 2, patrols: { areas: 1, fighters: 2 }, hides: true, decoys: 3, saveBelow: 0.7,
     waves: { answerH: 1, gapH: 10, share: 0.35, targets: 3, dronesFirstMin: 20, reserve: 0.2 },
     air: { gapH: 10, baseGapH: 16, groups: 1, maxRisk: 0.1, supportRisk: 0.1 },
     boats: { answerH: 6, gapH: 24, flotillas: 1 },

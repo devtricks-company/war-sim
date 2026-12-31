@@ -5,6 +5,7 @@ import {
   type Order, type SideOf, type World,
 } from "../src/sim";
 import { distanceM } from "../src/sim/detmath";
+import { useUi } from "../src/ui/store";
 
 const sides: SideOf = (id) => sideOf(GULF_EXAMPLE, id);
 const game = (seed = 1) => createGame(seed, FORCES);
@@ -158,6 +159,64 @@ describe("new orders for a flight in the air", () => {
     expect(m.why).toMatch(/tanker is no longer needed/);
     expect(tk.freeS).toBe(w.timeS); // it had not taken off yet
     expect(missionAt(tk, w.timeS).status).toBe("landed");
+  });
+
+  describe("as long as the fuel lasts (fit), as the screen orders it", () => {
+    const KERMANSHAH = { lat: 34.35, lon: 47.16 };
+    /** Jay's flight of 31 Dec 2026: four F-16s from Jordan over Baghdad, refuelled on the way, the tanker still waiting. */
+    function overBaghdad(): World {
+      const w = ok(orderFlight(game(), { unit: "USA:f16-salti", count: 4, task: "patrol", target: { lat: 33.92, lon: 44.43 }, loiterH: 2 }, sides));
+      const m = w.missions["M1"]!;
+      expect(m.refuelAt).toEqual([1, 3]);
+      return step(w, Math.round(m.arriveS[2]!) + 480 - w.timeS, sides);
+    }
+
+    it("a stay that is too long becomes the longest possible one, with fuel from the tanker there and back", () => {
+      const w = overBaghdad(), o = { mission: "M1", target: KERMANSHAH, loiterH: 2 };
+      expect(refused(planRetarget(w, o))).toMatch(/Too far for the fuel left, even with its tanker/);
+      const p = ok(planRetarget(w, { ...o, fit: true })), m = p.missions[0]!;
+      const stay = m.leaveS[m.targetIndex]! - m.arriveS[m.targetIndex]!;
+      expect(stay).toBeGreaterThanOrEqual(0.75 * H);
+      expect(stay).toBeLessThan(2 * H);
+      expect(p.warnings[0]).toMatch(/^It can stay \d+ min there, not 2 h: /);
+      expect(m.labels.slice(-4)).toEqual(["Tanker", "Patrol point", "Tanker", m.labels[0]]);
+      expect(m.why).toMatch(/on the way out and back/);
+      expect(m.minFuel!).toBeGreaterThanOrEqual(0.1 - 1e-9);
+      // Five minutes more would not work.
+      expect(planRetarget(w, { ...o, loiterH: stay / H + 5 / 60, fit: true }).ok && ok(planRetarget(w, { ...o, loiterH: stay / H + 5 / 60, fit: true })).warnings.length).toBe(1);
+      // The tanker is there both times, and all of them get home.
+      const after = ok(orderRetarget(w, { ...o, fit: true })), tk = after.missions["M2"]!;
+      for (const i of m.refuelAt) { expect(tk.arriveS[1]!).toBeLessThanOrEqual(m.arriveS[i]!); expect(tk.leaveS[1]!).toBeGreaterThanOrEqual(m.arriveS[i]!); }
+    });
+
+    it("a stay that fits is kept, and a flight without a tanker stays shorter too", () => {
+      const w = overBaghdad(), short = ok(planRetarget(w, { mission: "M1", target: KERMANSHAH, loiterH: 0.5, fit: true }));
+      expect(short.warnings).toEqual([]);
+      expect(short.missions[0]!.leaveS[short.missions[0]!.targetIndex]! - short.missions[0]!.arriveS[short.missions[0]!.targetIndex]!).toBe(0.5 * H);
+      const plain = ok(orderFlight(game(), { unit: "USA:f16-salti", count: 4, task: "patrol", target: { lat: 32.3, lon: 38 }, loiterH: 1 }, sides));
+      const x = step(plain, Math.round(plain.missions["M1"]!.arriveS[1]!) + 300 - plain.timeS, sides);
+      const p = ok(planRetarget(x, { mission: "M1", target: { lat: 32.6, lon: 38.8 }, loiterH: 4, fit: true }));
+      expect(p.missions[0]!.tanker).toBeNull();
+      expect(p.warnings[0]).toMatch(/not 4 h: longer needs more fuel than it has\.$/);
+    });
+
+    it("too far says how far it can go from its tanker", () => {
+      expect(refused(planRetarget(overBaghdad(), { mission: "M1", target: TEHRAN, loiterH: 2, fit: true }))).toMatch(/Too far from its tanker: with a full tank .* about \d+ km from the tanker and back, and the new point is \d+ km from it/);
+    });
+
+    it("on the screen the flight goes, and leaves the standing patrol it flew for, as in a replay", () => {
+      const s = () => useUi.getState();
+      s().startWar("gulf-1"); s().beginWar();
+      s().addCap({ at: { lat: 27, lon: 51 }, name: "a point", fighters: 2 });
+      const m = Object.values(s().world.missions).find((x) => x.cap?.area)!;
+      s().startRetarget(m.id); s().clickEarth({ lat: 26.8, lon: 51.4 }, null);
+      expect(s().draft!.plan!.ok).toBe(true);
+      s().launchDraft();
+      expect(s().draft).toBeNull();
+      expect(s().world.missions[m.id]!.cap).toBeUndefined();
+      const last = s().war!.orders.at(-1)!;
+      expect(last).toMatchObject({ kind: "retarget", o: { mission: m.id, fit: true } });
+    });
   });
 
   it("replays a war with new orders the same way", () => {

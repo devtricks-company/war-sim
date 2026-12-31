@@ -223,7 +223,7 @@ export const PAK: CountryForces = {
     "Keeps the navy near the coast, to guard Karachi.",
   ],
   playbook: {
-    posture: "answer", submarines: { answerH: 1, gapH: 8, most: 3 }, scouts: 2, hides: true, decoys: 3, saveBelow: 0.5,
+    posture: "answer", submarines: { answerH: 1, gapH: 8, most: 3 }, scouts: 2, patrols: { areas: 1, fighters: 2 }, hides: true, decoys: 3, saveBelow: 0.5,
     waves: { answerH: 1, gapH: 6, share: 0.35, targets: 3, dronesFirstMin: 15, reserve: 0.2 },
     air: { gapH: 6, baseGapH: 6, groups: 1, maxRisk: 0.25 },
     boats: { answerH: 2, gapH: 12, flotillas: 2 },

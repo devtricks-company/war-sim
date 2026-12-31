@@ -3,6 +3,7 @@ import { COUNTRY_BY_ID, REGIONS, isControlled, regionOf, sideOf, type Side } fro
 import { SIDE_COLORS } from "./colors";
 import { ENGINE_VERSION, leftOf } from "../sim";
 import { FrontCard } from "./Front";
+import { AirPatrols } from "./AirPatrols";
 import { StandingOrders } from "./StandingOrders";
 import { SupplyCard } from "./Supplies";
 import { BeforeWar, WarGoals } from "./War";
@@ -32,6 +33,7 @@ export function SetupPanel() {
         {war.phase === "playing" && (
           <>
             <h2>Standing orders</h2>
+            <AirPatrols />
             <StandingOrders mapIds={[...setup.A.countries, ...setup.B.countries]} />
           </>
         )}
@@ -50,6 +52,7 @@ export function SetupPanel() {
   return (
     <>
       <BeforeWar />
+      <AirPatrols />
       <h2>War setup</h2>
       <p className="hint">{countries.length} countries have forces in the game. A country's bases appear on the map when you put it on a side.</p>
       <div className="row setup-pick">

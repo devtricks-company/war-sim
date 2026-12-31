@@ -187,6 +187,7 @@ function hint(s: ReturnType<typeof useUi.getState>): string {
   if (beforeWar(w)) return prepHint(s, side);
   const go = s.turns ? "Press End turn at the top right when you are done." : "Press ▶ Play at the top right (or Skip ahead) to run the clock.";
   if (s.strike) return "Click targets on the map, check the package on the right, then Launch operation.";
+  if (s.draft?.mode === "attack") return "Click the target on the map, then Attack on the right.";
   if (s.draft || s.photoDraft) return "Click the point on the map, then Launch on the right.";
   const yours = Object.values(w.missions).filter((m) => m.side === side && isControlled(s.setup, w.deployment.countries[m.country]?.mapId ?? ""));
   const flying = yours.some((m) => w.timeS < m.arriveS.at(-1)!);

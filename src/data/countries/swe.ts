@@ -70,7 +70,7 @@ export const SWE: CountryForces = {
     "Protects first: its air bases and Gotland, then the sea lanes to Finland and the Baltic states.",
     "Joins strikes that its allies plan.",
   ],
-  playbook: { posture: "defend", submarines: { answerH: 1, gapH: 12, most: 2 }, joins: true, scouts: 0, hides: false, decoys: 0, saveBelow: 0.7, wants: {}, guards: ["air", "naval"] },
+  playbook: { posture: "defend", submarines: { answerH: 1, gapH: 12, most: 2 }, joins: true, scouts: 0, patrols: { areas: 1, fighters: 2 }, hides: false, decoys: 0, saveBelow: 0.7, wants: {}, guards: ["air", "naval"] },
   politics: { stays: false, support: 85, why: "Joined NATO in 2024 because of Russia, after 200 years outside any alliance." },
   network: {
     joins: "NATO's air and missile defence network", aircraftLink: true,

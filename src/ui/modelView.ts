@@ -39,6 +39,6 @@ function ownerOf(s: Pick<State, "world">, id: string): string {
 }
 
 /** Changes when the player turns to the map or to another window: the 3D view covers those, so it makes way. The end of the war is not in it: its last fight is shown first. Pure. */
-export function elsewhere(s: Pick<State, "tool" | "draft" | "strike" | "photoDraft" | "raidDraft" | "reconOpen" | "opsOpen" | "suppliesOpen" | "movingUnitId" | "sailingBaseId" | "sailingUnitId" | "flyTo" | "sheetId" | "build" | "scenariosOpen" | "leftOpen" | "rightOpen" | "war">): string {
-  return [s.tool, s.draft?.mode, !!s.strike, !!s.photoDraft, !!s.raidDraft, s.reconOpen, s.opsOpen, s.suppliesOpen, s.movingUnitId, s.sailingBaseId, s.sailingUnitId, s.flyTo?.n, s.sheetId, !!s.build, s.scenariosOpen, s.leftOpen, s.rightOpen, s.war?.phase === "ended" ? "playing" : s.war?.phase].join("|");
+export function elsewhere(s: Pick<State, "tool" | "draft" | "strike" | "photoDraft" | "raidDraft" | "squadDraft" | "reconOpen" | "opsOpen" | "suppliesOpen" | "movingUnitId" | "sailingBaseId" | "sailingUnitId" | "flyTo" | "sheetId" | "build" | "scenariosOpen" | "leftOpen" | "rightOpen" | "war">): string {
+  return [s.tool, s.draft?.mode, !!s.strike, !!s.photoDraft, !!s.raidDraft, !!s.squadDraft, s.reconOpen, s.opsOpen, s.suppliesOpen, s.movingUnitId, s.sailingBaseId, s.sailingUnitId, s.flyTo?.n, s.sheetId, !!s.build, s.scenariosOpen, s.leftOpen, s.rightOpen, s.war?.phase === "ended" ? "playing" : s.war?.phase].join("|");
 }

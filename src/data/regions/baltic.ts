@@ -83,7 +83,7 @@ const BALTIC_WAR: Campaign = {
     { kind: "launchers", count: 4 },
     { kind: "bases", baseKinds: ["missile"], count: 4, share: 0.5 },
     { kind: "defend", count: 8, countVsPerson: 16, share: 0.5 },
-    { kind: "aircraft", max: 45 },
+    { kind: "aircraft", max: 60 }, // more since fighters on patrol meet strikes (engine 0.43.0)
     { kind: "line", km: 15 },
   ],
 };
@@ -117,7 +117,7 @@ const BALTIC_WEEK: Campaign = {
     { kind: "launchers", count: 8 },
     { kind: "bases", baseKinds: ["missile"], count: 5, share: 0.5 },
     { kind: "defend", count: 16, countVsPerson: 26, share: 0.5 },
-    { kind: "aircraft", max: 100 },
+    { kind: "aircraft", max: 140 }, // more since fighters on patrol meet strikes (engine 0.43.0)
     { kind: "line", km: 25 },
     { kind: "coalition", max: 1 },
   ],

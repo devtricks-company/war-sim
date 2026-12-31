@@ -132,7 +132,7 @@ export const TWN: CountryForces = {
     "Sinks ships in the strait with missiles from trucks, boats and aircraft.",
   ],
   playbook: {
-    posture: "answer", submarines: { answerH: 1, gapH: 12, most: 2 }, joins: true, scouts: 0, hides: true, decoys: 2, saveBelow: 0.7,
+    posture: "answer", submarines: { answerH: 1, gapH: 12, most: 2 }, joins: true, scouts: 0, patrols: { areas: 1, fighters: 2 }, hides: true, decoys: 2, saveBelow: 0.7,
     waves: { answerH: 2, gapH: 10, share: 0.3, targets: 2, dronesFirstMin: 0, reserve: 0.25 },
     air: { gapH: 6, baseGapH: 10, groups: 2, maxRisk: 0.35, supportRisk: 0.35, joint: false },
     boats: { answerH: 3, gapH: 12, flotillas: 2 },

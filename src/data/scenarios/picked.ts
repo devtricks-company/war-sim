@@ -66,7 +66,7 @@ export const PICKED: readonly { id: string; about: string; scenario: Scenario }[
         A: "Poland and Lithuania now fight beside Ukraine. Their fighters and rocket launchers are fresh. Use them, while Kaliningrad and Belarus are close to your own bases.",
         B: "Two more countries have entered the war against you, but Belarus is with you now. Their air bases are in easy reach from Kaliningrad and Belarus.",
       },
-      goals: [{ kind: "launchers", count: 17 }, { kind: "bases", baseKinds: ["air"], count: 4, share: 0.5 }, { kind: "defend", count: 9, share: 0.5 }, { kind: "aircraft", max: 50 }],
+      goals: [{ kind: "launchers", count: 17 }, { kind: "bases", baseKinds: ["air"], count: 4, share: 0.5 }, { kind: "defend", count: 9, share: 0.5 }, { kind: "aircraft", max: 85 }],
     },
   },
 ];

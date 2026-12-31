@@ -239,7 +239,7 @@ export const UKR: CountryForces = {
     "In reality Ukraine also strikes Russia's oil industry and factories. The game leaves these out for both sides.",
   ],
   playbook: {
-    posture: "attack", scouts: 5, hides: true, decoys: 4, saveBelow: 0.7,
+    posture: "attack", scouts: 5, patrols: { areas: 1, fighters: 2 }, hides: true, decoys: 4, saveBelow: 0.7,
     waves: { answerH: 1, gapH: 8, share: 0.5, targets: 3, dronesFirstMin: 20, reserve: 0.15 },
     air: { gapH: 4, baseGapH: 12, groups: 3, maxRisk: 0.1, supportRisk: 0.1 },
     wants: { air: 5, missile: 3, "air-defence": 1.5, command: 1, naval: 1, ships: 1.5, army: 1, front: 1 },

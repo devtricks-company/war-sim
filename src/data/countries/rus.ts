@@ -169,7 +169,7 @@ export const RUS: CountryForces = {
     "The game leaves out nuclear weapons for both sides.",
   ],
   playbook: {
-    posture: "answer", submarines: { answerH: 1, gapH: 12, most: 1 }, scouts: 2, hides: true, decoys: 3, saveBelow: 0.8,
+    posture: "answer", submarines: { answerH: 1, gapH: 12, most: 1 }, scouts: 2, patrols: { areas: 1, fighters: 2 }, hides: true, decoys: 3, saveBelow: 0.8,
     waves: { answerH: 1, gapH: 8, share: 0.4, targets: 3, dronesFirstMin: 20, reserve: 0.2 },
     air: { gapH: 9, baseGapH: 14, groups: 1, maxRisk: 0.3, supportRisk: 0.35 },
     boats: { answerH: 3, gapH: 14, flotillas: 2 },

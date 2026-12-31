@@ -1109,8 +1109,11 @@ export interface AirTrack {
   by: string;
 }
 
-/** Enemy flights and missiles the side can see now: flying radars see everything in the air in range; ground radars too. */
-export function airPicture(w: World, side: Side, sideOf: SideOf, t: number): AirTrack[] {
+/**
+ * Enemy flights and missiles the side can see now: flying radars see everything in the air in range; ground radars too.
+ * `stealthSeen`: the share of the range at which stealth aircraft are seen (for guiding fighters, cap.ts).
+ */
+export function airPicture(w: World, side: Side, sideOf: SideOf, t: number, stealthSeen = 1): AirTrack[] {
   const eyes: { pos: LatLon; rangeKm: number; ballistic: boolean; by: string }[] = [];
   for (const m of Object.values(w.missions)) {
     if (m.side !== side || !airborne(m, t)) continue;
@@ -1132,7 +1135,8 @@ export function airPicture(w: World, side: Side, sideOf: SideOf, t: number): Air
     const pos = missionAt(m, t).position;
     const e = EQUIPMENT_BY_ID.get(m.equipment);
     const ballistic = e?.kind === "missile" && (e.threat === "ballistic" || e.threat === "hypersonic");
-    const eye = eyes.find((y) => (!ballistic || y.ballistic) && distanceM(y.pos, pos) <= y.rangeKm * KM);
+    const share = stealthSeen < 1 && e?.kind === "aircraft" && e.signature === "stealth" ? stealthSeen : 1;
+    const eye = eyes.find((y) => (!ballistic || y.ballistic) && distanceM(y.pos, pos) <= y.rangeKm * share * KM);
     if (eye) out.push({ id: m.id, pos, next: missionAt(m, Math.min(t + 120, missionEndS(m) - 1)).position, kind: m.kind, equipment: m.equipment, count: m.count, by: eye.by });
   }
   return out;

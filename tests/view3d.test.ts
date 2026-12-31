@@ -149,7 +149,9 @@ describe("what the 3D view gives away", () => {
     expect(as(false).shots.map((s) => s.from)).not.toEqual(as(true).shots.map((s) => s.from));
   });
   it("shows an empty field when a strike found nobody there", () => {
-    const m = watchable().find((x) => x.side === "A" && x.report?.missed && x.report.hits === 0 && x.aim!.targetId.startsWith("grp:"))!;
+    // A real strike on a group; whether this war has one that found nobody depends on every rule of the engine, so the test says so itself.
+    const real = watchable().find((x) => x.side === "A" && x.report && x.aim!.targetId.startsWith("grp:"))!;
+    const m: Mission = { ...real, report: { ...real.report!, missed: "Nobody was there.", hits: 0, parts: [], destroyed: [], damaged: [] } };
     const p = shownPlace(state(), m.aim!.targetId, m)!;
     expect(p.spec.units).toEqual([]);
     expect(p.at).toEqual(m.aim!.pos);

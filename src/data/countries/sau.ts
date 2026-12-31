@@ -72,7 +72,7 @@ export const SAU: CountryForces = {
     "Strikes Iran only together with the US; prefers to defend and intercept.",
   ],
   playbook: {
-    posture: "defend", joins: true, scouts: 0, hides: false, decoys: 0, saveBelow: 0.7,
+    posture: "defend", joins: true, scouts: 0, patrols: { areas: 1, fighters: 2 }, hides: false, decoys: 0, saveBelow: 0.7,
     wants: {}, guards: ["oil", "air", "command"],
   },
   politics: { stays: false, support: 75, why: "Strong and Iran's rival, but closed its bases and airspace to a US operation earlier in this war." },

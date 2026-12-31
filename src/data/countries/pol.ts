@@ -89,7 +89,7 @@ export const POL: CountryForces = {
     "Keeps its launchers in the woods and moves them after they fire.",
   ],
   playbook: {
-    posture: "attack", scouts: 2, hides: true, decoys: 1, saveBelow: 0.7,
+    posture: "attack", scouts: 2, patrols: { areas: 1, fighters: 2 }, hides: true, decoys: 1, saveBelow: 0.7,
     waves: { answerH: 2, gapH: 12, share: 0.25, targets: 1, dronesFirstMin: 0, reserve: 0.3 },
     air: { gapH: 8, baseGapH: 24, groups: 2, maxRisk: 0.25, supportRisk: 0.3 },
     ground: { from: 1.3, most: 1, answerH: 0 },

@@ -186,7 +186,7 @@ export interface Overlays {
 export interface IntelRing {
   readonly center: LatLon;
   readonly radiusM: number;
-  readonly kind: "danger" | "error" | "sensor" | "frame" | "target" | "jam" | "watch";
+  readonly kind: "danger" | "error" | "sensor" | "frame" | "target" | "jam" | "watch" | "cap";
 }
 
 /** Which squares of a box your sensors saw: 0 not lately, 1 to 3 from longest ago to now. Rows from south to north, columns from west to east. */
@@ -1129,7 +1129,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
     setIntelRings(rings) {
       ringLines.show(rings.map((r) => ({
         key: `${r.kind} ${r.center.lat} ${r.center.lon} ${r.radiusM}`, from: [], make: () => {
-          const mat = r.kind === "danger" ? DANGER_MAT : r.kind === "error" ? ERROR_MAT : r.kind === "frame" ? FRAME_MAT : r.kind === "target" ? TARGET_MAT : r.kind === "jam" ? JAM_MAT : r.kind === "watch" ? WATCH_MAT : SENSOR_MAT;
+          const mat = r.kind === "danger" ? DANGER_MAT : r.kind === "error" ? ERROR_MAT : r.kind === "frame" ? FRAME_MAT : r.kind === "target" ? TARGET_MAT : r.kind === "jam" ? JAM_MAT : r.kind === "watch" ? WATCH_MAT : r.kind === "cap" ? CAP_MAT : SENSOR_MAT;
           const ln = line(rangeRing(r.center, r.radiusM, r.radiusM > 50_000 ? 180 : 72), mat);
           if (mat instanceof THREE.LineDashedMaterial) ln.computeLineDistances();
           return ln;
@@ -1400,6 +1400,8 @@ function boxPatch(b: Coverage["box"]): THREE.BufferGeometry {
 }
 
 const WATCH_MAT = new THREE.LineBasicMaterial({ color: 0x46f0be, transparent: true, opacity: 0.95 });
+/** How far the missiles of a standing air patrol reach from its place. */
+const CAP_MAT = new THREE.LineDashedMaterial({ color: 0x7fb8ff, dashSize: 0.0022, gapSize: 0.0012 });
 const DANGER_MAT = new THREE.LineBasicMaterial({ color: 0xff5a4a, transparent: true, opacity: 0.75 });
 const ERROR_MAT = new THREE.LineDashedMaterial({ color: 0xffb0a0, dashSize: 0.0015, gapSize: 0.0015 });
 const SENSOR_MAT = new THREE.LineDashedMaterial({ color: 0x9ef0ff, dashSize: 0.002, gapSize: 0.0015 });

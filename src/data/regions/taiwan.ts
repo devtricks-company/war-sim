@@ -137,7 +137,7 @@ const usPacific: CountryForces = {
     "Never strikes cities, oil or nuclear sites.",
   ],
   playbook: {
-    posture: "attack", submarines: { answerH: 0, gapH: 8, most: 5 }, scouts: 4, hides: false, decoys: 0, saveBelow: 0.6,
+    posture: "attack", submarines: { answerH: 0, gapH: 8, most: 5 }, scouts: 4, patrols: { areas: 1, fighters: 2 }, hides: false, decoys: 0, saveBelow: 0.6,
     air: { gapH: 6, baseGapH: 8, groups: 2, maxRisk: 0.35, supportRisk: 0.35, joint: true },
     waves: { answerH: 1, gapH: 24, share: 1, targets: 1, dronesFirstMin: 0, reserve: 0 },
     wants: { naval: 5.5, missile: 2.5, "air-defence": 2, air: 1.5, ships: 2.5, command: 1, army: 1 },
@@ -217,9 +217,9 @@ const TAIWAN_CAMPAIGN: Campaign = {
   },
   goals: [
     { kind: "bases", baseKinds: ["naval"], count: 3, share: 0.5 },
-    { kind: "launchers", count: 20 },
+    { kind: "launchers", count: 18 }, // 20 before fighters on patrol met strikes (engine 0.43.0)
     { kind: "defend", count: 8, countVsPerson: 13, share: 0.5 },
-    { kind: "aircraft", max: 40 },
+    { kind: "aircraft", max: 55 }, // more since fighters on patrol meet strikes (engine 0.43.0)
   ],
 };
 
@@ -249,9 +249,10 @@ const TAIWAN_WEEK: Campaign = {
   },
   goals: [
     { kind: "bases", baseKinds: ["naval"], count: 6, share: 0.5 },
-    { kind: "launchers", count: 34 },
-    { kind: "defend", count: 15, countVsPerson: 20, share: 0.5 },
-    { kind: "aircraft", max: 80 },
+    // 34 launchers, 15 bases and 80 aircraft before fighters on patrol met strikes (engine 0.43.0): as hard as before.
+    { kind: "launchers", count: 28 },
+    { kind: "defend", count: 17, countVsPerson: 22, share: 0.5 },
+    { kind: "aircraft", max: 125 },
     { kind: "coalition", max: 1 },
   ],
 };

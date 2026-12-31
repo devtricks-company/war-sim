@@ -120,7 +120,7 @@ export const JPN: CountryForces = {
     "Shoots down whatever flies toward Japan, and sinks ships that come close to its islands.",
     "Its aircraft and ships join its allies; it does not plan strikes on China by itself.",
   ],
-  playbook: { posture: "defend", submarines: { answerH: 2, gapH: 8, most: 5 }, joins: true, scouts: 1, hides: true, decoys: 0, saveBelow: 0.6, wants: {}, guards: ["air", "naval", "command"] },
+  playbook: { posture: "defend", submarines: { answerH: 2, gapH: 8, most: 5 }, joins: true, scouts: 1, patrols: { areas: 1, fighters: 2 }, hides: true, decoys: 0, saveBelow: 0.6, wants: {}, guards: ["air", "naval", "command"] },
   politics: { stays: false, support: 70, why: "Its government says a war over Taiwan could threaten Japan's own survival, but in a poll of November 2025 people were split: about half for joining in, and nearly as many against." },
   network: {
     joins: "US-led coalition network", aircraftLink: true,

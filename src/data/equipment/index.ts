@@ -25,6 +25,7 @@ export const EQUIPMENT: readonly Equipment[] = [...AIRCRAFT, ...DRONES, ...MISSI
 
 export const EQUIPMENT_BY_ID: ReadonlyMap<string, Equipment> = new Map(EQUIPMENT.map((e) => [e.id, e]));
 export * from "./loadouts";
+export * from "./air-to-air";
 export * from "./asw";
 
 /** Missiles in pods for rocket launchers: each one's id, with how many fit in one pod. They are kept at bases, like interceptors. */

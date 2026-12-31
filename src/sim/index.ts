@@ -5,6 +5,8 @@ export * from "./missions";
 export * from "./recon";
 export * from "./prewar";
 export * from "./isr";
+export * from "./cap";
+export * from "./armed";
 export * from "./random";
 export * from "./strike";
 export * from "./defence";

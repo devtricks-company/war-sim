@@ -13,6 +13,8 @@ import {
 } from "./missions";
 import { requestPhoto } from "./recon";
 import { leaveWatch, orderChecks, orderUnwatch, orderWatch, type WatchOrder } from "./isr";
+import { orderCap, orderUncap, type CapOrder } from "./cap";
+import { orderPatrolStrike, type PatrolStrikeOrder } from "./armed";
 import { orderPackage, type Package } from "./strike";
 import { orderCargo, type CargoOrder } from "./cargo";
 import { orderHaul, orderHaulBack, type HaulOrder } from "./magazines";
@@ -55,6 +57,10 @@ export type Order =
   | { t: number; kind: "watch"; side: Side; o: WatchOrder }
   | { t: number; kind: "unwatch"; id: string }
   | { t: number; kind: "checks"; side: Side; on: boolean }
+  | { t: number; kind: "cap"; side: Side; o: CapOrder }
+  | { t: number; kind: "uncap"; id: string }
+  /** A patrol in the air attacks a target with the strike weapon it carries (armed.ts). */
+  | { t: number; kind: "patrolStrike"; o: PatrolStrikeOrder }
   | { t: number; kind: "raid"; side: Side; o: RaidOrder }
   | { t: number; kind: "raidHome"; side: Side; o: RaidHomeOrder }
   | { t: number; kind: "sub"; o: SubOrder }
@@ -89,6 +95,9 @@ export function applyOrder(w: World, o: Order, sidesAtStart: SideOf): Outcome<Wo
     case "repair": return orderRepair(w, o.o);
     case "watch": return orderWatch(w, o.side, o.o, sideOf);
     case "unwatch": return orderUnwatch(w, o.id);
+    case "cap": return orderCap(w, o.side, o.o, sideOf);
+    case "uncap": return orderUncap(w, o.id);
+    case "patrolStrike": return orderPatrolStrike(w, o.o, sideOf);
     case "checks": return orderChecks(w, o.side, o.on);
     case "raid": return orderRaid(w, o.side, o.o, sideOf);
     case "raidHome": return orderRaidHome(w, o.side, o.o);

@@ -51,6 +51,7 @@ describe("what an item did in the war", () => {
         if ((m.report?.hits ?? 0) <= a.fired - a.stopped) expect(a.hits, e.id).toBe(m.report?.hits ?? 0);
         n++;
       }
+      if (e.id.endsWith(":fight")) continue; // fighters on patrol: tests/cap.test.ts
       if (e.act.kind === "defend" && e.id.includes(":down:")) {
         // An enemy aircraft that this battery shot down.
         const m = missionOf(e);

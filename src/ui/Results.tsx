@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { damageSummary, groundLosses, missionAt, type Deployment, type Mission } from "../sim";
 import { DamageDetails, DamageTotals } from "./Damage";
+import { AirFights } from "./AirPatrols";
 import { SideSwitch } from "./SideSwitch";
 import { formatDuration } from "./deployView";
 import { canWatch } from "./placeView";
@@ -94,6 +95,8 @@ function ResultsWindow() {
             <h3>Damage report</h3>
             <DamageTotals sum={done_by_me} dep={dep} title="Damage you have done" empty="None of your strikes has landed yet." />
             <DamageTotals sum={done_to_me} dep={dep} title="Damage done to you" empty="Nothing of the enemy's has hit you yet." />
+
+            <AirFights side={side} />
 
             {(losses.length > 0 || ground > 0) && (
               <>

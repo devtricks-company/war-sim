@@ -24,6 +24,7 @@ import { storeOf } from "./magazines";
 import { selfJamOf } from "./weasel";
 import { COVER_RULES, fireModeOf, startStock } from "./cover";
 import { closedFor } from "./repair";
+import { CAP_RULES, capKey, capLeft, engages, patrolsUp } from "./cap";
 import { NETWORK_RULES, fliesLow, linkOf, radarPlaneOver, warningRadar, type Link, type Watcher } from "./network";
 import { forceOf } from "../data";
 import { clockText } from "./prewar";
@@ -96,6 +97,8 @@ interface Defender {
   /** Where it fires from, and how far from there it can meet a threat. */
   pos: LatLon;
   reachKm: number;
+  /** A patrol already in the air: how far away it is, km. The nearest fires first, before fighters that still have to take off. */
+  near?: number;
   /** Jammed by the attacker's jamming aircraft: wastes interceptors on false targets. */
   jammed?: boolean;
 }
@@ -223,7 +226,8 @@ function defendersAt(w: World, defSide: Side, sideOf: SideOf, p: LatLon, threat:
     }
   }
   const order = (l: Layer) => DEFENCE_RULES.layers.indexOf(l);
-  return out.sort((a, b) => order(a.layer) - order(b.layer) || a.key.localeCompare(b.key));
+  const near = (d: Defender) => d.near ?? 1e6;
+  return out.sort((a, b) => order(a.layer) - order(b.layer) || near(a) - near(b) || a.key.localeCompare(b.key));
 }
 
 /** Aircraft that go up against missiles and drones: fighters, not aircraft made only for attacking the ground. */
@@ -248,6 +252,23 @@ function scramble(w: World, defSide: Side, sideOf: SideOf, p: LatLon, e: Equipme
   const fighters: Defender[] = [];
   let late: { seenKm: number; warnS: number; by: Watcher | null } | null = null;
   let grounded: NonNullable<Link["cut"]> | null = null;
+  // Patrols already in the air (cap.ts) need no time to take off. With their network cut they still have their own radar.
+  for (const c of patrolsUp(w, defSide, at)) {
+    const f = EQUIPMENT_BY_ID.get(c.m.equipment);
+    const km = distanceM(c.pos, p) / KM;
+    // A patrol that was told to leave drones or cruise missiles alone does not go for them.
+    if (f?.kind !== "aircraft" || km > CAP_RULES.missilesKm || c.m.cap?.chase || !engages(c.m, threat === "drone" ? "drone" : "cruise")) continue;
+    const alone = pic.link(c.m.country).alone;
+    if (alone && km > CAP_RULES.radarKm) continue;
+    const seenKm = alone ? CAP_RULES.radarKm : Math.max(CAP_RULES.radarKm, pic.watcher(c.m.country)?.seenKm ?? NETWORK_RULES.lowSeenKm.ground);
+    if (km / f.cruiseSpeedKmh.value > Math.min(flightS / 3600, seenKm / speed)) continue;
+    fighters.push({
+      key: capKey(c.m), name: `${c.m.count} × ${f.name} on patrol`, where: `(${c.m.id}), ${Math.round(km)} km away`, layer: "fighter", country: c.m.country, stockId: null, store: null,
+      rounds: capLeft(w, c.m) + (w.defence[capKey(c.m)]?.used ?? 0), channels: c.m.count * DEFENCE_RULES.fighterShots, resetS: Infinity,
+      chance: fc, shots: 1, note: `${pct(fc)} game chance per shot; already in the air`,
+      equipment: c.m.equipment, pos: c.pos, reachKm: CAP_RULES.missilesKm, near: km,
+    });
+  }
   for (const u of units) {
     const f = EQUIPMENT_BY_ID.get(u.equipment);
     const b = w.deployment.bases[u.base];
@@ -360,7 +381,8 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
     return left !== undefined && left <= startStock(w, d.country, d.stockId) * COVER_RULES.keepShare && (cheapThreat || !guarded) ? "last" : null;
   };
   for (let i = 0; i < n; i++) {
-    if (roll(w.seed, "rel", m.id, i) >= DEFENCE_RULES.reliability) { failed++; intercepts.failed.push(i); continue; }
+    // A bomb that a patrol let go has no engine to fail on the way: whether it works is rolled when it lands (strike.ts).
+    if (!m.bomb && roll(w.seed, "rel", m.id, i) >= DEFENCE_RULES.reliability) { failed++; intercepts.failed.push(i); continue; }
     let dead = false, skipped = false;
     const layersUsed = new Set<Layer>();
     for (const d of defenders) {

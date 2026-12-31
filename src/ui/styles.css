@@ -382,6 +382,24 @@ button.mini.go { border-color: #ffe08a88; color: #ffe08a; }
 .how-know li b { color: var(--muted); font-weight: 600; }
 .base-marker.watch-mark .icon { background: #0c2f2a; border-color: #46f0be; border-radius: 50%; width: 18px; height: 18px; font-size: 11px; color: #46f0be; }
 .base-marker.watch-mark.trouble .icon { border-color: #ffc857; background: #3a3014; }
+
+/* Combat air patrols (31 Dec 2026) */
+.air-patrols { margin-bottom: 8px; }
+.air-patrols .wide { width: 100%; margin-top: 4px; }
+.watch-card.cap-card.on { border-left-color: #7fb8ff; }
+.watch-card.cap-card.fighting { border-left-color: #ff8a75; }
+.watch-card.cap-card.focus { box-shadow: 0 0 0 1px #7fb8ff; }
+.watch-card.cap-card .watch-line.now { color: #cfe4ff; }
+.cap-size { align-items: center; gap: 8px; }
+.cap-new button { flex: 1; font-size: 12px; padding: 0 6px; margin-top: 4px; }
+.squadron-planner .cap-size .seg.small { width: auto; flex: 1; }
+.squadron-planner .squad-place { margin: 0 0 2px; font-weight: 700; }
+.squadron-planner .plan-ok p { margin: 0; }
+.cap-size .muted { font-size: 11.5px; }
+.cap-size .seg.small { margin: 0; width: 84px; }
+.base-marker.cap-mark .icon { background: #0f2440; border-color: #7fb8ff; border-radius: 50%; width: 18px; height: 18px; font-size: 11px; color: #cfe4ff; }
+.base-marker.cap-mark.fighting .icon { background: #4a1a14; border-color: #ff8a75; color: #ffd9d0; }
+.base-marker.cap-mark.trouble .icon { border-color: #ffc857; background: #3a3014; color: #ffe08a; }
 .passes { list-style: none; margin: 0 0 4px; padding: 0; }
 .passes li.no { color: var(--muted); text-decoration: line-through; }
 .clouds-toggle { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
@@ -1176,3 +1194,13 @@ div.mood { font-size: 12px; line-height: 1.4; margin: 4px 0; }
   .bring-from li { flex-wrap: wrap; }
   .bring-count { margin-left: auto; }
 }
+
+/* The missile and the targets of an air patrol (PatrolGear.tsx). */
+.patrol-gear { margin: 6px 0 2px; }
+.patrol-gear .field.stack { margin: 0; }
+.gear-targets { align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.gear-targets .muted { font-size: 11.5px; }
+.gear-targets .check { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; color: #c9d8e2; cursor: pointer; }
+.cap-card .patrol-gear { margin-top: 8px; }
+.gear-line { font-size: 11.5px; color: #9fb3c0; margin-top: 4px; }
+.gear-line .as-link { color: var(--accent); text-decoration: underline; }

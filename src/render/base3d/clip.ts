@@ -167,7 +167,7 @@ export function makeClip({ salvos, at, atSea, own, title }: ClipInput): Clip | n
   const last = Math.max(lead, ...threats.map((t) => (t.fate === "down" ? t.downAt : t.t)));
   const result = list.length === 1 ? list[0]!.mission.result ?? "" : `${total} weapons came in. ${raw.filter((t) => t.fate === "down").length} shot down, ${raw.filter((t) => t.fate === "hit").length} hit, ${raw.filter((t) => t.fate === "miss").length} missed${failed ? `, ${failed} failed on the way` : ""}.`;
   const clip: Clip = {
-    id: list.map((s) => s.mission.id).join("+"), title, length: last + CLIP.afterS, own, threats, shots,
+    id: list.map((s) => s.mission.id).join("+"), title, length: Math.max(last + CLIP.afterS, ...threats.map((t) => t.t + 0.1)), own, threats, shots,
     flyers: flyers.map((f) => ({ equipment: f.equipment, count: f.count, bearing: f.bearing, t: Math.max(3, lead - 7 + f.order * 1.5) })),
     lines: [], result, note: threats.length < raw.length ? `${threats.length} of ${raw.length} weapons are drawn.` : null,
   };

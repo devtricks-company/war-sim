@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { EQUIPMENT_BY_ID, isControlled } from "../data";
 import { equipmentIcon } from "../render";
-import { missionAt, missionEndS, type Mission } from "../sim";
+import { isCap, missionAt, missionEndS, type Mission } from "../sim";
 import { formatDuration, visibleSides } from "./deployView";
 import { usePanel, usePick } from "./panel";
 import { useUi } from "./store";
@@ -78,7 +78,7 @@ function Row({ m, t, selected, onClick, cancel, ally }: { m: Mission; t: number;
     <tr ref={ref} className={`${selected ? "sel" : ""} ${done ? "done" : ""} ${s.status === "lost" ? "lost" : ""} k-${m.kind}`} onClick={onClick} title={m.lost?.why ?? m.why}>
       <td><span className={`dot side-${m.side.toLowerCase()}`} /> <button className={`unit-icon ops-icon${selected ? " selected" : ""}`} title="Show photo and specification" aria-label={`Specification of ${EQUIPMENT_BY_ID.get(m.equipment)?.name ?? m.equipment}`}
         {...opensSpec(() => openSpec(m.equipment, m.unit, m.id))} dangerouslySetInnerHTML={{ __html: equipmentIcon(m.equipment) }} /> {m.name}{ally && <span className="ally-tag" title="An ally played by the computer ordered this">computer</span>}<span className="sub">{EQUIPMENT_BY_ID.get(m.equipment)?.summary.split(".")[0]}</span></td>
-      <td>{m.cancelled && s.status !== "lost" ? (done ? "Cancelled" : "Cancelled, returning") : s.status === "holding" && m.kind === "tanker" ? "On station" : s.status === "holding" && m.cargo ? (s.next < m.targetIndex ? "Loading" : "Unloading") : STATUS[s.status]}</td>
+      <td>{m.cancelled && s.status !== "lost" ? (done ? "Cancelled" : "Cancelled, returning") : m.cap?.chase && !done ? "Going for attackers" : s.status === "holding" && isCap(m) ? "On patrol" : s.status === "holding" && m.kind === "tanker" ? "On station" : s.status === "holding" && m.cargo ? (s.next < m.targetIndex ? "Loading" : "Unloading") : STATUS[s.status]}</td>
       <td className="ops-next"><div><span className="place">{next}</span>{!done && <span>&nbsp;in {formatDuration(s.etaS)}</span>}</div></td>
       <td>{m.cancelled ? <span className="cancelled">cancelled</span> : m.result && toTarget <= 0 ? <span className="result" title={m.result}>{(m.result.startsWith(`${m.name}: `) ? m.result.slice(m.name.length + 2) : m.result.split(": ").slice(1).join(": ")).split(".")[0]}</span> : s.status === "lost" ? "—" : toTarget > 0 ? `in ${formatDuration(toTarget)}` : s.status === "holding" && s.next === m.targetIndex ? "there now" : m.oneWay ? "reached" : "done"}</td>
       <td>{s.fuel === null ? "" : <span className="fuel"><span style={{ width: `${Math.max(0, Math.min(1, s.fuel)) * 100}%` }} className={s.fuel < 0.25 ? "low" : ""} /></span>}</td>

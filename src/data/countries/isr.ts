@@ -100,7 +100,7 @@ export const ISR: CountryForces = {
     "Lets Iron Dome ignore rockets heading for open ground.",
   ],
   playbook: {
-    posture: "attack", submarines: { answerH: 1, gapH: 24, most: 1 }, scouts: 3, hides: false, decoys: 0, saveBelow: 0.5,
+    posture: "attack", submarines: { answerH: 1, gapH: 24, most: 1 }, scouts: 3, patrols: { areas: 1, fighters: 2 }, hides: false, decoys: 0, saveBelow: 0.5,
     air: { gapH: 10, baseGapH: 24, groups: 1, maxRisk: 0.35 },
     wants: { missile: 3, "air-defence": 2, air: 1.5, army: 1.5, command: 1, naval: 1 },
     against: { LBN: 1.4, IRN: 1.3 }, guards: ["air", "command", "nuclear"],

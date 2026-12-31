@@ -409,11 +409,11 @@ export function orderChecks(w: World, side: Side, on: boolean): Outcome<World> {
   return { ok: true, why, value: { ...w, isr: { ...isr, noChecks: on ? rest : { ...rest, [side]: true } } } };
 }
 
-/** A flight the player gave other orders no longer serves its watch. */
+/** A flight the player gave other orders no longer serves its watch or standing patrol. */
 export function leaveWatch(w: World, missionId: string): World {
   const m = w.missions[missionId];
-  if (!m?.watch) return w;
-  const { watch: _w, checking: _c, ...rest } = m;
+  if (!m?.watch && !m?.cap) return w;
+  const { watch: _w, checking: _c, cap: _p, ...rest } = m;
   return { ...w, missions: { ...w.missions, [m.id]: rest } };
 }
 

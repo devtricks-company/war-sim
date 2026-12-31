@@ -18,6 +18,7 @@ import { MovesHere, useLocked } from "./Moves";
 import { BASE_KIND } from "./BaseDrawer";
 import { WorkingOrder } from "./Repairs";
 import { canHide, coverText } from "./StandingOrders";
+import { BasePatrol } from "./AirPatrols";
 import { ArmyOpposite, ArmyOrders } from "./Front";
 import { GroupOrders, SendShips } from "./Undersea";
 import { formatClock } from "./clock";
@@ -158,6 +159,7 @@ export function BasePanel() {
           {yours && (
             <div className="row">
               {b.atSea && !b.move && !raid && !alone && <button className="primary" disabled={b.readyAtS > d.timeS} title={b.readyAtS > d.timeS ? "Not ready to sail yet" : undefined} onClick={() => startSail(b.id)}>Sail group…</button>}
+              {!building && !locked && !raid && !alone && <BasePatrol b={b} />}
               <button onClick={() => flyToPoint(b.lat, b.lon, 0.004)}>Zoom in</button>
               {building && !locked && <button onClick={() => stopBuild(b.id)} title="Give up this base. Nothing is there yet.">Stop building</button>}
             </div>

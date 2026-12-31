@@ -41,7 +41,7 @@ export const JOR: CountryForces = {
     "Shoots down whatever crosses its airspace; does not strike Iran.",
     "Protects first: Amman and the air bases.",
   ],
-  playbook: { posture: "defend", scouts: 0, hides: false, decoys: 0, saveBelow: 0.7, wants: {}, guards: ["air"] },
+  playbook: { posture: "defend", scouts: 0, patrols: { areas: 1, fighters: 2 }, hides: false, decoys: 0, saveBelow: 0.7, wants: {}, guards: ["air"] },
   politics: { stays: false, support: 60, why: "Depends on US aid, but many of its people oppose the war." },
   network: { joins: "US-led coalition network", aircraftLink: true, how: "Shares warning and cueing with the US and Israel; it shot down Iranian drones over its land in April 2024.", source: "https://www.meforum.org/mef-reports/the-magazine-war-regional-missile-defense-against-iran", post: { base: "USA:caoc", what: "Its link to the coalition runs through the regional air defence cell (MEAD-CDOC) in the CAOC at Al Udeid, which shares warnings among the partners since 13 Jan 2026. Jordan keeps its own air defence command.", ifCut: "own", source: "https://www.jpost.com/middle-east/article-883254" } },
   sinceThen: [

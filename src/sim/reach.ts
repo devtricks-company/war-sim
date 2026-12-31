@@ -4,6 +4,8 @@
  * what the simulation already knows about the flight.
  */
 import { EQUIPMENT_BY_ID } from "../data";
+import { capLeft, gearOf, isCap } from "./cap";
+import { strikeLeft, strikeLoad } from "./armed";
 import { EW_RULES, harmsLeft } from "./ew";
 import { fittedOn } from "./highflight";
 import type { Mission, World } from "./missions";
@@ -19,6 +21,8 @@ export interface Reach {
   equipment: string;
   /** For sensors: what kind (radar for aircraft, listening, cameras). */
   sensor?: SensorKind;
+  /** The air-to-air missiles of fighters on patrol (cap.ts), which are no weapon of the catalogue: equipment is then the fighter. */
+  air?: boolean;
   /** The sensor fitted for this flight, for aircraft that swap them ("Radar", "Camera", "Film"); for sea patrol types what it looks for ("Ships", "Land", "Camera"). */
   fitted?: string;
 }
@@ -38,6 +42,10 @@ export function flightReach(w: World, m: Mission, t: number): Reach[] {
   const weapon = weaponCarried(w, m, t);
   const wpn = weapon ? EQUIPMENT_BY_ID.get(weapon) : undefined;
   if (wpn?.kind === "missile") out.push({ kind: "weapon", rangeKm: wpn.rangeKm.value, equipment: wpn.id });
+  else if (isCap(m) && capLeft(w, m) > 0) out.push({ kind: "weapon", rangeKm: gearOf(m).reachKm, equipment: e.id, air: true });
+  // A patrol that also carries bombs or missiles for a target on the ground (armed.ts).
+  const carried = strikeLoad(m), bomb = carried ? EQUIPMENT_BY_ID.get(carried.weapon) : undefined;
+  if (carried && bomb?.kind === "missile" && strikeLeft(w, m) > 0) out.push({ kind: "weapon", rangeKm: bomb.rangeKm.value, equipment: bomb.id });
   const ew = e.kind === "aircraft" ? e.electronicWarfare : undefined;
   const sensor = flightSensor(m);
   if (ew) out.push({ kind: "jam", rangeKm: ew.jamKm.value, equipment: e.id });

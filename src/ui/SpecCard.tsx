@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { COUNTRY_BY_ID, EQUIPMENT, EQUIPMENT_BY_ID, forcesOf, regionOf, ISO3_TO_NUMERIC, PHOTOS, isControlled, loadsFor, type CheckedForces, type Equipment, type Sourced, type WarSetup } from "../data";
-import { DECOY_RULES, EW_RULES, MISSION_RULES, WEASEL_RULES, airPicture, carriesAircraft, gameChanceNote, harmsLeft, isFlotilla, isSubmarine, isTorpedo, missionAt, raidOf, retargetable, seaState, storeOf, unitsAt, type Contact, type DUnit, type Mission } from "../sim";
+import { strikeLeft, strikeLoad, DECOY_RULES, EW_RULES, MISSION_RULES, WEASEL_RULES, airPicture, carriesAircraft, gameChanceNote, harmsLeft, isCap, isFlotilla, isSubmarine, isTorpedo, missionAt, raidOf, retargetable, seaState, storeOf, unitsAt, type Contact, type DUnit, type Mission } from "../sim";
 import { shipSail } from "./BasePanel";
 import { formatDuration } from "./deployView";
 import { equipmentIcon } from "../render";
@@ -16,6 +16,7 @@ import { photoFromBase } from "./baseView";
 import { PhotoCredit } from "./PhotoCredit";
 import { HighFlightRows, HighFlightSpecs } from "./HighFlight";
 import { AttackShips, HelicopterLine, RaidBlock, ShipSpecs } from "./Boats";
+import { PatrolRows } from "./AirPatrols";
 import { SeaPatrolRows, SeaPatrolSpecs } from "./SeaPatrol";
 import { ShipSeaSpecs, SubMarkDrawer, SubmarineOrders, SubmarineSpecs, TorpedoSpecs, subHelicopterLine } from "./Undersea";
 import { formatClock } from "./clock";
@@ -349,7 +350,7 @@ function TrackBlock({ m }: { m: Mission }) {
 
 /** What the flight or missile that was clicked is doing now. */
 function MissionBlock({ m }: { m: Mission }) {
-  const { world, deployment, setup, war, draft, startRetarget } = usePanel();
+  const { world, deployment, setup, war, draft, startRetarget, startAttack } = usePanel();
   const s = missionAt(m, world.timeS);
   const unit = deployment.units[m.unit];
   // New orders: for your own flights still out, unless the war is over.
@@ -367,7 +368,7 @@ function MissionBlock({ m }: { m: Mission }) {
   const heard = listens ? world.intel[m.side].log.filter((l) => l.text.includes(`(${m.id}) heard a`)).length : 0;
   const firedBy = m.firedBy ? world.missions[m.firedBy] : undefined;
   const status = m.cancelled && s.status !== "lost" ? `${m.op ? "Strike cancelled" : "Cancelled"}${out ? ", flying home" : ""}`
-    : s.status === "holding" && m.kind === "tanker" ? "On station" : s.status === "holding" && m.cargo ? (s.next < m.targetIndex ? "Loading" : "Unloading") : STATUS[s.status];
+    : m.cap?.chase && airborne ? "Going for attackers" : s.status === "holding" && isCap(m) ? "On patrol" : s.status === "holding" && m.kind === "tanker" ? "On station" : s.status === "holding" && m.cargo ? (s.next < m.targetIndex ? "Loading" : "Unloading") : STATUS[s.status];
   return (
     <div className="spec-block mission">
       <h3 className="sub-h">In this mission</h3>
@@ -377,6 +378,7 @@ function MissionBlock({ m }: { m: Mission }) {
           <tr><td>Status</td><td>{status}</td></tr>
           <HighFlightRows m={m} />
           <SeaPatrolRows m={m} />
+          <PatrolRows m={m} />
           {unit && <tr><td>From</td><td>{unit.name}</td></tr>}
           <tr><td>How many</td><td>{m.count}</td></tr>
           {s.status !== "lost" && s.status !== "landed" && s.status !== "arrived" && !isTorpedo(m) && <tr><td>Next</td><td>{s.status === "preparing" && m.kind === "flight" ? "Takes off" : s.status === "holding" ? `Leaves ${m.labels[s.next]?.toLowerCase()}` : m.labels[s.next]} in {formatDuration(s.etaS)}</td></tr>}
@@ -405,6 +407,10 @@ function MissionBlock({ m }: { m: Mission }) {
         ? <div className="row"><button className="primary" onClick={() => startRetarget(m.id)} disabled={draft?.mode === "retarget" && draft.mission === m.id}>
             {draft?.mode === "retarget" && draft.mission === m.id ? "Choosing a new target…" : "New target…"}</button></div>
         : <p className="hint">{canRetarget.reason}</p>)}
+      {yours && !m.cancelled && (s.status === "outbound" || s.status === "holding") && strikeLoad(m) && strikeLeft(world, m) > 0 && (
+        <div className="row"><button onClick={() => startAttack(m.id)} disabled={draft?.mode === "attack" && draft.mission === m.id} title="It flies near enough, lets its bombs or missiles go, and comes back to its place">
+          {draft?.mode === "attack" && draft.mission === m.id ? "Choosing a target…" : `Attack a target with its ${strikeLoad(m)!.name}…`}</button></div>
+      )}
       <p className="hint">{m.why}</p>
     </div>
   );

@@ -1,6 +1,6 @@
 import { EQUIPMENT, EQUIPMENT_BY_ID, countryAt, type Equipment } from "../data";
 import { aOf, nameOf, propOf, type Act, type Target, type Who } from "../render/model3d/film/act";
-import { landState, missionAt, seaState, sectorOf, unitsAt, type DUnit, type Mission } from "../sim";
+import { capOf, landState, missionAt, seaState, sectorOf, unitsAt, type DUnit, type Mission } from "../sim";
 import { knownType } from "./intelView";
 import { shownSides } from "./missionView";
 import { intelSideOf, ownTarget, sidesOf, type useUi } from "./store";
@@ -54,13 +54,15 @@ export function strikeAct(s: EngagementState, m: Mission, who: Who, side: "A" | 
 
 /** The unit an interceptor group belongs to: a battery in the open, a ship, or fighters on patrol. */
 /** Aircraft of a flight that were shot down, those of one moment together: when, how many, and what the war says about it. */
-export interface Fall { s: number; n: number; why: string; /** Who did it, as the war names it. */ by: string | null; /** The air defence system, when it is one of the catalogue. */ sam: Equipment | null }
+export interface Fall { /** The moment, and which of those at that moment: its own name in lists. */ key: string; s: number; n: number; why: string; /** Who did it, as the war names it. */ by: string | null; /** The air defence system, when it is one of the catalogue. */ sam: Equipment | null }
 export function fallsOf(m: Mission): Fall[] {
   const out = new Map<string, Fall>();
   for (const d of [...(m.downed ?? []), ...(m.lost ? [m.lost] : [])]) {
     if (!/shot down/i.test(d.why)) continue;
-    const had = out.get(d.why), by = NAMES.find((e) => d.why.includes(e.name)) ?? null;
-    if (had) had.n++; else out.set(d.why, { s: d.s, n: 1, why: d.why, by: /shot down by (.+?)(?: near | from | at \w{3} | at \d|\.|,)/i.exec(d.why)?.[1] ?? null, sam: by?.kind === "air-defence" ? by : null });
+    // In an air fight every aircraft has a roll of its own in its text, so the moment and the enemy tell which belong together.
+    const name = /shot down by (.+?)(?: near | from | at \w{3} | at \d|\.|,)/i.exec(d.why)?.[1] ?? null, id = `${d.s}|${name ?? d.why}`;
+    const had = out.get(id), by = NAMES.find((e) => d.why.includes(e.name)) ?? null, same = [...out.values()].filter((f) => f.s === d.s).length;
+    if (had) had.n++; else out.set(id, { key: same ? `${d.s}.${same}` : `${d.s}`, s: d.s, n: 1, why: d.why, by: name, sam: by?.kind === "air-defence" ? by : null });
   }
   return [...out.values()];
 }
@@ -71,7 +73,7 @@ export function gunner(s: Pick<EngagementState, "world">, f: Fall, country: (c: 
   return all.find(there);
 }
 
-export const unitOf = (key: string): string => (key.startsWith("fighter:") ? key.slice(8) : key.startsWith("grp:") ? key.slice(4).split("#")[0]! : key.split(":").slice(0, 2).join(":"));
+export const unitOf = (key: string): string => (key.startsWith("fighter:") ? key.slice(8).split("@")[0]! : key.startsWith("grp:") ? key.slice(4).split("#")[0]! : key.split(":").slice(0, 2).join(":"));
 export const plural = (n: number, id: string) => `${n} × ${nameOf(id)}`;
 
 /** Everything the open item took part in so far, newest first. Pure. */
@@ -90,6 +92,14 @@ export function engagementsOf(s: EngagementState): Engagement[] {
   if (one && !own(units[one])) return [];
   const mine = (unit: string): boolean => (one ? unit === one : units[unit]?.equipment === id && own(units[unit])), weapon = !one && ["missile", "torpedo"].includes(kindOf(id)?.kind ?? "");
 
+  // Fights of fighters on patrol against enemy aircraft that attack.
+  for (const f of capOf(w).fights) {
+    const cap = w.missions[f.cap], foe = [...f.downed, ...f.met][0], enemy = foe && w.missions[foe.mission];
+    if (!cap || !enemy || !shown.has(f.side) || !mine(cap.unit)) continue;
+    const n = f.met.reduce((k, x) => k + x.count, 0), down = f.downed.reduce((k, x) => k + x.count, 0);
+    add(`${f.id}:fight`, f.s, down ? `On patrol: shot down ${down} of ${n} attacking aircraft` : `On patrol: fired at ${n} attacking aircraft and missed`, f.summary, { kind: "defend", who: { id: f.equipment, country: cap.country }, weapon: "__interceptor", from: "air", threat: { id: foe.equipment, country: enemy.country }, threats: n, fired: f.fired, down });
+  }
+
   for (const m of all) {
     const ours = shown.has(m.side), u = units[m.unit], who: Who = { id: m.kind === "missile" && u ? u.equipment : m.equipment, country: m.country };
     if (ours && (mine(m.unit) || (weapon && m.aim?.weapon === id))) {
@@ -101,7 +111,7 @@ export function engagementsOf(s: EngagementState): Engagement[] {
         else if (!m.result && ((m.kind === "missile" && m.leaveS[0]! <= t) || child)) add(`${m.id}:fired`, child ? child.leaveS[0]! : m.leaveS[0]!, `${what} on their way to ${m.aim.name}`, `They arrive at ${formatClock(at(child ?? m))}.`, { ...strikeAct(s, m, who, side), underway: true } as Act);
       }
       // Losses on the way.
-      if (m.kind !== "missile") for (const f of fallsOf(m)) add(`${m.id}:lost:${f.s}`, f.s, `Shot down${f.by ? ` by ${f.by}` : ""}`, f.why, { kind: "shotat", who, n: m.count, weapon: m.aim?.weapon ?? null, by: f.sam ? { id: f.sam.id, country: f.sam.origin } : null, byName: f.by ?? "the enemy", shots: f.n, lost: f.n });
+      if (m.kind !== "missile") for (const f of fallsOf(m)) add(`${m.id}:lost:${f.key}`, f.s, `Shot down${f.by ? ` by ${f.by}` : ""}`, f.why, { kind: "shotat", who, n: m.count, weapon: m.aim?.weapon ?? null, by: f.sam ? { id: f.sam.id, country: f.sam.origin } : null, byName: f.by ?? "the enemy", shots: f.n, lost: f.n });
       // Fuel in the air, given or taken.
       if (m.tanker && m.refuelAt.length) { const tk = w.missions[m.tanker], x = m.arriveS[m.refuelAt[0]!]!; if (tk && !(m.lost && m.lost.s < x) && !m.cancelled) add(`${m.id}:fuel`, x, `Took fuel from ${nameOf(tk.equipment)}`, m.name, { kind: "refuel", tanker: { id: tk.equipment, country: tk.country }, taker: who, n: m.count }); }
       if (m.kind === "tanker") { const r = all.find((x) => x.tanker === m.id && x.refuelAt.length && !x.cancelled), x = r?.arriveS[r.refuelAt[0]!]; if (r && x !== undefined && !(m.lost && m.lost.s < x)) add(`${m.id}:gave`, x, `Gave fuel to ${plural(r.count, r.equipment)}`, m.name, { kind: "refuel", tanker: who, taker: { id: r.equipment, country: r.country }, n: r.count }); }
@@ -113,7 +123,7 @@ export function engagementsOf(s: EngagementState): Engagement[] {
     // Enemy aircraft its own missiles shot down.
     if (m.kind === "flight") for (const f of fallsOf(m)) {
       const by = gunner(s, f, ownCountry);
-      if (by && (mine(by.id) || (!one && by.equipment === id))) add(`${m.id}:down:${f.s}`, f.s, `Shot down ${f.n > 1 ? plural(f.n, m.equipment) : aOf(m.equipment)}`, f.why, { kind: "defend", who: { id: by.equipment, country: by.country }, weapon: by.equipment, from: "ground", threat: { id: m.equipment, country: m.country }, threats: f.n, fired: f.n, down: f.n });
+      if (by && (mine(by.id) || (!one && by.equipment === id))) add(`${m.id}:down:${f.key}`, f.s, `Shot down ${f.n > 1 ? plural(f.n, m.equipment) : aOf(m.equipment)}`, f.why, { kind: "defend", who: { id: by.equipment, country: by.country }, weapon: by.equipment, from: "ground", threat: { id: m.equipment, country: m.country }, threats: f.n, fired: f.n, down: f.n });
     }
     if (!m.aim || m.parent) continue;
     // What the enemy fired at this side: who shot at it, and whom it hit.

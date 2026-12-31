@@ -5,10 +5,10 @@ import { isPodMissile,
 } from "../data";
 import {
   applyOrder, BUILD_NAME, createGame, widen, orderBuildBase, weaponsFor, orderFlight, orderLaunch, orderPackage, orderSail, orderShipSail, orderUnitMove, orderCargo, orderHaul, orderHaulBack, orderMoveBack, bringWay, storeName, quickestWay, lowMagazines, moveRoomWarning, planUnitMoves, planFlight, planLaunch, planPackage, bestSensor, fittedSensor,
-  orderCancel, orderRetarget, planRetarget, retargetable, requestPhoto, seaPatrolOf, sensorOf, singleAttack, weaponChoices, step, suggestPackage, targetFromBase, targetFromContact, targetFromPoint,
+  orderCancel, planRetarget, retargetable, requestPhoto, seaPatrolOf, sensorOf, singleAttack, weaponChoices, step, suggestPackage, targetFromBase, targetFromContact, targetFromPoint,
   type Deployment, type DUnit, type Element, type Outcome, type Package, type PackagePlan, type PackageStyle, type Plan, type SideOf, type StrikeRole,
   type StrikeTarget, type Task, type World, type FlightOrder, type CancelOrder, type CargoOrder, type HaulOrder, type RaidPlan,
-  ENGINE_VERSION, NOT_YET, airPicture, beforeWar, clockText, depotAt, orderControl, orderFireMode, orderHide, orderRepair, orderWatch, orderUnwatch, orderChecks, orderRaid, orderRaidHome, planRaid, raidArms, raidProblem, raidTargets, isFlotilla, bestLooker, distanceM, replay, warStatus, closedFor, type FireMode, type Mission, type Order, type WarStatus,
+  ENGINE_VERSION, NOT_YET, airPicture, beforeWar, clockText, depotAt, orderControl, orderFireMode, orderHide, orderRepair, orderWatch, orderUnwatch, orderCap, orderUncap, capOf, CAP_RULES, CAP_TARGETS, engageList, gearChoices, missionAt, planPatrolStrike, strikeLeft, strikeLoad, type CapOrder, type CapTarget, type PatrolStrikeOrder, type PatrolStrikePlan, orderChecks, orderRaid, orderRaidHome, planRaid, raidArms, raidProblem, raidTargets, isFlotilla, bestLooker, distanceM, replay, warStatus, closedFor, type FireMode, type Mission, type Order, type WarStatus,
   busyCount, orderShips, orderSub, seaState, type ShipsOrder, type SubOrder, orderCoast, orderFront, type CoastOrder, type FrontOrder,
   campaignOf, madeId, scenarioFiles, scenarioFrom, scenarioPreview, scenarioProblems, scenarioStart, type TrialRun,
 } from "../sim";
@@ -25,10 +25,30 @@ import { playTrial } from "./trialRunner";
 import { isoOf, withBase, withCountry, withPlace, withUnit } from "./scenarioEdit";
 
 /** Interface state. Battle state will live in the simulation and arrive as belief (step 5). */
-export type Tool = "select" | "measure" | "ring" | "move" | "sail" | "build" | "target" | "photo" | "strike" | "watch";
+export type Tool = "select" | "measure" | "ring" | "move" | "sail" | "build" | "target" | "photo" | "strike" | "watch" | "cap" | "squadron";
 
 /** The three parts of Find targets: what you know, areas you keep in sight, and looking once. */
 export type ReconTab = "intelligence" | "surveillance" | "reconnaissance";
+
+/** A whole squadron about to be sent on patrol: the region (its middle, and the base or ships there, if any), how large, which squadron, and how it flies. */
+export interface SquadDraft {
+  at: LatLon | null; base: string | null; name: string; radiusKm: number;
+  /** One flight after the other, instead of all together. */
+  turns: boolean;
+  /** The squadron the player picked; null: the one suggested first. */
+  unit: string | null;
+  resume: boolean;
+}
+
+/** What the fighters of a patrol take and go for: an air-to-air missile (null: the usual one of their type), and the kinds of target. */
+export interface PatrolGear { weapon: string | null; engage: CapTarget[] }
+
+/** The same as part of an order: nothing is written where it is the usual. A missile that this aircraft type does not carry is left out. */
+export function gearOrder(g: PatrolGear, equipment?: string): { weapon?: string; engage?: CapTarget[] } {
+  const engage = engageList(g.engage);
+  const carried = !!g.weapon && (!equipment || gearChoices(equipment).some((x) => x.id === g.weapon));
+  return { ...(carried && g.weapon ? { weapon: g.weapon } : {}), ...(engage ? { engage } : {}) };
+}
 
 /** A strike package being put together (step 7). */
 /** The two kinds of missiles that a base keeps for its ground units: for air defence batteries, and for rocket launchers (HIMARS, M270). */
@@ -65,11 +85,12 @@ export interface PhotoDraft {
 /**
  * A mission being planned in the panel: what flies or fires, and where, before it is launched.
  * Mode "retarget" is new orders for a flight already out (`mission`): only the point and the hours change.
+ * Mode "attack" sends a patrol in the air (`mission`) to hit a target with the strike weapon it carries.
  */
 export interface Draft {
   unit: string;
-  mode: "flight" | "launch" | "retarget";
-  /** The flight given new orders (mode "retarget"). */
+  mode: "flight" | "launch" | "retarget" | "attack";
+  /** The flight given new orders (modes "retarget" and "attack"). */
   mission?: string;
   task: Task;
   weapon: string | null;
@@ -79,6 +100,14 @@ export interface Draft {
   sensor?: SwapSensorId;
   /** Go down over the point for a close look, for drones that patrol the sea. */
   low?: boolean;
+  /** For a fighter patrol: its air-to-air missile (null: the usual one), and what it goes for. */
+  airWeapon?: string | null;
+  engage?: CapTarget[];
+  /** For a patrol: a bomb or missile it carries besides, for a target you give it later. */
+  carry?: string | null;
+  /** Mode "attack": how many of its weapons it uses, and what the attack looks like. */
+  weapons?: number;
+  attack?: Outcome<PatrolStrikePlan> | null;
   target: { lat: number; lon: number } | null;
   /** What is attacked there (an enemy base, a target found, or a point), for a strike or a missile launch. */
   strikeTarget?: StrikeTarget | null;
@@ -213,6 +242,8 @@ export interface UiState {
   reconTab: ReconTab;
   /** Areas your sensors saw lately, coloured on the map. */
   showSeen: boolean;
+  /** The standing air patrol whose mark on the map was clicked last. */
+  capFocus: string | null;
   /** The war being played, if any (step 9). Free play has none. */
   war: War | null;
   /** Two players taking turns, in a war or in free play; null with one player. */
@@ -248,6 +279,11 @@ export interface UiState {
   photoDraft: PhotoDraft | null;
   /** An attack by fast boats, or by a warship, on enemy ships. */
   raidDraft: RaidDraft | null;
+  /** A squadron about to be sent on patrol over a region. */
+  squadDraft: SquadDraft | null;
+  /** The missile and the targets of the next air patrol or squadron you order. */
+  patrolGear: PatrolGear;
+  setPatrolGear(p: Partial<PatrolGear>): void;
   /** With both coalitions under your control: whose intelligence to show. */
   intelView: Side;
   /** Clouds drawn on the map. */
@@ -345,7 +381,9 @@ export interface UiState {
   startDraft(unit: string, mode: "flight" | "launch"): void;
   /** New orders for a flight in the air: pick a new point on the map. */
   startRetarget(missionId: string): void;
-  editDraft(p: Partial<Pick<Draft, "task" | "weapon" | "count" | "loiterH" | "sensor" | "low">>): void;
+  editDraft(p: Partial<Pick<Draft, "task" | "weapon" | "count" | "loiterH" | "sensor" | "low" | "airWeapon" | "engage" | "carry" | "weapons">>): void;
+  /** Sends a patrol in the air to attack a target with the strike weapon it carries: pick the target on the map. */
+  startAttack(missionId: string): void;
   editDraftTarget(t: { lat: number; lon: number }, ref?: StrikeTarget): void;
   launchDraft(): void;
   cancelDraft(): void;
@@ -360,6 +398,18 @@ export interface UiState {
   /** Picks the place for a watch with a click on the map. */
   startWatch(): void;
   stopWatch(id: string): void;
+  /** Keeps fighters in the air over a base, ships or a point (cap.ts), or changes how many. */
+  addCap(o: CapOrder): void;
+  /** Picks the place for an air patrol with a click on the map. */
+  startCap(): void;
+  stopCap(id: string): void;
+  /** Plans a patrol of a whole squadron over a region: with this unit, if one is given. */
+  startSquad(unit?: string): void;
+  editSquad(p: Partial<Pick<SquadDraft, "radiusKm" | "turns" | "unit">>): void;
+  /** The middle of the region: a point, or a base or ships of the own side. */
+  placeSquad(at: LatLon, base?: string): void;
+  sendSquad(unit: string): void;
+  cancelSquad(): void;
   /** Whether satellites photograph what your strikes on bases did, on their own. */
   setChecks(on: boolean): void;
   /** Plans a flight to look at something found: the aircraft that can be there soonest, ready to launch. */
@@ -505,6 +555,7 @@ export const useUi = create<UiState>()((set, get) => ({
   reconOpen: false,
   reconTab: "surveillance",
   showSeen: false,
+  capFocus: null,
   war: null,
   turns: null,
   game: null,
@@ -522,7 +573,9 @@ export const useUi = create<UiState>()((set, get) => ({
   selectedContactId: null,
   cancelAsk: null,
   photoDraft: null,
-  raidDraft: null,
+  raidDraft: null, squadDraft: null,
+  patrolGear: { weapon: null, engage: [...CAP_TARGETS] },
+  setPatrolGear: (p) => set((s) => ({ patrolGear: { ...s.patrolGear, ...p } })),
   intelView: "A",
   showClouds: true,
   strike: null,
@@ -569,6 +622,10 @@ export const useUi = create<UiState>()((set, get) => ({
       get().setPhotoPoint(point);
     } else if (s.tool === "watch") {
       get().addWatch(point, placeName(s.world, s.setup, intelSideOf(s), point));
+    } else if (s.tool === "cap") {
+      get().addCap({ at: point, name: capPlace(s, point), fighters: 2, ...gearOrder(s.patrolGear) });
+    } else if (s.tool === "squadron") {
+      get().placeSquad(point);
     } else if (s.tool === "strike" && s.strike) {
       get().addStrikeTarget(targetFromPoint(point));
     } else if (s.tool === "target" && s.draft) {
@@ -667,6 +724,24 @@ export const useUi = create<UiState>()((set, get) => ({
       const x = s.world.isr?.watches[id.slice(6)];
       if (x && s.tool === "watch") get().addWatch(x.at, x.name);
       else get().openRecon("surveillance");
+      return;
+    }
+    if (id?.startsWith("cap:")) {
+      set({ leftOpen: true, capFocus: id.slice(4) });
+      return;
+    }
+    if (id && s.tool === "cap") {
+      const b = s.deployment.bases[id], c = id.startsWith("contact:") ? s.world.intel[intelSideOf(s)].contacts[id.slice(8)] : undefined;
+      const own = b && sideOf(s.setup, s.deployment.countries[b.country]?.mapId ?? "") === intelSideOf(s);
+      const at = b ?? c;
+      if (own) get().addCap({ base: b.id, name: b.name.replace(/ \(.*\)$/, ""), fighters: 2, ...gearOrder(s.patrolGear) });
+      else if (at) get().addCap({ at: { lat: at.lat, lon: at.lon }, name: capPlace(s, at), fighters: 2, ...gearOrder(s.patrolGear) });
+      return;
+    }
+    if (id && s.tool === "squadron") {
+      const b = s.deployment.bases[id], at = b ?? (id.startsWith("contact:") ? s.world.intel[intelSideOf(s)].contacts[id.slice(8)] : undefined);
+      const own = b && sideOf(s.setup, s.deployment.countries[b.country]?.mapId ?? "") === intelSideOf(s);
+      if (at) get().placeSquad({ lat: at.lat, lon: at.lon }, own ? b.id : undefined);
       return;
     }
     if (id && s.tool === "watch") {
@@ -789,7 +864,7 @@ export const useUi = create<UiState>()((set, get) => ({
     const resume = plannedFrom(s);
     set({
       bringTo: { base, group: show?.group ?? "all", pick: show?.pick ?? null, resume, said: null }, playing: false, skipTo: null, tool: "select", movingUnitId: null, moveCount: null,
-      draft: null, strike: null, photoDraft: null, raidDraft: null, resultsOpen: false, cancelAsk: null,
+      draft: null, strike: null, photoDraft: null, raidDraft: null, squadDraft: null, resultsOpen: false, cancelAsk: null,
     });
   },
   closeBring: () => {
@@ -904,7 +979,7 @@ export const useUi = create<UiState>()((set, get) => ({
   resetDeployment: () => {
     const w = get().war;
     if (w) { get().startWar(w.campaign.id); return; } // in a war, "reset" starts it again
-    set({ ...withWorld(getReady(freshWorld(regionOf(get().world)))), turns: null, selectedBaseId: null, specBase: null, notice: null, draft: null, raidDraft: null, selectedMissionId: null, cancelAsk: null, bringTo: null, playing: false });
+    set({ ...withWorld(getReady(freshWorld(regionOf(get().world)))), turns: null, selectedBaseId: null, specBase: null, notice: null, draft: null, raidDraft: null, squadDraft: null, selectedMissionId: null, cancelAsk: null, bringTo: null, playing: false });
   },
   setPlaying: (playing) => { if (!get().turns && !get().build) set({ playing, skipTo: null, steppedAt: performance.now() }); },
   setSpeed: (speed) => set({ speed, steppedAt: performance.now() }),
@@ -943,7 +1018,7 @@ export const useUi = create<UiState>()((set, get) => ({
     const jammer = scout && eq?.kind === "aircraft" && (!!eq.electronicWarfare || !!eq.wildWeasel);
     const task: Task = scout ? "recon" : mode === "flight" && (weapons.length === 0 || beforeWar(s.world)) ? "patrol" : "strike";
     set({
-      playing: false, tool: "target", photoDraft: null, raidDraft: null, strike: null,
+      playing: false, tool: "target", photoDraft: null, raidDraft: null, squadDraft: null, strike: null,
       draft: { unit, mode, task, weapon: weapons[0]?.id ?? fallback, count: jammer ? Math.min(2, Math.max(1, u.count)) : scout ? 1 : Math.min(4, Math.max(1, u.count)), loiterH: jammer ? 1 : scout ? (seaPatrolOf(u.equipment) ? 8 : 4) : 2, target: null, strikeTarget: null, plan: null, resume },
       notice: { kind: "ok", text: "Planning: the clock is paused. Click the target on the map.", n: Date.now() },
     });
@@ -963,9 +1038,35 @@ export const useUi = create<UiState>()((set, get) => ({
     const resume = plannedFrom(s);
     const oldH = (m.leaveS[m.targetIndex]! - m.arriveS[m.targetIndex]!) / 3600;
     set({
-      playing: false, tool: "target", photoDraft: null, raidDraft: null, strike: null, selectedMissionId: missionId,
+      playing: false, tool: "target", photoDraft: null, raidDraft: null, squadDraft: null, strike: null, selectedMissionId: missionId,
       draft: { unit: m.unit, mode: "retarget", mission: missionId, task: m.task as Task, weapon: null, count: m.count, loiterH: Math.max(0.25, Math.round((oldH || 2) * 4) / 4), target: null, plan: null, resume },
       notice: { kind: "ok", text: `New orders for ${m.name}: the clock is paused. Click the new point on the map.`, n: Date.now() },
+    });
+  },
+  startAttack: (missionId) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    const m = s.world.missions[missionId];
+    const u = m ? s.deployment.units[m.unit] : undefined;
+    if (!m || !u) return;
+    if (!isControlled(s.setup, u.mapId)) {
+      set({ notice: { kind: "refused", text: `You do not control ${COUNTRY_BY_ID.get(u.mapId)?.name ?? u.country}; the computer does.`, n: Date.now() } });
+      return;
+    }
+    if (refusedEarly(s)) return;
+    // Only a patrol that is in the air, on its way out or over its point, as the rules say (sim/armed.ts).
+    const now = missionAt(m, s.world.timeS).status;
+    if (m.cancelled || (now !== "outbound" && now !== "holding")) {
+      set({ notice: { kind: "refused", text: now === "preparing" ? `${m.name} has not taken off yet. Give it a target when it is in the air.` : `${m.name} is no longer on patrol.`, n: Date.now() } });
+      return;
+    }
+    const load = strikeLoad(m), left = strikeLeft(s.world, m);
+    if (!load || left < 1) { set({ notice: { kind: "refused", text: load ? `${m.name} has no ${load.name} left.` : `${m.name} carries no bombs or missiles for targets on the ground.`, n: Date.now() } }); return; }
+    const resume = plannedFrom(s);
+    set({
+      playing: false, tool: "target", photoDraft: null, raidDraft: null, squadDraft: null, strike: null, selectedMissionId: missionId,
+      draft: { unit: m.unit, mode: "attack", mission: missionId, task: "patrol", weapon: load.weapon, count: m.count, loiterH: 0.25, weapons: left, target: null, strikeTarget: null, plan: null, attack: null, resume },
+      notice: { kind: "ok", text: `Attack by ${m.name}: the clock is paused. Click the target on the map.`, n: Date.now() },
     });
   },
   editDraft: (p) => {
@@ -983,12 +1084,23 @@ export const useUi = create<UiState>()((set, get) => ({
     const d = s.draft;
     if (!d || !d.target) return;
     if (d.mode === "retarget") {
-      const o = { mission: d.mission ?? "", target: d.target, loiterH: d.loiterH, ...(d.low ? { low: true } : {}) };
-      const rt = orderRetarget(s.world, o);
+      const o = { mission: d.mission ?? "", target: d.target, loiterH: d.loiterH, fit: true, ...(d.low ? { low: true } : {}) };
+      // As a replay does it: the flight also leaves the standing watch or patrol it flew for.
+      const rt = applyOrder(s.world, { t: s.world.timeS, kind: "retarget", o }, sidesOf(s.setup));
       if (!rt.ok) { set({ notice: { kind: "refused", text: rt.reason, n: Date.now() } }); return; }
       record({ t: s.world.timeS, kind: "retarget", o });
       set({ ...withWorld(rt.value), draft: null, tool: "select", playing: d.resume, steppedAt: performance.now(), selectedMissionId: o.mission,
         notice: { kind: "ok", text: rt.why, n: Date.now() } });
+      return;
+    }
+    if (d.mode === "attack") {
+      const o = attackOrder(d);
+      if (!o) return;
+      const ra = applyOrder(s.world, { t: s.world.timeS, kind: "patrolStrike", o }, sidesOf(s.setup));
+      if (!ra.ok) { set({ notice: { kind: "refused", text: ra.reason, n: Date.now() } }); return; }
+      record({ t: s.world.timeS, kind: "patrolStrike", o });
+      set({ ...withWorld(ra.value), draft: null, tool: "select", playing: d.resume, steppedAt: performance.now(), selectedMissionId: o.mission,
+        notice: { kind: "ok", text: ra.why, n: Date.now() } });
       return;
     }
     if (isAttack(d)) {
@@ -1006,7 +1118,7 @@ export const useUi = create<UiState>()((set, get) => ({
     }
     // The sensor of the plan on screen goes along, also when the game picked it.
     const sensor = d.plan?.ok ? d.plan.value.missions[0]?.sensor : undefined;
-    const flight = { unit: d.unit, count: d.count, task: d.task, target: d.target, loiterH: d.loiterH, ...(sensor ? { sensor } : {}), ...(d.low && d.task === "recon" ? { low: true } : {}) };
+    const flight = { unit: d.unit, count: d.count, task: d.task, target: d.target, loiterH: d.loiterH, ...(sensor ? { sensor } : {}), ...(d.low && d.task === "recon" ? { low: true } : {}), ...patrolKit(d) };
     const r = d.mode === "flight"
       ? orderFlight(s.world, flight, sidesOf(s.setup))
       : orderLaunch(s.world, { unit: d.unit, weapon: d.weapon ?? "", count: d.count, target: d.target }, sidesOf(s.setup));
@@ -1077,6 +1189,59 @@ export const useUi = create<UiState>()((set, get) => ({
     apply(set, r, {});
     if (r.ok) record({ t: s.world.timeS, kind: "unwatch", id });
   },
+  addCap: (o) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    const side = intelSideOf(s);
+    const r = orderCap(withAi(s), side, o, sidesOf(s.setup));
+    apply(set, r, { tool: "select" });
+    if (r.ok) record({ t: s.world.timeS, kind: "cap", side, o });
+  },
+  startCap: () => {
+    if (warLocked(get())) { set(lockedNotice()); return; }
+    set({ tool: "cap", notice: { kind: "ok", text: "Click the place your fighters stay over: a base or ships of your side, or any point. Esc cancels.", n: Date.now() } });
+  },
+  stopCap: (id) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    const r = orderUncap(s.world, id);
+    apply(set, r, {});
+    if (r.ok) record({ t: s.world.timeS, kind: "uncap", id });
+  },
+  startSquad: (unit) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    const from = s.draft?.target ?? null, resume = plannedFrom(s);
+    set({
+      playing: false, draft: null, photoDraft: null, strike: null, raidDraft: null, tool: "squadron", rightOpen: true,
+      squadDraft: { at: null, base: null, name: "", radiusKm: CAP_RULES.regionKm[0]!, turns: false, unit: unit ?? null, resume },
+      notice: { kind: "ok", text: "Click the middle of the region on the map. The clock is paused.", n: Date.now() },
+    });
+    if (from) get().placeSquad(from);
+  },
+  editSquad: (p) => set((s) => (s.squadDraft ? { squadDraft: { ...s.squadDraft, ...p } } : {})),
+  placeSquad: (at, base) => set((s) => {
+    const b = base ? s.deployment.bases[base] : undefined;
+    return s.squadDraft ? { squadDraft: { ...s.squadDraft, at: { lat: at.lat, lon: at.lon }, base: base ?? null, name: b ? b.name.replace(/ \(.*\)$/, "") : capPlace(s, at) }, notice: null } : {};
+  }),
+  sendSquad: (unit) => {
+    const s = get(), d = s.squadDraft, u = s.deployment.units[unit];
+    if (!d?.at || !u) return;
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    const side = intelSideOf(s);
+    const o: CapOrder = {
+      ...(d.base ? { base: d.base } : { at: d.at }), name: d.name, fighters: Math.min(CAP_RULES.squadron, u.count),
+      squadron: { unit, radiusKm: d.radiusKm, ...(d.turns ? { turns: true } : {}) },
+      ...gearOrder(s.patrolGear, u.equipment),
+    };
+    const r = orderCap(withAi(s), side, o, sidesOf(s.setup));
+    apply(set, r, { squadDraft: null, tool: "select", playing: d.resume, leftOpen: true, capFocus: `C${s.world.nextId}`, steppedAt: performance.now() });
+    if (r.ok) record({ t: s.world.timeS, kind: "cap", side, o });
+  },
+  cancelSquad: () => {
+    const d = get().squadDraft;
+    set({ squadDraft: null, tool: get().tool === "squadron" ? "select" : get().tool, playing: d?.resume ?? get().playing, steppedAt: performance.now() });
+  },
   setChecks: (on) => {
     const s = get();
     if (warLocked(s)) { set(lockedNotice()); return; }
@@ -1139,7 +1304,7 @@ export const useUi = create<UiState>()((set, get) => ({
     const start = startWorld(c, aiCountriesOf({ setup: c.setup, turns, world: c }));
     const sides = (m: string) => sideOf(c.setup, m);
     set({
-      game: newGame(), ...withWorld(start), setup: c.setup, turns, intelView: choice.player, welcome: false, build: null, scenariosOpen: false, card: null, rightOpen: true, brush: "inspect", playing: false, speed: c.speed, draft: null, strike: null, photoDraft: null, raidDraft: null,
+      game: newGame(), ...withWorld(start), setup: c.setup, turns, intelView: choice.player, welcome: false, build: null, scenariosOpen: false, card: null, rightOpen: true, brush: "inspect", playing: false, speed: c.speed, draft: null, strike: null, photoDraft: null, raidDraft: null, squadDraft: null,
       selectedId: null, selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specId: null, specContact: null, specBase: null, cancelAsk: null, bringTo: null, resultsOpen: false, view3d: null, model3d: false, war3d: false, suppliesOpen: false, reconOpen: false, notice: null, tool: "select",
       war: { campaign: c, choice, startAi: start.ai, startS: start.timeS, orders: [], phase: "briefing", status: warStatus(start, c, sides, start.timeS), snaps: [start], final: null, replayT: start.timeS, shared: false, ...(draftId ? { draftId } : {}) },
       flyTo: c.made ? flyToWar(c.setup, start) : flyToRegion(regionOf(c)),
@@ -1342,7 +1507,7 @@ export const useUi = create<UiState>()((set, get) => ({
       return;
     }
     const resume = plannedFrom(s);
-    set({ playing: false, draft: null, strike: null, raidDraft: null, tool: "photo", photoDraft: { unit, point: null, resume }, reconOpen: true, rightOpen: true,
+    set({ playing: false, draft: null, strike: null, raidDraft: null, squadDraft: null, tool: "photo", photoDraft: { unit, point: null, resume }, reconOpen: true, rightOpen: true,
       notice: { kind: "ok", text: "Click the point to photograph. The clock stays paused while you choose.", n: Date.now() } });
   },
   openStrike: () => {
@@ -1350,7 +1515,7 @@ export const useUi = create<UiState>()((set, get) => ({
     if (warLocked(s)) { set(lockedNotice()); return; }
     if (refusedEarly(s)) return;
     const resume = plannedFrom(s);
-    set({ playing: false, draft: null, photoDraft: null, raidDraft: null, tool: "strike", rightOpen: true,
+    set({ playing: false, draft: null, photoDraft: null, raidDraft: null, squadDraft: null, tool: "strike", rightOpen: true,
       strike: s.strike ?? { pkg: { targets: [], elements: [], tot: null }, plan: null, resume },
       notice: { kind: "ok", text: "Strike: click enemy bases, targets you found, or points on the map. The clock is paused.", n: Date.now() } });
   },
@@ -1419,7 +1584,7 @@ export const useUi = create<UiState>()((set, get) => ({
     const side = intelSideOf(s);
     const target = "target" in from ? from.target : raidTargets(s.world, side)[0]?.id ?? null;
     const units = u ? [u.id] : target ? raidUnits(s, target).filter((x) => x.why === null && isFlotilla(x.unit)).map((x) => x.unit.id) : [];
-    set({ playing: false, draft: null, photoDraft: null, strike: null, tool: "select", rightOpen: true, raidDraft: { units, target, resume: plannedFrom(s) },
+    set({ playing: false, draft: null, photoDraft: null, strike: null, squadDraft: null, tool: "select", rightOpen: true, raidDraft: { units, target, resume: plannedFrom(s) },
       notice: { kind: "ok", text: "Choose the ships to attack and which boats go. The clock is paused.", n: Date.now() } });
   },
   editRaid: (p) => set((s) => (s.raidDraft ? { raidDraft: { ...s.raidDraft, ...p } } : {})),
@@ -1432,11 +1597,11 @@ export const useUi = create<UiState>()((set, get) => ({
     const r = orderRaid(s.world, side, o, sidesOf(s.setup));
     if (!r.ok) { set({ notice: { kind: "refused", text: r.reason, n: Date.now() } }); return; }
     record({ t: s.world.timeS, kind: "raid", side, o });
-    set({ ...withWorld(r.value), raidDraft: null, tool: "select", playing: d.resume, steppedAt: performance.now(), notice: { kind: "ok", text: r.why, n: Date.now() } });
+    set({ ...withWorld(r.value), raidDraft: null, squadDraft: null, tool: "select", playing: d.resume, steppedAt: performance.now(), notice: { kind: "ok", text: r.why, n: Date.now() } });
   },
   cancelRaid: () => {
     const d = get().raidDraft;
-    set({ raidDraft: null, playing: d?.resume ?? get().playing, steppedAt: performance.now() });
+    set({ raidDraft: null, squadDraft: null, playing: d?.resume ?? get().playing, steppedAt: performance.now() });
   },
   callRaidHome: (op) => {
     const s = get();
@@ -1706,8 +1871,8 @@ export function intelSideOf(s: Pick<UiState, "setup" | "intelView">): Side {
 export const canUseOf = (setup: WarSetup) => (u: DUnit) => isControlled(setup, u.mapId);
 
 /** Whether the clock ran before the planning that is open now paused it. */
-function plannedFrom(s: Pick<UiState, "strike" | "draft" | "photoDraft" | "raidDraft" | "bringTo" | "playing">): boolean {
-  return (s.strike ?? s.draft ?? s.photoDraft ?? s.raidDraft ?? s.bringTo)?.resume ?? s.playing;
+function plannedFrom(s: Pick<UiState, "strike" | "draft" | "photoDraft" | "raidDraft" | "squadDraft" | "bringTo" | "playing">): boolean {
+  return (s.strike ?? s.draft ?? s.photoDraft ?? s.raidDraft ?? s.squadDraft ?? s.bringTo)?.resume ?? s.playing;
 }
 
 /** Your flotillas and ships that carry missiles against ships, in port, and why each cannot reach this target now (null: it can). */
@@ -1746,7 +1911,7 @@ export function startWorld(c: Campaign, ai: readonly string[] = aiCountriesOf({ 
 /** Nothing half-planned or selected: for the moment the computer changes hands. */
 function clean(): Partial<UiState> {
   return {
-    playing: false, draft: null, strike: null, photoDraft: null, raidDraft: null, cancelAsk: null, roomConfirm: null, bringTo: null, notice: null, tool: "select", movingUnitId: null, sailingBaseId: null, sailingUnitId: null, builder: null, buildKind: null,
+    playing: false, draft: null, strike: null, photoDraft: null, raidDraft: null, squadDraft: null, cancelAsk: null, roomConfirm: null, bringTo: null, notice: null, tool: "select", movingUnitId: null, sailingBaseId: null, sailingUnitId: null, builder: null, buildKind: null,
     selectedId: null, selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specId: null, specUnit: null, specMission: null, specContact: null, specBase: null, resultsOpen: false, view3d: null, model3d: false, war3d: false, suppliesOpen: false, reconOpen: false, sheetId: null,
   };
 }
@@ -1768,7 +1933,7 @@ function sharedChoice(d: SharedWar, c: Campaign): WarChoice {
 }
 
 /** After the war: no more orders until you start again. */
-function warLocked(s: Pick<UiState, "war" | "build">): boolean {
+export function warLocked(s: Pick<UiState, "war" | "build">): boolean {
   if (s.build) return true; // a war that is being made has not begun
   return !!s.war && (s.war.phase === "ended" || s.war.phase === "replay");
 }
@@ -1778,17 +1943,20 @@ function lockedNotice(): Partial<UiState> {
 }
 
 /** What to call a place on the map: the enemy base close to it, or its coordinates. */
-export function placeName(w: World, setup: WarSetup, side: Side, p: LatLon): string {
+export function placeName(w: World, setup: WarSetup, side: Side, p: LatLon, own = false): string {
   let best: { name: string; km: number } | null = null;
   for (const b of Object.values(w.deployment.bases)) {
     const of = sideOf(setup, w.deployment.countries[b.country]?.mapId ?? "");
-    if (!of || of === side || b.atSea || b.built) continue;
+    if (!of || (of === side) !== own || b.atSea || b.built) continue;
     const km = distanceM(b, p) / 1000;
-    if (km < 150 && (!best || km < best.km)) best = { name: b.name.replace(/ \(.*\)$/, ""), km };
+    if (km < (own ? 300 : 150) && (!best || km < best.km)) best = { name: b.name.replace(/ \(.*\)$/, ""), km };
   }
   if (best) return best.km < 10 ? best.name : `${Math.round(best.km)} km from ${best.name}`;
   return `${Math.abs(p.lat).toFixed(1)}°${p.lat >= 0 ? "N" : "S"} ${Math.abs(p.lon).toFixed(1)}°${p.lon >= 0 ? "E" : "W"}`;
 }
+
+/** The name of a point that fighters stay over: "Al Udeid Air Base", "a point 40 km from Al Udeid Air Base". */
+const capPlace = (s: UiState, p: LatLon): string => placeName(s.world, s.setup, intelSideOf(s), p, true).replace(/^(\d+ km from )/, "a point $1");
 
 /** The longest time before a war that a link may hold: playing it again must not stop the screen for minutes. */
 const LONGEST_PREP_S = 120 * 86400;
@@ -1851,7 +2019,7 @@ function warAfter(s: UiState, next: World): Partial<UiState> {
   if (status.outcome === "playing") return { war: { ...w, status, snaps } };
   return {
     war: { ...w, status, snaps: snaps.at(-1) === next ? snaps : [...snaps, next], final: next, phase: "ended" },
-    playing: false, draft: null, strike: null, photoDraft: null, raidDraft: null, tool: "select",
+    playing: false, draft: null, strike: null, photoDraft: null, raidDraft: null, squadDraft: null, tool: "select",
     // With two players nothing is secret any more: both see both sides.
     ...(s.turns ? { turns: null, setup: { ...setupAfter(s.setup, next), control: { mode: "both" as const } } } : {}),
   };
@@ -1937,6 +2105,9 @@ function lossNotice(s: UiState, next: World): Partial<UiState> {
     const text = next.intel[side].log.filter((l) => l.text.includes("leaves the war")).slice(-gone.length).map((l) => l.text).join(" ");
     return { ...say("alert", text || `${gone.map((iso) => next.deployment.countries[iso]!.name).join(" and ")} left the war.`), playing: false };
   }
+  const fights = capOf(next).fights.filter((f) => !capOf(s.world).fights.some((x) => x.id === f.id));
+  const defended = fights.filter((f) => f.side === side && yours(next.missions[f.cap]!));
+  if (defended.length) return say(defended.some((f) => f.downed.length) ? "ok" : "alert", `${defended.map((f) => `Your ${f.summary}`).slice(-2).join(" ")} Results shows why.`);
   for (const m of Object.values(next.missions)) {
     if (!yours(m)) continue; // allies the computer runs report in Results
     if (m.lost && !s.world.missions[m.id]?.lost) return say("alert", `${m.name} was shot down. ${m.lost.why}`);
@@ -1946,6 +2117,8 @@ function lossNotice(s: UiState, next: World): Partial<UiState> {
   const oldLog = s.world.intel[side].log;
   const fresh = next.intel[side].log.filter((l) => l.s > (oldLog.at(-1)?.s ?? -1) && /^Incoming /.test(l.text));
   if (fresh.length) return say("alert", `${fresh.at(-1)!.text} Open Results to follow it.`);
+  const sent = Object.values(next.missions).filter((m) => m.cap?.chase && yours(m) && m.cap.chase.atS > next.timeS && s.world.missions[m.id]?.cap?.chase?.target !== m.cap.chase.target);
+  if (sent.length) return say("ok", `Enemy aircraft are attacking. ${sent.map((m) => `${m.count} × ${EQUIPMENT_BY_ID.get(m.equipment)?.name}`).join(" and ")} on patrol turn to meet them at ${clockText(Math.min(...sent.map((m) => m.cap!.chase!.atS)), next)}.`);
   const sea = seaNews(next.intel[side].log.filter((l) => l.s > (oldLog.at(-1)?.s ?? -1)).map((l) => l.text));
   if (sea) return say(sea.good ? "ok" : "alert", sea.text);
   const boats = boatNews(next.intel[side].log.filter((l) => l.s > (oldLog.at(-1)?.s ?? -1)).map((l) => l.text));
@@ -2058,11 +2231,30 @@ function planWithSensor(w: World, o: FlightOrder, sides: SideOf): Outcome<Plan> 
   return sensor && sensor !== m?.sensor ? planFlight(w, { ...o, sensor }, sides) : plan;
 }
 
+/** What a patrol being planned takes along: its air-to-air missile, its targets, and a strike weapon for later. */
+function patrolKit(d: Draft): Pick<FlightOrder, "airWeapon" | "engage" | "strike"> {
+  if (d.mode !== "flight" || d.task !== "patrol") return {};
+  const engage = engageList(d.engage);
+  return { ...(d.airWeapon ? { airWeapon: d.airWeapon } : {}), ...(engage ? { engage } : {}), ...(d.carry ? { strike: d.carry } : {}) };
+}
+
+/** The order of an attack by a patrol in the air, once its target is picked. */
+function attackOrder(d: Draft): PatrolStrikeOrder | null {
+  if (d.mode !== "attack" || !d.mission || !d.target) return null;
+  return { mission: d.mission, target: d.strikeTarget ?? targetFromPoint(d.target), ...(d.weapons ? { weapons: d.weapons } : {}) };
+}
+
 /** Works out the plan for a draft's current choices, without launching it. */
 function replan(d: Draft): Draft {
   if (!d.target) return { ...d, plan: null };
   const s = useUi.getState();
-  if (d.mode === "retarget") return { ...d, plan: planRetarget(s.world, { mission: d.mission ?? "", target: d.target, loiterH: d.loiterH, ...(d.low ? { low: true } : {}) }) };
+  if (d.mode === "retarget") return { ...d, plan: planRetarget(s.world, { mission: d.mission ?? "", target: d.target, loiterH: d.loiterH, fit: true, ...(d.low ? { low: true } : {}) }) };
+  if (d.mode === "attack") {
+    const o = attackOrder(d);
+    const p = o ? planPatrolStrike(s.world, o, sidesOf(s.setup)) : null;
+    // The new route is drawn like any other plan.
+    return { ...d, attack: p, plan: !p ? null : p.ok ? { ok: true, why: p.why, value: { missions: p.value.missions, warnings: p.value.warnings, why: p.why } } : p };
+  }
   if (isAttack(d)) {
     // A strike or a missile launch: a package of one, with the weapon chosen (or the best one for this target).
     const u = s.world.deployment.units[d.unit];
@@ -2081,7 +2273,7 @@ function replan(d: Draft): Draft {
     return { ...d, weapon, plan: p.ok ? { ok: true, why, value: { missions: p.value.missions, warnings: p.value.warnings, why } } : p };
   }
   const plan = d.mode === "flight"
-    ? planWithSensor(s.world, { unit: d.unit, count: d.count, task: d.task, target: d.target, loiterH: d.loiterH, ...(d.sensor ? { sensor: d.sensor } : {}), ...(d.low && d.task === "recon" ? { low: true } : {}) }, sidesOf(s.setup))
+    ? planWithSensor(s.world, { unit: d.unit, count: d.count, task: d.task, target: d.target, loiterH: d.loiterH, ...(d.sensor ? { sensor: d.sensor } : {}), ...(d.low && d.task === "recon" ? { low: true } : {}), ...patrolKit(d) }, sidesOf(s.setup))
     : planLaunch(s.world, { unit: d.unit, weapon: d.weapon ?? "", count: d.count, target: d.target }, sidesOf(s.setup));
   return { ...d, plan };
 }

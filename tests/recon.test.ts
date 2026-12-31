@@ -90,7 +90,8 @@ describe("satellites", () => {
       expect(isDaylight(r.doneS!, SHIRAZ_AIR.lon)).toBe(true);
       expect(isCloudy({ seed }, SHIRAZ_AIR.lat, SHIRAZ_AIR.lon, r.doneS!)).toBe(false);
     }
-  });
+    // Five wars of three days: near five seconds alone, more while the other tests run.
+  }, 20_000);
 });
 
 describe("aircraft and drones", () => {
@@ -128,7 +129,8 @@ describe("aircraft and drones", () => {
       expect(w.intel.B.log.some((l) => /shot down an enemy MQ-9A/.test(l.text))).toBe(true);
     }
     expect(lost).toBeGreaterThan(10);
-  });
+    // Twenty wars of twenty hours: near five seconds alone, more while the other tests run.
+  }, 20_000);
 
   it("a Global Hawk on a route clear of air defence comes back", () => {
     for (let seed = 1; seed <= 10; seed++) {

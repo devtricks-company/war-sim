@@ -239,7 +239,7 @@ export const IND: CountryForces = {
     "Keeps the fight short and limited: military targets only, and it says so.",
   ],
   playbook: {
-    posture: "attack", submarines: { answerH: 0, gapH: 8, most: 5 }, scouts: 2, hides: true, decoys: 2, saveBelow: 0.5,
+    posture: "attack", submarines: { answerH: 0, gapH: 8, most: 5 }, scouts: 2, patrols: { areas: 1, fighters: 2 }, hides: true, decoys: 2, saveBelow: 0.5,
     waves: { answerH: 1, gapH: 6, share: 0.4, targets: 3, dronesFirstMin: 20, reserve: 0.2 },
     air: { gapH: 4, baseGapH: 5, groups: 2, maxRisk: 0.25 },
     boats: { answerH: 2, gapH: 12, flotillas: 2 },

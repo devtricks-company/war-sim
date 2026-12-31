@@ -77,7 +77,7 @@ export const SOUTH_ASIA_CAMPAIGN: Campaign = {
     { kind: "launchers", count: 50 },
     { kind: "bases", baseKinds: ["air"], count: 4, share: 0.5 },
     { kind: "defend", count: 5, countVsPerson: 10, share: 0.5 },
-    { kind: "aircraft", max: 50 },
+    { kind: "aircraft", max: 65 }, // more since fighters on patrol meet strikes (engine 0.43.0)
     { kind: "line", km: 15 },
   ],
 };
@@ -111,7 +111,7 @@ export const SOUTH_ASIA_WEEK: Campaign = {
     { kind: "launchers", count: 65 },
     { kind: "bases", baseKinds: ["air"], count: 7, share: 0.5 },
     { kind: "defend", count: 11, countVsPerson: 18, share: 0.5 },
-    { kind: "aircraft", max: 80 },
+    { kind: "aircraft", max: 110 }, // more since fighters on patrol meet strikes (engine 0.43.0)
     { kind: "line", km: 30 },
   ],
 };

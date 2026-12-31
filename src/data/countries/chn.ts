@@ -256,7 +256,7 @@ export const CHN: CountryForces = {
     "Moves its launchers after they fire, and keeps part of its missiles back.",
   ],
   playbook: {
-    posture: "attack", submarines: { answerH: 0, gapH: 6, most: 8 }, scouts: 4, hides: true, decoys: 4, saveBelow: 0.6,
+    posture: "attack", submarines: { answerH: 0, gapH: 6, most: 8 }, scouts: 4, patrols: { areas: 1, fighters: 2 }, hides: true, decoys: 4, saveBelow: 0.6,
     waves: { answerH: 1, gapH: 8, share: 0.15, targets: 3, dronesFirstMin: 0, reserve: 0.3 },
     air: { gapH: 10, baseGapH: 14, groups: 1, maxRisk: 0.3, supportRisk: 0.35, joint: false },
     boats: { answerH: 2, gapH: 12, flotillas: 3 },

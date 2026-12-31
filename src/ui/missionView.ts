@@ -18,7 +18,8 @@ export function missionRoutes(s: State): RouteLine[] {
   const t = s.world.timeS;
   const out: RouteLine[] = [];
   // A flight being given new orders shows the new route instead of the old one.
-  const replaced = s.draft?.mode === "retarget" && s.draft.plan?.ok ? s.draft.mission : undefined;
+  const redirect = s.draft?.mode === "retarget" || s.draft?.mode === "attack";
+  const replaced = redirect && s.draft?.plan?.ok && s.draft.plan.value.missions.length ? s.draft.mission : undefined;
   for (const m of Object.values(s.world.missions)) {
     if (!seen.has(m.side) || t >= missionEndS(m) || m.id === replaced) continue;
     out.push({ id: m.id, points: m.waypoints, side: m.side, kind: m.kind, selected: m.id === s.selectedMissionId });
@@ -31,10 +32,17 @@ export function missionRoutes(s: State): RouteLine[] {
   if (plan?.ok) {
     for (const m of plan.value.missions) {
       // New orders: only the route from where the flight is now.
-      const from = s.draft?.mode === "retarget" ? Math.max(0, m.leaveS.findIndex((x) => x >= t)) : 0;
+      const from = redirect ? Math.max(0, m.leaveS.findIndex((x) => x >= t)) : 0;
       out.push({ id: `draft-${m.id}`, points: m.waypoints.slice(from), side: m.side, kind: "draft", selected: true });
     }
-  } else if (s.draft?.mode === "retarget" && s.draft.target) {
+    // A patrol sent to attack: the way of its weapons, from where it lets them go.
+    const flight = s.draft?.mode === "attack" && s.draft.target ? s.world.missions[s.draft.mission ?? ""] : undefined;
+    if (flight && s.draft?.target) {
+      const next = plan.value.missions[0];
+      const from = next ? next.waypoints[next.targetIndex]! : missionAt(flight, t).position;
+      out.push({ id: "draft-weapons", points: [from, s.draft.target], side: flight.side, kind: "missile", selected: true });
+    }
+  } else if (redirect && s.draft?.target) {
     const m = s.world.missions[s.draft.mission ?? ""];
     if (m) out.push({ id: "draft", points: [missionAt(m, t).position, s.draft.target], side: m.side, kind: "draft", selected: true });
   } else if (s.draft?.target) {
@@ -74,7 +82,9 @@ export function missionDots(s: State, nowMs: number): MissionDot[] {
 
 /** Dashed rings around a flight: how far the weapon it carries, and its jamming or sensors, reach right now. */
 export function reachRings(w: World, m: Mission, t: number): FlightRing[] {
-  return flightReach(w, m, t).map((r) => ({ radiusM: r.rangeKm * 1000, kind: r.kind, label: reachLabel(r) }));
+  // Fighters over their standing patrol: the ring of the patrol itself shows it (capView.ts).
+  const standing = !!m.cap?.area && !m.cap.chase;
+  return flightReach(w, m, t).filter((r) => !r.air || !standing).map((r) => ({ radiusM: r.rangeKm * 1000, kind: r.kind, label: reachLabel(r) }));
 }
 
 /** "JASSM-ER 926 km", "Jamming 150 km", "Radar 400 km", "Film 59 km". */
@@ -82,6 +92,7 @@ export function reachLabel(r: Reach): string {
   const km = `${Math.round(r.rangeKm).toLocaleString("en-US")} km`;
   if (r.kind === "jam") return `Jamming ${km}`;
   if (r.kind === "sensor") return `${r.fitted ?? (r.sensor === "air" ? "Radar" : r.sensor === "sigint" ? "Listening" : "Sensors")} ${km}`;
+  if (r.air) return `Air-to-air missiles ${km}`;
   return `${shortName(EQUIPMENT_BY_ID.get(r.equipment)?.name ?? r.equipment)} ${km}`;
 }
 

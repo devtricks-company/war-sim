@@ -73,7 +73,7 @@ export function warEngagements(s: EngagementState): Fight[] {
   function fell(m: Mission, f: ReturnType<typeof fallsOf>[number], ours: boolean): Fight {
     const who: Who = { id: m.equipment, country: m.country }, by = ours ? undefined : gunner(s, f, own), system = f.sam && { id: f.sam.id, country: by?.country ?? f.sam.origin };
     const act: Act = !ours && system ? { kind: "defend", who: system, weapon: system.id, from: "ground", threat: who, threats: f.n, fired: f.n, down: f.n } : { kind: "shotat", who, n: m.count + (m.downed?.length ?? 0), weapon: ours ? m.aim?.weapon ?? null : null, by: system, byName: f.by ?? (ours ? "the enemy" : "your side"), shots: f.n, lost: f.n };
-    return { id: `${m.id}:fell:${f.s}`, s: f.s, title: ours ? `${f.n > 1 ? plural(f.n, who.id) : `Your ${nameOf(who.id)}`} shot down${f.by ? ` by ${f.by}` : ""}` : `Enemy ${f.n > 1 ? plural(f.n, who.id) : nameOf(who.id)} shot down${f.by ? ` by ${f.by}` : ""}`, result: f.why, act, of: [m.id], target: null, weight: 5 };
+    return { id: `${m.id}:fell:${f.key}`, s: f.s, title: ours ? `${f.n > 1 ? plural(f.n, who.id) : `Your ${nameOf(who.id)}`} shot down${f.by ? ` by ${f.by}` : ""}` : `Enemy ${f.n > 1 ? plural(f.n, who.id) : nameOf(who.id)} shot down${f.by ? ` by ${f.by}` : ""}`, result: f.why, act, of: [m.id], target: null, weight: 5 };
   }
 
   /** Fast boats sunk before they came close. */

@@ -76,7 +76,8 @@ describe("interceptors at each base", () => {
       expect(total(w, iso, weapon), `${iso} ${weapon}`).toBe(n);
     }
     for (const [base, by] of Object.entries(w.depots)) for (const ws of Object.values(by)) for (const [id, n] of Object.entries(ws)) expect(n, `${base} ${id}`).toBeGreaterThanOrEqual(0);
-  });
+    // Forty hours of war with the computer on both sides: near five seconds alone, more while the other tests run.
+  }, 20_000);
 });
 
 describe("a battery that moves", () => {

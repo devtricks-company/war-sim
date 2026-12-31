@@ -110,7 +110,7 @@ export const UKRAINE_CAMPAIGN: Campaign = {
     { kind: "launchers", count: 14 },
     { kind: "bases", baseKinds: ["air"], count: 5, share: 0.5 },
     { kind: "defend", count: 8, countVsPerson: 14, share: 0.5 },
-    { kind: "aircraft", max: 40 },
+    { kind: "aircraft", max: 55 }, // more since fighters on patrol meet strikes (engine 0.43.0)
     { kind: "line", km: 5 },
   ],
 };
@@ -146,7 +146,7 @@ export const UKRAINE_WEEK: Campaign = {
     { kind: "launchers", count: 16 },
     { kind: "bases", baseKinds: ["air"], count: 8, share: 0.5 },
     { kind: "defend", count: 14, countVsPerson: 20, share: 0.5 },
-    { kind: "aircraft", max: 65 },
+    { kind: "aircraft", max: 90 }, // more since fighters on patrol meet strikes (engine 0.43.0)
     { kind: "line", km: 10 },
   ],
 };

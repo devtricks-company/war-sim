@@ -100,7 +100,7 @@ export const VEN: CountryForces = {
     "Answers only when it is struck, and keeps back part of its missiles.",
   ],
   playbook: {
-    posture: "answer", scouts: 1, hides: true, decoys: 1, saveBelow: 0.7,
+    posture: "answer", scouts: 1, patrols: { areas: 1, fighters: 2 }, hides: true, decoys: 1, saveBelow: 0.7,
     air: { gapH: 12, baseGapH: 24, groups: 1, maxRisk: 0.35, supportRisk: 0.35 },
     waves: { answerH: 6, gapH: 16, share: 0.3, targets: 1, dronesFirstMin: 0, reserve: 0.4 },
     boats: { answerH: 8, gapH: 24, flotillas: 1 },

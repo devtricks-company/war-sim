@@ -9,7 +9,8 @@
  *    base it needs most first, help allies that run out (opponent-supply.ts);
  * 2. fires a wave of missiles and drones if it is due (opponent-waves.ts);
  * 3. tells its army groups at the front to attack or hold, and sends reserves there (opponent-land.ts);
- * 4. sends scouts, and plans an air strike on what its side has found (opponent-air.ts).
+ * 4. sends scouts, and plans an air strike on what its side has found (opponent-air.ts);
+ * 5. keeps fighters on patrol over the bases that need them most (cap.ts).
  *
  * It follows the same rules as a player and gives the same orders. It uses only what its own side
  * knows: public bases, contacts, launches seen on radar, and what its own strikes did. Its targets are
@@ -32,6 +33,7 @@ import { raidTick } from "./opponent-boats";
 import { coastOrders, shipsOrders, subsOrders } from "./opponent-sea";
 import { frontValue, groundOrders } from "./opponent-land";
 import { isTorpedo } from "./undersea";
+import { patrolOrders } from "./cap";
 import { beforeWar } from "./prewar";
 
 export const OPPONENT_RULES = {
@@ -81,6 +83,8 @@ export interface Mind {
   subS?: number;
   /** When it last sent interceptors to an ally. */
   giftS?: number;
+  /** When it last thought about where its air patrols are. */
+  capS?: number;
 }
 
 export const mindOf = (w: World, iso: string): Mind => w.minds?.[iso] ?? {};
@@ -126,7 +130,10 @@ export function opponentTick(w: World, t: number, sideOf: SideOf): World {
     world = coastOrders(world, iso, side, p, sideOf, t);
     world = groundOrders(world, iso, side, p, sideOf, t);
     world = scoutTick(world, iso, side, p, sideOf, t);
-    if (war) world = airTick(world, iso, side, p, sideOf, t);
+    if (war) {
+      world = airTick(world, iso, side, p, sideOf, t);
+      world = patrolOrders(world, iso, side, p, sideOf, t);
+    }
   });
   return world;
 }

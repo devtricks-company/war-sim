@@ -178,7 +178,7 @@ export const IRN: CountryForces = {
    * Nobody publishes how many it has: the number here is a game value.
    */
   playbook: {
-    posture: "answer", submarines: { answerH: 1, gapH: 12, most: 3 }, scouts: 2, hides: true, decoys: 4, saveBelow: 1,
+    posture: "answer", submarines: { answerH: 1, gapH: 12, most: 3 }, scouts: 2, patrols: { areas: 1, fighters: 2 }, hides: true, decoys: 4, saveBelow: 1,
     waves: { answerH: 1, gapH: 6, share: 0.2, targets: 3, dronesFirstMin: 15, reserve: 0.25 },
     boats: { answerH: 2, gapH: 12, flotillas: 4 },
     wants: { air: 3, "air-defence": 2, naval: 2, ships: 2.5, command: 1, army: 1 },

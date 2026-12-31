@@ -1,8 +1,9 @@
 import { EQUIPMENT_BY_ID, airAsw, loadsFor, type Equipment } from "../data";
-import { DECOY_RULES, EW_RULES, RECON_RULES, antiShipLoad, beforeWar, busyCount, knownDanger, missionAt, sensorOf, targetFromPoint, watchLimitH, weaponChoices, weaponStock, type Mission } from "../sim";
+import { CAP_RULES, CAP_TARGETS, DECOY_RULES, EW_RULES, RECON_RULES, antiShipLoad, beforeWar, busyCount, canScramble, engageText, gearChoices, gearOf, isCap, knownDanger, missionAt, sensorOf, strikeLeft, strikeLoad, strikeLoads, targetFromPoint, watchLimitH, weaponChoices, weaponStock, type Mission } from "../sim";
 import { formatDuration } from "./deployView";
 import { PilotsLine, SensorChoice, sensorText } from "./HighFlight";
 import { LookChoice, seaText } from "./SeaPatrol";
+import { GearChoice } from "./PatrolGear";
 import { usePanel } from "./panel";
 import { intelSideOf, isAttack, sidesOf } from "./store";
 
@@ -23,9 +24,10 @@ function sigintText(e: Equipment | undefined, rangeKm: number): string {
 
 /** The mission being planned: what flies or fires, how many, where, and with which weapon. Launch starts it. */
 export function Planner() {
-  const { draft, world, editDraft, launchDraft, cancelDraft, setTool, setup, intelView } = usePanel();
+  const { draft, world, editDraft, launchDraft, cancelDraft, setTool, startSquad, setup, intelView } = usePanel();
   if (!draft) return null;
   if (draft.mode === "retarget") return <RetargetPlanner />;
+  if (draft.mode === "attack") return <AttackPlanner />;
   const u = world.deployment.units[draft.unit];
   if (!u) return null;
   const e = EQUIPMENT_BY_ID.get(u.equipment);
@@ -51,6 +53,11 @@ export function Planner() {
   const hunter = antiShipLoad(u.equipment);
   const subs = !!airAsw(u.equipment);
   const armed = (!!hunter || subs) && draft.task === "patrol";
+  // A fighter patrol chooses its air-to-air missile and what it goes for; any patrol can take a bomb or missile along for later.
+  const patrol = draft.mode === "flight" && draft.task === "patrol";
+  const fighter = patrol && canScramble(e);
+  const carries = patrol && !hunter && !subs ? strikeLoads(u.equipment).map((l) => ({ ...l, stock: weaponStock(world, u, l.weapon) })).filter((l) => l.stock >= l.per) : [];
+  const carried = carries.find((l) => l.weapon === draft.carry);
   const tasks = hunter ? (["recon", "patrol", "strike"] as const) : subs ? (["recon", "patrol"] as const) : ew ? (["recon", "strike"] as const) : weasel ? (["recon", "strike", "patrol"] as const) : sensor && (e?.kind === "aircraft" || (e?.kind === "drone" && e.role === "isr")) ? (["recon"] as const) : (["strike", "patrol", "recon"] as const);
   const danger = main && (draft.task === "recon" || armed) ? knownDanger(world, intelSideOf({ setup, intelView }), main, undefined, sidesOf(setup)) : null;
   const what = draft.mode === "launch" ? (weapon?.kind === "drone" ? "Drones" : "Missiles") : e?.kind === "drone" ? "Drones" : "Aircraft";
@@ -103,6 +110,17 @@ export function Planner() {
             onChange={(ev) => editDraft({ loiterH: Math.max(0.25, Math.min(stayH, Number(ev.target.value) || 1)) })} />
         </label>
       )}
+      {fighter && <GearChoice choices={gearChoices(u.equipment)} weapon={draft.airWeapon ?? null} engage={draft.engage ?? CAP_TARGETS}
+        onWeapon={(airWeapon) => editDraft({ airWeapon })} onEngage={(engage) => editDraft({ engage })} />}
+      {carries.length > 0 && (
+        <label className="field stack">Also carries, for a target on the ground or at sea
+          <select value={carried?.weapon ?? ""} onChange={(ev) => editDraft({ carry: ev.target.value || null })} aria-label="Strike weapon it also carries">
+            <option value="">Nothing</option>
+            {carries.map((l) => <option key={l.weapon} value={l.weapon}>{EQUIPMENT_BY_ID.get(l.weapon)?.name} · {l.per} each · {l.stock} in store</option>)}
+          </select>
+        </label>
+      )}
+      {carried && <p className="hint">{draft.count} × {e?.name} carry {Math.min(draft.count * carried.per, carried.stock)} × {EQUIPMENT_BY_ID.get(carried.weapon)?.name}. When the patrol is in the air, click it and press Attack a target… to send it against a target you pick.{beforeWar(world) ? " It cannot attack before the war begins." : ""}</p>}
       {draft.mode === "flight" && <SensorChoice equipment={u.equipment} />}
       {draft.mode === "flight" && <LookChoice equipment={u.equipment} task={draft.task} />}
       {draft.mode === "launch" && weapon && (
@@ -125,6 +143,8 @@ export function Planner() {
           {!main.oneWay && <div><b>Back home</b> in {formatDuration(main.arriveS.at(-1)! - world.timeS)}</div>}
           {main.minFuel !== null && <div><b>Lowest fuel</b> {Math.round(main.minFuel * 100)}%</div>}
           {tanker && <div className="tanker-line">Needs a tanker: {tanker.count} × {EQUIPMENT_BY_ID.get(tanker.equipment)?.name} from {world.deployment.bases[world.deployment.units[tanker.unit]!.base]?.name}</div>}
+          {isCap(main) && <div className="recon-line">On patrol it goes by itself for enemy {engageText(main.engage)} that attack near it (aircraft up to {CAP_RULES.chaseKm} km away): the nearest patrol first. {gearOf(main).per} × {gearOf(main).name}{gearOf(main).id ? "" : "s"} each, fired within {gearOf(main).reachKm} km. To keep fighters up day and night, use Air patrols on the left.
+            {draft.mode === "flight" && u.count > draft.count && <> <button className="as-link" onClick={() => startSquad(u.id)}>Send the whole squadron to a region…</button></>}</div>}
           {armed && <div className="recon-line">{seaText(main)}</div>}
           {armed && hunter && weaponStock(world, u, hunter.weapon) < hunter.per * draft.count && <p className="plan-warn">{base?.name} has {weaponStock(world, u, hunter.weapon)} {EQUIPMENT_BY_ID.get(hunter.weapon)?.name} missiles left, not a full load.</p>}
           {draft.task === "recon" && draft.mode === "flight" && sensor && (
@@ -150,6 +170,45 @@ const STATUS: Record<string, string> = {
   preparing: "getting ready", outbound: "on its way out", holding: "over its point", returning: "on its way home",
 };
 
+/** A patrol in the air is sent to hit a target with the bombs or missiles it carries: the target, how many, then Attack. */
+function AttackPlanner() {
+  const { draft, world, editDraft, launchDraft, cancelDraft, setTool } = usePanel();
+  const m: Mission | undefined = draft?.mission ? world.missions[draft.mission] : undefined;
+  if (!draft || !m) return null;
+  const load = strikeLoad(m), left = strikeLeft(world, m);
+  const p = draft.attack;
+  const use = Math.min(left, draft.weapons ?? left);
+  return (
+    <div className="card planner">
+      <div className="row-between">
+        <div className="big">Attack a target</div>
+        <button className="x" onClick={cancelDraft} aria-label="Cancel">×</button>
+      </div>
+      <div className="muted">{m.name} · {STATUS[missionAt(m, world.timeS).status] ?? "in the air"} · carries {left} × {load?.name}</div>
+      <label className="field">Weapons to use
+        <input type="number" min={1} max={Math.max(1, left)} value={use}
+          onChange={(ev) => editDraft({ weapons: Math.max(1, Math.min(left, Math.round(Number(ev.target.value) || 1))) })} />
+      </label>
+      <div className="row">
+        <button onClick={() => setTool("target")}>{draft.target ? "Change target" : "Click the target on the map"}</button>
+      </div>
+      {draft.target && draft.strikeTarget && <p className="hint">Target: <b>{draft.strikeTarget.name}</b>{draft.strikeTarget.kind === "point" ? " (a point on the map, not a target you have found)" : ""}</p>}
+      {!draft.target && <p className="hint">Click an enemy base, a target you have found, or a point on the map. The clock stays paused while you choose.</p>}
+      {p && !p.ok && <p className="plan-refused">Not possible: {p.reason}</p>}
+      {p?.ok && (
+        <div className="plan-ok">
+          <div><b>Lets its weapons go</b> {p.value.fireS <= world.timeS ? "now" : `in ${formatDuration(p.value.fireS - world.timeS)}`}</div>
+          <div><b>Weapons hit</b> in {formatDuration(p.value.hitS - world.timeS)}: {p.value.weapons} × {load?.name}</div>
+          {p.value.warnings.map((x) => <p key={x} className="plan-warn">{x}</p>)}
+          <p className="hint">{p.value.why}</p>
+          <p className="hint">The weapons fly on by themselves. Enemy air defence can shoot at them on the way.</p>
+          <button className="primary launch" onClick={launchDraft}>Attack</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** New orders for a flight already out: a new point (and hours over it), then home. */
 function RetargetPlanner() {
   const { draft, world, editDraft, launchDraft, cancelDraft, setTool, setup, intelView } = usePanel();
@@ -161,7 +220,9 @@ function RetargetPlanner() {
   const plan = draft.plan;
   const next = plan?.ok ? plan.value.missions[0] : undefined;
   const sensor = sensorOf(e);
-  const danger = next && (m.task === "recon" || (m.task === "patrol" && (antiShipLoad(m.equipment) || airAsw(m.equipment)))) ? knownDanger(world, intelSideOf({ setup, intelView }), next, world.timeS, sidesOf(setup)) : null;
+  // Where it meets its tanker from here on.
+  const refuels = next ? next.refuelAt.filter((i) => next.arriveS[i]! > world.timeS) : [];
+  const danger = next && m.task !== "strike" ? knownDanger(world, intelSideOf({ setup, intelView }), next, world.timeS, sidesOf(setup)) : null;
   const point = m.task === "patrol" ? "patrol point" : m.task === "recon" ? "watch point" : "target";
   return (
     <div className="card planner">
@@ -185,7 +246,11 @@ function RetargetPlanner() {
       {plan && !plan.ok && <p className="plan-refused">Not possible: {plan.reason}</p>}
       {plan?.ok && next && (
         <div className="plan-ok">
+          {plan.value.warnings.map((x) => <p key={x} className="plan-warn">{x}</p>)}
+          {refuels.filter((i) => i < next.targetIndex).map((i) => <div key={i} className="tanker-line"><b>Refuels from its tanker</b> in {formatDuration(next.arriveS[i]! - world.timeS)}</div>)}
           <div><b>Reaches the new {point}</b> in {formatDuration(next.arriveS[next.targetIndex]! - world.timeS)}</div>
+          {m.task !== "strike" && <div><b>Stays there</b> {formatDuration(next.leaveS[next.targetIndex]! - next.arriveS[next.targetIndex]!)}</div>}
+          {refuels.filter((i) => i > next.targetIndex).map((i) => <div key={i} className="tanker-line"><b>Refuels on the way home</b> in {formatDuration(next.arriveS[i]! - world.timeS)}</div>)}
           <div><b>Back home</b> in {formatDuration(next.arriveS.at(-1)! - world.timeS)}</div>
           {next.minFuel !== null && <div><b>Fuel on landing</b> {Math.round(next.fuel!.at(-1)! * 100)}%</div>}
           {m.task === "recon" && sensor && (
@@ -198,6 +263,7 @@ function RetargetPlanner() {
           {danger && (danger.risk > 0.005
             ? <p className="plan-warn">Known air defence on the new route ({danger.threats.join(", ")}): chance of losing it about {Math.round(danger.risk * 100)}%.</p>
             : <p className="hint">No known air defence on the new route. Air defence you have not found yet can still shoot it down.</p>)}
+          {isCap(next) && <p className="hint">It patrols there against enemy aircraft. It does not attack anything on the ground: that is done with 2 Strike.</p>}
           <p className="hint">{plan.why}</p>
           <button className="primary launch" onClick={launchDraft}>Send to the new point</button>
         </div>

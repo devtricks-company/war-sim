@@ -1,6 +1,7 @@
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, regionOf, sideOf } from "../data";
 import { equipmentIcon, flightIcon, type BaseMarker, type IntelRing, type MissionDot } from "../render";
 import { ISR_RULES, airPicture, doubtKm, enemyTargets, flightSensor, sensorOf, stillThere, subContacts, subName, watchRadiusKm, watchesOf, type Contact, type LatLon, type Sighted, type World } from "../sim";
+import { capRings } from "./capView";
 import { formatDuration, visibleSides } from "./deployView";
 import { intelSideOf, sidesOf, type useUi } from "./store";
 
@@ -107,6 +108,7 @@ export function intelRings(s: State): IntelRing[] {
   // Where a submarine that was heard can be by now.
   if (s.war?.phase !== "replay") for (const c of subContacts(s.world, side)) out.push({ center: c, radiusM: Math.max(1, doubtKm(c, s.world.timeS)) * 1000, kind: "error" });
   for (const x of watchesOf(s.world, side)) out.push({ center: x.at, radiusM: watchRadiusKm(x) * 1000, kind: "watch" });
+  out.push(...capRings(s));
   const d = s.draft;
   if (d?.target && (d.mode === "flight" || d.mode === "retarget")) {
     const u = s.world.deployment.units[d.unit];

@@ -242,6 +242,12 @@ function madeFor(id: string, target: "ship" | "radar"): boolean {
   return e?.kind === "missile" && e.target === target;
 }
 
+/** Whether a weapon can be used against a target: anti-ship missiles only against ships, missiles against radars only against air defence. */
+export function fitsTarget(w: World, weapon: string, t: StrikeTarget): boolean {
+  const type = targetType(w, t);
+  return (type === "radar" || !madeFor(weapon, "radar")) && (type === "ship" || !madeFor(weapon, "ship"));
+}
+
 /** Known enemy air defence that reaches a point. */
 export function knownSamsCovering(w: World, side: Side, p: LatLon): Contact[] {
   const out: Contact[] = [];
@@ -976,7 +982,7 @@ function resolve(w: World, m: Mission, at: number, sideOf: SideOf, weapons: numb
   const antiRadar = weapon?.kind === "missile" && weapon.target === "radar";
   // Unguided rockets fired at ships from a moving boat: few hit, and each counts only by its small warhead.
   const atShips = !!w.deployment.bases[aim.targetId.replace(/^base:/, "")]?.atSea;
-  const perf = weapon?.kind === "missile" && weapon.threat === "rocket" && atShips ? rocketEffect(weapon.warheadKg.value) : weaponEffect(aim.weapon, m.country, m.kind === "flight");
+  const perf = weapon?.kind === "missile" && weapon.threat === "rocket" && atShips ? rocketEffect(weapon.warheadKg.value) : weaponEffect(aim.weapon, m.country, m.kind === "flight" || !!m.bomb);
   const p = perf.p;
   const target = enemyTargets(w, m.side, sideOf, at).find((x) => x.id === aim.targetId);
   let located = 1;

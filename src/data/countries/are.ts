@@ -70,7 +70,7 @@ export const ARE: CountryForces = {
     "Uses THAAD for ballistic missiles aimed at cities, Patriot for the rest, Pantsir for drones.",
   ],
   playbook: {
-    posture: "defend", joins: true, scouts: 0, hides: false, decoys: 0, saveBelow: 0.7,
+    posture: "defend", joins: true, scouts: 0, patrols: { areas: 1, fighters: 2 }, hides: false, decoys: 0, saveBelow: 0.7,
     wants: {}, guards: ["air", "oil", "naval"],
   },
   politics: { stays: false, support: 80, why: "Struck itself and close to the US, but its trade and cities depend on calm." },

@@ -9,7 +9,7 @@
  * Speeds, ranges and fuel come from the equipment catalogue. Preparation times, the fuel reserve
  * and how many fighters one tanker serves are game rules in MISSION_RULES.
  */
-import { DECK_MISSILES, EQUIPMENT_BY_ID, isAirWeapon, isPodMissile, type CheckedForces, type Equipment, type SwapSensorId } from "../data";
+import { AIR_MISSILE_BY_ID, DECK_MISSILES, EQUIPMENT_BY_ID, airLoadsFor, isAirWeapon, isPodMissile, loadsFor, type CheckedForces, type Equipment, type SwapSensorId } from "../data";
 import { distanceM, intermediate } from "./detmath";
 import {
   RULES as DEPLOY_RULES, advance, carriesAircraft, ferryNeed, initialDeployment, overRoomText, roomUsed, orderGroupMove as deployGroupMove, orderMove as deployMove,
@@ -22,6 +22,8 @@ import { strikeTick } from "./strike";
 import { ewTick } from "./ew";
 import { seaHuntTick } from "./seahunt";
 import { isrTick, type IsrState } from "./isr";
+import { CAP_TARGETS, capTick, engageList, type CapDuty, type CapState, type CapTarget } from "./cap";
+import { armedTick, type PatrolAttack } from "./armed";
 import { weaselTick } from "./weasel";
 import type { DefenceUse, Intercepts } from "./defence";
 import { opponentTick } from "./opponent";
@@ -65,6 +67,9 @@ export const MISSION_RULES = {
   fuelRadiusFactor: 2,
   /** Fuel used per hour over a patrol point, as hours flown at cruise speed (it flies slowly, saving fuel). */
   loiterBurn: 0.5,
+  /** New orders in the air that stay as long as the fuel lasts: tried in steps of so many minutes, down to the shortest stay. */
+  fitStepMin: 5,
+  fitLeastMin: 15,
   /** Longest patrol or watch over a point, hours (drones made for longer ones: watchLimitH in seapatrol.ts). */
   maxLoiterH: 12,
 } as const;
@@ -148,6 +153,21 @@ export interface Mission {
   watch?: string;
   /** The contact it left its watch, or its place, to look at. */
   checking?: string;
+  /** A fighter patrol: its place, how long it stays, and the attackers it is meeting (cap.ts). */
+  cap?: CapDuty;
+  /** The air-to-air missile a fighter patrol carries, by its id (data/equipment/air-to-air.ts). Left out: the usual one of its type. */
+  airWeapon?: string;
+  /** What a fighter patrol goes for by itself. Left out: aircraft, drones and cruise missiles. */
+  engage?: readonly CapTarget[];
+  /** A bomb or missile for targets on the ground or at sea that a patrol carries besides, by catalogue id (armed.ts). */
+  strike?: string;
+  /** The target a patrol was sent to attack with it, and the place it goes back to afterwards (armed.ts). */
+  attack?: PatrolAttack;
+  /**
+   * A bomb that a patrol let go near its target (armed.ts). It flies on as a mission of its own, but it is still a bomb:
+   * whether it works is rolled once, when it lands, as for the bombs of a strike (strike.ts), and not on the way (defence.ts).
+   */
+  bomb?: true;
   /** Why its aircraft stay on the ground longer than usual after landing (step 11). */
   resting?: string;
   /** The sensor fitted for this flight, for aircraft that can swap them (highflight.ts). */
@@ -257,6 +277,8 @@ export interface World {
   readonly groundTeams?: Readonly<Record<string, number>>;
   /** Standing watches, and what the sides do with their sensors on their own (isr.ts). */
   readonly isr?: IsrState;
+  /** Standing air patrols of fighters, and the fights they had (cap.ts). */
+  readonly cap?: CapState;
   /** Damaged parts of bases and when each is repaired, by base id (step 11, repair.ts). */
   readonly repairs?: Readonly<Record<string, Repairs>>;
   /** The base each country repairs first, by ISO3. */
@@ -364,6 +386,10 @@ export function step(w: World, seconds: number, sideOf: SideOf = NO_SIDES): Worl
     if (war) world = ewTick(world, t, sides);
     // Armed patrols at sea fire at the warships they track (seahunt.ts).
     if (war) world = seaHuntTick(world, t, sides);
+    // Fighters on patrol meet the attackers they can reach, before these drop their weapons (cap.ts).
+    world = capTick(world, t, sides);
+    // Patrols that were sent to attack a target let their weapons go when they are near enough (armed.ts).
+    if (war) world = armedTick(world, t, sides);
     world = landingTick(world, t, tick);
     world = strikeTick(world, t, sides);
     // Army groups at the front fight, and the line moves (land.ts).
@@ -448,6 +474,35 @@ export interface FlightOrder {
   sensor?: SwapSensorId;
   /** Go down over the point for a close look, for sea patrol drones. */
   low?: boolean;
+  /** For a fighter patrol: the air-to-air missile it takes, by its id; its usual one when left out. */
+  airWeapon?: string;
+  /** For a fighter patrol: what it goes for by itself; everything when left out. */
+  engage?: readonly CapTarget[];
+  /** For a patrol: a bomb or missile it carries besides, to attack a target it is given later (armed.ts). */
+  strike?: string;
+}
+
+/** Why a patrol cannot have these missiles, these targets or this strike weapon, or null. */
+function kitProblem(w: World, u: DUnit, o: FlightOrder): string | null {
+  if (o.task !== "patrol") return null;
+  const e = EQUIPMENT_BY_ID.get(u.equipment)!;
+  if (o.airWeapon !== undefined && !airLoadsFor(u.equipment).some((l) => l.weapon === o.airWeapon)) {
+    return `${e.name} does not carry ${AIR_MISSILE_BY_ID.get(o.airWeapon)?.name ?? "that air-to-air missile"}.`;
+  }
+  if (o.engage && (!o.engage.length || o.engage.some((x) => !CAP_TARGETS.includes(x)))) return "Choose at least one kind of target for the patrol: aircraft, drones or cruise missiles.";
+  if (o.strike === undefined) return null;
+  const l = loadsFor(u.equipment).find((x) => x.weapon === o.strike);
+  const name = EQUIPMENT_BY_ID.get(o.strike)?.name ?? "that weapon";
+  if (!l || seaPatrolOf(u.equipment)) return `${e.name} does not carry ${name} on a patrol.`;
+  if (weaponStock(w, u, o.strike) < l.perAircraft.value) return `No ${name} stored at ${unitBase(w, u)?.name ?? "its base"}. Fly some there with cargo aircraft, or patrol without it.`;
+  return null;
+}
+
+/** What a patrol takes along of its order: its missiles, its targets and its strike weapon. */
+function kitOf(o: FlightOrder): Pick<Mission, "airWeapon" | "engage" | "strike"> {
+  if (o.task !== "patrol") return {};
+  const engage = engageList(o.engage);
+  return { ...(o.airWeapon ? { airWeapon: o.airWeapon } : {}), ...(engage ? { engage } : {}), ...(o.strike ? { strike: o.strike } : {}) };
 }
 
 export interface Plan {
@@ -500,6 +555,8 @@ export function planFlight(w: World, order: FlightOrder, sideOf: SideOf): Outcom
   if (e.kind !== "aircraft" && !(e.kind === "drone" && e.role !== "one-way-attack")) {
     return { ok: false, reason: `${u.name} does not fly missions. Use a missile launch instead.` };
   }
+  const kit = kitProblem(w, u, order);
+  if (kit) return { ok: false, reason: kit };
   const base = unitBase(w, u)!;
   const home = { lat: base.lat, lon: base.lon };
   // A drone or aircraft that patrols the sea goes round enemy countries, over a base of its own side.
@@ -603,12 +660,12 @@ export function planFlight(w: World, order: FlightOrder, sideOf: SideOf): Outcom
   // Pairs: [arrive, leave] fuel at each waypoint (leave is after refuelling).
   const fuel = [1, 1, fA, 1, fT, fL, fB, 1, fA, fA];
   const tkId = `M${w.nextId + 1}`;
-  const m = makeMission(w, {
+  const m: Mission = { ...makeMission(w, {
     kind: "flight", task: o.task, side, u, count: o.count, equipment: u.equipment, wp, arrive, leave,
     labels: [base.name, "Tanker", o.task === "strike" ? "Target" : o.task === "patrol" ? "Patrol point" : "Watch point", "Tanker", base.name],
     targetIndex: 2, minFuel: Math.min(fA, fB), fuel, refuelAt: [1, 3], tanker: tkId, oneWay: false,
     why: `${km(2 * D)} km there and back at ${Math.round(speed * 3.6)} km/h${loiterS ? ` plus ${hm(loiterS)} over the point` : ""}, refuelling ${km(a)} km out, both ways, from ${need} ${tkE.name} from ${tkBase.name}.`,
-  });
+  }), ...kitOf(o) };
   if (o.tot === undefined && T > w.timeS + prepS + 60) warnings.push(`Take-off waits ${hm(T - (w.timeS + prepS))} for the tanker to get there.`);
   const tLeave = tBack + margin;
   const tankerM = makeMission({ ...w, nextId: w.nextId + 1 }, {
@@ -630,7 +687,7 @@ const loiterOf = (m: Mission): number => m.leaveS[m.targetIndex]! - m.arriveS[m.
 function fitOut(w: World, m: Mission, o: FlightOrder, warnings: string[]): Mission {
   const x = fittedSensor(m.equipment, o.sensor);
   const out: Mission = {
-    ...m, ...(x ? { sensor: x.id } : {}),
+    ...m, ...kitOf(o), ...(x ? { sensor: x.id } : {}),
     ...(o.low && loiterOf(m) > 0 ? { low: [{ fromS: m.arriveS[m.targetIndex]!, toS: m.leaveS[m.targetIndex]! }] } : {}),
     ...(highFlightOf(m.equipment) ? { freeS: Math.round(m.freeS + HIGH_RULES.extraTurnH * H) } : {}),
   };
@@ -807,6 +864,11 @@ export interface RetargetOrder {
   loiterH?: number;
   /** Go down over the new point for a close look, for sea patrol drones. */
   low?: boolean;
+  /**
+   * Orders of a player: when the fuel does not last for these hours, it stays as long as it does. A tanker that waits
+   * for it fills it up again before it goes on, also when it refuelled there already.
+   */
+  fit?: boolean;
 }
 
 /**
@@ -945,6 +1007,27 @@ function pickRoute(routes: Leg[][], part: FlownPart, speed: number, F: number, t
   return { picked: null, tankerTooLong };
 }
 
+/** Hours a flight stays over its new point: as ordered, or as long as over the old one. */
+function newLoiterH(m: Mission, o: RetargetOrder): number {
+  const old = (m.leaveS[m.targetIndex]! - m.arriveS[m.targetIndex]!) / H;
+  return Math.min(watchLimitH(m.equipment), Math.max(0.25, o.loiterH ?? (old || 2)));
+}
+
+/** Plans new orders for a flight that is out (routeTo). With `fit` a stay that is too long for its fuel becomes the longest one that is possible. */
+export function planRetarget(w: World, o: RetargetOrder): Outcome<Plan> {
+  const asked = routeTo(w, o);
+  const m = w.missions[o.mission];
+  if (asked.ok || !o.fit || !m || m.task === "strike" || !retargetable(w, o.mission).ok) return asked;
+  const R = MISSION_RULES, wantMin = newLoiterH(m, o) * 60;
+  for (let min = (Math.ceil(wantMin / R.fitStepMin) - 1) * R.fitStepMin; min >= R.fitLeastMin; min -= R.fitStepMin) {
+    const r = routeTo(w, { ...o, loiterH: min / 60 });
+    if (!r.ok) continue;
+    const why = `It can stay ${hm(min * 60)} there, not ${hm(wantMin * 60)}: longer needs more fuel than it has${r.value.missions[0]!.tanker ? ", even with its tanker" : ""}.`;
+    return { ...r, value: { ...r.value, warnings: [why, ...r.value.warnings] } };
+  }
+  return routeTo(w, { ...o, loiterH: R.fitLeastMin / 60 });
+}
+
 /**
  * Plans the new route of a flight from where it is now: to the new point, over it for the watch
  * time, then back to the base or ship it took off from. The part already flown stays as it was.
@@ -953,7 +1036,7 @@ function pickRoute(routes: Leg[][], part: FlownPart, speed: number, F: number, t
  * MISSION_RULES.maxLoiterH); if it can get home without it, the tanker goes home. Drones must also
  * stay within their endurance.
  */
-export function planRetarget(w: World, o: RetargetOrder): Outcome<Plan> {
+function routeTo(w: World, o: RetargetOrder): Outcome<Plan> {
   const r = retargetable(w, o.mission);
   if (!r.ok) return r;
   const m = r.value;
@@ -966,8 +1049,7 @@ export function planRetarget(w: World, o: RetargetOrder): Outcome<Plan> {
   const home = m.waypoints[last]!;
   const homeName = m.labels[last]!;
   const ti = m.targetIndex;
-  const oldLoiterH = (m.leaveS[ti]! - m.arriveS[ti]!) / H;
-  const loiterS = m.task === "strike" ? 0 : Math.min(watchLimitH(m.equipment), Math.max(0.25, o.loiterH ?? (oldLoiterH || 2))) * H;
+  const loiterS = m.task === "strike" ? 0 : newLoiterH(m, o) * H;
   if (o.low && !seaPatrolOf(m.equipment)) return { ok: false, reason: `${e.name} does not go down for a close look.` };
   const burn = MISSION_RULES.loiterBurn * (o.low ? SEA_RULES.lowBurn : 1);
 
@@ -990,7 +1072,9 @@ export function planRetarget(w: World, o: RetargetOrder): Outcome<Plan> {
   if (there.length || back.length) routes.unshift([...there, point, ...back, homeLeg]);
   if (station) {
     routes.push([point, tankerLeg(), homeLeg]);
-    if (ahead.some((i) => i <= ti)) routes.push([tankerLeg(), point, tankerLeg(), homeLeg]);
+    // Filled up again first, also when it refuelled there on the way out.
+    if (o.fit) routes.push([tankerLeg(), point, homeLeg]);
+    if (o.fit || ahead.some((i) => i <= ti)) routes.push([tankerLeg(), point, tankerLeg(), homeLeg]);
   }
   const { picked: chosen, tankerTooLong } = pickRoute(routes, part, speed, F, tkOn, `Waits longer for ${m.name} after its new orders.`);
 
@@ -1000,6 +1084,11 @@ export function planRetarget(w: World, o: RetargetOrder): Outcome<Plan> {
     const d1 = distanceM(from, o.target), d2 = distanceM(o.target, home);
     const spare = (f0 - MISSION_RULES.fuelReserve) * F;
     const withTk = station ? ", even with its tanker" : "";
+    if (o.fit) {
+      const reach = ((1 - MISSION_RULES.fuelReserve) * F - loiterS * speed * burn) / 2, away = station ? distanceM(station, o.target) : 0;
+      if (station && away > reach) return { ok: false, reason: `Too far from its tanker: with a full tank ${e.name} can fly about ${km(reach)} km from the tanker and back, and the new point is ${km(away)} km from it. Choose a closer point.` };
+      return { ok: false, reason: `Too far for the fuel left${withTk}: it has ${pct(f0)} now, the new point is ${km(d1)} km away and ${km(d2)} km from ${homeName}. Choose a closer point${!station && e.kind === "aircraft" && e.airRefuel ? ", or send a new flight from the base: a tanker goes with it when it needs one" : ""}.` };
+    }
     if (loiterS > 0 && d1 + d2 < spare && !station) {
       const maxH = Math.floor(((spare - d1 - d2) / (speed * burn) / H) * 4) / 4;
       if (maxH >= 0.25) return { ok: false, reason: `Not enough fuel for ${hm(loiterS)} over the new point: with ${pct(f0)} left it can stay about ${hm(maxH * H)} there and still get home.` };
@@ -1022,7 +1111,8 @@ export function planRetarget(w: World, o: RetargetOrder): Outcome<Plan> {
   const targetIndex = passed + chosen.legs.indexOf(point);
   const landing = fuel[fuel.length - 1]!;
   const d1 = distanceM(from, o.target), d2 = distanceM(o.target, home);
-  const tkNote = flown.refuels.length ? ` Refuels from its tanker ${flown.refuels.length > 1 ? "on the way out and back" : "on the way back"}.` : tkOn ? " Its tanker is no longer needed and goes home." : "";
+  const first = flown.refuels[0] !== undefined && flown.refuels[0] < chosen.legs.indexOf(point);
+  const tkNote = flown.refuels.length ? ` Refuels from its tanker ${flown.refuels.length > 1 ? "on the way out and back" : first ? "on the way there" : "on the way back"}.` : tkOn ? " Its tanker is no longer needed and goes home." : "";
   const why = `New orders at ${clockText(start, w)}: ${km(d1)} km to the new point${loiterS ? `, ${hm(loiterS)} over it` : ""}, then ${km(d2)} km back to ${homeName}.${tkNote} Fuel left on landing: ${pct(landing)}.`;
   const spells = [...lowUntil(m, t), ...(o.low && loiterS > 0 ? [{ fromS: Math.round(arrive[targetIndex]!), toS: Math.round(leave[targetIndex]!) }] : [])];
   const next: Mission = {

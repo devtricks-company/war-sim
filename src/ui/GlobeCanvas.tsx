@@ -7,6 +7,7 @@ import { baseMarkers, markGoals, movementMarkers } from "./deployView";
 import { launchDemoMissions } from "./demo";
 import { coverageNow } from "./coverageView";
 import { contactMarkers, intelRings, subMarkers, theatreBox, watchMarkers } from "./intelView";
+import { capMarkers, fightPlayer } from "./capView";
 import { interceptPlayer } from "./interceptView";
 import { missionDots, missionRoutes, shownSides } from "./missionView";
 import { frontAreas } from "./frontView";
@@ -23,7 +24,7 @@ export function GlobeCanvas() {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ref.current) return;
-    const intercepts = interceptPlayer();
+    const intercepts = interceptPlayer(), fights = fightPlayer();
     let looked = 0, turned = 0, turnedAt = 0;
     // While sides are picked, a few pixels beside a coast still mean that country.
     const country = (p: LatLon | null, c: Country | null) => {
@@ -62,8 +63,10 @@ export function GlobeCanvas() {
         // Attacks your air defence is fighting off are drawn with the interceptors, and the rest as always.
         const x = intercepts(s, now, view.kmPerPixel());
         const rest = missionDots(s, now);
-        view.setMissionDots(x.replaced.size ? [...rest.filter((d) => !d.id || !x.replaced.has(d.id)), ...x.dots] : rest);
-        view.setIntercepts(x.drawing);
+        // Air fights between patrols and attackers.
+        const f = fights(s, now), shown = x.replaced.size ? [...rest.filter((d) => !d.id || !x.replaced.has(d.id)), ...x.dots] : rest;
+        view.setMissionDots(f.dots.length ? [...shown, ...f.dots] : shown);
+        view.setIntercepts(f.drawing.trails.length ? { trails: [...x.drawing.trails, ...f.drawing.trails], bursts: [...x.drawing.bursts, ...f.drawing.bursts], labels: [...x.drawing.labels, ...f.drawing.labels] } : x.drawing);
         // Zoomed in on a base: offer its 3D view.
         if (now - looked > 250) {
           looked = now;
@@ -120,10 +123,10 @@ export function GlobeCanvas() {
       const lastIntel = last ? last.world.intel[intelSideOf(last)] : null;
       const minute = Math.floor(s.world.timeS / 600) !== (last ? Math.floor(last.world.timeS / 600) : -1);
       if (!last || s.deployment !== last.deployment || s.setup !== last.setup || s.selectedBaseId !== last.selectedBaseId
-        || intel !== lastIntel || s.selectedContactId !== last.selectedContactId || minute || s.intelView !== last.intelView || s.specUnit !== last.specUnit || s.specContact !== last.specContact || s.world.repairs !== last.world.repairs || s.world.repairFirst !== last.world.repairFirst || s.world.isr !== last.world.isr || s.world.sea?.contacts !== last.world.sea?.contacts || s.build?.scenario !== last.build?.scenario || s.war?.campaign !== last.war?.campaign) {
-        view.setBases([...markGoals(baseMarkers(s.deployment, s.setup, s.selectedBaseId, intel.contacts, s.specUnit, closedBases(s)), s), ...contactMarkers(s), ...subMarkers(s), ...watchMarkers(s)]);
+        || intel !== lastIntel || s.selectedContactId !== last.selectedContactId || minute || s.intelView !== last.intelView || s.specUnit !== last.specUnit || s.specContact !== last.specContact || s.world.repairs !== last.world.repairs || s.world.repairFirst !== last.world.repairFirst || s.world.isr !== last.world.isr || s.world.cap !== last.world.cap || s.world.sea?.contacts !== last.world.sea?.contacts || s.build?.scenario !== last.build?.scenario || s.war?.campaign !== last.war?.campaign) {
+        view.setBases([...markGoals(baseMarkers(s.deployment, s.setup, s.selectedBaseId, intel.contacts, s.specUnit, closedBases(s)), s), ...contactMarkers(s), ...subMarkers(s), ...watchMarkers(s), ...capMarkers(s)]);
       }
-      if (!last || intel !== lastIntel || s.draft !== last.draft || s.photoDraft !== last.photoDraft || s.strike !== last.strike || minute || s.world.missions !== last.world.missions || s.intelView !== last.intelView || s.world.isr !== last.world.isr || s.world.sea?.contacts !== last.world.sea?.contacts) {
+      if (!last || intel !== lastIntel || s.draft !== last.draft || s.photoDraft !== last.photoDraft || s.squadDraft !== last.squadDraft || s.strike !== last.strike || minute || s.world.missions !== last.world.missions || s.intelView !== last.intelView || s.world.isr !== last.world.isr || s.world.cap !== last.world.cap || s.world.sea?.contacts !== last.world.sea?.contacts) {
         view.setIntelRings(intelRings(s));
       }
       if (!last ? s.showSeen : s.showSeen !== last.showSeen || (s.showSeen && (minute || s.intelView !== last.intelView || s.setup !== last.setup))) view.setCoverage(coverageNow(s));

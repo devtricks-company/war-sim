@@ -395,7 +395,7 @@ export const USA: CountryForces = {
     "Rations SM-3 and THAAD for long-range ballistic missiles; Patriot and SM-6 for the rest.",
   ],
   playbook: {
-    posture: "attack", submarines: { answerH: 0, gapH: 12, most: 4 }, scouts: 4, hides: false, decoys: 0, saveBelow: 0.5,
+    posture: "attack", submarines: { answerH: 0, gapH: 12, most: 4 }, scouts: 4, patrols: { areas: 2, fighters: 2 }, hides: false, decoys: 0, saveBelow: 0.5,
     air: { gapH: 8, baseGapH: 18, groups: 1, maxRisk: 0.35, joint: true },
     wants: { missile: 3, "air-defence": 2, air: 1.5, naval: 1, command: 1, army: 1, ships: 1.5 },
     against: { IRN: 1.5 }, guards: ["air", "naval"],

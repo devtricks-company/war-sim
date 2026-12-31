@@ -67,7 +67,7 @@ export const FIN: CountryForces = {
     "Joins strikes that its allies plan.",
   ],
   playbook: {
-    posture: "answer", joins: true, scouts: 0, hides: false, decoys: 0, saveBelow: 0.7,
+    posture: "answer", joins: true, scouts: 0, patrols: { areas: 1, fighters: 2 }, hides: false, decoys: 0, saveBelow: 0.7,
     air: { gapH: 12, baseGapH: 24, groups: 1, maxRisk: 0.25, supportRisk: 0.3 },
     ground: { from: 2, most: 0 },
     wants: { missile: 3, "air-defence": 1.5, air: 2, naval: 1 }, guards: ["air", "naval"],

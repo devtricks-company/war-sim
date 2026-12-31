@@ -87,10 +87,11 @@ export const GULF_CAMPAIGN: Campaign = {
   goals: [
     // 80 of about 835 when the war began on 27 Feb 2026; 65 of about 680 kept the same share for Dec 2026.
     // 75 since launches are seen from space and moving launchers are followed (engine 0.29.0): as hard as before.
-    { kind: "launchers", count: 75 },
+    // 60 since fighters on patrol meet strikes (engine 0.43.0, cap.ts), and 35 aircraft instead of 25: as hard as before.
+    { kind: "launchers", count: 60 },
     { kind: "bases", baseKinds: ["missile"], count: 3, share: 0.5 },
     { kind: "defend", count: 6, countVsPerson: 12, share: 0.5 },
-    { kind: "aircraft", max: 25 },
+    { kind: "aircraft", max: 35 },
   ],
 };
 
@@ -120,10 +121,10 @@ export const GULF_WEEK: Campaign = {
     ],
   },
   goals: [
-    { kind: "launchers", count: 165 },
+    { kind: "launchers", count: 130 }, // 165 before fighters on patrol met strikes (engine 0.43.0)
     { kind: "bases", baseKinds: ["missile"], count: 6, share: 0.5 },
     { kind: "defend", count: 12, countVsPerson: 20, share: 0.5 },
-    { kind: "aircraft", max: 40 },
+    { kind: "aircraft", max: 60 }, // 40 before that
     { kind: "coalition", max: 2 },
   ],
 };

@@ -74,6 +74,12 @@ export const PlaybookSchema = z.object({
     /** Hours after its side is first struck before it attacks. 0: from the start. Not used with posture attack. */
     answerH: z.number().min(0).default(6),
   }).optional(),
+  /** Fighters it keeps on patrol all the time over the bases that need it most (cap.ts). Left out: its fighters wait on the ground. */
+  patrols: z.object({
+    /** Bases it keeps a patrol over at the same time, and fighters in each. */
+    areas: z.number().int().min(1),
+    fighters: z.union([z.literal(2), z.literal(4)]),
+  }).optional(),
   /** Drones and spy planes it keeps out looking at the same time. */
   scouts: z.number().int().min(0),
   /** Keeps its launchers under cover between waves, and moves them after they fire. */
@@ -125,6 +131,7 @@ export function playbookLines(book: PlaybookInput, nameOf: (iso: string) => stri
     const who = Object.entries(p.against).filter(([, v]) => v > 1).sort((a, b) => b[1] - a[1]).map(([k]) => nameOf(k));
     out.push(`Picks targets by value: mostly ${list(kinds)}${who.length ? `, those of ${list(who)} before others` : ""}. Never cities, oil or nuclear sites.`);
   }
+  if (p.patrols) out.push(`Keeps ${p.patrols.fighters} fighters on patrol over ${p.patrols.areas === 1 ? "the base that needs it most" : `each of the ${p.patrols.areas} bases that need it most`}, day and night. They go for enemy aircraft that attack within their reach.`);
   if (p.hides) out.push("Keeps its launchers under cover between waves and moves them after they fire.");
   if (p.decoys) out.push(`Sets out ${p.decoys} group${p.decoys === 1 ? "" : "s"} of dummy launchers.`);
   out.push(p.saveBelow >= 1 ? "Saves interceptors from the start." : p.saveBelow > 0 ? `Saves interceptors once less than ${pct(p.saveBelow)} of its stock is left.` : "Does not save interceptors.");

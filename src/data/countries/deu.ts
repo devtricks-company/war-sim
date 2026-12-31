@@ -109,7 +109,7 @@ export const DEU: CountryForces = {
     "Protects first: NATO's command centre, then the airfields and ports that help comes through.",
     "Its Eurofighters guard the Baltic states; its Tornados join strikes that others plan.",
   ],
-  playbook: { posture: "defend", submarines: { answerH: 1, gapH: 12, most: 3 }, joins: true, scouts: 1, hides: false, decoys: 0, saveBelow: 0.7, wants: {}, guards: ["command", "air", "naval"] },
+  playbook: { posture: "defend", submarines: { answerH: 1, gapH: 12, most: 3 }, joins: true, scouts: 1, patrols: { areas: 1, fighters: 2 }, hides: false, decoys: 0, saveBelow: 0.7, wants: {}, guards: ["command", "air", "naval"] },
   politics: { stays: false, support: 75, why: "Firmly in NATO, but its people are divided about long-range strikes on Russia (Taurus was never given to Ukraine)." },
   network: {
     joins: "NATO's air and missile defence network", aircraftLink: true,
