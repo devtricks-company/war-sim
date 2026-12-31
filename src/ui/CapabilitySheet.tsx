@@ -1,11 +1,12 @@
+import { usePanel } from "./panel";
 import { useEffect } from "react";
 import {
   COUNTRY_BY_ID, EQUIPMENT_BY_ID, ISO3_TO_NUMERIC, forceOf, forceOnMap, forcesOf, regionOf, GROUP_TITLES, groupOf, networkLines, postName, playbookLines, sheetTotals, sideOf,
   type CountryForces, type SheetGroup, type Sourced, type Total,
 } from "../data";
-import { useUi } from "./store";
 
-const GROUPS: SheetGroup[] = ["air", "support", "drones", "strike", "defence", "navy", "space"];
+
+const GROUPS: SheetGroup[] = ["air", "support", "drones", "strike", "defence", "ground", "navy", "space"];
 const fmt = (x: number) => (x >= 100 ? Math.round(x) : Math.round(x * 10) / 10).toLocaleString("en-GB");
 const dateText = (d: string) =>
   new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -34,7 +35,7 @@ function Tile({ label, t }: { label: string; t: Total }) {
 }
 
 function Sheet({ c }: { c: CountryForces }) {
-  const { flyToPoint, setup, world } = useUi();
+  const { flyToPoint, setup, world } = usePanel();
   const region = regionOf(world);
   const t = sheetTotals(c);
   const baseName = new Map(c.bases.map((b) => [b.id, b]));
@@ -173,7 +174,7 @@ function Sheet({ c }: { c: CountryForces }) {
 
 /** Full-size capability sheets over the map, one tab per country. */
 export function CapabilitySheets() {
-  const { sheetId, openSheet, world } = useUi();
+  const { sheetId, openSheet, world } = usePanel();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") openSheet(null); };
     window.addEventListener("keydown", onKey);

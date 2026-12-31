@@ -5,11 +5,12 @@ import { BasePanel } from "./BasePanel";
 import { CountryBases } from "./CountryBases";
 import { SuppliesPanel, moodLine } from "./Supplies";
 import { StandingOrders } from "./StandingOrders";
-import { intelSideOf, useUi } from "./store";
+import { usePanel, usePick } from "./panel";
+import { intelSideOf } from "./store";
 
 export function DetailsPanel() {
   const { openSheet, setup, selectedId, assignCountry, toggleCountryControl, flyToCountry, measure, rings, removeRing, tool,
-    selectedBaseId, strike, draft, photoDraft, reconOpen, suppliesOpen, war, turns, intelView, world } = useUi();
+    selectedBaseId, strike, draft, photoDraft, reconOpen, suppliesOpen, war, turns, intelView, world } = usePanel();
   const country = selectedId ? COUNTRY_BY_ID.get(selectedId) : undefined;
   const side = selectedId ? sideOf(setup, selectedId) : undefined;
   const busy = !!(selectedBaseId || strike || draft || photoDraft || reconOpen || suppliesOpen);
@@ -96,7 +97,7 @@ export function fmtLL(p: { lat: number; lon: number }): string {
 }
 
 function ForcesCard({ id, onOpen }: { id: string; onOpen: () => void }) {
-  const f = forceOnMap(useUi((s) => s.world), id);
+  const f = forceOnMap(usePick((s) => s.world), id);
   if (!f) return <p className="hint">No forces file for this country yet. Countries are added as data (see the add-country skill).</p>;
   const t = sheetTotals(f);
   const k = (v: number) => Math.round(v).toLocaleString("en-GB");

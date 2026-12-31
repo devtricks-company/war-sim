@@ -5,10 +5,16 @@ import { Planner } from "./Planner";
 import { PhotoPlanner, ReconPanel } from "./Recon";
 import { StrikePlanner } from "./StrikePlanner";
 import { ResultsDialog } from "./Results";
+import { BaseView3D } from "./BaseView3D";
+import { ModelView3D } from "./ModelView3D";
+import { WarView3D } from "./WarView3D";
+import { SoundButton } from "./SoundButton";
+import { followSounds } from "./soundCues";
+import { sound } from "../audio/sound";
 import { RoomConfirm } from "./RoomConfirm";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatClock } from "./deployView";
-import { COUNTRY_BY_ID, forceOnMap, forcesOf, heldAt, isControlled, regionOf } from "../data";
+import { COUNTRY_BY_ID, forceOnMap, forcesOf, heldAt, regionOf } from "../data";
 import type { Deployment } from "../sim";
 import { CapabilitySheets } from "./CapabilitySheet";
 import { DetailsPanel, fmtLL } from "./DetailsPanel";
@@ -17,8 +23,10 @@ import { SIDE_COLORS } from "./colors";
 import { SetupPanel } from "./SetupPanel";
 import { Builder, BuilderBar } from "./Builder";
 import { Operations } from "./Operations";
+import { BuildControl, BuildPanel } from "./BuildBase";
 import { WarScreens } from "./War";
 import { TurnScreens } from "./Turns";
+import { usePanel, usePick } from "./panel";
 import { SPEEDS, incomingAt, intelSideOf, sidesOf, useUi, type Tool } from "./store";
 
 const TOOLS: { id: Tool; label: string; key: string }[] = [
@@ -33,7 +41,7 @@ const SPEED_LABEL: Record<number, string> = {
 };
 
 export function App() {
-  const s = useUi();
+  const s = usePanel();
   const cls = ["app", s.build ? "building" : "", s.leftOpen ? "" : "no-left", s.rightOpen && !s.build ? "" : "no-right"].join(" ");
 
   useEffect(() => {
@@ -67,7 +75,9 @@ export function App() {
     return () => clearInterval(id);
   }, []);
 
-  const held = s.hover.point && s.hover.countryId ? heldAt(regionOf(s.world).held, s.hover.point.lat, s.hover.point.lon) : undefined;
+  // Sound: it starts with the first click, and follows the war from then on.
+  useEffect(() => { const a = sound.listen(), b = followSounds(); return () => { a(); b(); }; }, []);
+
   return (
     <div className={cls}>
       <header className="topbar">
@@ -78,6 +88,7 @@ export function App() {
             <MainActions />
             <span className="spacer" />
             <TimeControls />
+            <SoundButton />
             <button className="icon" onClick={s.toggleRight} aria-pressed={s.rightOpen} title="Details panel">ⓘ</button>
           </>
         )}
@@ -96,28 +107,49 @@ export function App() {
         <Operations />
         <CapabilitySheets />
         <MapTools />
-        <div className="map-help">
-          Drag to turn · scroll to zoom · Esc cancels a tool
-          {s.hover.point && <span className="cursor"> · {fmtLL(s.hover.point)} · {s.hover.countryId ? COUNTRY_BY_ID.get(s.hover.countryId)?.name : "Sea"}{held && ` (held by ${COUNTRY_BY_ID.get(held.by)?.name})`}</span>}
-        </div>
-        <div className="map-credit">
-          {s.photos.credit && <div>{s.photos.credit}</div>}
-          {s.mapStyle === "satellite" && s.photos.status === "bad-key" && <div className="warn">Close-up photos are off: the Esri key was refused. Check VITE_ESRI_KEY in .env.local.</div>}
-          {s.mapStyle === "satellite" && s.photos.status === "unreachable" && <div className="warn">Close-up photos could not be reached (offline?).</div>}
-          {s.streetsCredit && <div>{s.streetsCredit}</div>}
-          {s.mapStyle === "satellite" && (
-            <div>
-              {s.imagery.state === "ready" ? s.imagery.credit
-                : s.imagery.state === "error" ? `Satellite imagery could not load: ${s.imagery.message}`
-                : "Loading satellite imagery…"}
-            </div>
-          )}
-        </div>
+        <Near3D />
+        <MapHelp />
+        <MapCredit />
       </main>
 
       {s.rightOpen && !s.build && <aside className="panel right"><DetailsPanel /></aside>}
       <PlanDrawer />
+      <WarView3D />
+      <ModelView3D />
+      <BaseView3D />
       <ResultsDialog />
+    </div>
+  );
+}
+
+/** What the mouse points at. On its own, because it changes with every move of the mouse. */
+function MapHelp() {
+  const { hover, world } = usePanel();
+  const held = hover.point && hover.countryId ? heldAt(regionOf(world).held, hover.point.lat, hover.point.lon) : undefined;
+  return (
+    <div className="map-help">
+      Drag to turn · scroll to zoom · Esc cancels a tool
+      {hover.point && <span className="cursor"> · {fmtLL(hover.point)} · {hover.countryId ? COUNTRY_BY_ID.get(hover.countryId)?.name : "Sea"}{held && ` (held by ${COUNTRY_BY_ID.get(held.by)?.name})`}</span>}
+    </div>
+  );
+}
+
+/** Who made the map pictures on the screen. */
+function MapCredit() {
+  const { photos, mapStyle, streetsCredit, imagery } = usePanel();
+  return (
+    <div className="map-credit">
+      {photos.credit && <div>{photos.credit}</div>}
+      {mapStyle === "satellite" && photos.status === "bad-key" && <div className="warn">Close-up photos are off: the Esri key was refused. Check VITE_ESRI_KEY in .env.local.</div>}
+      {mapStyle === "satellite" && photos.status === "unreachable" && <div className="warn">Close-up photos could not be reached (offline?).</div>}
+      {streetsCredit && <div>{streetsCredit}</div>}
+      {mapStyle === "satellite" && (
+        <div>
+          {imagery.state === "ready" ? imagery.credit
+            : imagery.state === "error" ? `Satellite imagery could not load: ${imagery.message}`
+            : "Loading satellite imagery…"}
+        </div>
+      )}
     </div>
   );
 }
@@ -128,7 +160,7 @@ export function App() {
  * takes the drawer; when it is launched or closed, Find targets comes back.
  */
 function PlanDrawer() {
-  const { draft, photoDraft, raidDraft, strike, reconOpen } = useUi();
+  const { draft, photoDraft, raidDraft, strike, reconOpen } = usePanel();
   const planning = !!(draft || photoDraft || raidDraft || strike);
   if (!planning && !reconOpen) return null;
   return (
@@ -145,9 +177,16 @@ function PlanDrawer() {
   );
 }
 
+/** Zoomed in on a base: the way into its 3D view. Scrolling on at the closest zoom opens it too. */
+function Near3D() {
+  const id = usePick((s) => s.near3d), b = usePick((s) => (s.near3d ? s.deployment.bases[s.near3d] : undefined)), open3d = usePick((s) => s.open3d);
+  if (!id || !b) return null;
+  return <button className="near3d" onClick={() => open3d({ base: id })} title="Or keep scrolling in">3D view of {b.name.replace(/ \(.*\)$/, "")}</button>;
+}
+
 /** The three things you do in a war, in the order you do them, and each country's forces. */
 function MainActions() {
-  const s = useUi();
+  const s = usePanel();
   const war = s.setup.A.countries.length > 0 && s.setup.B.countries.length > 0;
   const sheet = () => s.openSheet(s.sheetId ? null : (s.selectedId && forceOnMap(s.world, s.selectedId) ? s.selectedId : forcesOf(s.world)[0]!.mapId));
   if (!war) return <nav className="main-actions"><button onClick={sheet} aria-pressed={!!s.sheetId} title="Each country's forces: aircraft, missiles, air defence, bases">Country forces</button></nav>;
@@ -176,9 +215,15 @@ function MainActions() {
   );
 }
 
+/** The time on the clock. On its own, so it can follow every step of the clock while the panels take it calmer. */
+function Clock() {
+  const text = useUi((s) => formatClock(s.deployment.timeS));
+  return <span className="clock" title="Game time since the start">{text}</span>;
+}
+
 /** The game clock: time, play or pause, speed, and jumps ahead. */
 function TimeControls() {
-  const s = useUi();
+  const s = usePanel();
   const next = nextArrival(s.deployment);
   const busy = !!s.draft || !!s.photoDraft || !!s.strike;
   if (s.turns) {
@@ -186,7 +231,7 @@ function TimeControls() {
     const last = s.turns.who !== (s.war?.choice.player ?? "A");
     return (
       <div className="time-controls" role="group" aria-label="Game time">
-        <span className="clock" title="Game time since the start">{formatClock(s.deployment.timeS)}</span>
+        <Clock />
         <span className="turn-who" title={`Turn ${s.turns.round}. The clock runs ${s.turns.hours} h after both have planned.`}><span className="dot" style={{ background: SIDE_COLORS[s.turns.who].you }} />{s.setup[s.turns.who].name}</span>
         <button className="play" onClick={s.endTurn} disabled={busy} title={busy ? "Launch or close the plan you are making first" : last ? `Both have planned then: the clock runs ${s.turns.hours} h` : "Hand the computer to the other player"}>End turn</button>
         {!s.war && <button onClick={s.stopTurns} title="Back to one player">Stop taking turns</button>}
@@ -195,7 +240,7 @@ function TimeControls() {
   }
   return (
     <div className="time-controls" role="group" aria-label="Game time">
-      <span className="clock" title="Game time since the start">{formatClock(s.deployment.timeS)}</span>
+      <Clock />
       <button className={`play ${s.playing ? "on" : ""}`} onClick={() => s.setPlaying(!s.playing)} title={busy ? "The clock waits while you plan" : s.playing ? "Pause (space)" : "Play (space)"} aria-pressed={s.playing} disabled={busy}>
         {s.playing ? "❚❚ Pause" : "▶ Play"}
       </button>
@@ -208,7 +253,7 @@ function TimeControls() {
             {([["1 hour", 3600], ["6 hours", 6 * 3600], ["1 day", 86400]] as const).map(([label, sec]) => (
               <button key={label} onClick={() => { s.advanceTime(sec); close(); }}>{label}</button>
             ))}
-            <button disabled={next === null} onClick={() => { if (next !== null) s.advanceTime(next - s.deployment.timeS); close(); }}>To the next arrival</button>
+            <button disabled={next === null} onClick={() => { const d = useUi.getState().deployment, at = nextArrival(d); if (at !== null) s.advanceTime(at - d.timeS); close(); }}>To the next arrival</button>
           </>
         )}
       </Menu>
@@ -238,7 +283,7 @@ function Menu({ label, title, children }: { label: string; title?: string; child
 
 /** Map tools in the corner of the map: measure, range rings, build a base, and how the map looks. */
 function MapTools() {
-  const s = useUi();
+  const s = usePanel();
   const toggle = (t: Tool) => s.setTool(s.tool === t ? "select" : t);
   if (s.sheetId) return null;
   return (
@@ -249,6 +294,7 @@ function MapTools() {
         {!s.build && <BuildControl />}
         {(s.measure || s.rings.length > 0) && <button onClick={s.clearMarks} title="Remove distances and range rings">✕ Clear marks</button>}
       </div>
+      <BuildPanel />
       {s.tool === "ring" && (
         <label className="radius">
           Radius
@@ -266,6 +312,7 @@ function MapTools() {
               {m === "map" ? "Map" : "Satellite"}
             </button>
           ))}
+          {!s.build && <button role="radio" aria-checked={s.war3d} onClick={s.open3dWar} disabled={!s.setup.A.countries.length || !s.setup.B.countries.length} title="The war in 3D: every engagement is shown by itself as it happens">3D</button>}
         </div>
         <label className="clouds-toggle" title="Clouds on the map. Optical satellites cannot see through them.">
           <input type="checkbox" checked={s.showClouds} onChange={s.toggleClouds} /> Clouds
@@ -285,26 +332,8 @@ function nextArrival(d: Deployment): number | null {
   return t;
 }
 
-/** Build base: pick which of your countries builds, then click on land. */
-function BuildControl() {
-  const { setup, deployment, tool, builder, startBuild } = useUi();
-  const mine = Object.entries(deployment.countries).filter(([, c]) => isControlled(setup, c.mapId));
-  if (mine.length === 0) return null;
-  if (tool !== "build") {
-    return <button onClick={() => startBuild(mine[0]![0])} title="Build a forward air base: pick the country, then click on land">🏗 Build base</button>;
-  }
-  return (
-    <span className="build-ctl">
-      <select value={builder ?? ""} onChange={(e) => startBuild(e.target.value)} aria-label="Country that builds">
-        {mine.map(([iso, c]) => <option key={iso} value={iso}>{c.name}</option>)}
-      </select>
-      <button aria-pressed onClick={() => startBuild(null)}>Cancel</button>
-    </span>
-  );
-}
-
 function Notice() {
-  const { notice, dismissNotice } = useUi();
+  const { notice, dismissNotice } = usePanel();
   useEffect(() => {
     if (!notice) return;
     const t = setTimeout(dismissNotice, notice.kind === "ok" ? 7000 : 10000);

@@ -20,10 +20,10 @@ describe("base photos", () => {
     expect(readdirSync("public/photos/bases").map((f) => `photos/bases/${f}`).sort()).toEqual([...listed].sort());
   });
 
-  it("show every friendly base on land from above, except air defence sites, which have no one place", () => {
+  it("show every friendly base on land from above, except air defence sites and armies at the front, which have no one place", () => {
     for (const b of Object.values(d.bases)) {
       const side = sideOf(GULF_EXAMPLE, d.countries[b.country]!.mapId);
-      const fixed = !b.atSea && b.kind !== "air-defence";
+      const fixed = !b.atSea && b.kind !== "air-defence" && b.kind !== "front";
       if (side === "A") expect(basePhotos(b.id).some((p) => p.file.includes("/sat-")), b.id).toBe(fixed);
     }
   });

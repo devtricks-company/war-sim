@@ -1,3 +1,4 @@
+import { DEU_GUESTS, DEU_TANKS } from "../armies/baltic";
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
 import { OA, TODAY, W } from "./sources";
@@ -12,6 +13,8 @@ const GBAD = "https://www.grosswald.org/european-air-and-missile-defence-tracker
 const NAVY = W("German_Navy");
 const POLICING = "https://defence-industry.eu/nato-upgrades-baltic-air-defence-into-integrated-shield-against-drones-aircraft-and-missiles/";
 const UEDEM = "https://ac.nato.int/about/caoc/uedem";
+const SUBS = W("Type_212A_submarine");
+const P8 = "https://www.navalnews.com/naval-news/2026/12/german-navys-fifth-p-8a-poseidon-has-arrived-in-germany/";
 const est = (lo: number, hi: number, source: string, note: string) => r(lo, hi, source, { estimate: true, date: READ, note });
 const TYPHOONS = "141 Eurofighters in all in four wings; about half can usually fly at once. The split is a game estimate";
 
@@ -42,6 +45,10 @@ export const DEU: CountryForces = {
     { id: "holzdorf", name: "Holzdorf (Arrow 3)", lat: 51.768, lon: 13.168, kind: "air-defence", source: OA("ETSH") },
     { id: "wilhelmshaven", name: "Wilhelmshaven naval base", lat: 53.52, lon: 8.15, kind: "naval", source: NAVY },
     { id: "warnemunde", name: "Warnemünde naval base", lat: 54.17, lon: 12.09, kind: "naval", source: NAVY },
+    { id: "eckernforde", name: "Eckernförde naval base (submarines)", lat: 54.468, lon: 9.86, kind: "naval", source: SUBS },
+    { id: "ssk-bornholm", name: "Submarine east of Bornholm", lat: 55.25, lon: 16.4, kind: "naval", atSea: true, source: SUBS, note: "Game position: where submarines are is secret." },
+    { id: "baltic-sentry", name: "Corvettes on Baltic Sentry patrol", lat: 56.25, lon: 17.7, kind: "naval", atSea: true, source: "https://www.bundeswehr.de/en/tasks/operations/missions/recognised-missions/nato-baltic-sentry", note: "Game position south-west of Gotland. NATO ships have patrolled the Baltic to guard cables and pipelines since January 2025; where each ship is changes every day." },
+    { id: "nordholz", name: "Nordholz naval air base", lat: 53.768, lon: 8.659, kind: "air", source: OA("ETMN") },
     { id: "gelsdorf", name: "Strategic Reconnaissance Command (Gelsdorf)", lat: 50.58, lon: 7.03, kind: "command", source: W("SAR-Lupe"), note: "Approximate. Holds the radar satellites." },
   ],
   units: [
@@ -61,8 +68,14 @@ export const DEU: CountryForces = {
     { id: "iris", name: "IRIS-T SLM fire unit", equipment: "iris-t-slm", base: "ad-husum", count: n(1, GBAD, { date: READ, note: "the first of its own, handed over on 13 Feb 2026 at Todendorf" }) },
     { id: "arrow", name: "Arrow 3 battery", equipment: "arrow-3", base: "holzdorf", count: n(1, GBAD, { date: READ, note: "in first use since 3 Dec 2025. It stops missiles in space, so not an Iskander" }) },
     { id: "sachsen", name: "Sachsen frigates", names: ["Hamburg", "Hessen"], equipment: "sachsen", base: "wilhelmshaven", count: est(2, 2, NAVY, "Three in service; one is counted as in maintenance") },
-    { id: "k130", name: "Braunschweig corvettes", names: ["Magdeburg", "Erfurt", "Oldenburg", "Ludwigshafen am Rhein"], equipment: "braunschweig", base: "warnemunde", count: est(4, 4, NAVY, "Five in service and new ones on trials; one is counted as in maintenance") },
+    { id: "k130", name: "Braunschweig corvettes", names: ["Magdeburg", "Erfurt"], equipment: "braunschweig", base: "warnemunde", count: est(2, 2, NAVY, "Five in service and new ones on trials; two are counted as at sea and one as in maintenance") },
+    { id: "k130-sentry", name: "Braunschweig corvettes on patrol", names: ["Oldenburg", "Ludwigshafen am Rhein"], equipment: "braunschweig", base: "baltic-sentry", count: est(2, 2, NAVY, "Game estimate: which ships are at sea changes") },
+    { id: "ssk-bornholm", name: "Type 212A submarine at sea", equipment: "type-212a", base: "ssk-bornholm", count: n(1, SUBS, { date: READ, estimate: true, note: "Game estimate: six in all" }) },
+    { id: "u212", name: "Submarine Squadron 1, Eckernförde", equipment: "type-212a", base: "eckernforde", count: est(1, 3, SUBS, "Game estimate: six in all, one of them at sea, some in repair") },
+    { id: "p8-nordholz", name: "P-8A Poseidon, Nordholz", equipment: "p-8a", base: "nordholz", count: n(5, P8, { date: READ, note: "The fifth of eight arrived in December 2026. Missiles against ships are planned for them, so in the game they carry torpedoes only" }) },
     { id: "sarah", name: "SARah radar satellites", equipment: "sarah", base: "gelsdorf", count: n(3, W("SAR-Lupe"), { date: READ }) },
+    ...DEU_TANKS,
+    ...DEU_GUESTS,
   ],
   stocks: [
     { equipment: "taurus", count: est(200, 400, W("Taurus_KEPD_350"), "600 were bought; about half are said to be ready for use") },
@@ -73,6 +86,8 @@ export const DEU: CountryForces = {
     { equipment: "arrow-3", count: est(10, 30, GBAD, "Game estimate: not published") },
     { equipment: "sm-2", count: est(60, 120, NAVY, "Game estimate: for the frigates") },
     { equipment: "essm", count: est(60, 130, NAVY, "Game estimate: for the frigates") },
+    { equipment: "harpoon-ship", count: est(16, 50, W("Harpoon_(missile)"), "Game estimate: eight on each frigate, and some in store") },
+    { equipment: "rbs-15", count: est(20, 60, W("RBS_15"), "Game estimate: four on each corvette, and some in store") },
   ],
   supply: [
     { equipment: "patriot-pac3", perDay: n(0.2, GBAD, { estimate: true, date: READ, note: "Game estimate: a small part of what is built each day" }) },
@@ -94,7 +109,7 @@ export const DEU: CountryForces = {
     "Protects first: NATO's command centre, then the airfields and ports that help comes through.",
     "Its Eurofighters guard the Baltic states; its Tornados join strikes that others plan.",
   ],
-  playbook: { posture: "defend", joins: true, scouts: 1, hides: false, decoys: 0, saveBelow: 0.7, wants: {}, guards: ["command", "air", "naval"] },
+  playbook: { posture: "defend", submarines: { answerH: 1, gapH: 12, most: 3 }, joins: true, scouts: 1, hides: false, decoys: 0, saveBelow: 0.7, wants: {}, guards: ["command", "air", "naval"] },
   politics: { stays: false, support: 75, why: "Firmly in NATO, but its people are divided about long-range strikes on Russia (Taurus was never given to Ukraine)." },
   network: {
     joins: "NATO's air and missile defence network", aircraftLink: true,

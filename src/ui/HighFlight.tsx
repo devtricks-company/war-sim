@@ -1,8 +1,9 @@
+import { usePanel, usePick } from "./panel";
 import { EQUIPMENT_BY_ID, type Equipment, type KitLine, type SwapSensorId } from "../data";
 import { HIGH_RULES, NETWORK_RULES, filmReadyS, fittedOn, heightKm, highFlightOf, highPhase, pilotsOf, pilotRestH, type Mission } from "../sim";
 import { Num } from "./CapabilitySheet";
 import { formatClock } from "./deployView";
-import { useUi } from "./store";
+
 
 /**
  * The screen parts of an aircraft that flies close to space (the U-2 Dragon Lady): the choice of its
@@ -13,7 +14,7 @@ const swapsOf = (equipment: string) => { const e = EQUIPMENT_BY_ID.get(equipment
 
 /** Which sensor goes along on a reconnaissance flight. The game picks one that fits the weather; the player can take another. */
 export function SensorChoice({ equipment }: { equipment: string }) {
-  const { draft, editDraft } = useUi();
+  const { draft, editDraft } = usePanel();
   const all = swapsOf(equipment);
   if (!all || !draft || draft.task !== "recon") return null;
   const planned = draft.plan?.ok ? draft.plan.value.missions[0]?.sensor : undefined;
@@ -46,7 +47,7 @@ export function sensorText(m: Mission): string | null {
 
 /** How many pilots of this unit are rested. */
 export function PilotsLine({ unitId }: { unitId: string }) {
-  const world = useUi((s) => s.world);
+  const world = usePick((s) => s.world);
   const p = pilotsOf(world, unitId);
   if (!p) return null;
   return <p className="hint">{p.ready} of {p.all} pilots rested{p.nextS === null ? "" : `, the next one at ${formatClock(p.nextS)}`}. Each flies alone and rests up to 3 days after a long flight.</p>;
@@ -54,7 +55,7 @@ export function PilotsLine({ unitId }: { unitId: string }) {
 
 /** Rows for a flight's drawer: height, what it is doing, the sensor on board, its film and its landing. */
 export function HighFlightRows({ m }: { m: Mission }) {
-  const world = useUi((s) => s.world);
+  const world = usePick((s) => s.world);
   const t = world.timeS;
   const hi = highFlightOf(m.equipment);
   if (!hi) return null;

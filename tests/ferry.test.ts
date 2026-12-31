@@ -47,7 +47,7 @@ describe("long ferry flights need tankers", () => {
     const muchLater = step(later, 48 * 3600, sides);
     expect(muchLater.deployment.units[t.unit]!.base).toBe("USA:prince-sultan");
   });
-  it("a short hop inside the Gulf needs no tanker", () => {
+  it("a short hop inside the Persian Gulf needs no tanker", () => {
     const w = game();
     const r = orderUnitMove(w, "USA:f15e-sj", "USA:seymour-johnson", sides);
     expect(r.ok).toBe(false); // already there

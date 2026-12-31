@@ -99,7 +99,13 @@ export const LOADOUTS: Readonly<Record<string, readonly Load[]>> = {
     { weapon: "lrasm", perAircraft: n(24, W("AGM-158C_LRASM"), { ...TW, note: "24 in the three internal bays, like the JASSM-ER of the same size" }) },
   ],
   "p-8a": [
-    { weapon: "harpoon", perAircraft: n(4, P8_LOAD, { date: "2026-12-25", note: "Four under the wings. Its torpedoes and depth charges are for submarines, which are not in the game yet" }) },
+    { weapon: "harpoon", perAircraft: n(4, P8_LOAD, { date: "2026-12-25", note: "Four under the wings. Its torpedoes against submarines hang inside, in a bay of their own (asw.ts)" }) },
+  ],
+  "p-1": [
+    { weapon: "harpoon", perAircraft: n(4, W("Kawasaki_P-1"), { estimate: true, date: "2026-12-26", note: "Four under the wings, as on the P-8A; it can also carry Japan's own missiles" }) },
+  ],
+  "p-3c": [
+    { weapon: "harpoon", perAircraft: n(4, W("Lockheed_P-3_Orion"), { estimate: true, date: "2026-12-26", note: "Four under the wings, as on the P-8A" }) },
   ],
   rafale: [
     { weapon: "storm-shadow", perAircraft: n(2, W("Dassault_Rafale"), EST) },

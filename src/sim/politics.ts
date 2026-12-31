@@ -17,6 +17,7 @@
 import { forceOf } from "../data";
 import { callHome } from "./cancel";
 import type { DBase, DUnit, Side, SideOf } from "./deployment";
+import { orderHaulBack } from "./magazines";
 import type { World } from "./missions";
 import { addNote, clockText } from "./recon";
 
@@ -98,7 +99,7 @@ function change(w: World, iso: string, by: number, t: number, hit: boolean, why:
   return world;
 }
 
-/** A country leaves the war: its flights turn for home, and both sides hear of it. */
+/** A country leaves the war: its flights and trucks turn for home, and both sides hear of it. */
 function leave(w: World, iso: string, side: Side, t: number, why: string, sideOf: SideOf): World {
   const c = w.deployment.countries[iso]!;
   let world: World = { ...w, left: { ...w.left, [iso]: { s: t, side } } };
@@ -106,6 +107,11 @@ function leave(w: World, iso: string, side: Side, t: number, why: string, sideOf
   for (const m of Object.values(world.missions)) {
     const to = m.cargo ? world.deployment.bases[m.cargo.to] : undefined;
     if (m.country === iso || to?.country === iso) world = callHome(world, m.id, head); // also gifts on their way to it
+  }
+  for (const h of world.hauls ?? []) {
+    if (h.back || (h.country !== iso && world.deployment.bases[h.to]?.country !== iso)) continue;
+    const r = orderHaulBack(world, h.id);
+    if (r.ok) world = r.value;
   }
   const allies = Object.values(world.deployment.units).filter((u) => u.country !== iso && u.count > 0 && !u.move && u.cls !== "air-defence" && world.deployment.bases[u.base]?.hostMapId === c.mapId && sideOf(u.mapId) === side);
   const names = [...new Set(allies.map((u) => world.deployment.bases[u.base]!.name.replace(/ \(.*\)$/, "")))];

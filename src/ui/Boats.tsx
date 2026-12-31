@@ -8,7 +8,8 @@ import {
 import { Num } from "./CapabilitySheet";
 import { formatClock, formatDuration } from "./deployView";
 import { ago } from "./intelView";
-import { intelSideOf, raidUnits, sidesOf, useUi } from "./store";
+import { usePanel, usePick } from "./panel";
+import { intelSideOf, raidUnits, sidesOf } from "./store";
 
 /**
  * The screen parts of fast attack boats and of ships that go out to attack other ships: planning an attack,
@@ -22,7 +23,7 @@ const size = (u: DUnit) => (isFlotilla(u) ? `${u.count} boat${u.count === 1 ? ""
 
 /** Plans an attack: the ships to go for, and who goes. Everything that goes fires at the same time. */
 export function BoatPlanner() {
-  const s = useUi();
+  const s = usePanel();
   const { raidDraft: d, world, setup, intelView, editRaid, sendRaid, cancelRaid } = s;
   const side = intelSideOf({ setup, intelView });
   const target = d?.target ?? null;
@@ -93,7 +94,7 @@ export function BoatPlanner() {
 
 /** An attack that is under way: what it is doing, what happened so far, and the button to call it back. */
 export function RaidBlock({ r }: { r: Raid }) {
-  const { world, setup, callRaidHome, war } = useUi();
+  const { world, setup, callRaidHome, war } = usePanel();
   const u = world.deployment.units[r.unit];
   if (!u) return null;
   const yours = isControlled(setup, u.mapId) && !(war && (war.phase === "ended" || war.phase === "replay"));
@@ -116,7 +117,7 @@ export function RaidBlock({ r }: { r: Raid }) {
 
 /** Orders for a flotilla, or the attack part of a warship's orders: send it out, or why it cannot go now. */
 export function AttackShips({ u }: { u: DUnit }) {
-  const { world, startRaid } = useUi();
+  const { world, startRaid } = usePanel();
   if (!raidArms(u) || raidOf(world, u.id)) return null;
   const why = raidProblem(world, u);
   return (
@@ -129,7 +130,7 @@ export function AttackShips({ u }: { u: DUnit }) {
 
 /** "2 helicopters ready" for a warship of yours, or when they are back. */
 export function HelicopterLine({ u }: { u: DUnit }) {
-  const world = useUi((s) => s.world);
+  const world = usePick((s) => s.world);
   const h = helicoptersOf(world, u);
   if (!h) return null;
   return <p>Against fast boats: {h.busyUntilS ? `its ${h.name} helicopters were up and are ready again at ${formatClock(h.busyUntilS)}` : `${h.ready} ${h.name} ready to take off, with ${h.missiles} ${h.weapon} missiles${h.ready > 1 ? " each" : ""}`}.</p>;
@@ -206,7 +207,7 @@ export function ShipSpecs({ e }: { e: Extract<Equipment, { kind: "ship" }> }) {
 
 /** Your side's attacks on ships for the Operations list: on their way now, or back within six hours. */
 export function useRaids(): Raid[] {
-  const { world, setup, intelView } = useUi();
+  const { world, setup, intelView } = usePanel();
   const side = intelSideOf({ setup, intelView });
   return Object.values(world.boats?.raids ?? {}).filter((r) => r.side === side && (r.endS === undefined || world.timeS - r.endS < 6 * 3600))
     .sort((a, b) => Number(a.endS !== undefined) - Number(b.endS !== undefined) || a.id.localeCompare(b.id, "en", { numeric: true }));
@@ -214,7 +215,7 @@ export function useRaids(): Raid[] {
 
 /** One flotilla or ship in the Operations list. */
 export function RaidRow({ r }: { r: Raid }) {
-  const { world, setup, deployment: d, callRaidHome, selectShip, selectBase, flyToPoint, war } = useUi();
+  const { world, setup, deployment: d, callRaidHome, selectShip, selectBase, flyToPoint, war } = usePanel();
   const u = d.units[r.unit]!;
   const over = r.phase === "done" || r.phase === "lost";
   const mine = isControlled(setup, u.mapId);

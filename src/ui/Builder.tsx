@@ -7,7 +7,8 @@ import { SIDE_COLORS } from "./colors";
 import { keeps } from "./saved";
 import { countriesIn, withCountry } from "./scenarioEdit";
 import { linkTo, linksStayHere, scenarioCode } from "./share";
-import { useUi, type Brush, type BuildTab } from "./store";
+import { usePanel } from "./panel";
+import { type Brush, type BuildTab } from "./store";
 
 /**
  * The scenario builder (step 13): the panel on the left in which a war is made, while the map shows its start.
@@ -18,7 +19,7 @@ const TABS: { id: BuildTab; label: string }[] = [
 ];
 
 export function Builder() {
-  const { build, setBuild, changeScenario } = useUi();
+  const { build, setBuild, changeScenario } = usePanel();
   if (!build) return null;
   const s = build.scenario;
   const { stop } = scenarioProblems(s);
@@ -44,7 +45,7 @@ export function Builder() {
 
 /** The bar at the top while a war is being made. */
 export function BuilderBar() {
-  const { build, openCard, closeBuilder, openSheet, sheetId } = useUi();
+  const { build, openCard, closeBuilder, openSheet, sheetId } = usePanel();
   if (!build) return null;
   const { stop } = scenarioProblems(build.scenario);
   const first = countriesIn(build.scenario)[0];
@@ -63,7 +64,7 @@ export function BuilderBar() {
 const BRUSHES: { id: Brush; label: string }[] = [{ id: "A", label: "Side A" }, { id: "B", label: "Side B" }, { id: "neutral", label: "Neither" }, { id: "inspect", label: "Look" }];
 
 function SidesTab() {
-  const { build, brush, setBrush, openBuilder } = useUi();
+  const { build, brush, setBrush, openBuilder } = usePanel();
   const s = build!.scenario;
   const empty = !s.A.countries.length && !s.B.countries.length;
   return (
@@ -79,13 +80,13 @@ function SidesTab() {
       </div>
       <SideBox side="A" />
       <SideBox side="B" />
-      <p className="hint">{WORLD.forces.length} countries have forces in the game. Their bases are the grey icons on the map.</p>
+      <p className="hint">{WORLD.forces.length} countries have forces in the game. A country's bases appear on the map when you put it on a side.</p>
     </>
   );
 }
 
 function SideBox({ side }: { side: Side }) {
-  const { build, setup, changeScenario, setBuild, select, selectedId, flyToCountry, assignCountry } = useUi();
+  const { build, setup, changeScenario, setBuild, select, selectedId, flyToCountry, assignCountry } = usePanel();
   const s = build!.scenario, c = s[side];
   const files = scenarioFiles(s)[side];
   const n = countSide(files);
@@ -124,7 +125,7 @@ function SideBox({ side }: { side: Side }) {
 const LONG_LINK = 2000;
 
 function ShareTab({ stop }: { stop: string[] }) {
-  const { build, changeScenario, openCard } = useUi();
+  const { build, changeScenario, openCard } = usePanel();
   const s = build!.scenario;
   const [link, setLink] = useState("");
   const [copied, setCopied] = useState(false);

@@ -1,3 +1,4 @@
+import { UKR_ARMY } from "../armies/ukraine";
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
 import { NE, TODAY, W } from "./sources";
@@ -9,8 +10,8 @@ import { NE, TODAY, W } from "./sources";
  * every other place is a game position, chosen by us and not looked up. Nothing here tells where something
  * really stands.
  *
- * Left out: the ground war and all short-range weapons at the front, sea drones, special forces, and Ukraine's
- * strikes on oil and industry (the game has no attacks on those).
+ * The army at the front is in armies/ukraine.ts. Left out: sea drones, special forces, and Ukraine's strikes on oil
+ * and industry (the game has no attacks on those).
  */
 const READ = "2026-12-26";
 const UAF = W("Ukrainian_Air_Force");
@@ -19,6 +20,7 @@ const ARMS = W("List_of_equipment_of_the_Armed_Forces_of_Ukraine");
 const PATRIOT = W("MIM-104_Patriot");
 const NO_PAC3 = "https://united24media.com/war-in-ukraine/ukraine-has-received-no-us-patriot-interceptors-since-september-amid-russian-strikes-zelenskyy-says-25043";
 const IRIS = "https://thedefensepost.com/2026/12/21/zelensky-german-iris-t-air-defense/";
+const HARPOON = "https://militarnyi.com/en/news/harpoon-coastal-defense-system-shown-in-service-with-ukrainian-navy-for-the-first-time/";
 const NEPTUNE = W("R-360_Neptune");
 const NEPTUNE_HITS = "https://en.defence-ua.com/weapon_and_tech/five_successful_neptune_cruise_missile_strikes_in_30_days_how_many_su_34s_and_defense_industry_facilities_were_hit-20442.html";
 const FLAMINGO = W("FP-5_Flamingo");
@@ -91,6 +93,7 @@ export const UKR: CountryForces = {
     { id: "ad-west", name: "Air defence sites, Lviv region", lat: 49.65, lon: 24.15, kind: "air-defence", source: NE, note: "Game position outside the city for several batteries." },
     // Command
     { id: "air-command", name: "Air Force Command (Vinnytsia)", lat: 49.2, lon: 28.35, kind: "command", source: UAF, note: "Approximate, outside the city. Headquarters of the Air Force; Russian cruise missiles hit it in March 2022." },
+    ...UKR_ARMY.bases,
   ],
   units: [
     // Fighters and strike aircraft
@@ -117,9 +120,10 @@ export const UKR: CountryForces = {
     { id: "neptune-long", name: "Long Neptune launchers", equipment: "neptune-long", base: "neptune-area", count: est(4, 8, NEPTUNE, "Game estimate: a truck carries up to four missiles; a battery has four trucks") },
     { id: "neptune-long-south", name: "Long Neptune launchers, coast", equipment: "neptune-long", base: "neptune-coast", count: est(2, 6, NEPTUNE, "Game estimate: how many launchers there are is not published") },
     { id: "neptune", name: "Neptune anti-ship launchers", equipment: "neptune", base: "neptune-coast", count: est(4, 6, NEPTUNE, "Game estimate: a battalion has six launchers") },
+    { id: "harpoon-coast", name: "Harpoon launchers, coast", equipment: "harpoon-coast", base: "neptune-coast", count: est(2, 6, HARPOON, "Game estimate: from Denmark and the US since 2022; the number is not published") },
     { id: "sapsan", name: "Sapsan launchers", equipment: "sapsan", base: "ballistic-area", count: est(2, 4, SAPSAN, "Game estimate: few exist") },
     { id: "fp7", name: "FP-7 launchers", equipment: "fp-7", base: "ballistic-area", count: est(2, 6, FP7, "Game estimate: first used in October 2026") },
-    { id: "atacms", name: "HIMARS and M270 launchers with ATACMS", equipment: "atacms", base: "ballistic-area", count: est(4, 10, ARMS, "Game estimate: about 60 launchers are listed, nearly all of them busy at the front with short-range rockets") },
+    { id: "atacms", name: "HIMARS launchers kept for far targets", equipment: "himars", base: "ballistic-area", count: est(4, 10, ARMS, "Game estimate: about 60 HIMARS and M270 launchers are listed, nearly all of them busy at the front") },
     // Long-range one-way drones
     { id: "fp1-north", name: "FP-1 launch crews, north", equipment: "fp-1", base: "drones-north", count: est(16, 32, FP1, CREWS) },
     { id: "fp1-east", name: "FP-1 launch crews, east", equipment: "fp-1", base: "drones-east", count: est(16, 32, FP1, CREWS) },
@@ -169,14 +173,18 @@ export const UKR: CountryForces = {
     { id: "iceye", name: "Radar pictures from ICEYE satellites", equipment: "iceye", base: "air-command", count: n(1, W("ICEYE"), { date: READ, estimate: true, note: "Ukraine has bought access since August 2022. Where the pictures arrive is a game choice" }) },
     { id: "cso", name: "Pictures from French CSO satellites", equipment: "cso", base: "air-command", count: n(1, FRENCH, { date: READ, estimate: true, note: "Not Ukraine's own: France shares what they see. Where the pictures arrive is a game choice" }) },
     { id: "us-warning", name: "Missile-launch warnings from the United States", equipment: "sbirs", base: "air-command", count: n(1, WARNING, { date: READ, estimate: true, note: "Not Ukraine's own: the US passes on what its satellites see. It stopped for some days in October 2026 and came back on the 20th" }) },
+    ...UKR_ARMY.units,
   ],
   stocks: [
     { equipment: "flamingo", count: est(10, 40, FLAMINGO_HITS, "Game estimate: about 150 were built in sixteen months and most were fired") },
     { equipment: "neptune-long", count: est(20, 60, NEPTUNE_HITS, "Game estimate: about 230 in 2025 and 2026, most of them fired") },
     { equipment: "neptune", count: est(20, 60, NEPTUNE, "Game estimate: kept for ships") },
+    { equipment: "harpoon-coast", count: est(10, 40, HARPOON, "Game estimate: not published") },
     { equipment: "sapsan", count: est(5, 20, SAPSAN, "Game estimate: few exist") },
     { equipment: "fp-7", count: est(5, 25, FP7, "Game estimate: used a few times since October 2026") },
-    { equipment: "atacms", count: est(10, 40, W("MGM-140_ATACMS"), "Game estimate: few of those sent are left") },
+    { equipment: "atacms", count: est(10, 40, W("MGM-140_ATACMS"), "Game estimate: few of those sent are left. Ukraine bought 70 older ones from Türkiye in August 2026; whether they have come is not published") },
+    { equipment: "gmlrs", count: r(100, 400, W("M142_HIMARS"), { estimate: true, date: "2026-12-30", note: "Game estimate: what these launchers have. About 9,500 were fired by February 2023 alone; most go to the front at once" }) },
+    { equipment: "glsdb", count: r(20, 80, W("Ground_Launched_Small_Diameter_Bomb"), { estimate: true, date: "2026-12-30", note: "Game estimate: deliveries began again in March 2025; the number is not published" }) },
     { equipment: "fp-1", count: est(1500, 4000, FP1, "Game estimate: more than a hundred are made each day, and most are used at once") },
     { equipment: "fp-2", count: est(400, 1200, FP2, "Game estimate: made in the same factory as the FP-1") },
     { equipment: "liutyi", count: est(300, 900, LIUTYI, "Game estimate: not published") },
@@ -234,7 +242,8 @@ export const UKR: CountryForces = {
     posture: "attack", scouts: 5, hides: true, decoys: 4, saveBelow: 0.7,
     waves: { answerH: 1, gapH: 8, share: 0.5, targets: 3, dronesFirstMin: 20, reserve: 0.15 },
     air: { gapH: 4, baseGapH: 12, groups: 3, maxRisk: 0.1, supportRisk: 0.1 },
-    wants: { air: 5, missile: 3, "air-defence": 1.5, command: 1, naval: 1, ships: 1.5, army: 1 },
+    wants: { air: 5, missile: 3, "air-defence": 1.5, command: 1, naval: 1, ships: 1.5, army: 1, front: 1 },
+    ground: { from: 1.3, most: 1, answerH: 0 },
     guards: ["air", "missile", "command", "air-defence"],
   },
   politics: { stays: true, support: 100, why: "It fights for its own country." },

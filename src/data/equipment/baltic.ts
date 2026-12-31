@@ -20,6 +20,8 @@ const MACH = 1225;
 const CRUISE = "about Mach 0.85; no official cruise figure";
 const BLUE_SPEAR = "https://www.globalsecurity.org/military/world/europe/blue-spear.htm";
 const BLUE_SPEAR_DATE = "https://www.overtdefense.com/2024/02/14/estonia-receives-long-range-blue-spear-anti-ship-missiles";
+const RB15_BATTALION = "https://defence-industry.eu/sweden-establishes-new-coastal-missile-battalion-armed-with-rbs15-missiles/";
+const RB15_ORDER = "https://www.navalnews.com/naval-news/2024/12/saab-to-modernise-swedens-coastal-anti-ship-missile-capability/";
 const AEGIS_ASHORE = W("Aegis_Ballistic_Missile_Defense_System");
 const TORNADO_ECR = "https://www.key.aero/article/germanys-tornado-wild-weasels";
 const STOCKS_HUR = "https://www.pravda.com.ua/eng/news/2026/10/21/8058998/";
@@ -371,8 +373,18 @@ export const BALTIC: Equipment[] = [
     jammable: true, manoeuvring: true,
   },
   {
+    id: "rbs-15-coast", kind: "missile", name: "RBS 15 Mk2 (coast)", origin: "SWE", threat: "cruise", launch: "ground", target: "ship", ownLauncher: true,
+    summary: "The older RBS 15 on Swedish trucks, four missiles on each, back in use since 2016. New launchers with the Mk3, which flies more than 200 km, are on order.",
+    sources: [W("RBS_15"), RB15_BATTALION, RB15_ORDER],
+    rangeKm: w(70, "RBS_15", "the Mk2; the Mk3 of the new launchers more than 200 km"),
+    speedKmh: w(1100, "RBS_15", "Mach 0.9"),
+    warheadKg: w(200, "RBS_15"),
+    guidance: "Inertial, then its own radar",
+    jammable: true, manoeuvring: true,
+  },
+  {
     id: "blue-spear", kind: "missile", name: "Blue Spear", origin: "ISR", threat: "cruise", launch: "ground", target: "ship", ownLauncher: true,
-    summary: "Israeli-Singaporean anti-ship missile on Estonian trucks since February 2024. Finland's Hamina boats carry its sister, the Gabriel V.",
+    summary: "Israeli-Singaporean anti-ship missile on Estonian trucks since February 2024. Finland has its sister, the Gabriel V, on its Hamina boats and on trucks.",
     sources: [BLUE_SPEAR, BLUE_SPEAR_DATE],
     rangeKm: n(290, BLUE_SPEAR, { date: D }),
     speedKmh: n(1000, BLUE_SPEAR, { estimate: true, date: D, note: "just below the speed of sound" }),
@@ -570,7 +582,7 @@ export const BALTIC: Equipment[] = [
     maxSpeedKn: w(29, "Sachsen-class_frigate"),
     missileCells: w(32, "Sachsen-class_frigate", "32 cells for SM-2 and ESSM, plus 8 Harpoon"),
     airDefence: ["sm-2", "essm"],
-    antiShip: { weapon: "harpoon", perShip: w(8, "Sachsen-class_frigate") },
+    antiShip: { weapon: "harpoon-ship", perShip: w(8, "Sachsen-class_frigate") },
   },
   {
     id: "braunschweig", kind: "ship", name: "Braunschweig-class corvette (K130)", origin: "DEU", role: "corvette",
@@ -588,7 +600,7 @@ export const BALTIC: Equipment[] = [
     maxSpeedKn: w(28, "Iver_Huitfeldt-class_frigate"),
     missileCells: w(56, "Iver_Huitfeldt-class_frigate", "32 cells for SM-2 and up to 24 ESSM, plus 8 Harpoon"),
     airDefence: ["sm-2", "essm"],
-    antiShip: { weapon: "harpoon", perShip: w(8, "Iver_Huitfeldt-class_frigate", "up to 16") },
+    antiShip: { weapon: "harpoon-ship", perShip: w(8, "Iver_Huitfeldt-class_frigate", "up to 16") },
   },
   {
     id: "hamina", kind: "ship", name: "Hamina-class missile boat", origin: "FIN", role: "fast-attack",

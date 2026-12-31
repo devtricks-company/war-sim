@@ -23,11 +23,13 @@ export const DNK: CountryForces = {
     { id: "skrydstrup", name: "Skrydstrup air base", lat: 55.221, lon: 9.267, kind: "air", source: OA("EKSP") },
     { id: "aalborg", name: "Aalborg air base", lat: 57.095, lon: 9.85, kind: "air", source: OA("EKYT") },
     { id: "korsor", name: "Korsør naval base", lat: 55.33, lon: 11.13, kind: "naval", source: NAVY },
+    { id: "bornholm-patrol", name: "Frigate south of Bornholm", lat: 54.85, lon: 15.6, kind: "naval", atSea: true, source: NAVY, note: "Game position. Danish ships watch the waters around Bornholm and the straits; where each ship is changes every day." },
   ],
   units: [
     { id: "f35", name: "Fighter Wing Skrydstrup, F-35A", equipment: "f-35a", base: "skrydstrup", count: est(14, 21, RDAF, "21 delivered of 27, and 16 more ordered; some train crews") },
     { id: "nasams", name: "NASAMS fire unit", equipment: "nasams", base: "skrydstrup", count: n(1, NASAMS, { date: READ, note: "ready since July 2026; its place is a game choice" }) },
-    { id: "huitfeldt", name: "Iver Huitfeldt frigates", names: ["Iver Huitfeldt", "Niels Juel"], equipment: "iver-huitfeldt", base: "korsor", count: est(2, 2, NAVY, "Three in service; one is counted as in maintenance") },
+    { id: "huitfeldt", name: "Iver Huitfeldt frigate, Korsør", names: ["Iver Huitfeldt"], equipment: "iver-huitfeldt", base: "korsor", count: est(1, 1, NAVY, "Three in service; one is counted as at sea and one as in maintenance") },
+    { id: "huitfeldt-patrol", name: "Iver Huitfeldt frigate on patrol", names: ["Niels Juel"], equipment: "iver-huitfeldt", base: "bornholm-patrol", count: est(1, 1, NAVY, "Game estimate: which ship is at sea changes") },
   ],
   stocks: [
     { equipment: "gbu-31", count: est(100, 400, RDAF, "Game estimate: guided bombs") },
@@ -35,6 +37,7 @@ export const DNK: CountryForces = {
     { equipment: "nasams", count: est(20, 60, NASAMS, "Game estimate: one to three loads") },
     { equipment: "sm-2", count: est(30, 80, NAVY, "Game estimate: for the frigates") },
     { equipment: "essm", count: est(60, 130, NAVY, "Game estimate: for the frigates") },
+    { equipment: "harpoon-ship", count: est(16, 50, W("Harpoon_(missile)"), "Game estimate: for the frigates") },
   ],
   supply: [],
   strengths: [

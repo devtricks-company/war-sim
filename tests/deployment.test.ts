@@ -37,6 +37,37 @@ describe("starting deployment", () => {
   });
 });
 
+describe("what is at a base", () => {
+  /** What a base holds, found by walking through all units for it alone. */
+  const walked = (d: Deployment, id: string) => {
+    const all = Object.values(d.units);
+    return { here: all.filter((u) => !u.move && u.base === id), inbound: all.filter((u) => u.move?.to === id) };
+  };
+  it("is the same as asking every unit, before and after a move", () => {
+    const d0 = start(), d1 = ok(orderMove(d0, "USA:f15e-salti", "SAU:dhahran", sides)), d2 = advance(d1, 6 * 3600);
+    for (const d of [d0, d1, d2]) for (const b of Object.values(d.bases)) {
+      const is = walked(d, b.id);
+      expect(unitsAt(d, b.id), b.id).toEqual(is);
+      expect(roomUsed(d, b.id).aircraft, b.id).toBe([...is.here, ...is.inbound].reduce((n, u) => n + (u.cls === "aircraft" ? u.count : 0), 0));
+    }
+    expect(roomUsed(d1, "USA:muwaffaq-salti").aircraft).toBeLessThan(roomUsed(d0, "USA:muwaffaq-salti").aircraft);
+  });
+  it("walks through the units once for all bases (the map asks for every base in every step of the clock)", () => {
+    const d0 = start();
+    let walks = 0;
+    const d: Deployment = { ...d0, units: new Proxy(d0.units, { ownKeys: (t) => { walks++; return Reflect.ownKeys(t); } }) };
+    for (const b of Object.values(d.bases)) { unitsAt(d, b.id); roomUsed(d, b.id); }
+    expect(walks).toBe(1);
+  });
+  it("hands out lists of its own, so a caller that sorts one changes nothing", () => {
+    const d = start(), first = unitsAt(d, "SAU:dhahran").here;
+    const ids = first.map((u) => u.id);
+    first.length = 0; roomUsed(d, "SAU:dhahran").aircraft = -1;
+    expect(unitsAt(d, "SAU:dhahran").here.map((u) => u.id)).toEqual(ids);
+    expect(roomUsed(d, "SAU:dhahran").aircraft).toBeGreaterThanOrEqual(0);
+  });
+});
+
 describe("moving units", () => {
   it("flies a squadron to an ally's base, taking hours, and lands it when the time comes", () => {
     let d: Deployment = start();
@@ -124,13 +155,13 @@ describe("groups at sea", () => {
 });
 
 describe("building bases", () => {
-  it("builds on own or allied land, takes three days, and then takes units", () => {
+  it("builds on own or allied land, takes two days, and then takes units", () => {
     let d = start();
     d = ok(orderBuildBase(d, "USA", { lat: 27.5, lon: 41.7 }, sides)); // northern Saudi Arabia
     const id = "USA:built-1";
     expect(d.bases[id]!.hostMapId).toBe("682");
     expect(refused(orderMove(d, "USA:f16-psab", id, sides))).toMatch(/still being built/);
-    d = advance(d, 72 * 3600);
+    d = advance(d, 48 * 3600);
     expect(refused(orderMove(d, "USA:f15e-salti", id, sides))).toMatch(/has room for 24 aircraft/);
     expect(refused(orderMove(d, "USA:mq9", id, sides))).toBe("");
   });

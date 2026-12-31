@@ -1,3 +1,4 @@
+import { LVA_ARMY, LVA_GUESTS } from "../armies/baltic";
 import { r } from "../sourced";
 import type { CountryForces } from "./schema";
 import { NE, OA, TODAY, W } from "./sources";
@@ -21,9 +22,12 @@ export const LVA: CountryForces = {
   bases: [
     { id: "lielvarde", name: "Lielvārde air base", lat: 56.778, lon: 24.854, kind: "air", source: OA("EVGA") },
     { id: "adazi", name: "Ādaži army base", lat: 57.08, lon: 24.33, kind: "army", source: NE, note: "Approximate: position of the town." },
+    ...LVA_ARMY.bases,
   ],
   units: [
     { id: "nasams", name: "Spanish NASAMS battery", equipment: "nasams", base: "lielvarde", count: est(1, 1, SPAIN, "a Spanish unit, there since June 2022 and relieved every few months") },
+    ...LVA_ARMY.units,
+    ...LVA_GUESTS,
   ],
   stocks: [
     { equipment: "nasams", count: est(24, 60, SPAIN, "Game estimate: one to two loads") },

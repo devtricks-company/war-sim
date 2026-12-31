@@ -118,5 +118,6 @@ export const WORLD: Region = {
   dated: "20 to 26 Dec 2026",
   sinceHeading: "What has happened so far",
   held: PARTS.flatMap((r) => r.held ?? []),
+  fronts: PARTS.flatMap((r) => r.fronts ?? []),
   campaigns: [],
 };

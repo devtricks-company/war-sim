@@ -6,3 +6,4 @@ dist
 # Local secrets (Esri key). Never commit.
 .env.local
 .env.*.local
+.ground-cache/

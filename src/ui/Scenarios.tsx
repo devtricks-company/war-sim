@@ -4,7 +4,7 @@ import { campaignOf, scenarioProblems, scenarioStart, warStatus } from "../sim";
 import { SIDE_COLORS } from "./colors";
 import { deleteScenario, keeps, savedScenarios } from "./saved";
 import { changeCount, countriesIn } from "./scenarioEdit";
-import { useUi } from "./store";
+import { usePanel } from "./panel";
 import { WhoPick, choiceOf, whoIn } from "./WhoPick";
 
 /** The page with scenarios, and the card of one scenario before it is played (step 13). */
@@ -14,7 +14,7 @@ const daysOf = (s: Scenario) => `${s.days} day${s.days === 1 ? "" : "s"}`;
 
 /** One made war: who fights whom, the goals, what was changed, and who you command. */
 export function ScenarioCard({ s, id }: { s: Scenario; id?: string | undefined }) {
-  const { openCard, startWar, openBuilder, build } = useUi();
+  const { openCard, startWar, openBuilder, build } = usePanel();
   const c = useMemo(() => campaignOf(s), [s]);
   const { stop, notes } = useMemo(() => scenarioProblems(s), [s]);
   const goals = useMemo(() => (stop.length ? [] : warStatus(scenarioStart(s), c, (m) => sideOf(c.setup, m), 0, s.attacker).goals), [s, c, stop]);
@@ -56,7 +56,7 @@ export function ScenarioCard({ s, id }: { s: Scenario; id?: string | undefined }
 
 /** Picked scenarios, your own, and a box for a link somebody sent you. */
 export function ScenariosPage() {
-  const { openScenarios, openBuilder, openShared, openCard } = useUi();
+  const { openScenarios, openBuilder, openShared, openCard } = usePanel();
   const [mine, setMine] = useState(savedScenarios);
   const [sure, setSure] = useState<string | null>(null);
   const [text, setText] = useState("");

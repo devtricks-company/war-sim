@@ -100,7 +100,7 @@ describe("cancelling a single mission", () => {
     expect(refused(planCancel(at(plain, 600), { mission: "M1" }))).toMatch(/cannot be called back/);
   });
 
-  it("refuses tankers that move to a new base with fighters", () => {
+  it("sends tankers that move to a new base with fighters home by cancelling the move of both", () => {
     const w0 = game();
     let moved: { w: World; m: Mission } | null = null;
     for (const u of Object.values(w0.deployment.units)) {
@@ -113,8 +113,8 @@ describe("cancelling a single mission", () => {
       if (moved) break;
     }
     expect(moved).not.toBeNull();
-    expect(refused(planCancel(moved!.w, { mission: moved!.m.id }))).toMatch(/A move cannot be cancelled/);
-    expect(cancelByMission(moved!.w, [moved!.m]).get(moved!.m.id)).toMatchObject({ note: "Moving base" });
+    expect(refused(planCancel(moved!.w, { mission: moved!.m.id }))).toMatch(/Cancel the move of those aircraft/);
+    expect(cancelByMission(moved!.w, [moved!.m]).get(moved!.m.id)).toMatchObject({ order: { unit: moved!.m.unit } });
   });
 });
 

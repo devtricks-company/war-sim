@@ -320,7 +320,7 @@ const patch = (w: World, r: Raid, x: Partial<Raid>, text?: string, s = w.timeS):
 const raidNow = (w: World, r: Raid): Raid => boatsState(w).raids[r.id]!;
 
 /** Sets a group at sea on its way to a point from where it is now, or null when there is no way by sea. */
-function sailTo(d: Deployment, baseId: string, to: LatLon, kmh: number, t: number, why: string): Deployment | null {
+export function sailTo(d: Deployment, baseId: string, to: LatLon, kmh: number, t: number, why: string): Deployment | null {
   const b = d.bases[baseId]!;
   const from = basePosition(b, t);
   const sea = seaRoute(from, to);

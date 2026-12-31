@@ -16,7 +16,7 @@ const BRIEFING = "https://admiraltytrilogy.com/scensupp/H002_OriginsHcon2021_IRG
 const MOSQUITO = "https://krdo.com/news/2026/05/08/irans-mosquito-fleet-means-its-battered-navy-still-has-bite/";
 const CAVES = "https://www.israelhayom.com/2026/04/23/irans-shadow-fleet-survives-us-strikes-still-threatens-hormuz/";
 
-/** Carriers and missile warships. Submarines and land forces come in step 14. Read 16 Dec 2026; helicopters and fast boats 25 Dec 2026. */
+/** Carriers and missile warships. Submarines are in submarines.ts, sonars and torpedoes of warships in asw.ts; land forces come later in step 14. Read 16 Dec 2026; helicopters and fast boats 25 Dec 2026. */
 export const SHIPS: Equipment[] = [
   {
     id: "nimitz", kind: "ship", name: "Nimitz-class carrier", origin: "USA", role: "carrier",

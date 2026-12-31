@@ -39,7 +39,12 @@ const sailed = (seed = 1, to = OUT_AT_SEA): World => {
   const w = noSams(game(seed));
   const u = w.deployment.units[FRIGATE] ?? Object.values(w.deployment.units).find((x) => x.equipment === "moudge")!;
   const withShip = { ...w, deployment: { ...w.deployment, units: { ...w.deployment.units, [u.id]: { ...u, count: Math.max(1, u.count) } } } };
-  return ok(orderShipSail(withShip, u.id, to, sides));
+  return quietSea(ok(orderShipSail(withShip, u.id, to, sides)));
+};
+/** The ships and submarines of the coalition hold their fire and stay out of it, so that only the Triton decides what is known. */
+const quietSea = (w: World): World => {
+  const units = Object.fromEntries(Object.entries(w.deployment.units).filter(([, u]) => sides(u.mapId) !== "A" || !(u.cls === "ship" && w.deployment.bases[u.base]?.atSea)));
+  return { ...w, deployment: { ...w.deployment, units } };
 };
 const shipContact = (w: World) => Object.values(w.intel.A.contacts).find((c) => c.kind === "base" && w.deployment.bases[c.id.slice(5)]?.atSea);
 const sam = (id: string) => {
@@ -254,7 +259,7 @@ describe("the MQ-4C Triton", () => {
     const idea = suggestSeaWatch(w0, "A", sides)!;
     expect(overSea(idea.at)).toBe(true);
     expect(distanceM(idea.at, w0.deployment.bases[idea.baseId]!) / 1000).toBeCloseTo(SEA_RULES.offKm, -1);
-    // From a base in the Gulf, where they were stationed until May 2026.
+    // From a base in the Persian Gulf, where they were stationed until May 2026.
     const near = until(ok(orderUnitMove(noSams(w0), TRITON, "USA:al-dhafra", sides)), 14 * H);
     expect(near.deployment.units[TRITON]!.move).toBeFalsy();
     let w = ok(orderWatch(near, "A", { at: OMAN_SEA, name: "the sea" }, sides));

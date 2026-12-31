@@ -1,3 +1,4 @@
+import { RUS_UKRAINE_ARMY } from "../armies/ukraine";
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
 import { NE, OA, TODAY, W } from "./sources";
@@ -13,9 +14,8 @@ import { NE, OA, TODAY, W } from "./sources";
  *
  * Bases in Crimea and Donetsk stand on Ukrainian land that Russia holds: they are marked `occupied`.
  *
- * Left out: the ground war, glide bombs on the front, submarines (roadmap step 14), coastal missiles (Ukraine
- * has no large ships), the Oreshnik and Zircon missiles, everything nuclear, and strikes on cities and power
- * plants, which are a large part of what Russia really does.
+ * The army at the front is in armies/ukraine.ts. Left out: the Oreshnik and Zircon missiles, everything nuclear, and
+ * strikes on cities and power plants, which are a large part of what Russia really does.
  */
 const READ = "2026-12-26";
 const TOTALS = "https://www.globalmilitary.net/air_forces/rus/";
@@ -34,11 +34,13 @@ const TU160 = "https://unn.ua/en/news/the-russian-federation-has-18-tu-160s-in-s
 const TU22 = "https://euromaidanpress.com/2026/06/16/russia-started-war-with-41-tu-22m3-irreplaceble-bombers-it-may-have-nine-left/";
 const MIG31K = "https://militarnyi.com/en/news/russia-loses-three-mig-31i-and-su-34-savasleyka-airbase/";
 const NEPTUNE_HITS = "https://en.defence-ua.com/weapon_and_tech/five_successful_neptune_cruise_missile_strikes_in_30_days_how_many_su_34s_and_defense_industry_facilities_were_hit-20442.html";
+const BASTION = "https://euromaidanpress.com/2026/08/16/ukraine-strikes-russian-bastion-system-used-to-attack-ukrainian-cities-from-crimea/";
 const FLEET = "https://militarnyi.com/en/news/buyan-m-out-of-commission-in-novorossiysk/";
 const CRIMEA_SAMS = "https://newsukraine.rbc.ua/news/heavy-air-defense-losses-in-crimea-command-1773124891.html";
 const KN23 = W("Hwasong-11A");
 const TRUCE = "https://meduza.io/en/feature/2026/12/26/russia-attacks-kyiv-immediately-after-first-christmas-ceasefire-ends";
 const ISW = "https://www.criticalthreats.org/analysis/russian-offensive-campaign-assessment-december-20-2026";
+const SUBS = "https://www.armyrecognition.com/news/navy-news/2026/russia-fits-3-black-sea-kilo-submarines-with-drone-cages-to-sustain-ukraine-strike-capability";
 const est = (lo: number, hi: number, source: string, note: string) => r(lo, hi, source, { estimate: true, date: READ, note });
 const FIELD = "Runway position, from Wikipedia.";
 const NEAR = "Approximate.";
@@ -69,6 +71,7 @@ export const RUS_UKRAINE: CountryForces = {
     { id: "hvardiiske", name: "Hvardiiske air base (Crimea)", lat: 45.116, lon: 33.979, kind: "air", host: "UKR", occupied: true, source: W("Gvardeyskoye_(air_base)"), note: `${FIELD} Russia also launches drones from here.` },
     { id: "ad-crimea", name: "Air defence sites, Crimea", lat: 45.25, lon: 34.35, kind: "air-defence", host: "UKR", occupied: true, source: ARMY4, note: "Game position for what is left of the 31st Air Defence Division." },
     { id: "chauda", name: "Drone launch area, Chauda (Crimea)", lat: 45.06, lon: 35.8, kind: "missile", host: "UKR", occupied: true, source: PORTS, note: AREA },
+    { id: "coast-crimea", name: "Coastal missiles, Crimea (Rezervne)", lat: 44.49, lon: 33.7, kind: "missile", host: "UKR", occupied: true, source: BASTION, note: "Position of the village near Sevastopol where Ukraine hit launchers on 16 August 2026. The trucks move." },
     { id: "drones-donetsk", name: "Drone launch area, Donetsk airport", lat: 48.074, lon: 37.74, kind: "missile", host: "UKR", occupied: true, source: PORTS, note: "Position of the ruined airport." },
     // Air bases in the south and along the border
     { id: "krymsk", name: "Krymsk air base", lat: 44.97, lon: 38.0, kind: "air", source: ARMY4, note: NEAR },
@@ -107,10 +110,12 @@ export const RUS_UKRAINE: CountryForces = {
     { id: "ad-voronezh", name: "Air defence sites, Voronezh region", lat: 51.5, lon: 39.6, kind: "air-defence", source: NE, note: "Game position." },
     // Navy
     { id: "novorossiysk", name: "Novorossiysk naval base", lat: 44.73, lon: 37.79, kind: "naval", source: FLEET, note: "Only the navy's part: the oil and grain port next to it is not a target." },
+    { id: "ssk-blacksea", name: "Submarine in the Black Sea", lat: 43.9, lon: 36.4, kind: "naval", atSea: true, source: SUBS, note: "Game position: where submarines are is secret." },
     // Command
     { id: "rostov-command", name: "4th Air and Air Defence Army headquarters (Rostov)", lat: 47.28, lon: 39.63, kind: "command", source: ARMY4, note: "Approximate, outside the city centre. Runs the air war and the air defence in the south." },
     { id: "armavir", name: "Voronezh-DM early-warning radar (Armavir)", lat: 44.925, lon: 40.984, kind: "command", source: W("Voronezh_radar"), note: "Ukrainian drones hit it in May 2024." },
     { id: "space", name: "Satellite control centre (Krasnoznamensk)", lat: 55.6, lon: 37.04, kind: "command", source: W("Titov_Main_Test_and_Space_Systems_Control_Centre"), note: "Approximate. Holds the satellites." },
+    ...RUS_UKRAINE_ARMY.bases,
   ],
   units: [
     // Crimea
@@ -118,10 +123,12 @@ export const RUS_UKRAINE: CountryForces = {
     { id: "su30-saky", name: "43rd Naval Attack Regiment, Su-30SM", equipment: "su-30sm", base: "saky", count: est(5, 10, REGIMENTS, "It lost many aircraft since 2022, some of them to sea drones") },
     { id: "su24-hvardiiske", name: "37th Mixed Regiment, Su-24M", equipment: "su-24mk", base: "hvardiiske", count: est(5, 10, REGIMENTS, "Many aircraft were hit here or moved away") },
     { id: "orion-crimea", name: "Orion drones, Crimea", equipment: "orion", base: "hvardiiske", count: est(3, 8, W("Kronshtadt_Orion"), "Where they are is not published") },
+    { id: "bastion-crimea", name: "Bastion-P launchers, Crimea", equipment: "oniks", base: "coast-crimea", count: est(1, 6, BASTION, "What Ukraine's strikes of 2026 left. In March its intelligence service said that perhaps one launcher was left that fires the Tsirkon") },
+    { id: "bal-crimea", name: "Bal launchers, Crimea", equipment: "kh-35", base: "coast-crimea", count: est(2, 8, W("Black_Sea_Fleet"), "Game estimate: the number is not published") },
     // South and border
     { id: "su35-krymsk", name: "3rd Mixed Regiment, Su-35S and Su-27SM3", equipment: "su-35s", base: "krymsk", count: est(12, 20, REGIMENTS, SPLIT) },
     { id: "su30-krymsk", name: "3rd Mixed Regiment, Su-30SM", equipment: "su-30sm", base: "krymsk", count: est(6, 12, REGIMENTS, SPLIT) },
-    { id: "su25-primorsko", name: "960th Attack Regiment, Su-25", equipment: "su-25", base: "primorsko-akhtarsk", count: est(10, 18, REGIMENTS, "It works over the front, which the game leaves out") },
+    { id: "su25-primorsko", name: "960th Attack Regiment, Su-25", equipment: "su-25", base: "primorsko-akhtarsk", count: est(10, 18, REGIMENTS, "It works over the front; the game does not fly such missions") },
     { id: "su30-yeysk", name: "Naval training centre, Su-30SM", equipment: "su-30sm", base: "yeysk", count: est(4, 8, W("Yeysk_Airport"), SPLIT) },
     { id: "su34-morozovsk", name: "559th Bomber Regiment, Su-34", equipment: "su-34", base: "morozovsk", count: est(18, 30, REGIMENTS, `Three squadrons. ${SPLIT}`) },
     { id: "su30-millerovo", name: "31st Fighter Regiment, Su-30SM", equipment: "su-30sm", base: "millerovo", count: est(14, 24, REGIMENTS, `Two squadrons. ${SPLIT}`) },
@@ -196,10 +203,13 @@ export const RUS_UKRAINE: CountryForces = {
     // Black Sea Fleet
     { id: "frigate", name: "Admiral Makarov", names: ["Admiral Makarov"], equipment: "admiral-grigorovich", base: "novorossiysk", count: n(1, FLEET, { date: READ, estimate: true, note: "Damaged in August 2026; whether it can fire again is not published. Its sister Admiral Essen was put out of action" }) },
     { id: "buyan", name: "Buyan-M missile corvettes", equipment: "buyan-m", base: "novorossiysk", count: est(1, 2, FLEET, "One was put out of action in September 2026; one or two still fire") },
+    { id: "ssk-blacksea", name: "Kilo-class submarine at sea", equipment: "kilo-636", base: "ssk-blacksea", count: n(1, SUBS, { date: READ, estimate: true, note: "Game estimate: up to four are left of six" }) },
+    { id: "kilo", name: "Kilo-class submarines, Novorossiysk", equipment: "kilo-636", base: "novorossiysk", count: est(1, 3, SUBS, "Game estimate: up to four are left of six, one of them at sea. Three have a cage against drones over the tower (Aug 2026)") },
     // Space
     { id: "persona", name: "Persona camera satellites", equipment: "persona", base: "space", count: est(1, 2, W("Persona_(satellite)"), "Two were launched in 2013 and 2015; whether both still work is not published") },
     { id: "kondor", name: "Kondor-FKA radar satellites", equipment: "kondor-fka", base: "space", count: n(2, W("Kondor_(satellite)"), { date: READ, note: "Launched in May 2023 and Nov 2024" }) },
     { id: "tundra", name: "Tundra missile-warning satellites", equipment: "tundra-eks", base: "space", count: est(1, 4, W("EKS_(satellite_system)"), "Six were launched by 2022; independent observers think several no longer work") },
+    ...RUS_UKRAINE_ARMY.units,
   ],
   stocks: [
     { equipment: "iskander-m", count: n(180, STOCKS, { estimate: true, date: READ, range: [115, 300], note: `${STORE}: about 115 new ones, and up to 400 older target missiles (RM-48U) that are fired as well` }) },
@@ -207,6 +217,8 @@ export const RUS_UKRAINE: CountryForces = {
     { equipment: "kn-23", count: est(40, 90, KN23, "Game estimate: about 50 were left in July 2026 and 40 more came") },
     { equipment: "kh-101", count: est(80, 200, STOCKS, `${STORE}: 80 to 87 made a month, fired about as fast`) },
     { equipment: "kalibr", count: est(60, 200, STOCKS, `${STORE}: 450 or more in all, for every fleet; few ships here are left to fire them`) },
+    { equipment: "oniks", count: est(20, 80, BASTION, "Game estimate: kept for ships, and fired at Odesa too") },
+    { equipment: "kh-35", count: est(30, 100, W("Kh-35"), "Game estimate: not published") },
     { equipment: "kinzhal", count: est(15, 50, STOCKS, `${STORE}: production has stopped`) },
     { equipment: "kh-32", count: est(40, 120, W("Kh-22"), "Game estimate: old Kh-22 and new Kh-32 together") },
     { equipment: "kh-59", count: est(150, 450, W("Kh-59"), "Game estimate: not published") },
@@ -253,11 +265,12 @@ export const RUS_UKRAINE: CountryForces = {
     "Keeps its fighters and bombers out of reach of Ukraine's air defence.",
   ],
   playbook: {
-    posture: "attack", scouts: 2, hides: true, decoys: 3, saveBelow: 0.7,
+    posture: "attack", submarines: { answerH: 1, gapH: 24, most: 1 }, scouts: 2, hides: true, decoys: 3, saveBelow: 0.7,
     waves: { answerH: 1, gapH: 10, share: 0.35, targets: 3, dronesFirstMin: 20, reserve: 0.2 },
     air: { gapH: 10, baseGapH: 16, groups: 1, maxRisk: 0.1, supportRisk: 0.1 },
     boats: { answerH: 6, gapH: 24, flotillas: 1 },
-    wants: { air: 3, "air-defence": 2, command: 1.5, missile: 2.5, naval: 1, ships: 1, army: 1 },
+    wants: { air: 3, "air-defence": 2, command: 1.5, missile: 2.5, naval: 1, ships: 1, army: 1, front: 1.2 },
+    ground: { from: 1.05, most: 2, answerH: 0 },
     guards: ["command", "missile", "air", "air-defence"],
   },
   politics: { stays: true, support: 100, why: "It began this war and fights it from its own country." },

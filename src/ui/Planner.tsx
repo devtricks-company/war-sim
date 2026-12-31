@@ -1,9 +1,10 @@
-import { EQUIPMENT_BY_ID, loadsFor, type Equipment } from "../data";
+import { EQUIPMENT_BY_ID, airAsw, loadsFor, type Equipment } from "../data";
 import { DECOY_RULES, EW_RULES, RECON_RULES, antiShipLoad, busyCount, knownDanger, missionAt, sensorOf, targetFromPoint, watchLimitH, weaponChoices, weaponStock, type Mission } from "../sim";
 import { formatDuration } from "./deployView";
 import { PilotsLine, SensorChoice, sensorText } from "./HighFlight";
 import { LookChoice, seaText } from "./SeaPatrol";
-import { intelSideOf, isAttack, useUi } from "./store";
+import { usePanel } from "./panel";
+import { intelSideOf, isAttack } from "./store";
 
 /** What a signals or jamming aircraft does over its point, in one or two sentences. */
 function sigintText(e: Equipment | undefined, rangeKm: number): string {
@@ -22,7 +23,7 @@ function sigintText(e: Equipment | undefined, rangeKm: number): string {
 
 /** The mission being planned: what flies or fires, how many, where, and with which weapon. Launch starts it. */
 export function Planner() {
-  const { draft, world, editDraft, launchDraft, cancelDraft, setTool, setup, intelView } = useUi();
+  const { draft, world, editDraft, launchDraft, cancelDraft, setTool, setup, intelView } = usePanel();
   if (!draft) return null;
   if (draft.mode === "retarget") return <RetargetPlanner />;
   const u = world.deployment.units[draft.unit];
@@ -48,11 +49,12 @@ export function Planner() {
   const weasel = e?.kind === "aircraft" && !!e.wildWeasel;
   // Sea patrol aircraft with anti-ship missiles search, go on armed patrol, or attack ships that were found.
   const hunter = antiShipLoad(u.equipment);
-  const armed = !!hunter && draft.task === "patrol";
-  const tasks = hunter ? (["recon", "patrol", "strike"] as const) : ew ? (["recon", "strike"] as const) : weasel ? (["recon", "strike", "patrol"] as const) : sensor && (e?.kind === "aircraft" || (e?.kind === "drone" && e.role === "isr")) ? (["recon"] as const) : (["strike", "patrol", "recon"] as const);
+  const subs = !!airAsw(u.equipment);
+  const armed = (!!hunter || subs) && draft.task === "patrol";
+  const tasks = hunter ? (["recon", "patrol", "strike"] as const) : subs ? (["recon", "patrol"] as const) : ew ? (["recon", "strike"] as const) : weasel ? (["recon", "strike", "patrol"] as const) : sensor && (e?.kind === "aircraft" || (e?.kind === "drone" && e.role === "isr")) ? (["recon"] as const) : (["strike", "patrol", "recon"] as const);
   const danger = main && (draft.task === "recon" || armed) ? knownDanger(world, intelSideOf({ setup, intelView }), main) : null;
   const what = draft.mode === "launch" ? (weapon?.kind === "drone" ? "Drones" : "Missiles") : e?.kind === "drone" ? "Drones" : "Aircraft";
-  const most = draft.mode === "launch" ? Math.min(choices.find((c) => c.id === draft.weapon)?.stock ?? 0, free * (choices[0]?.per ?? 1)) : free;
+  const most = draft.mode === "launch" ? Math.min(choices.find((c) => c.id === draft.weapon)?.stock ?? 0, free * (choices.find((c) => c.id === draft.weapon)?.per ?? 1)) : free;
 
   return (
     <div className="card planner">
@@ -67,7 +69,7 @@ export function Planner() {
         <div className="seg small" role="radiogroup" aria-label="Task">
           {tasks.map((t) => (
             <button key={t} role="radio" aria-checked={draft.task === t} onClick={() => editDraft({ task: t })}>
-              {t === "strike" ? (ew ? "Attack a radar" : hunter ? "Attack ships" : "Strike") : t === "patrol" ? (hunter ? "Armed patrol" : "Patrol") : hunter ? "Search" : ew ? "Jam and listen" : weasel ? "Hunt radars" : "Reconnaissance"}
+              {t === "strike" ? (ew ? "Attack a radar" : hunter ? "Attack ships" : "Strike") : t === "patrol" ? (hunter || subs ? "Armed patrol" : "Patrol") : hunter || subs ? "Search" : ew ? "Jam and listen" : weasel ? "Hunt radars" : "Reconnaissance"}
             </button>
           ))}
         </div>
@@ -124,7 +126,7 @@ export function Planner() {
           {main.minFuel !== null && <div><b>Lowest fuel</b> {Math.round(main.minFuel * 100)}%</div>}
           {tanker && <div className="tanker-line">Needs a tanker: {tanker.count} × {EQUIPMENT_BY_ID.get(tanker.equipment)?.name} from {world.deployment.bases[world.deployment.units[tanker.unit]!.base]?.name}</div>}
           {armed && <div className="recon-line">{seaText(main)}</div>}
-          {armed && weaponStock(world, u, hunter.weapon) < hunter.per * draft.count && <p className="plan-warn">{base?.name} has {weaponStock(world, u, hunter.weapon)} {EQUIPMENT_BY_ID.get(hunter.weapon)?.name} missiles left, not a full load.</p>}
+          {armed && hunter && weaponStock(world, u, hunter.weapon) < hunter.per * draft.count && <p className="plan-warn">{base?.name} has {weaponStock(world, u, hunter.weapon)} {EQUIPMENT_BY_ID.get(hunter.weapon)?.name} missiles left, not a full load.</p>}
           {draft.task === "recon" && draft.mode === "flight" && sensor && (
             <div className="recon-line">
               {sensor.kind === "imaging" ? sensorText(main) ?? seaText(main) ?? `Sees launchers, air defence and what is in bases within ${Math.round(sensor.rangeKm)} km.`
@@ -150,7 +152,7 @@ const STATUS: Record<string, string> = {
 
 /** New orders for a flight already out: a new point (and hours over it), then home. */
 function RetargetPlanner() {
-  const { draft, world, editDraft, launchDraft, cancelDraft, setTool, setup, intelView } = useUi();
+  const { draft, world, editDraft, launchDraft, cancelDraft, setTool, setup, intelView } = usePanel();
   const m: Mission | undefined = draft?.mission ? world.missions[draft.mission] : undefined;
   if (!draft || !m) return null;
   const e = EQUIPMENT_BY_ID.get(m.equipment);
@@ -159,7 +161,7 @@ function RetargetPlanner() {
   const plan = draft.plan;
   const next = plan?.ok ? plan.value.missions[0] : undefined;
   const sensor = sensorOf(e);
-  const danger = next && (m.task === "recon" || (m.task === "patrol" && antiShipLoad(m.equipment))) ? knownDanger(world, intelSideOf({ setup, intelView }), next, world.timeS) : null;
+  const danger = next && (m.task === "recon" || (m.task === "patrol" && (antiShipLoad(m.equipment) || airAsw(m.equipment)))) ? knownDanger(world, intelSideOf({ setup, intelView }), next, world.timeS) : null;
   const point = m.task === "patrol" ? "patrol point" : m.task === "recon" ? "watch point" : "target";
   return (
     <div className="card planner">

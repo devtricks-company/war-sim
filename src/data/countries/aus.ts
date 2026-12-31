@@ -40,6 +40,7 @@ export const AUS: CountryForces = {
     { id: "triton", name: "MQ-4C Triton drones, Tindal", equipment: "mq-4c", base: "tindal", count: n(3, RAAF, { date: D, estimate: true, note: "4 ordered" }) },
     { id: "c17", name: "C-17A cargo planes", equipment: "c-17a", base: "amberley", count: n(8, RAAF, { date: D }) },
     { id: "hobart", name: "Hobart-class destroyers", names: ["HMAS Hobart", "HMAS Brisbane"], equipment: "hobart", base: "coonawarra", count: n(2, NAVY, { date: D, estimate: true, note: "Three in all; that two of them start from Darwin is a game choice, their home is Sydney" }) },
+    { id: "collins", name: "Collins-class submarine", equipment: "collins", base: "coonawarra", count: n(1, W("Collins-class_submarine"), { date: D, estimate: true, note: "Six in all, at home near Perth; that one starts from Darwin is a game choice" }) },
   ],
   stocks: [
     { equipment: "sm-2", count: est(80, 180, NAVY, "Game estimate") },
@@ -48,6 +49,7 @@ export const AUS: CountryForces = {
     { equipment: "jassm-er", count: est(20, 80, W("AGM-158_JASSM"), "Game estimate: 80 approved") },
     { equipment: "lrasm", count: est(40, 150, W("AGM-158C_LRASM"), "Game estimate: up to 200 approved") },
     { equipment: "harpoon", count: est(60, 150, RAAF, "Game estimate") },
+    { equipment: "harpoon-ship", count: est(20, 60, W("Harpoon_(missile)"), "Game estimate: eight on each destroyer, and some in store") },
     { equipment: "agm-88", count: est(50, 120, RAAF, "Game estimate") },
     { equipment: "gbu-31", count: est(300, 1000, RAAF, "Game estimate") },
     { equipment: "gbu-39", count: est(500, 2000, RAAF, "Game estimate") },
@@ -65,7 +67,7 @@ export const AUS: CountryForces = {
     "Protects first: its own aircraft and ships.",
     "Fights together with the US: its aircraft join strikes that an ally plans.",
   ],
-  playbook: { posture: "defend", joins: true, scouts: 1, hides: false, decoys: 0, saveBelow: 0.5, wants: {}, guards: ["air", "naval"] },
+  playbook: { posture: "defend", submarines: { answerH: 2, gapH: 12, most: 1 }, joins: true, scouts: 1, hides: false, decoys: 0, saveBelow: 0.5, wants: {}, guards: ["air", "naval"] },
   politics: { stays: false, support: 80, why: "A close ally of the US since 1951, far from the missiles. China is its largest customer." },
   network: {
     joins: "US-led coalition network", aircraftLink: true,

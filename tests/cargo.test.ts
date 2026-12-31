@@ -69,8 +69,9 @@ describe("cargo flights", () => {
     if (!p.ok) throw new Error(p.reason);
     const m = p.value.missions[0]!;
     expect(m.task).toBe("cargo");
-    expect(m.labels.map((l) => l.split(" (")[0])).toEqual(["Joint Base Charleston", "Load at Seymour Johnson Air Force Base", "Unload at Al Udeid Air Base", "Joint Base Charleston"]);
-    expect(m.cargo).toEqual({ weapon: "gbu-31", amount: 80, from: order.from, to: order.to });
+    // The turning points keep it out of Iraq and Iran.
+    expect(m.labels.map((l) => l.split(" (")[0])).toEqual(["Joint Base Charleston", "Load at Seymour Johnson Air Force Base", "Turning point", "Unload at Al Udeid Air Base", "Turning point", "Joint Base Charleston"]);
+    expect(m.cargo).toEqual({ weapon: "gbu-31", amount: 80, from: order.from, to: order.to, loadIndex: 1 });
     expect(m.arriveS[m.targetIndex]!).toBeGreaterThan(12 * 3600);
   });
   it("takes the bombs out of the store at once and delivers them when it lands", () => {

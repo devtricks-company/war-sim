@@ -3,7 +3,7 @@ import { AUS } from "../countries/aus";
 import { CHN } from "../countries/chn";
 import { JPN } from "../countries/jpn";
 import { PHL } from "../countries/phl";
-import { MADE, NE, OA, W } from "../countries/sources";
+import { HIMARS_READ, MADE, NE, OA, W } from "../countries/sources";
 import { TWN } from "../countries/twn";
 import { USA } from "../countries/usa";
 import type { CountryForces, Unit } from "../countries/schema";
@@ -24,15 +24,22 @@ const PULSE = "https://news.usni.org/2026/12/04/usni-news-western-pacific-pulse-
 const FLEET = "https://news.usni.org/2026/12/14/usni-news-fleet-and-marine-tracker-dec-14-2026";
 const TYPHON = "https://thedefensepost.com/2026/12/22/typhon-missile-system-guide/";
 const CSIS_NOV = "https://www.csis.org/index.php/analysis/munition-inventories-update-amid-renewed-war-risk";
+const SUBRON15 = W("Submarine_Squadron_15");
+const SSGN = "https://www.twz.com/sea/prized-ohio-class-guided-missile-submarine-uss-georgia-heading-into-retirement";
 const LRASM = "https://thedefensepost.com/2026/12/03/us-navy-500th-lrasm/";
+const NMESIS = "https://www.navalnews.com/naval-news/2026/06/u-s-stations-marine-anti-ship-missiles-in-the-western-pacific/";
 const KADENA = W("Kadena_Air_Base");
 const est = (lo: number, hi: number, src: string, note: string) => r(lo, hi, src, { estimate: true, date: D, note });
 /** What the war with Iran left, less what must stay in the Middle East and at home. */
 const LEFT = "Game estimate: this war's part of what is left after the war with Iran, which used up two-thirds of the Patriot missiles, half of the THAAD ones and a third of the Tomahawks and JASSMs (CSIS, Nov 2026)";
 
+const ER_GMLRS = "https://news.lockheedmartin.com/2026-10-19-ER-GMLRS-Advances-Toward-Operational-Fielding-and-Expanded-Production";
+const FIRES_LEFT = "Game estimate: this war's part of a stock that the war with Iran nearly emptied";
+const fires = (lo: number, hi: number, src: string, note: string) => r(lo, hi, src, { estimate: true, date: HIMARS_READ, note });
+
 /** US bases in and around the Pacific, and the bombers and cargo planes at home. Korea is left out: it is neutral here. */
 const US_BASES = [
-  "kadena", "misawa", "iwakuni", "yokosuka", "washington-csg", "tripoli-arg", "andersen", "pearl-harbor", "san-diego", "vinson-csg", "boxer-arg",
+  "kadena", "misawa", "iwakuni", "yokosuka", "washington-csg", "tripoli-arg", "andersen", "guam-naval", "pearl-harbor", "san-diego", "vinson-csg", "boxer-arg",
   "elmendorf", "eielson", "hill", "whiteman", "barksdale", "dyess", "ellsworth", "travis", "mcchord", "home",
 ];
 /** Units that are somewhere else now, or that this war needs in another number. */
@@ -54,7 +61,10 @@ const usPacific: CountryForces = {
     ...usa.bases,
     { id: "yokota", name: "US Forces Japan command centre (Yokota Air Base)", lat: 35.7485, lon: 139.348, kind: "command", host: "JPN", source: YOKOTA, note: "Headquarters of US Forces Japan. Where its new command centre is has not been published: a game position. Runs the coalition's network here." },
     { id: "philsea-ddg", name: "Destroyers east of Okinawa", lat: 25.6, lon: 129.0, kind: "naval", atSea: true, source: PULSE, note: "USS Howard sailed from White Beach on Okinawa on 2 Dec 2026. Position approximate." },
+    { id: "ssn-taiwan-east", name: "Attack submarine east of Taiwan", lat: 24.2, lon: 123.4, kind: "naval", atSea: true, source: SUBRON15, note: "Game position: where submarines are is secret." },
+    { id: "ssgn-philsea", name: "Cruise missile submarine in the Philippine Sea", lat: 19.2, lon: 128.4, kind: "naval", atSea: true, source: SSGN, note: "Game position: where submarines are is secret." },
     { id: "typhon-luzon", name: "Typhon battery, northern Luzon", lat: 17.6, lon: 120.75, kind: "army", host: "PHL", source: TYPHON, note: "On Luzon since April 2024; it left Laoag airfield in January 2025 and where it is now is not published. Game position." },
+    { id: "hansen", name: "Camp Hansen, Okinawa", lat: 26.46, lon: 127.92, kind: "army", host: "JPN", source: NMESIS, note: "Position approximate." },
     { id: "kyogamisaki", name: "Warning radar, Kyogamisaki", lat: 35.766, lon: 135.196, kind: "air-defence", host: "JPN", source: W("AN/TPY-2_transportable_radar"), note: "Position approximate." },
   ],
   units: [
@@ -68,6 +78,10 @@ const usPacific: CountryForces = {
     { id: "thaad-guam", name: "THAAD battery, Guam", equipment: "thaad", base: "andersen", count: n(1, W("Terminal_High_Altitude_Area_Defense"), { date: D, note: "On Guam since 2013" }) },
     { id: "tpy2-japan", name: "AN/TPY-2 radar, Kyogamisaki", equipment: "tpy-2", base: "kyogamisaki", count: n(1, W("AN/TPY-2_transportable_radar"), { date: D }) },
     { id: "ddg-philsea", name: "Destroyers at sea", names: ["USS Howard", "USS Higgins"], equipment: "arleigh-burke", base: "philsea-ddg", count: n(2, PULSE, { date: D, estimate: true, note: "USS Howard left Okinawa on 2 Dec 2026; that a second one sails with it is a game choice" }) },
+    { id: "ssn-taiwan-east", name: "Attack submarine east of Taiwan", equipment: "virginia", base: "ssn-taiwan-east", count: n(1, SUBRON15, { date: D, estimate: true, note: "Game estimate: several US submarines are in the western Pacific at any time" }) },
+    { id: "ssgn-philsea", name: "USS Ohio", equipment: "ohio-ssgn", base: "ssgn-philsea", count: n(1, SSGN, { date: D, estimate: true, note: "Game estimate: one of three left in service; that it is here is a game choice" }) },
+    { id: "nmesis", name: "12th Marine Littoral Regiment, NMESIS launchers", equipment: "nsm", base: "hansen", count: est(12, 18, NMESIS, "One battery of 18 launchers, on Okinawa since 16 June 2026; the Marines do not say how many have arrived") },
+    { id: "himars-okinawa", name: "HIMARS batteries, 12th Marines (Okinawa)", equipment: "himars", base: "hansen", count: fires(6, 12, W("3rd_Battalion,_12th_Marines"), "Game estimate: batteries from home take turns here. From Okinawa they reach nothing: they must first go to an island nearer to Taiwan") },
     { id: "typhon", name: "Typhon battery", equipment: "typhon", base: "typhon-luzon", count: n(4, TYPHON, { date: D, note: "Four launchers in a battery" }) },
   ],
   stocks: [
@@ -78,6 +92,11 @@ const usPacific: CountryForces = {
     { equipment: "sm-2", count: est(400, 900, CSIS_NOV, LEFT) },
     { equipment: "tomahawk", count: est(700, 1400, CSIS_NOV, LEFT) },
     { equipment: "typhon", count: est(16, 48, TYPHON, "Game estimate: one to three loads for the four launchers") },
+    { equipment: "gmlrs", count: fires(1000, 4000, MADE.gmlrs, "Game estimate: this war's part of the US stock") },
+    { equipment: "er-gmlrs", count: fires(6, 40, ER_GMLRS, "Game estimate: the first ones from the factory") },
+    { equipment: "atacms", count: fires(10, 50, CSIS_NOV, FIRES_LEFT) },
+    { equipment: "prsm", count: fires(4, 20, CSIS_NOV, FIRES_LEFT) },
+    { equipment: "nsm", count: est(36, 100, NMESIS, "Game estimate: two missiles on each launcher, and one or two loads more") },
     { equipment: "jassm-er", count: est(700, 1400, CSIS_NOV, LEFT) },
     { equipment: "lrasm", count: est(250, 450, LRASM, "Game estimate: the 500th was built in December 2026; some were used up or sold") },
     { equipment: "gbu-57", count: est(2, 8, CSIS_NOV, LEFT) },
@@ -86,10 +105,13 @@ const usPacific: CountryForces = {
     { equipment: "gbu-39", count: est(2000, 6000, W("GBU-39_Small_Diameter_Bomb"), "Game estimate: this war's part of the US stock") },
     { equipment: "agm-88", count: est(400, 1200, W("AGM-88_HARM"), "Game estimate: this war's part of the US stock") },
     { equipment: "harpoon", count: est(150, 400, "https://www.navy.mil/Press-Office/News-Stories/display-news/Article/4582449/navy-completes-final-deliveries-of-300-harpoon-missiles/", "Game estimate: this war's part of the US stock") },
+    { equipment: "harpoon-ship", count: est(50, 200, W("Harpoon_(missile)"), "Game estimate: eight on each of the older destroyers here, and some in store") },
     { equipment: "mald", count: est(400, 1200, W("ADM-160_MALD"), "Game estimate: this war's part of the US stock") },
   ],
   supply: [
     { equipment: "patriot-pac3", perDay: n(0.4, MADE.pac3, { date: D, estimate: true, note: "Game estimate: this war's part of the 620 built in 2025 for all buyers" }) },
+    { equipment: "gmlrs", perDay: fires(3, 8, MADE.gmlrs, "Game estimate: this war's part of the 38 a day that the factory can build for all buyers") },
+    { equipment: "prsm", perDay: fires(0.1, 0.3, CSIS_NOV, "Game estimate: 964 are on order from the budgets of 2024 to 2026; how many come each day is not published") },
     { equipment: "sm-6", perDay: r(0.34, 0.68, MADE.rtx, { date: D, estimate: true, note: "Worked out from the plan: more than 500 a year, two to four times what is built now" }) },
     { equipment: "tomahawk", perDay: r(0.7, 1.4, MADE.rtx, { date: D, estimate: true, note: "Worked out from the plan: more than 1,000 a year, two to four times what is built now" }) },
     { equipment: "lrasm", perDay: r(0.3, 0.8, "https://news.usni.org/2026/07/17/u-s-air-force-increases-stealthy-cruise-anti-ship-missile-production", { date: D, estimate: true, note: "Game estimate: production is being raised, the rate of today is not published" }) },
@@ -115,7 +137,7 @@ const usPacific: CountryForces = {
     "Never strikes cities, oil or nuclear sites.",
   ],
   playbook: {
-    posture: "attack", scouts: 4, hides: false, decoys: 0, saveBelow: 0.6,
+    posture: "attack", submarines: { answerH: 0, gapH: 8, most: 5 }, scouts: 4, hides: false, decoys: 0, saveBelow: 0.6,
     air: { gapH: 6, baseGapH: 8, groups: 2, maxRisk: 0.35, supportRisk: 0.35, joint: true },
     waves: { answerH: 1, gapH: 24, share: 1, targets: 1, dronesFirstMin: 0, reserve: 0 },
     wants: { naval: 5.5, missile: 2.5, "air-defence": 2, air: 1.5, ships: 2.5, command: 1, army: 1 },
@@ -194,7 +216,7 @@ const TAIWAN_CAMPAIGN: Campaign = {
     ],
   },
   goals: [
-    { kind: "bases", baseKinds: ["naval"], count: 4, share: 0.5 },
+    { kind: "bases", baseKinds: ["naval"], count: 3, share: 0.5 },
     { kind: "launchers", count: 20 },
     { kind: "defend", count: 8, countVsPerson: 13, share: 0.5 },
     { kind: "aircraft", max: 40 },
@@ -227,8 +249,8 @@ const TAIWAN_WEEK: Campaign = {
   },
   goals: [
     { kind: "bases", baseKinds: ["naval"], count: 6, share: 0.5 },
-    { kind: "launchers", count: 38 },
-    { kind: "defend", count: 14, countVsPerson: 20, share: 0.5 },
+    { kind: "launchers", count: 34 },
+    { kind: "defend", count: 15, countVsPerson: 20, share: 0.5 },
     { kind: "aircraft", max: 80 },
     { kind: "coalition", max: 1 },
   ],

@@ -15,7 +15,7 @@ const add = (t: Total, s: Sourced): Total => ({
 });
 
 /** Groups shown on a capability sheet, in order. */
-export type SheetGroup = "air" | "support" | "drones" | "strike" | "defence" | "navy" | "space";
+export type SheetGroup = "air" | "support" | "drones" | "strike" | "defence" | "ground" | "navy" | "space";
 
 export const GROUP_TITLES: Record<SheetGroup, string> = {
   air: "Combat aircraft",
@@ -23,6 +23,7 @@ export const GROUP_TITLES: Record<SheetGroup, string> = {
   drones: "Drones",
   strike: "Missiles and rockets",
   defence: "Air and missile defence",
+  ground: "Army at the front",
   navy: "Navy",
   space: "Satellites and radars",
 };
@@ -31,12 +32,15 @@ export function groupOf(e: Equipment): SheetGroup {
   switch (e.kind) {
     case "aircraft": return ["fighter", "strike", "bomber"].includes(e.role) ? "air" : "support";
     case "drone": return "drones";
+    case "launcher":
     case "missile": return "strike";
     case "air-defence": return "defence";
+    case "torpedo":
     case "ship": return "navy";
     case "satellite":
     case "warning-satellite":
     case "radar": return "space";
+    case "ground": return "ground";
   }
 }
 

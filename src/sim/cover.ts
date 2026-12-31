@@ -142,7 +142,7 @@ export function decoysOf(w: Pick<World, "region" | "files">, country: string): r
   const hit = DECOYS.get(f);
   if (hit) return hit;
   const units = f.units
-    .filter((u) => { const e = EQUIPMENT_BY_ID.get(u.equipment); return e?.kind === "missile" && e.launch === "ground" && e.target !== "ship"; })
+    .filter((u) => { const e = EQUIPMENT_BY_ID.get(u.equipment); return e?.kind === "launcher" || (e?.kind === "missile" && e.launch === "ground" && e.target !== "ship"); })
     .sort((a, b) => b.count.value - a.count.value || a.id.localeCompare(b.id));
   const out: { unit: string; g: number }[] = [];
   for (let i = 0; units.length && i < f.playbook.decoys; i++) {

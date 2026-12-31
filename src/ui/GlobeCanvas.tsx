@@ -1,25 +1,38 @@
 import { closedBases } from "./Repairs";
 import { useEffect, useRef } from "react";
-import { COUNTRY_BY_ID, heldOutline, regionOf, sideOf } from "../data";
+import { COUNTRY_BY_ID, heldOutline, regionOf, sideOf, type Country } from "../data";
 import { mountGlobe } from "../render";
 import { NEUTRAL_COLOR, SIDE_COLORS, countryFills, labelClasses } from "./colors";
 import { baseMarkers, markGoals, movementMarkers } from "./deployView";
 import { launchDemoMissions } from "./demo";
 import { coverageNow } from "./coverageView";
-import { contactMarkers, intelRings, theatreBox, watchMarkers } from "./intelView";
+import { contactMarkers, intelRings, subMarkers, theatreBox, watchMarkers } from "./intelView";
 import { interceptPlayer } from "./interceptView";
 import { missionDots, missionRoutes, shownSides } from "./missionView";
-import { intelSideOf, useUi } from "./store";
-import { cloudCells, RECON_RULES } from "../sim";
+import { frontAreas } from "./frontView";
+import { modelOf } from "./modelView";
+import { MAP_MS, followState } from "./panel";
+import { intelSideOf, sidesOf, useUi } from "./store";
+import { baseNear, countryNear } from "./placeView";
+import { cloudCells, RECON_RULES, type LatLon } from "../sim";
+
+/** How far beside a coast, in pixels, a click still picks the country. */
+const NEAR_PX = 9;
 
 export function GlobeCanvas() {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ref.current) return;
     const intercepts = interceptPlayer();
+    let looked = 0, turned = 0, turnedAt = 0;
+    // While sides are picked, a few pixels beside a coast still mean that country.
+    const country = (p: LatLon | null, c: Country | null) => {
+      const s = useUi.getState();
+      return (c ?? (p && !s.war && !s.turns && s.tool === "select" ? countryNear(p, NEAR_PX * view.kmPerPixel()) : null))?.id ?? null;
+    };
     const view = mountGlobe(ref.current, {
-      onHover: (p, c) => useUi.getState().hoverEarth(p, c?.id ?? null),
-      onClick: (p, c) => useUi.getState().clickEarth(p, c?.id ?? null),
+      onHover: (p, c) => useUi.getState().hoverEarth(p, country(p, c)),
+      onClick: (p, c) => useUi.getState().clickEarth(p, country(p, c)),
       onBaseClick: (id) => useUi.getState().selectBase(id),
       // A carrier or other ship at sea: its group opens on the right and the ship's drawer on the left.
       onShipClick: (baseId, unitId) => useUi.getState().selectShip(baseId, unitId),
@@ -31,8 +44,18 @@ export function GlobeCanvas() {
         if (m) useUi.getState().openSpec(m.equipment, shownSides(useUi.getState()).has(m.side) ? m.unit : undefined, id);
       },
       onUnitClick: (id) => {
+        // Trucks with missiles: open the base they are going to.
+        if (id.startsWith("haul:")) { const h = useUi.getState().world.hauls?.find((x) => x.id === id.slice(5)); if (h) useUi.getState().selectBase(h.to); return; }
         const u = useUi.getState().deployment.units[id];
         if (u) useUi.getState().openSpec(u.equipment, id);
+      },
+      onCloser: (at, by) => {
+        // A few more turns of the wheel at the closest zoom go into the 3D view.
+        const now = performance.now();
+        turned = now - turnedAt > 900 ? by : turned + by;
+        turnedAt = now;
+        const s = useUi.getState(), id = turned > 350 && !s.build ? baseNear(s, at, 4) : null;
+        if (id) { turned = 0; s.open3d({ base: id }); }
       },
       onFrame: () => {
         const s = useUi.getState(), now = performance.now();
@@ -41,6 +64,12 @@ export function GlobeCanvas() {
         const rest = missionDots(s, now);
         view.setMissionDots(x.replaced.size ? [...rest.filter((d) => !d.id || !x.replaced.has(d.id)), ...x.dots] : rest);
         view.setIntercepts(x.drawing);
+        // Zoomed in on a base: offer its 3D view.
+        if (now - looked > 250) {
+          looked = now;
+          const c = view.middle(), near = c.km < 45 && !s.build ? baseNear(s, c, Math.max(2.5, c.km * 0.35)) : null;
+          if (near !== s.near3d) useUi.setState({ near3d: near });
+        }
       },
       onBaseDrop: (id, data) => {
         if (data.startsWith("unit:")) useUi.getState().moveUnitTo(data.slice(5), id);
@@ -62,7 +91,7 @@ export function GlobeCanvas() {
     (window as unknown as { __warsimFlyTo?: unknown }).__warsimFlyTo = (lat: number, lon: number, altitude: number) =>
       view.flyTo({ lat, lon }, altitude);
 
-    let last: ReturnType<typeof useUi.getState> | null = null;
+    let last: ReturnType<typeof useUi.getState> | null = null, resting = false;
     const sync = (s: ReturnType<typeof useUi.getState>) => {
       if (!last || s.setup !== last.setup || s.selectedId !== last.selectedId || s.hover.countryId !== last.hover.countryId) {
         view.paint({
@@ -78,7 +107,11 @@ export function GlobeCanvas() {
           return { outline: heldOutline(h), front: h.front.map(([lat, lon]) => ({ lat, lon })), color: by ? SIDE_COLORS[by].ai : NEUTRAL_COLOR, label: h.name, labelAt: h.labelAt };
         }));
       }
+      if (!last || s.setup !== last.setup || s.world.region !== last.world.region || s.world.land !== last.world.land) view.setFront(frontAreas(s.world, s.setup, sidesOf(s.setup)));
       if (!last || s.measure !== last.measure || s.rings !== last.rings) view.setOverlays({ measure: s.measure, rings: s.rings });
+      // The map rests while a 3D view covers it.
+      const covered = !!s.view3d || s.war3d || (s.model3d && modelOf(s) !== null);
+      if (covered !== resting) view.rest((resting = covered));
       if (s.flyTo && s.flyTo !== last?.flyTo) view.flyTo(s.flyTo.target, s.flyTo.altitude);
       if (!last || s.mapStyle !== last.mapStyle) view.setStyle(s.mapStyle);
       if (!last || s.tool !== last.tool) view.setCursor(s.tool === "select" ? "default" : "crosshair");
@@ -87,10 +120,10 @@ export function GlobeCanvas() {
       const lastIntel = last ? last.world.intel[intelSideOf(last)] : null;
       const minute = Math.floor(s.world.timeS / 600) !== (last ? Math.floor(last.world.timeS / 600) : -1);
       if (!last || s.deployment !== last.deployment || s.setup !== last.setup || s.selectedBaseId !== last.selectedBaseId
-        || intel !== lastIntel || s.selectedContactId !== last.selectedContactId || minute || s.intelView !== last.intelView || s.specUnit !== last.specUnit || s.specContact !== last.specContact || s.world.repairs !== last.world.repairs || s.world.repairFirst !== last.world.repairFirst || s.world.isr !== last.world.isr || s.build?.scenario !== last.build?.scenario || s.war?.campaign !== last.war?.campaign) {
-        view.setBases([...markGoals(baseMarkers(s.deployment, s.setup, s.selectedBaseId, intel.contacts, s.specUnit, closedBases(s), !s.war), s), ...contactMarkers(s), ...watchMarkers(s)]);
+        || intel !== lastIntel || s.selectedContactId !== last.selectedContactId || minute || s.intelView !== last.intelView || s.specUnit !== last.specUnit || s.specContact !== last.specContact || s.world.repairs !== last.world.repairs || s.world.repairFirst !== last.world.repairFirst || s.world.isr !== last.world.isr || s.world.sea?.contacts !== last.world.sea?.contacts || s.build?.scenario !== last.build?.scenario || s.war?.campaign !== last.war?.campaign) {
+        view.setBases([...markGoals(baseMarkers(s.deployment, s.setup, s.selectedBaseId, intel.contacts, s.specUnit, closedBases(s)), s), ...contactMarkers(s), ...subMarkers(s), ...watchMarkers(s)]);
       }
-      if (!last || intel !== lastIntel || s.draft !== last.draft || s.photoDraft !== last.photoDraft || s.strike !== last.strike || minute || s.world.missions !== last.world.missions || s.intelView !== last.intelView || s.world.isr !== last.world.isr) {
+      if (!last || intel !== lastIntel || s.draft !== last.draft || s.photoDraft !== last.photoDraft || s.strike !== last.strike || minute || s.world.missions !== last.world.missions || s.intelView !== last.intelView || s.world.isr !== last.world.isr || s.world.sea?.contacts !== last.world.sea?.contacts) {
         view.setIntelRings(intelRings(s));
       }
       if (!last ? s.showSeen : s.showSeen !== last.showSeen || (s.showSeen && (minute || s.intelView !== last.intelView || s.setup !== last.setup))) view.setCoverage(coverageNow(s));
@@ -100,7 +133,7 @@ export function GlobeCanvas() {
         view.setClouds(s.showClouds && box ? cloudCells(s.world, s.world.timeS, box) : [], 1);
       }
       if (!last || s.deployment !== last.deployment || s.setup !== last.setup || s.specUnit !== last.specUnit) {
-        view.setMovements(movementMarkers(s.deployment, s.setup, s.specUnit));
+        view.setMovements(movementMarkers(s.deployment, s.setup, s.specUnit, s.world.hauls));
       }
       if (!last || s.world.missions !== last.world.missions || s.draft !== last.draft || s.strike !== last.strike || s.selectedMissionId !== last.selectedMissionId || s.setup !== last.setup
         || Math.floor(s.world.timeS / 60) !== Math.floor(last.world.timeS / 60)) {
@@ -109,7 +142,7 @@ export function GlobeCanvas() {
       last = s;
     };
     sync(useUi.getState());
-    const unsub = useUi.subscribe(sync);
+    const unsub = followState(MAP_MS, sync);
     return () => {
       unsub();
       view.dispose();

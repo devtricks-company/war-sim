@@ -7,14 +7,16 @@
  * - Ships cannot reload missiles at sea. A ship with air defence keeps most of its cells for
  *   interceptors; once its land-attack cells are empty it must go to a friendly port, where it takes
  *   on new missiles within a day, unless the piers are damaged.
- * - Interceptors for an ally travel on cargo flights (cargo.ts), if the ally has the same system.
+ * - Interceptors are kept at each air defence site, and missiles in pods with their launchers; new ones go to the
+ *   site with the fewest for each battery or launcher. More can be sent from site to site, also to an ally with the same system (magazines.ts).
  *
  * The record of the stock every six hours (World.stockLog) gives the use per day and the days left.
  */
 import { EQUIPMENT_BY_ID, forceOf, isAirWeapon, loadsFor } from "../data";
-import { changeDepot } from "./cargo";
+import { changeDepot, depotAt, isSiteStore } from "./cargo";
 import { startStock } from "./cover";
 import { BOAT_RULES } from "./boats";
+import { sharesOf } from "./magazines";
 import { isFlotilla, type DUnit, type SideOf } from "./deployment";
 import type { World } from "./missions";
 import { addNote } from "./recon";
@@ -44,6 +46,8 @@ export function shipCells(u: DUnit): number {
   if (e.antiShip) return Math.round(e.antiShip.perShip.value * u.count);
   // Carriers and landing ships attack with their aircraft: their own launchers hold only short-range missiles against aircraft and missiles.
   if (e.role === "carrier" || e.role === "amphibious") return 0;
+  // A submarine has launchers for such missiles or it has none; its torpedoes are counted apart (submarines.ts).
+  if (e.submarine) return Math.round(e.missileCells.value * u.count);
   return Math.max(1, Math.round(e.missileCells.value * (e.airDefence.length ? SUPPLY_RULES.strikeCells : 1)));
 }
 
@@ -74,8 +78,14 @@ export function deliveriesOn(w: Pick<World, "region" | "files">, country: string
   return out;
 }
 
-/** The air base of a country with the most aircraft that carry a weapon: new bombs and missiles go there. */
+/** Where new weapons go: the air base with the most aircraft that carry them; for interceptors and missiles in pods the site with the fewest for each battery or launcher. */
 function depotFor(w: World, country: string, weapon: string): string | null {
+  if (isSiteStore(weapon)) {
+    const sites = new Map<string, number>();
+    for (const u of Object.values(w.deployment.units)) { const shares = u.country === country && !u.move ? u.count * sharesOf(u.equipment, weapon) : 0; if (shares > 0) sites.set(u.base, (sites.get(u.base) ?? 0) + shares); }
+    const each = (base: string, shares: number) => depotAt(w, base, country, weapon) / shares;
+    return [...sites].sort((a, b) => each(...a) - each(...b) || a[0].localeCompare(b[0]))[0]?.[0] ?? null;
+  }
   const n = new Map<string, number>();
   for (const u of Object.values(w.deployment.units)) {
     if (u.country !== country || u.move || u.count < 1 || !loadsFor(u.equipment).some((l) => l.weapon === weapon)) continue;
@@ -108,7 +118,7 @@ export function supplyTick(w: World, t: number, sideOf: SideOf): World {
       if (!list.length) continue;
       for (const { equipment, count } of list) {
         world = { ...world, stocks: { ...world.stocks, [iso]: { ...world.stocks[iso], [equipment]: (world.stocks[iso]?.[equipment] ?? 0) + count } } };
-        const base = isAirWeapon(equipment) ? depotFor(world, iso, equipment) : null;
+        const base = isAirWeapon(equipment) || isSiteStore(equipment) ? depotFor(world, iso, equipment) : null;
         if (base) world = { ...world, depots: changeDepot(world.depots, base, iso, equipment, count) };
       }
       world = addNote(world, side, t, `Delivered to ${world.deployment.countries[iso]!.name}: ${list.map((d) => `${d.count} ${EQUIPMENT_BY_ID.get(d.equipment)?.name ?? d.equipment}`).join(", ")}.`);

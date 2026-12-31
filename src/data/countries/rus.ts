@@ -1,3 +1,4 @@
+import { RUS_ARMY } from "../armies/baltic";
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
 import { NE, OA, TODAY, W } from "./sources";
@@ -10,6 +11,7 @@ import { NE, OA, TODAY, W } from "./sources";
  */
 const READ = "2026-12-25";
 const FLEET = W("Baltic_Fleet");
+const CORVETTES = "https://militarnyi.com/en/news/russian-corvette-stoykiy-escorting-shadow-fleet-baltic-sea/";
 const LMD = W("Leningrad_Military_District");
 const ARMY6 = W("6th_Air_and_Air_Defence_Forces_Army");
 const TOTALS = "https://www.globalmilitary.net/air_forces/rus/";
@@ -45,6 +47,7 @@ export const RUS: CountryForces = {
     { id: "donskoye", name: "25th Coastal Missile Brigade (Donskoye)", lat: 54.935, lon: 19.98, kind: "missile", source: FLEET, note: "Approximate: position of the village." },
     { id: "ad-kaliningrad", name: "Air defence sites, Kaliningrad region", lat: 54.67, lon: 20.95, kind: "air-defence", source: NE, note: "Game position between the towns where the regiments are based." },
     { id: "baltiysk", name: "Baltiysk naval base (Baltic Fleet)", lat: 54.65, lon: 19.9, kind: "naval", source: FLEET },
+    { id: "corvettes-sea", name: "Corvettes at sea off Kaliningrad", lat: 55.45, lon: 19.1, kind: "naval", atSea: true, source: CORVETTES, note: "Game position. In November 2026 the corvette Stoikiy sailed with convoys of cargo ships between Baltiysk and the Danish straits." },
     { id: "pionersky", name: "Voronezh-DM early-warning radar (Pionersky)", lat: 54.857, lon: 20.182, kind: "command", source: W("Voronezh_radar") },
     { id: "luga", name: "26th Missile Brigade (Luga)", lat: 58.74, lon: 29.85, kind: "missile", source: NE, note: "Approximate: position of the town." },
     { id: "kronstadt", name: "Kronstadt naval base", lat: 59.985, lon: 29.77, kind: "naval", source: W("Kronstadt") },
@@ -64,6 +67,7 @@ export const RUS: CountryForces = {
     { id: "olenya", name: "Olenya air base (Kola peninsula)", lat: 68.152, lon: 33.464, kind: "air", source: OA("RU-4464") },
     { id: "ukrainka", name: "Ukrainka air base (Tu-95MS, Far East)", lat: 51.17, lon: 128.445, kind: "air", source: OA("RU-2244"), note: "The bombers were moved here, 6,000 km away, after drones hit bases in the west in June 2025." },
     { id: "space", name: "Satellite control centre (Krasnoznamensk)", lat: 55.6, lon: 37.04, kind: "command", source: W("Titov_Main_Test_and_Space_Systems_Control_Centre"), note: "Approximate. Holds the satellites." },
+    ...RUS_ARMY.bases,
   ],
   units: [
     // Kaliningrad
@@ -84,8 +88,9 @@ export const RUS: CountryForces = {
     { id: "pantsir-kal", name: "Pantsir-S1, Kaliningrad", equipment: "pantsir-s1", base: "chkalovsk", count: est(4, 6, FLEET, "Six at Gvardeysk (Wikipedia)") },
     { id: "voronezh-radar", name: "Voronezh-DM radar", equipment: "voronezh-dm", base: "pionersky", count: n(1, W("Voronezh_radar"), { date: READ }) },
     // Baltic Fleet
-    { id: "corvettes", name: "Steregushchiy corvettes", names: ["Soobrazitelnyy", "Stoikiy"], equipment: "steregushchiy", base: "baltiysk", count: n(2, FLEET, { date: READ, note: "Two active in 2026; Boikiy was hit in dry dock in June 2026 and Steregushchiy is in refit" }) },
+    { id: "corvettes", name: "Steregushchiy corvettes", names: ["Soobrazitelnyy", "Stoikiy"], equipment: "steregushchiy", base: "corvettes-sea", count: n(2, FLEET, { date: READ, note: "Two active in 2026, both counted as at sea; Boikiy was hit in dry dock in June 2026 and Steregushchiy is in refit" }) },
     { id: "frigate", name: "Neustrashimy", names: ["Neustrashimy"], equipment: "neustrashimy", base: "baltiysk", count: n(1, FLEET, { date: READ, note: "Its sister Yaroslav Mudry is often away or in repair" }) },
+    { id: "dmitrov", name: "Dmitrov (B-806)", names: ["Dmitrov (B-806)"], equipment: "kilo", base: "baltiysk", count: n(1, W("Baltic_Fleet"), { date: READ, estimate: true, note: "The only submarine of the Baltic Fleet itself; new ones for other fleets are tested here" }) },
     { id: "buyan", name: "Buyan-M missile corvettes", names: ["Serpukhov", "Zelenyy Dol", "Grad"], equipment: "buyan-m", base: "baltiysk", count: est(3, 3, FLEET, "Five are listed; how many can sail is not published") },
     { id: "karakurt", name: "Karakurt missile corvettes", names: ["Mytishchi", "Sovetsk", "Odintsovo"], equipment: "karakurt", base: "baltiysk", count: est(3, 3, FLEET, "Five or six are listed; how many can sail is not published") },
     { id: "karakurt-kron", name: "Karakurt missile corvettes, Kronstadt", names: ["Amur", "Burya"], equipment: "karakurt", base: "kronstadt", count: est(2, 2, FLEET, "The newest ships; the port is a game estimate") },
@@ -114,6 +119,7 @@ export const RUS: CountryForces = {
     { id: "persona", name: "Persona camera satellites", equipment: "persona", base: "space", count: est(1, 2, W("Persona_(satellite)"), "Two were launched in 2013 and 2015; whether both still work is not published") },
     { id: "kondor", name: "Kondor-FKA radar satellites", equipment: "kondor-fka", base: "space", count: n(2, W("Kondor_(satellite)"), { date: READ, note: "Launched in May 2023 and Nov 2024" }) },
     { id: "tundra", name: "Tundra missile-warning satellites", equipment: "tundra-eks", base: "space", count: est(1, 4, W("EKS_(satellite_system)"), "Six were launched by 2022; independent observers think several no longer work") },
+    ...RUS_ARMY.units,
   ],
   stocks: [
     { equipment: "iskander-m", count: n(260, STOCKS, { estimate: true, date: READ, range: [115, 630], note: "About 115 in stock, 600 to 630 with those in depots; about 65 made a month" }) },
@@ -163,11 +169,12 @@ export const RUS: CountryForces = {
     "The game leaves out nuclear weapons for both sides.",
   ],
   playbook: {
-    posture: "answer", scouts: 2, hides: true, decoys: 3, saveBelow: 0.8,
+    posture: "answer", submarines: { answerH: 1, gapH: 12, most: 1 }, scouts: 2, hides: true, decoys: 3, saveBelow: 0.8,
     waves: { answerH: 1, gapH: 8, share: 0.4, targets: 3, dronesFirstMin: 20, reserve: 0.2 },
     air: { gapH: 9, baseGapH: 14, groups: 1, maxRisk: 0.3, supportRisk: 0.35 },
     boats: { answerH: 3, gapH: 14, flotillas: 2 },
-    wants: { air: 3, "air-defence": 2, command: 1.5, missile: 2, naval: 1.5, ships: 1.5, army: 1 },
+    wants: { air: 3, "air-defence": 2, command: 1.5, missile: 2, naval: 1.5, ships: 1.5, army: 1, front: 2 },
+    ground: { from: 1.4, most: 1, answerH: 12 },
     against: { POL: 1.3, LTU: 1.2, LVA: 1.1, EST: 1.1, USA: 0.7 }, guards: ["command", "missile", "air-defence", "air"],
   },
   politics: { stays: true, support: 100, why: "Leads its side and fights at home." },

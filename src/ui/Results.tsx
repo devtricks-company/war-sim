@@ -3,6 +3,8 @@ import { damageSummary, groundLosses, missionAt, type Deployment, type Mission }
 import { DamageDetails, DamageTotals } from "./Damage";
 import { SideSwitch } from "./SideSwitch";
 import { formatDuration } from "./deployView";
+import { canWatch } from "./placeView";
+import { usePanel, usePick } from "./panel";
 import { enemyMissionName, incomingAt, intelSideOf, ownTarget, sidesOf, useUi } from "./store";
 
 /**
@@ -10,7 +12,7 @@ import { enemyMissionName, incomingAt, intelSideOf, ownTarget, sidesOf, useUi } 
  * be paused while reading. Closes with ×, Esc, a click beside it, or "3 Results" again.
  */
 export function ResultsDialog() {
-  const open = useUi((s) => s.resultsOpen);
+  const open = usePick((s) => s.resultsOpen);
   return open ? <ResultsWindow /> : null;
 }
 
@@ -19,7 +21,7 @@ export function ResultsDialog() {
  * newest first, each with "Why?" showing the air defence shot by shot; the damage report and aircraft lost beside them.
  */
 function ResultsWindow() {
-  const s = useUi();
+  const s = usePanel();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Keys go to the window while it is open, and back to where they were when it closes.
@@ -73,7 +75,10 @@ function ResultsWindow() {
                 <h3>Incoming</h3>
                 {incoming.map((m) => (
                   <div key={m.id} className="result-row incoming">
-                    <div>{enemyMissionName(m)}</div>
+                    <div className="row-between">
+                      <div>{enemyMissionName(m)}</div>
+                      {m.aim?.targetId.startsWith("base:") && <button className="small" onClick={() => s.open3d({ base: m.aim!.targetId.slice(5) })} title="Go to the base. The attack is shown when it arrives.">Watch in 3D</button>}
+                    </div>
                     <div className="muted">Arrives in {formatDuration(m.arriveS[m.targetIndex]! - t)} · {missionAt(m, t).status === "preparing" ? "launching" : "in the air"}</div>
                   </div>
                 ))}
@@ -116,7 +121,10 @@ function ResultRow({ m, child, enemy, dep }: { m: Mission; child: Mission | unde
     <div className={`result-row ${enemy ? "enemy" : ""}`}>
       <div className="row-between">
         <div>{enemy ? `Enemy: ${enemyMissionName(m)}` : m.name}</div>
-        <button className="small" onClick={() => setOpen(!open)} aria-expanded={open}>Why?</button>
+        <span className="row-buttons">
+          {canWatch(m) && <button className="small" onClick={() => useUi.getState().open3d({ mission: m.id })} title="See it land, and what was fired at it">Watch in 3D</button>}
+          <button className="small" onClick={() => setOpen(!open)} aria-expanded={open}>Why?</button>
+        </span>
       </div>
       <div className="result">{m.result}</div>
       {m.report && <DamageDetails r={m.report} dep={dep} />}

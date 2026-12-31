@@ -2,7 +2,7 @@
  * Goals, victory and defeat. Step 9.
  *
  * A war has attack goals (destroy launchers, hit missile bases) and limits (bases of yours badly hit,
- * aircraft lost). Meeting every attack goal wins at once; breaking a limit loses at once; when time
+ * aircraft lost, ground lost). Meeting every attack goal wins at once; breaking a limit loses at once; when time
  * runs out without the goals met, the war is lost. The score shows how close it was.
  *
  * Goals are counted with the sides from the start of the war: a base of a country that has left still counts.
@@ -14,6 +14,7 @@
 import { EQUIPMENT_BY_ID, forceOf, type Campaign, type GoalDef } from "../data";
 import { isFlotilla, type Side, type SideOf } from "./deployment";
 import type { World } from "./missions";
+import { groundOf } from "./land";
 import { canLeave, leftOf } from "./politics";
 
 export interface GoalState {
@@ -50,14 +51,15 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 const list = (xs: readonly string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
 /** Limits must not be broken; the other goals must be reached. */
-export const isLimit = (g: GoalDef): boolean => g.kind === "defend" || g.kind === "protect" || g.kind === "aircraft" || g.kind === "coalition";
+export const isLimit = (g: GoalDef): boolean => g.kind === "defend" || g.kind === "protect" || g.kind === "aircraft" || g.kind === "coalition" || g.kind === "line";
 /** The number that decides a goal: at least this many to reach it, or for a limit no more than this many. */
 export function goalTarget(g: GoalDef): number {
   switch (g.kind) {
-    case "launchers": case "bases": case "destroy": case "defend": return g.count;
+    case "launchers": case "bases": case "destroy": case "defend": case "push": return g.count;
     case "named": return g.bases.length;
     case "protect": return 0;
     case "aircraft": case "coalition": return g.max;
+    case "line": return g.km;
   }
 }
 
@@ -126,6 +128,10 @@ function destroyText(what: "aircraft" | "ship" | "air-defence", count: number, t
   return mine ? `Have ${count} of the enemy's ${total} air defence batteries out of action at the same time` : `The enemy wants ${count} of your ${total} air defence batteries out of action at the same time`;
 }
 
+/** Km as the goals show them: whole ones, and tenths below ten. */
+const kms = (x: number) => (x < 10 ? Math.round(x * 10) / 10 : Math.round(x));
+const sectorsText = (n: number) => `${n} sector${n === 1 ? "" : "s"} of the front`;
+
 const baseNames = (w: World, ids: readonly string[]) => list(ids.map((id) => (w.deployment.bases[id]?.name ?? id).replace(/ \(.*\)$/, "")));
 const hitShare = (w: World, id: string) => Math.min(1, w.damage[id] ?? 0);
 
@@ -161,6 +167,8 @@ function defenderView(w: World, c: Campaign, sideOf: SideOf, a: WarStatus): WarS
       case "defend": { const n = st.n; return { kind: g.kind, n, limit: false, met: st.broken, broken: false, text: `Hit ${g.count + 1} enemy bases badly (${pct(g.share)} or more of their aim points)`, now: `${n} of ${g.count + 1}`, progress: Math.min(1, n / (g.count + 1)) }; }
       case "aircraft": { const n = st.n; return { kind: g.kind, n, limit: false, met: st.broken, broken: false, text: `Destroy ${g.max + 1} enemy aircraft, in the air or on the ground`, now: `${n} of ${g.max + 1}`, progress: Math.min(1, n / (g.max + 1)) }; }
       case "coalition": { const n = st.n; return { kind: g.kind, n, limit: false, met: st.broken, broken: false, text: `Make ${g.max + 1} countries leave the enemy's coalition`, now: `${n} of ${g.max + 1}`, progress: Math.min(1, n / (g.max + 1)) }; }
+      case "push": return { ...st, limit: true, enemy: true, met: !st.met, text: `The enemy wants to push you back ${g.km} km in ${sectorsText(g.count)}` };
+      case "line": return { ...st, limit: false, met: st.broken, broken: false, text: `Push the enemy back more than ${g.km} km in one sector of the front` };
     }
   });
   const outcome: WarOutcome = a.outcome === "playing" ? "playing" : a.outcome === "victory" ? "defeat" : "victory";
@@ -213,6 +221,16 @@ function attackerStatus(w: World, c: Campaign, sideOf: SideOf, startS: number): 
         const n = leftOf(w, me).length;
         const could = Object.entries(w.deployment.countries).filter(([iso, x]) => sideOf(x.mapId) === me && canLeave(w, iso)).length;
         return { kind: g.kind, limit: true, text: `No more than ${g.max} of your ${could} partners leave the war`, now: `${n} of ${g.max}`, progress: used(n, g.max), n, met: n <= g.max, broken: n > g.max };
+      }
+      case "push": {
+        const gained = groundOf(w, me, sideOf).map((x) => Math.max(0, x.km)).sort((a, b) => b - a);
+        const n = gained.filter((x) => x >= g.km).length;
+        const far = gained.slice(0, g.count).reduce((sum, x) => sum + Math.min(1, x / g.km), 0) / g.count;
+        return { kind: g.kind, limit: false, text: `Push the front ${g.km} km forward in ${sectorsText(g.count)}`, now: g.count > 1 ? `${n} of ${g.count}` : `${kms(gained[0] ?? 0)} of ${g.km} km`, progress: far, n, met: n >= g.count, broken: false };
+      }
+      case "line": {
+        const n = Math.max(0, ...groundOf(w, me, sideOf).map((x) => -x.km));
+        return { kind: g.kind, limit: true, text: `Do not let the enemy push the front back more than ${g.km} km in any sector`, now: `${kms(n)} of ${g.km} km`, progress: used(n, g.km), n, met: n <= g.km, broken: n > g.km };
       }
     }
   });

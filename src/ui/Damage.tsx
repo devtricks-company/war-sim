@@ -13,6 +13,7 @@ const WHAT: Record<DamageWhat, string> = {
   "air-defence": "air defence batteries destroyed",
   radar: "destroyed",
   ship: "put out of action",
+  vehicle: "destroyed",
 };
 
 /** Radars, and batteries hit by an anti-radar missile, are repaired after a day or two. */

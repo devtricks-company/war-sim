@@ -1,23 +1,25 @@
 import type { ReactNode } from "react";
-import { ATTACK_GOALS, SCENARIO_LIMITS, type Base, type GoalDef, type ScenarioGoal, type Side, type Stance } from "../data";
-import { countSide, endOf, fairGoals, isLimit, goalTarget, scenarioFiles, scenarioProblems, suggestGoals, type SideCount } from "../sim";
+import { ATTACK_GOALS, SCENARIO_LIMITS, type GoalDef, type ScenarioGoal, type Side, type Stance } from "../data";
+import { countSide, endOf, fairGoals, frontOf, isLimit, goalTarget, scenarioFiles, scenarioProblems, suggestGoals, type SideCount } from "../sim";
 import { SIDE_COLORS } from "./colors";
 import { baseName } from "./scenarioEdit";
+import { usePanel } from "./panel";
 import { TRIAL_WARS, trialKey, useUi } from "./store";
 
 /** Step 3 of the builder: who must reach what, in how many days, how the computer plays, and a trial of it all. */
 const other = (s: Side): Side => (s === "A" ? "B" : "A");
-const KINDS: { id: Base["kind"]; label: string }[] = [
-  { id: "missile", label: "missile" }, { id: "air", label: "air" }, { id: "naval", label: "naval" }, { id: "air-defence", label: "air defence" }, { id: "army", label: "army" }, { id: "command", label: "command" },
+type GoalBase = Extract<ScenarioGoal, { kind: "bases" }>["baseKinds"][number];
+const KINDS: { id: GoalBase; label: string }[] = [
+  { id: "missile", label: "missile" }, { id: "air", label: "air" }, { id: "naval", label: "naval" }, { id: "air-defence", label: "air defence" }, { id: "army", label: "army" }, { id: "artillery", label: "artillery" }, { id: "command", label: "command" },
 ];
 const STANCES: Record<Stance, string> = { usual: "In its usual way", attack: "Attack from the start", defend: "Only defend" };
 
 export function GoalsTab() {
-  const { build, changeScenario, setBuild } = useUi();
+  const { build, changeScenario, setBuild } = usePanel();
   const s = build!.scenario;
   const files = scenarioFiles(s);
   if (!files.A.length || !files.B.length) return <p className="empty">Put countries on both sides first, under 1 Sides.</p>;
-  const me = countSide(files[s.attacker]), them = countSide(files[other(s.attacker)]);
+  const me = countSide(files[s.attacker]), them = countSide(files[other(s.attacker)]), front = frontOf(s);
   const attack = s.goals.map((g, i) => ({ g, i })).filter((x) => ATTACK_GOALS.has(x.g.kind)), limits = s.goals.map((g, i) => ({ g, i })).filter((x) => !ATTACK_GOALS.has(x.g.kind));
   const suggest = () => { setBuild({ picking: null }); changeScenario((x) => ({ ...x, goals: suggestGoals(x) })); };
   const add = (g: ScenarioGoal) => { if (changeScenario((x) => ({ ...x, goals: [...x.goals, g].slice(0, SCENARIO_LIMITS.goals) })) && (g.kind === "named" || g.kind === "protect")) setBuild({ picking: s.goals.length }); };
@@ -40,12 +42,12 @@ export function GoalsTab() {
       <h2>Goals to reach, all of them</h2>
       {attack.map((x) => <GoalCard key={x.i} {...x} me={me} them={them} />)}
       {!attack.length && <p className="empty">No goal yet.</p>}
-      {!full && <AddGoal list={attackKinds(them)} label="Add a goal…" add={add} />}
+      {!full && <AddGoal list={attackKinds(them, front)} label="Add a goal…" add={add} />}
 
       <h2>Limits that must not be broken</h2>
       {limits.map((x) => <GoalCard key={x.i} {...x} me={me} them={them} />)}
       {!limits.length && <p className="empty">No limits: {s[s.attacker].name} may lose as much as it likes.</p>}
-      {!full && <AddGoal list={limitKinds(me).filter((k) => k.id === "protect" || !s.goals.some((g) => g.kind === k.id))} label="Add a limit…" add={add} />}
+      {!full && <AddGoal list={limitKinds(me, front).filter((k) => k.id === "protect" || !s.goals.some((g) => g.kind === k.id))} label="Add a limit…" add={add} />}
       <div className="row"><button onClick={suggest} title="Goals that fit the size of both sides and the length of the war">{s.goals.length ? "Suggest other goals" : "Suggest goals"}</button></div>
 
       <h2>How the computer plays</h2>
@@ -70,18 +72,20 @@ const bestBase = (side: Side): string | null => {
 };
 const sides = () => { const s = useUi.getState().build!.scenario; return { me: s.attacker, them: other(s.attacker) }; };
 const part = (n: number, share: number) => Math.max(1, Math.round(n * share));
-const attackKinds = (them: SideCount): Kind[] => [
+const attackKinds = (them: SideCount, front: string[]): Kind[] => [
   ...(them.launchers ? [{ id: "launchers", label: "Destroy launchers", make: () => ({ kind: "launchers" as const, count: part(them.launchers, 0.1) }) }] : []),
   { id: "bases", label: "Hit a number of bases of a kind", make: () => { const k = KINDS.find((x) => them.byKind[x.id])?.id; return k ? { kind: "bases", baseKinds: [k], count: part(them.byKind[k]!, 0.3), share: 0.5 } : null; } },
   { id: "named", label: "Hit bases that you choose on the map", make: () => { const b = bestBase(sides().them); return b ? { kind: "named", bases: [b], share: 0.5 } : null; } },
   ...(them.aircraft ? [{ id: "aircraft-kill", label: "Destroy aircraft", make: () => ({ kind: "destroy" as const, what: "aircraft" as const, count: part(them.aircraft, 0.1) }) }] : []),
   ...(them.batteries ? [{ id: "air-defence", label: "Put air defence out of action", make: () => ({ kind: "destroy" as const, what: "air-defence" as const, count: part(them.batteries, 0.3) }) }] : []),
   ...(them.ships ? [{ id: "ship", label: "Sink or disable warships", make: () => ({ kind: "destroy" as const, what: "ship" as const, count: part(them.ships, 0.2) }) }] : []),
+  ...(front.length ? [{ id: "push", label: "Push the front forward", make: () => ({ kind: "push" as const, km: 10, count: 1 }) }] : []),
 ];
-const limitKinds = (me: SideCount): Kind[] => [
+const limitKinds = (me: SideCount, front: string[]): Kind[] => [
   { id: "defend", label: "Bases badly hit", make: () => ({ kind: "defend", count: part(me.bases, 0.25), share: 0.5 }) },
   { id: "protect", label: "Protect bases that you choose on the map", make: () => { const b = bestBase(sides().me); return b ? { kind: "protect", bases: [b], share: 0.5 } : null; } },
   ...(me.aircraft ? [{ id: "aircraft", label: "Aircraft lost", make: () => ({ kind: "aircraft" as const, max: part(me.aircraft, 0.1) }) }] : []),
+  ...(front.length ? [{ id: "line", label: "Ground lost at the front", make: () => ({ kind: "line" as const, km: 10 }) }] : []),
   ...(me.partners ? [{ id: "coalition", label: "Partners that leave the war", make: () => ({ kind: "coalition" as const, max: Math.max(1, Math.round(me.partners / 3)) }) }] : []),
 ];
 
@@ -96,9 +100,10 @@ function AddGoal({ list, label, add }: { list: Kind[]; label: string; add: (g: S
 }
 
 function GoalCard({ g, i, me, them }: { g: ScenarioGoal; i: number; me: SideCount; them: SideCount }) {
-  const { build, changeScenario, setBuild } = useUi();
+  const { build, changeScenario, setBuild } = usePanel();
   const s = build!.scenario;
   const picking = build!.picking === i;
+  const front = frontOf(s);
   const put = (next: ScenarioGoal) => changeScenario((x) => ({ ...x, goals: x.goals.map((y, k) => (k === i ? next : y)) }));
   const drop = () => { setBuild({ picking: null }); changeScenario((x) => ({ ...x, goals: x.goals.filter((_, k) => k !== i) })); };
   const num = (value: number, max: number, set: (n: number) => void, label: string, min = 1): ReactNode =>
@@ -145,18 +150,20 @@ function GoalCard({ g, i, me, them }: { g: ScenarioGoal; i: number; me: SideCoun
     case "defend": body = <>No more than {num(g.count, me.bases, (count) => put({ ...g, count }), "Bases that may be hit", 0)} of {me.bases} own bases badly hit ({share(g.share, (x) => put({ ...g, share: x }))} or more)</>; break;
     case "protect": body = <>Keep each of these own bases below {share(g.share, (x) => put({ ...g, share: x }))} hit:{bases(g)}</>; break;
     case "aircraft": body = <>Lose no more than {num(g.max, me.aircraft, (max) => put({ ...g, max }), "Aircraft that may be lost", 0)} of {Math.round(me.aircraft)} aircraft and drones</>; break;
+    case "push": body = <>Push the front at least {num(g.km, 40, (km) => put({ ...g, km }), "Kilometres")} km forward in {num(g.count, Math.max(1, front.length), (count) => put({ ...g, count }), "Sectors")} of {front.length} sectors ({front.join(", ") || "no front between the two sides"})</>; break;
+    case "line": body = <>Be pushed back no more than {num(g.km, 40, (km) => put({ ...g, km }), "Kilometres", 0)} km in any sector of the front ({front.join(", ") || "no front between the two sides"})</>; break;
     case "coalition": body = <>No more than {num(g.max, me.partners, (max) => put({ ...g, max: Math.min(30, max) }), "Partners that may leave", 0)} of {me.partners} partners leave the war</>; break;
   }
   return <div className={`goal-card ${isLimit(g as GoalDef) ? "limit" : ""}`}><div className="goal-body">{body}</div><button className="x" onClick={drop} aria-label="Remove this goal" title="Remove">×</button></div>;
 }
 
 const short = (g: ScenarioGoal): string => ({
-  launchers: "launchers", bases: "bases", named: "chosen bases", destroy: "things to destroy", defend: "own bases hit", protect: "a base to protect", aircraft: "aircraft lost", coalition: "partners that left",
+  launchers: "launchers", bases: "bases", named: "chosen bases", destroy: "things to destroy", defend: "own bases hit", protect: "a base to protect", aircraft: "aircraft lost", coalition: "partners that left", push: "ground gained", line: "ground lost",
 })[g.kind];
 
 /** The computer plays the war against itself, to see whether the goals are fair. */
 function TrialBox() {
-  const { build, runTrial, stopTrial, changeScenario } = useUi();
+  const { build, runTrial, stopTrial, changeScenario } = usePanel();
   const s = build!.scenario, t = build!.trial;
   const stop = scenarioProblems(s).stop;
   const goals = s.goals as GoalDef[];

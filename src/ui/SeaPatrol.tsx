@@ -1,8 +1,10 @@
-import { EQUIPMENT_BY_ID, type Equipment, type KitLine } from "../data";
-import { HUNT_RULES, SEA_RULES, antiShipLeft, antiShipLoad, distanceM, heightKm, isLow, missionAt, seaPatrolOf, seaPhase, shipHorizonKm, shipReachKm, suggestSeaWatch, watchLimitH, type Contact, type Mission, type World } from "../sim";
+import { EQUIPMENT_BY_ID, airAsw, type Equipment, type KitLine } from "../data";
+import { ASW_RULES, HUNT_RULES, SEA_RULES, antiShipLeft, antiShipLoad, buoysLeft, distanceM, heightKm, isLow, missionAt, seaPatrolOf, seaPhase, shipHorizonKm, shipReachKm, suggestSeaWatch, torpedoesLeft, watchLimitH, type Contact, type Mission, type World } from "../sim";
 import { Num } from "./CapabilitySheet";
 import { formatClock } from "./deployView";
-import { intelSideOf, sidesOf, useUi } from "./store";
+import { usePanel, usePick } from "./panel";
+import { intelSideOf, sidesOf } from "./store";
+import { AirAswSpecs } from "./Undersea";
 
 /**
  * The screen parts of a drone or aircraft that patrols the sea (the MQ-4C Triton, the P-8A Poseidon):
@@ -18,7 +20,7 @@ const feet = (x: number) => (Math.round(x * 32.808) * 100).toLocaleString("en-GB
 
 /** Stay high and search wide, or go down over the point and look closely. */
 export function LookChoice({ equipment, task }: { equipment: string; task: string }) {
-  const { draft, editDraft } = useUi();
+  const { draft, editDraft } = usePanel();
   const sp = seaPatrolOf(equipment);
   if (!sp || !draft || task !== "recon") return null;
   const low = !!draft.low;
@@ -42,15 +44,19 @@ export function seaText(m: Mission): string | null {
   const e = EQUIPMENT_BY_ID.get(m.equipment);
   if (!sp || (e?.kind !== "drone" && e?.kind !== "aircraft")) return null;
   const load = m.task === "patrol" ? antiShipLoad(m.equipment) : null;
+  const subs = airAsw(m.equipment);
+  // Over the point it also listens for submarines; only an armed patrol has torpedoes on board.
+  const under = !subs ? "" : ` It drops sonobuoys that hear submarines up to ${ASW_RULES.buoyKm} km away, less in a shallow sea${m.task === "patrol" ? `, and drops its ${Math.round(subs.torpedoes.value) * m.count} torpedoes by itself on what they find` : ". It carries no torpedoes: for that, choose Armed patrol"}.`;
+  if (m.task === "patrol" && subs && !load) return `Searches ${km(sp.radar.shipKm.value)} km around it by radar.${under} It carries no missiles against ships.`;
   if (load) {
     return `Searches ${km(sp.radar.shipKm.value)} km around it by radar. When it finds enemy ships it flies closer, tells what they are, and fires its ${weaponName(load.weapon)} missiles by itself from up to ${km(load.rangeKm)} km: `
-      + `${HUNT_RULES.perShip} at each warship, then it waits to see what they hit. It keeps off the enemy's coast, and leaves small boats to helicopters and fighters.`;
+      + `${HUNT_RULES.perShip} at each warship, then it waits to see what they hit. It keeps off the enemy's coast, and leaves small boats to helicopters and fighters.${under}`;
   }
   const low = !!m.low?.some((x) => x.toS > x.fromS && x.fromS >= m.arriveS[m.targetIndex]!);
   const hears = e.listening ? ` Its receivers hear air defence radars within ${km(e.listening.rangeKm.value)} km.` : "";
   return `${low
     ? `Looks closely at everything within ${km(sp.camera.rangeKm.value)} km with its camera: hidden groups, dummies, launchers that drive.${sp.camera.laserKm ? ` Bombers get its laser fixes within ${km(sp.camera.laserKm.value)} km.` : ""} On the way there and back it searches from high up.`
-    : `Finds ships at sea within ${km(sp.radar.shipKm.value)} km and tells what they are within ${km(sp.radar.classKm.value)} km, by day and night and through cloud. Sees what is on land within ${km(e.sensorRangeKm?.value ?? 0)} km.`}${hears}`;
+    : `Finds ships at sea within ${km(sp.radar.shipKm.value)} km and tells what they are within ${km(sp.radar.classKm.value)} km, by day and night and through cloud. Sees what is on land within ${km(e.sensorRangeKm?.value ?? 0)} km.`}${hears}${low ? "" : under}`;
 }
 
 /** Enemy ships at sea that this flight has in sight now. */
@@ -64,13 +70,14 @@ function shipsInSight(w: World, m: Mission): Contact[] {
 
 /** Rows for a flight's drawer: what it is doing, its height, what each sensor reaches now, the ships in sight and its crew. */
 export function SeaPatrolRows({ m }: { m: Mission }) {
-  const world = useUi((s) => s.world);
+  const world = usePick((s) => s.world);
   const t = world.timeS;
   const sp = seaPatrolOf(m.equipment);
   const e = EQUIPMENT_BY_ID.get(m.equipment);
   if (!sp || (e?.kind !== "drone" && e?.kind !== "aircraft")) return null;
   const load = m.task === "patrol" ? antiShipLoad(m.equipment) : null;
-  const shots = load ? Object.values(world.missions).filter((x) => x.firedBy === m.id) : [];
+  const shots = Object.values(world.missions).filter((x) => x.firedBy === m.id);
+  const subs = airAsw(m.equipment);
   const h = heightKm(m, t);
   const flying = h !== null && h > 0 && !(m.lost && t >= m.lost.s);
   const phase = seaPhase(m, t);
@@ -84,8 +91,10 @@ export function SeaPatrolRows({ m }: { m: Mission }) {
       {flying && <tr><td>Camera</td><td>{isLow(m, t) ? `Looking at everything within ${km(sp.camera.rangeKm.value)} km${sp.camera.laserKm ? `, laser out to ${km(sp.camera.laserKm.value)} km` : ""}` : next ? `Goes down to use it at ${formatClock(next.fromS)}` : "Used when it goes down for a close look"}</td></tr>}
       {flying && e.listening && <tr><td>Listens</td><td>For enemy radars within {km(e.listening.rangeKm.value)} km</td></tr>}
       {flying && <tr><td>Enemy ships in sight</td><td>{seen.length ? seen.map((c) => c.name).join(", ") : "None at sea"}</td></tr>}
-      {load && <tr><td>{weaponName(load.weapon)} left</td><td>{antiShipLeft(world, m)}{shots.length === 0 ? ". It fires by itself at warships it is tracking" : ""}</td></tr>}
-      {shots.map((x) => <tr key={x.id}><td>Fired {formatClock(x.leaveS[0]!)}</td><td>{x.count} at {x.aim?.name}: {x.result ? x.result.replace(/^.*?: /, "") : "on the way"}</td></tr>)}
+      {load && <tr><td>{weaponName(load.weapon)} left</td><td>{antiShipLeft(world, m)}{!shots.some((x) => x.equipment === load.weapon) ? ". It fires by itself at warships it is tracking" : ""}</td></tr>}
+      {subs && <tr><td>Sonobuoys left</td><td>{buoysLeft(m, t)} of {Math.round(subs.buoys.value * m.count)}. It drops one every five minutes over its point at sea</td></tr>}
+      {subs && <tr><td>Torpedoes left</td><td>{m.task === "patrol" ? `${torpedoesLeft(world, m)}. It drops them by itself on submarines that were heard` : "None on a search. Choose Armed patrol for that"}</td></tr>}
+      {shots.map((x) => <tr key={x.id}><td>Fired {formatClock(x.leaveS[0]!)}</td><td>{x.count} × {weaponName(x.equipment)} at {x.aim?.name}: {x.result ? x.result.replace(/^.*?: /, "") : "on the way"}</td></tr>)}
       <tr><td>Crew</td><td>{sp.crew ? `${sp.crew.value * m.count} people on board` : `${sp.groundCrew?.value ?? "Some"} people in a ground station, who take turns. Nobody on board`}</td></tr>
     </>
   );
@@ -108,7 +117,7 @@ export function SeaPatrolSpecs({ e }: { e: SeaCraft }) {
   const areaKm2 = 2 * sp.radar.shipKm.value * e.cruiseSpeedKmh.value * hours;
   const load = antiShipLoad(e.id);
   // What it carries besides its sensors: against ships and submarines, about the crew and the airframe, and the rest.
-  const arms = sp.kit.filter((k) => /buoy|torpedo|station/i.test(k.name));
+  const arms = sp.kit.filter((k) => /buoy|torpedo|station|magnetic|harpoon/i.test(k.name));
   const about = sp.kit.filter((k) => /crew/i.test(k.name) || (sp.crew && /protection|refuel/i.test(k.name)));
   const rest = sp.kit.filter((k) => !arms.includes(k) && !about.includes(k));
   return (
@@ -140,10 +149,13 @@ export function SeaPatrolSpecs({ e }: { e: SeaCraft }) {
       <Kit rows={[sp.camera, ...rest.filter((k) => !/AIS/.test(k.name))]} />
       <p className="hint">In the game: choose "Go down to look" when you plan a flight or give it a new target. Low down it finds hidden groups {SEA_RULES.lowFind} times as often as other drones, also under cloud, and tells dummies from real launchers {Math.round(SEA_RULES.lowDummy * 100)} times in 100.{sp.camera.laserKm ? " Its laser measures where a launcher group is while it drives, so bombs still find it." : ""} But every air defence reaches it there, it sees ships only {km(shipHorizonKm(sp.camera.lowKm.value))} km away, and it burns {SEA_RULES.lowBurn} times the fuel.</p>
 
-      {load && <>
+      {(load || airAsw(e.id)) && <>
         <h3 className="sub-h">Weapons, and hunting submarines</h3>
         <Kit rows={arms} />
-        <p className="hint">In the game: each one carries {load.per} {weaponName(load.weapon)} missiles, which reach {km(load.rangeKm)} km. Choose "Armed patrol" and it searches, flies after enemy ships it finds and fires by itself, {HUNT_RULES.perShip} missiles at each warship. Or choose "Attack ships" and click a group of ships you have found. The missiles come from the store of its base; cargo aircraft bring more. It hunts no submarines yet, because there are none in the game.</p>
+        <AirAswSpecs id={e.id} />
+      </>}
+      {load && <>
+        <p className="hint">Against ships, in the game: each one carries {load.per} {weaponName(load.weapon)} missiles, which reach {km(load.rangeKm)} km. Choose "Armed patrol" and it searches, flies after enemy ships it finds and fires by itself, {HUNT_RULES.perShip} missiles at each warship. Or choose "Attack ships" and click a group of ships you have found. The missiles come from the store of its base; cargo aircraft bring more.</p>
       </>}
 
       <h3 className="sub-h">Crew, size and engine{sp.crew ? "s" : ""}</h3>
@@ -170,7 +182,7 @@ export function SeaPatrolSpecs({ e }: { e: SeaCraft }) {
 
 /** Surveillance tab: keep drones over the sea, one after another. */
 export function SeaWatchIdea() {
-  const s = useUi();
+  const s = usePanel();
   const x = suggestSeaWatch(s.world, intelSideOf(s), sidesOf(s.setup));
   if (!x) return null;
   const name = x.name.replace(/^t/, "T");

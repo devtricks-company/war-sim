@@ -1,17 +1,19 @@
 import { useMemo, useState } from "react";
-import { EQUIPMENT, EQUIPMENT_BY_ID, SCENARIO_LIMITS, equipmentName, loadsFor, type CheckedForces, type Equipment, type Scenario, type Side } from "../data";
+import { BUILD_KINDS, EQUIPMENT, EQUIPMENT_BY_ID, SCENARIO_LIMITS, equipmentName, loadsFor, type BuildKind, type CheckedForces, type Equipment, type Scenario, type Side } from "../data";
 import { canAdd, placeProblem } from "../sim";
 import { equipmentIcon } from "../render";
 import { BASE_KIND } from "./BaseDrawer";
+import { BUILD_TEXT } from "./BuildBase";
 import { SIDE_COLORS } from "./colors";
 import {
   baseIn, baseName, changesOf, countriesIn, fileOf, isoOf, originalOf, resetCountry, unitRows, withAdded, withBaseName, withPlace, withStock, withUnit, withoutAdded, withoutBase, type UnitRow,
 } from "./scenarioEdit";
+import { usePanel } from "./panel";
 import { useUi } from "./store";
 
 /** Step 2 of the builder: the forces of one country, base by base, and its missiles and bombs. */
 export function ForcesTab() {
-  const { build, setBuild, selectedBaseId, select, flyToCountry } = useUi();
+  const { build, setBuild, selectedBaseId, select, flyToCountry } = usePanel();
   const s = build!.scenario;
   const all = countriesIn(s);
   const now = all.find((x) => x.f.id === build!.country) ?? all[0];
@@ -52,7 +54,7 @@ function basesOf(s: Scenario, iso: string, f: CheckedForces, rows: readonly Unit
 }
 
 function Bases({ iso, f, side }: { iso: string; f: CheckedForces; side: Side }) {
-  const { build, selectedBaseId, selectBase, flyToPoint, changeScenario, startSail, startBuild, tool } = useUi();
+  const { build, selectedBaseId, selectBase, flyToPoint, changeScenario, startSail, startBuild, tool } = usePanel();
   const s = build!.scenario;
   const rows = unitRows(s, iso);
   const bases = basesOf(s, iso, f, rows);
@@ -80,14 +82,19 @@ function Bases({ iso, f, side }: { iso: string; f: CheckedForces; side: Side }) 
         {b.atSea && isoOf(ref) === iso && <button aria-pressed={tool === "sail"} onClick={() => startSail(ref)} title="Then click a point at sea on the map">Start this group somewhere else…</button>}
         {b.atSea && s.changes[iso]?.places?.[ref] && <button onClick={() => changeScenario((x) => withPlace(x, ref, null))}>Put it back</button>}
         {made && <button onClick={() => { changeScenario((x) => withoutBase(x, ref)); useUi.setState({ selectedBaseId: null }); }}>Remove this base</button>}
-        <button aria-pressed={tool === "build"} onClick={() => startBuild(tool === "build" ? null : iso)} title="Then click on land, in your own or an allied country">{tool === "build" ? "Cancel the new base" : "Add an air base…"}</button>
+        {tool === "build" ? <button aria-pressed onClick={() => startBuild(null)}>Cancel the new base</button> : (
+          <select className="add-country add-base" value="" onChange={(e) => startBuild(iso, e.target.value as BuildKind)} aria-label="Add a base" title="Then click on the map, in this country or an allied one">
+            <option value="" disabled>Add a base…</option>
+            {BUILD_KINDS.map((k) => <option key={k} value={k}>{BUILD_TEXT[k].label}</option>)}
+          </select>
+        )}
       </div>
     </>
   );
 }
 
 function Row({ u }: { u: UnitRow }) {
-  const { changeScenario, startMove, movingUnitId, setTool, openSpec } = useUi();
+  const { changeScenario, startMove, movingUnitId, setTool, openSpec } = usePanel();
   const moving = movingUnitId === u.ref;
   const set = (n: number) => changeScenario((x) => (u.was === null && n < 1 ? withoutAdded(x, u.ref) : withUnit(x, u.ref, { n })));
   return (
@@ -112,13 +119,13 @@ function Count({ n, label, set, max = SCENARIO_LIMITS.count, step = 1 }: { n: nu
 }
 
 const KIND_NAME: Record<Equipment["kind"], string> = {
-  aircraft: "Aircraft", drone: "Drones", missile: "Missile launchers", "air-defence": "Air defence", ship: "Ships and boats", radar: "Radars", satellite: "Satellites", "warning-satellite": "Satellites",
+  aircraft: "Aircraft", drone: "Drones", missile: "Missile launchers", launcher: "Rocket launchers (HIMARS, M270)", torpedo: "Torpedoes", "air-defence": "Air defence", ship: "Ships and boats", radar: "Radars", ground: "Tanks, artillery and infantry", satellite: "Satellites", "warning-satellite": "Satellites",
 };
 /** How many to add at first: a squadron, a few batteries, one ship. */
-const FIRST: Partial<Record<Equipment["kind"], number>> = { aircraft: 12, drone: 6, missile: 6, "air-defence": 2, ship: 1, radar: 1 };
+const FIRST: Partial<Record<Equipment["kind"], number>> = { aircraft: 12, drone: 6, missile: 6, launcher: 6, "air-defence": 2, ship: 1, radar: 1, ground: 40 };
 
 function AddUnit({ iso, f, base }: { iso: string; f: CheckedForces; base: string }) {
-  const { build, changeScenario } = useUi();
+  const { build, changeScenario } = usePanel();
   const s = build!.scenario;
   const b = baseIn(s, base);
   const types = useMemo(() => (b ? EQUIPMENT.filter((e) => canAdd(e) && !placeProblem(e.id, "", b)) : []), [b]);
@@ -140,7 +147,7 @@ function AddUnit({ iso, f, base }: { iso: string; f: CheckedForces; base: string
 }
 
 function Stocks({ iso, f }: { iso: string; f: CheckedForces }) {
-  const { build, changeScenario } = useUi();
+  const { build, changeScenario } = usePanel();
   const [open, setOpen] = useState(false);
   const s = build!.scenario;
   const set = s.changes[iso]?.stocks ?? {};

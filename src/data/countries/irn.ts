@@ -23,6 +23,9 @@ const LOSSES = "https://www.globalmilitary.net/conflicts/iran-2026/";
 const TOMCATS = "https://www.npr.org/2026/03/24/nx-s1-5752380/f14-tomcats-iran-us-israel-airstrikes-top-gun";
 const LAUNCH = "Game estimate: about 400 launchers before the war; 190+ claimed destroyed, some rebuilt; this group's share";
 const TEE = "https://www.irishtimes.com/world/middle-east/2026/04/15/iran-used-chinese-spy-satellite-to-target-us-bases/";
+const SUBS_DAY = "2026-12-26";
+const GHADIR = "https://aerocorner.com/blog/how-many-submarines-does-iran-have/";
+const GHADIRS = "Game estimate: the US says that none of Iran's submarines are left, but about ten small ones were never accounted for; at least five may still work. Its larger submarines are lost";
 const BOATS_DAY = "2026-12-25";
 const IRGCN = W("Islamic_Revolutionary_Guard_Corps_Navy");
 const BOATS_LEFT = "https://aerocorner.com/blog/iranian-navy/";
@@ -41,7 +44,7 @@ export const IRN: CountryForces = {
     "Battered after ten months of war and blockaded at sea, but still the largest missile and drone " +
     "force in the Middle East: perhaps 1,200-1,900 medium-range missiles that can reach Israel, thousands of " +
     "short-range ones and about half its launchers are left, and it keeps building more. Its air force is old and smaller, its long-range air defence " +
-    "and navy were hit hard, and it answers the blockade with attacks on ships and Gulf bases.",
+    "and navy were hit hard, and it answers the blockade with attacks on ships and Persian Gulf bases.",
   bases: [
     { id: "mehrabad", name: "Mehrabad (Tehran)", lat: 35.689, lon: 51.314, kind: "air", source: OA("OIII") },
     { id: "tabriz", name: "Tabriz 2nd Tactical Air Base", lat: 38.134, lon: 46.235, kind: "air", source: OA("OITT") },
@@ -67,6 +70,9 @@ export const IRN: CountryForces = {
     { id: "jask", name: "Jask naval base", lat: 25.65, lon: 57.772, kind: "naval", source: "https://www.globalsecurity.org/military/world/iran/irgcn.htm", note: "Port of Jask, on the Gulf of Oman. Vessels here were bombed on 2 Mar 2026." },
     { id: "bushehr-naval", name: "Bushehr naval base", lat: 28.879, lon: 50.838, kind: "naval", source: "https://www.globalmilitary.net/naval_bases/bushehr-naval-base/", note: "Headquarters of the Guard Navy's 2nd region. Storage halls and boats here were hit in March 2026. The source gives a point in the city; this is the harbour nearest to it, 4 km away, so the position is approximate." },
     { id: "bandar-lengeh", name: "Bandar Lengeh naval base", lat: 26.548, lon: 54.885, kind: "naval", source: "https://israel-alma.org/irgc-naval-installations-targeted/", note: "Headquarters of the Guard Navy's 5th region, for the islands near the Strait of Hormuz. Position of the port, approximate." },
+    // Submarines at sea (step 14).
+    { id: "ghadir-hormuz", name: "Midget submarine in the Strait of Hormuz", lat: 26.42, lon: 56.62, kind: "naval", atSea: true, source: GHADIR, note: "Game position: where submarines are is secret." },
+    { id: "ghadir-jask", name: "Midget submarine off Jask", lat: 25.35, lon: 57.75, kind: "naval", atSea: true, source: GHADIR, note: "Game position: where submarines are is secret." },
     { id: "kharg", name: "Kharg Island oil terminal", lat: 29.245, lon: 50.31, kind: "oil", source: W("Kharg_Island") },
   ],
   units: [
@@ -103,6 +109,10 @@ export const IRN: CountryForces = {
     { id: "speed-abbas", name: "Speedboat swarm, Bandar Abbas", equipment: "seraj", base: "bandar-abbas", count: r(15, 45, IRGCN, { estimate: true, date: BOATS_DAY, note: SPEEDBOATS }) },
     { id: "speed-jask", name: "Speedboat swarm, Jask", equipment: "seraj", base: "jask", count: r(10, 30, IRGCN, { estimate: true, date: BOATS_DAY, note: SPEEDBOATS }) },
     { id: "speed-lengeh", name: "Speedboat swarm, Bandar Lengeh", equipment: "seraj", base: "bandar-lengeh", count: r(15, 45, IRGCN, { estimate: true, date: BOATS_DAY, note: SPEEDBOATS }) },
+    // Submarines. Iran had about 23 small ones before the war; the US says none are left, Iran said in May 2026 that they were out in the strait.
+    { id: "ghadir-hormuz", name: "Ghadir-class midget submarine, Strait of Hormuz", equipment: "ghadir", base: "ghadir-hormuz", count: n(1, GHADIR, { estimate: true, date: SUBS_DAY, note: GHADIRS }) },
+    { id: "ghadir-jask", name: "Ghadir-class midget submarine, off Jask", equipment: "ghadir", base: "ghadir-jask", count: n(1, GHADIR, { estimate: true, date: SUBS_DAY, note: GHADIRS }) },
+    { id: "ghadir-abbas", name: "Ghadir-class midget submarines, Bandar Abbas", equipment: "ghadir", base: "bandar-abbas", count: r(1, 5, GHADIR, { estimate: true, date: SUBS_DAY, note: GHADIRS }) },
     { id: "satellite", name: "Noor-3 reconnaissance satellite", equipment: "noor-3", base: "semnan", count: n(1, W("Noor_(satellite)")) },
     // Added with ISR (Jay asked, 25 Dec 2026).
     { id: "tee-01b", name: "TEE-01B satellite (bought from China)", equipment: "tee-01b", base: "semnan", count: n(1, TEE, { estimate: true, date: "2026-12-25", note: "Used in March 2026 to photograph US bases before and after strikes. It is run through ground stations of a Chinese company; whether Iran can still use it is not published" }) },
@@ -141,7 +151,7 @@ export const IRN: CountryForces = {
   strengths: [
     "Perhaps 1,500-2,500 medium-range missiles left (US and Israeli estimates, Nov 2026) and thousands of short-range ones, and it keeps building more.",
     "Cheap one-way drones in the thousands, which use up expensive interceptors.",
-    "Medium-range missiles reach Israel and every Gulf base; short-range missiles reach all Gulf states from the coast.",
+    "Medium-range missiles reach Israel and every Persian Gulf base; short-range missiles reach all Persian Gulf states from the coast.",
     "Missile bases deep in mountains and tunnels; mobile launchers are hard to find.",
     "Partners in Yemen, Iraq and Lebanon can open more fronts.",
     "Fast attack boats by the dozen, small, low and hidden in coves and tunnels: they reach ships in the Strait of Hormuz and the Gulf of Oman within hours.",
@@ -161,14 +171,14 @@ export const IRN: CountryForces = {
     "Aims at air bases, air defence radars and oil sites of the states that host US forces.",
     "Keeps part of the missile force hidden in reserve, and asks partners to strike at the same time.",
     "Sends fast boats against warships near its coast: several groups from different ports, arriving at the same time.",
-    "Keeps its fighters close to home for defence; does not seek air battles over the Gulf.",
+    "Keeps its fighters close to home for defence; does not seek air battles over the Persian Gulf.",
   ],
   /**
    * Decoys: Iran said in Jun 2025 that some launchers Israel hit were dummies (defence-blog.com, 15 Jun 2025).
    * Nobody publishes how many it has: the number here is a game value.
    */
   playbook: {
-    posture: "answer", scouts: 2, hides: true, decoys: 4, saveBelow: 1,
+    posture: "answer", submarines: { answerH: 1, gapH: 12, most: 3 }, scouts: 2, hides: true, decoys: 4, saveBelow: 1,
     waves: { answerH: 1, gapH: 6, share: 0.2, targets: 3, dronesFirstMin: 15, reserve: 0.25 },
     boats: { answerH: 2, gapH: 12, flotillas: 4 },
     wants: { air: 3, "air-defence": 2, naval: 2, ships: 2.5, command: 1, army: 1 },
@@ -178,9 +188,9 @@ export const IRN: CountryForces = {
   network: { joins: "Iran's air defence network", aircraftLink: false, how: "The Khatam al-Anbiya air defence command links radars and batteries, but only partly: in May 2025 its command centre showed radars on separate screens, not one picture. It has no radar planes, and its 1970s fighters have no data link.", source: "https://www.armscontrolwonk.com/archive/1220441/irans-not-so-integrated-air-defenses-at-natanz/", post: { base: "IRN:ad-hq", what: "The national air defence operations centre of the Khatam al-Anbiya air defence HQ joins all radar reports into one picture for more than seven sector centres. If it is cut off, the sectors, and even single batteries, act on their own (Washington Institute, 2017). Where it is has not been published.", ifCut: "alone", source: "https://www.washingtoninstitute.org/pdf/view/3108/en", estimate: true } },
   sinceThen: [
     "From 28 Feb 2026 US and Israeli strikes hit missile bases, launchers, air defence and the navy; the US and Israel claim 190+ launchers and 155 vessels destroyed or damaged.",
-    "Iran fired about 650 ballistic missiles at Israel and many more missiles and drones at Gulf bases; most were intercepted.",
+    "Iran fired about 650 ballistic missiles at Israel and many more missiles and drones at Persian Gulf bases; most were intercepted.",
     "A ceasefire on 8 Jul 2026 collapsed after Iran attacked ships in the Strait of Hormuz; since then the US Navy blockades Iran's ports.",
-    "Iran rebuilds its missiles from stored parts, more slowly than before the war, and keeps attacking ships and Gulf bases.",
+    "Iran rebuilds its missiles from stored parts, more slowly than before the war, and keeps attacking ships and Persian Gulf bases.",
   ],
   sources: [
     { title: "Islamic Republic of Iran Air Force (Wikipedia, inventory from FlightGlobal 2026)", url: IRIAF, date: "2026-12-16" },

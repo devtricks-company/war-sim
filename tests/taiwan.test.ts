@@ -43,7 +43,7 @@ describe("the Taiwan Strait war (step 12)", () => {
     const port = china.find((b) => !b.atSea)!, ship = china.find((b) => b.atSea) ?? { ...port, id: "CHN:test-ship", atSea: true };
     const bases = { ...w.deployment.bases, [ship.id]: ship };
     const goal = (damage: Record<string, number>) => warStatus({ ...w, deployment: { ...w.deployment, bases }, damage }, war, sides, 0).goals.find((g) => g.kind === "bases")!.now;
-    expect(goal({ [ship.id]: 1 })).toBe("0 of 4");
-    expect(goal({ [ship.id]: 1, [port.id]: 0.6 })).toBe("1 of 4");
+    expect(goal({ [ship.id]: 1 })).toBe("0 of 3");
+    expect(goal({ [ship.id]: 1, [port.id]: 0.6 })).toBe("1 of 3");
   });
 });

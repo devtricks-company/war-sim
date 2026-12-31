@@ -1,15 +1,17 @@
+import { POL_ARMY } from "../armies/baltic";
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
 import { NE, OA, TODAY, W } from "./sources";
 
 /** Poland on 20 Dec 2026. */
-const READ = "2026-12-25";
+const READ = "2026-12-25", HIMARS_READ = "2026-12-30";
 const PAF = W("Polish_Air_Force");
 const F35 = "https://migflug.com/afterburner/poland-f-35-husarz-12-aircraft-two-more-lask-cameri-2026/";
 const HOMAR = "https://militarnyi.com/en/news/poland-will-have-about-180-homar-k-mlrs-systems-by-the-end-of-year/";
 const CTM = "https://militarnyi.com/en/news/range-of-up-to-290-km-poland-receives-batch-of-ctm-290-ballistic-missiles-for-the-homar-k/";
 const LAND = W("List_of_equipment_of_the_Polish_Land_Forces");
 const NAVY = W("Polish_Navy");
+const GMLRS = "https://www.armyrecognition.com/archives/archives-land-defense/land-defense-2019/poland-to-finalize-the-purchase-of-20-us-himars-rocket-launcher-systems";
 const est = (lo: number, hi: number, source: string, note: string) => r(lo, hi, source, { estimate: true, date: READ, note });
 
 export const POL: CountryForces = {
@@ -35,6 +37,7 @@ export const POL: CountryForces = {
     { id: "artillery-east", name: "Rocket artillery, eastern Poland", lat: 52.15, lon: 22.27, kind: "missile", source: NE, note: "Game position near Siedlce." },
     { id: "gdynia", name: "Gdynia naval base", lat: 54.53, lon: 18.55, kind: "naval", source: NAVY },
     { id: "warsaw-air", name: "Air Operations Centre (Warsaw)", lat: 52.18, lon: 21.06, kind: "command", source: NE, note: "Approximate." },
+    ...POL_ARMY.bases,
   ],
   units: [
     { id: "f16-krzesiny", name: "31st Tactical Air Base, F-16C/D", equipment: "f-16", base: "krzesiny", count: est(20, 28, PAF, "47 F-16C/D in all at two bases; some are being modernised") },
@@ -49,14 +52,16 @@ export const POL: CountryForces = {
     { id: "narew", name: "Mała Narew battery (CAMM)", equipment: "camm", base: "ad-lublin", count: est(1, 2, W("CAMM_(missile_family)"), "18th Anti-Aircraft Regiment") },
     { id: "homar-masuria", name: "1st Masurian Brigade, Homar-K", equipment: "ctm-290", base: "masuria", count: est(18, 36, HOMAR, "About 180 in the whole army by the end of 2026; how many are here is a game estimate") },
     { id: "homar-east", name: "18th Division, Homar-K", equipment: "ctm-290", base: "artillery-east", count: est(12, 24, HOMAR, "About 180 in the whole army by the end of 2026; how many are here is a game estimate") },
-    { id: "himars", name: "HIMARS battalion", equipment: "atacms", base: "masuria", count: est(12, 20, LAND, "20 bought; with ATACMS missiles") },
+    { id: "himars", name: "HIMARS battalion", equipment: "himars", base: "masuria", count: est(12, 18, LAND, "20 bought, two of them for training") },
     { id: "nsm", name: "Coastal missile unit, NSM", equipment: "nsm", base: "siemirowice", count: est(6, 12, NAVY, "12 launchers in two squadrons") },
     { id: "orkan", name: "Orkan missile boats", names: ["Orkan", "Piorun", "Grom"], equipment: "orkan", base: "gdynia", count: n(3, NAVY, { date: READ }) },
     { id: "iceye", name: "ICEYE radar satellites", equipment: "iceye", base: "warsaw-air", count: est(1, 3, W("ICEYE"), "Three ordered in May 2025; the first was launched in Nov 2025") },
+    ...POL_ARMY.units,
   ],
   stocks: [
     { equipment: "ctm-290", count: est(80, 250, CTM, "Game estimate: the first ones came in Oct 2026; the number is not published") },
     { equipment: "atacms", count: est(30, 45, LAND, "about 45 ordered") },
+    { equipment: "gmlrs", count: r(200, 270, GMLRS, { estimate: true, date: HIMARS_READ, note: "45 pods of six were ordered with the launchers in 2019" }) },
     { equipment: "jassm", count: est(100, 170, W("AGM-158_JASSM"), "40 JASSM and 70 JASSM-ER at first, more ordered in 2024") },
     { equipment: "gbu-31", count: est(200, 600, PAF, "Game estimate: guided bombs") },
     { equipment: "gbu-38", count: est(200, 800, PAF, "Game estimate: guided bombs") },
@@ -87,7 +92,8 @@ export const POL: CountryForces = {
     posture: "attack", scouts: 2, hides: true, decoys: 1, saveBelow: 0.7,
     waves: { answerH: 2, gapH: 12, share: 0.25, targets: 1, dronesFirstMin: 0, reserve: 0.3 },
     air: { gapH: 8, baseGapH: 24, groups: 2, maxRisk: 0.25, supportRisk: 0.3 },
-    wants: { missile: 3, "air-defence": 2, air: 1.5, naval: 1, command: 0.5 },
+    ground: { from: 1.3, most: 1, answerH: 0 },
+    wants: { front: 1, missile: 3, "air-defence": 2, air: 1.5, naval: 1, command: 0.5 },
     against: { RUS: 1.2 }, guards: ["command", "air", "naval"],
   },
   politics: { stays: true, support: 100, why: "Next to Kaliningrad and Belarus, and spends more of its income on defence than any other NATO country." },

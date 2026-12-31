@@ -39,12 +39,16 @@ export const REPAIR_RULES = {
     "Hangars and workshops": { hours: 12, role: "turn" },
     Workshops: { hours: 12, role: "turn" },
     "Launch pads": { hours: 8, role: "turn" },
+    "Gun and launcher positions": { hours: 4, role: "turn" },
     "Command and operations": { hours: 8, role: "start" },
     Command: { hours: 8, role: "start" },
     // A command post (base kind "command"). While enough work is left here, the network it runs is cut (src/sim/network.ts).
     "Command buildings": { hours: 12, role: "start" },
     Communications: { hours: 6, role: "start" },
     Bunker: { hours: 24, role: "start" },
+    // An army group at the front fights with less strength while these are being replaced (src/sim/land.ts).
+    "Supply dumps": { hours: 12, role: "turn" },
+    "Field command posts": { hours: 8, role: "start" },
   } as Readonly<Record<string, { hours: number; role: PartRole; stops?: UnitClass }>>,
   /** Work on one part never adds up to more than this many hits. */
   maxHits: 4,

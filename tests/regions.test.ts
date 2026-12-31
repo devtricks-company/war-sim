@@ -16,7 +16,7 @@ describe("regions (step 12): a war anywhere is only data", () => {
     }
   });
 
-  it("keeps the Gulf war as it was: its 13 country files, clouds and daylight", () => {
+  it("keeps the Persian Gulf war as it was: its 13 country files, clouds and daylight", () => {
     expect(GULF.forces).toBe(FORCES);
     expect(regionOf({}).id).toBe("gulf");
     expect(createGame(1, FORCES).region).toBe("gulf");
@@ -52,8 +52,8 @@ describe("regions (step 12): a war anywhere is only data", () => {
       for (const c of r.forces) {
         describe(c.name, () => {
           const bases = new Set(c.bases.map((b) => b.id));
-          it("uses catalogue equipment, at its own bases, with unique ids", () => {
-            for (const u of c.units) { expect(EQUIPMENT_BY_ID.has(u.equipment), `${u.id}: ${u.equipment}`).toBe(true); expect(bases.has(u.base), `${u.id} at ${u.base}`).toBe(true); }
+          it("uses catalogue equipment, at its own bases or with an ally's army, with unique ids", () => {
+            for (const u of c.units) { expect(EQUIPMENT_BY_ID.has(u.equipment), `${u.id}: ${u.equipment}`).toBe(true); expect(bases.has(u.base) || (u.base.includes(":") && r.forces.some((f) => f.bases.some((b) => b.kind === "front" && `${f.id}:${b.id}` === u.base))), `${u.id} at ${u.base}`).toBe(true); }
             for (const s of [...c.stocks, ...c.supply]) expect(EQUIPMENT_BY_ID.has(s.equipment), s.equipment).toBe(true);
             expect(bases.size).toBe(c.bases.length);
             expect(new Set(c.units.map((u) => u.id)).size).toBe(c.units.length);

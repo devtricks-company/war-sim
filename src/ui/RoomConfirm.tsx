@@ -1,14 +1,14 @@
-import { useUi } from "./store";
+import { usePick } from "./panel";
 
 /**
  * Asks before a move puts a base over its room. The room is a soft limit: confirming sends the
  * units anyway and the base is then over its limit.
  */
 export function RoomConfirm() {
-  const c = useUi((s) => s.roomConfirm);
-  const d = useUi((s) => s.deployment);
-  const confirm = useUi((s) => s.confirmRoomMove);
-  const cancel = useUi((s) => s.cancelRoomMove);
+  const c = usePick((s) => s.roomConfirm);
+  const d = usePick((s) => s.deployment);
+  const confirm = usePick((s) => s.confirmRoomMove);
+  const cancel = usePick((s) => s.cancelRoomMove);
   if (!c) return null;
   const u = d.units[c.unitId];
   const b = d.bases[c.baseId];

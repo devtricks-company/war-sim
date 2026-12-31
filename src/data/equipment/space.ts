@@ -67,7 +67,7 @@ export const SPACE: Equipment[] = [
   },
   {
     id: "tpy-2", kind: "radar", name: "AN/TPY-2", origin: "USA", role: "early-warning",
-    summary: "US missile-tracking radar. One stands in Israel's Negev and others serve THAAD batteries in the Gulf.",
+    summary: "US missile-tracking radar. One stands in Israel's Negev and others serve THAAD batteries in the Persian Gulf.",
     sources: [W("AN/TPY-2_transportable_radar")],
     rangeKm: r(870, 3000, W("AN/TPY-2_transportable_radar"), { estimate: true, note: "terminal mode about 870-1,000 km, forward mode farther; classified" }),
   },

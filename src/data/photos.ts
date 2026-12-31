@@ -41,6 +41,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": null,
     "page": "https://commons.wikimedia.org/wiki/File:KC-30_A39-002_refuelling_an_USAF_F-16_(cropped).jpg"
   },
+  "abrams": {
+    "file": "photos/abrams.jpg",
+    "title": "File:M1A2 SEP v3.jpg",
+    "author": "Spc. Kali Ecton",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:M1A2_SEP_v3.jpg"
+  },
   "abu-mahdi": {
     "file": "photos/abu-mahdi.jpg",
     "title": "File:Induction ceremony for Abu Mahdi cruise missile (088).jpg",
@@ -65,6 +73,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": null,
     "page": "https://commons.wikimedia.org/wiki/File:AGM-88_HARM_on_F-4G.jpg"
   },
+  "agosta-90b": {
+    "file": "photos/agosta-90b.jpg",
+    "title": "File:OuessantBrest2005.jpg",
+    "author": "Yannick Le Bris",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:OuessantBrest2005.jpg"
+  },
   "akash": {
     "file": "photos/akash.jpg",
     "title": "File:Akash SAM.jpg",
@@ -73,6 +89,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.5/in/deed.en",
     "page": "https://commons.wikimedia.org/wiki/File:Akash_SAM.jpg"
   },
+  "akatsiya": {
+    "file": "photos/akatsiya.jpg",
+    "title": "File:2S3 Akatsiya 3261.jpg",
+    "author": "Zimin.V.G.",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2S3_Akatsiya_3261.jpg"
+  },
   "akinci": {
     "file": "photos/akinci.jpg",
     "title": "File:Bayraktar Akıncı of the Azerbaijani Air Force.jpg",
@@ -80,6 +104,22 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
     "page": "https://commons.wikimedia.org/wiki/File:Bayraktar_Ak%C4%B1nc%C4%B1_of_the_Azerbaijani_Air_Force.jpg"
+  },
+  "al-khalid": {
+    "file": "photos/al-khalid.jpg",
+    "title": "File:Al-Khalid IDEAS 2012.jpg",
+    "author": "Photo by Guy Martin / Pakistan and China to jointly market Al Khalid tank",
+    "license": "CC BY 1.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/1.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Al-Khalid_IDEAS_2012.jpg"
+  },
+  "al-zarrar": {
+    "file": "photos/al-zarrar.jpg",
+    "title": "File:Alzarrar.jpg",
+    "author": "Raza0007 at en.wikipedia",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Alzarrar.jpg"
   },
   "america-lha": {
     "file": "photos/america-lha.jpg",
@@ -96,6 +136,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "CC BY-SA 3.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
     "page": "https://commons.wikimedia.org/wiki/File:An-26_Ni%C2%B5_Nishava_Serbien_Marko_Stojkovic_IMG_2634-1-2.jpg"
+  },
+  "arjun": {
+    "file": "photos/arjun.jpg",
+    "title": "File:Arjun MK1A field trials.jpg",
+    "author": "w:Defence Research and Development Organisation",
+    "license": "GODL-India",
+    "licenseUrl": "https://data.gov.in/sites/default/files/Gazette_Notification_OGDL.pdf",
+    "page": "https://commons.wikimedia.org/wiki/File:Arjun_MK1A_field_trials.jpg"
   },
   "arleigh-burke": {
     "file": "photos/arleigh-burke.jpg",
@@ -185,6 +233,46 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
     "page": "https://commons.wikimedia.org/wiki/File:Bayraktar_TB2_Runway.jpg"
   },
+  "bmp-2": {
+    "file": "photos/bmp-2.jpg",
+    "title": "File:Army2016demo-007.jpg",
+    "author": "Vitaly V. Kuzmin",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Army2016demo-007.jpg"
+  },
+  "bmp-3": {
+    "file": "photos/bmp-3.jpg",
+    "title": "File:Army2016demo-011.jpg",
+    "author": "Vitaly V. Kuzmin",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Army2016demo-011.jpg"
+  },
+  "bohdana": {
+    "file": "photos/bohdana.jpg",
+    "title": "File:UA Bohdana SPH on MAZ chassis 02.jpg",
+    "author": "АрміяInform",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:UA_Bohdana_SPH_on_MAZ_chassis_02.jpg"
+  },
+  "boxer": {
+    "file": "photos/boxer.jpg",
+    "title": "File:DSCN7330-crop - Copy.jpg",
+    "author": "SurfaceAgentX2Zero",
+    "license": "CC0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "page": "https://commons.wikimedia.org/wiki/File:DSCN7330-crop_-_Copy.jpg"
+  },
+  "bradley": {
+    "file": "photos/bradley.jpg",
+    "title": "File:US M2A1 Bradley deployed to Saudi Arabia during Operation Desert Shield.jpg",
+    "author": "SGT. Brian Cumper",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:US_M2A1_Bradley_deployed_to_Saudi_Arabia_during_Operation_Desert_Shield.jpg"
+  },
   "brahmos-a": {
     "file": "photos/brahmos-a.jpg",
     "title": "File:The Brahmos Missile system passes through the Rajpath during the full dress rehearsal for the Republic Day Parade in New Delhi on January 23,2006.jpg",
@@ -224,6 +312,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "CC BY 2.0",
     "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
     "page": "https://commons.wikimedia.org/wiki/File:F264_FGS_Ludwigshafen_am_Rhein_(30156595011).jpg"
+  },
+  "btr-80": {
+    "file": "photos/btr-80.jpg",
+    "title": "File:2011 Moscow Victory Day Parade (360-06) (cropped).jpg",
+    "author": "Vitaly V. Kuzmin",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2011_Moscow_Victory_Day_Parade_(360-06)_(cropped).jpg"
   },
   "buk-m1": {
     "file": "photos/buk-m1.jpg",
@@ -265,6 +361,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": null,
     "page": "https://commons.wikimedia.org/wiki/File:USAF_C-5_Galaxy_in_flight.jpg"
   },
+  "caesar": {
+    "file": "photos/caesar.jpg",
+    "title": "File:French Caesar self-propelled howitzer in Iraq.jpg",
+    "author": "Sgt. 1st Class Mikki Sprenkle",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:French_Caesar_self-propelled_howitzer_in_Iraq.jpg"
+  },
   "cartosat": {
     "file": "photos/cartosat.jpg",
     "title": "File:Render of Cartosat-3 satellite in deployed configuration.png",
@@ -272,6 +376,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "GODL-India",
     "licenseUrl": "https://data.gov.in/sites/default/files/Gazette_Notification_OGDL.pdf",
     "page": "https://commons.wikimedia.org/wiki/File:Render_of_Cartosat-3_satellite_in_deployed_configuration.png"
+  },
+  "challenger-2": {
+    "file": "photos/challenger-2.jpg",
+    "title": "File:Challenger 2 Main Battle Tank patrolling outside Basra, Iraq MOD 45148325.jpg",
+    "author": "Graeme Main",
+    "license": "OGL v1.0",
+    "licenseUrl": "http://NationalArchives.gov.uk/doc/open-government-licence/version/1/",
+    "page": "https://commons.wikimedia.org/wiki/File:Challenger_2_Main_Battle_Tank_patrolling_outside_Basra,_Iraq_MOD_45148325.jpg"
   },
   "cm-302": {
     "file": "photos/cm-302.jpg",
@@ -289,6 +401,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
     "page": "https://commons.wikimedia.org/wiki/File:Mig-29-cm400.jpg"
   },
+  "collins": {
+    "file": "photos/collins.jpg",
+    "title": "File:HMAS Rankin 2006.jpg",
+    "author": "U.S. Navy photo by Mass Communication Specialist Seaman James R. Evans",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:HMAS_Rankin_2006.jpg"
+  },
   "cso": {
     "file": "photos/cso.jpg",
     "title": "File:Maquette Composante Spatiale Optique.jpg",
@@ -296,6 +416,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
     "page": "https://commons.wikimedia.org/wiki/File:Maquette_Composante_Spatiale_Optique.jpg"
+  },
+  "cv90": {
+    "file": "photos/cv90.jpg",
+    "title": "File:Stridsfordon 90 Revinge 2012-2.jpg",
+    "author": "Jorchr",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Stridsfordon_90_Revinge_2012-2.jpg"
   },
   "davids-sling": {
     "file": "photos/davids-sling.jpg",
@@ -312,6 +440,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "CC BY 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
     "page": "https://commons.wikimedia.org/wiki/File:2019_Sacred_Defence_Week_parade_(1151).jpg"
+  },
+  "dolphin": {
+    "file": "photos/dolphin.jpg",
+    "title": "File:RAHAV 7213.JPG",
+    "author": "Ein Dahmer",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:RAHAV_7213.JPG"
   },
   "e-2d": {
     "file": "photos/e-2d.jpg",
@@ -617,6 +753,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
     "page": "https://commons.wikimedia.org/wiki/File:Geran-5_launch_-_9_May_2026.png"
   },
+  "ghadir": {
+    "file": "photos/ghadir.jpg",
+    "title": "File:Velayat 90 - Naval review (27).jpg",
+    "author": "Hamed Jafarnejad",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Velayat_90_-_Naval_review_(27).jpg"
+  },
   "ghadr": {
     "file": "photos/ghadr.jpg",
     "title": "File:Qadr missile (Eghtedar-e Velayat wargamem, March 2016) 02.jpg",
@@ -632,6 +776,22 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "CC BY-SA 2.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
     "page": "https://commons.wikimedia.org/wiki/File:Globaleye_(53063401761).jpg"
+  },
+  "gmlrs": {
+    "file": "photos/gmlrs.jpg",
+    "title": "File:HIMARS - missile launched.jpg",
+    "author": "U.S. Army photo",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:HIMARS_-_missile_launched.jpg"
+  },
+  "gotland": {
+    "file": "photos/gotland.jpg",
+    "title": "File:Swedish attack submarine HMS Gotland.jpg",
+    "author": "Mate 2nd Class Patricia R. Totemeier, U.S. Navy Photo",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:Swedish_attack_submarine_HMS_Gotland.jpg"
   },
   "grad": {
     "file": "photos/grad.jpg",
@@ -657,6 +817,22 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
     "page": "https://commons.wikimedia.org/wiki/File:Saab_JAS_39_Gripen_at_Kaivopuisto_Air_Show,_June_2017_(altered)_copy.jpg"
   },
+  "guaiqueri": {
+    "file": "photos/guaiqueri.jpg",
+    "title": "File:PC-21 Guaiqueri 14 de Mayo 2011 Foto Capitán Ted.jpg",
+    "author": "barracuda",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:PC-21_Guaiqueri_14_de_Mayo_2011_Foto_Capit%C3%A1n_Ted.jpg"
+  },
+  "hai-lung": {
+    "file": "photos/hai-lung.jpg",
+    "title": "File:03.22 總統出席「海軍106年敦睦支隊啟航歡送暨潛艦國造設計啟動及合作備忘錄簽署」，登上海虎軍艦向海軍官兵揮手致意 (32740836384).jpg",
+    "author": "總統府",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:03.22_%E7%B8%BD%E7%B5%B1%E5%87%BA%E5%B8%AD%E3%80%8C%E6%B5%B7%E8%BB%8D106%E5%B9%B4%E6%95%A6%E7%9D%A6%E6%94%AF%E9%9A%8A%E5%95%9F%E8%88%AA%E6%AD%A1%E9%80%81%E6%9A%A8%E6%BD%9B%E8%89%A6%E5%9C%8B%E9%80%A0%E8%A8%AD%E8%A8%88%E5%95%9F%E5%8B%95%E5%8F%8A%E5%90%88%E4%BD%9C%E5%82%99%E5%BF%98%E9%8C%84%E7%B0%BD%E7%BD%B2%E3%80%8D%EF%BC%8C%E7%99%BB%E4%B8%8A%E6%B5%B7%E8%99%8E%E8%BB%8D%E8%89%A6%E5%90%91%E6%B5%B7%E8%BB%8D%E5%AE%98%E5%85%B5%E6%8F%AE%E6%89%8B%E8%87%B4%E6%84%8F_(32740836384).jpg"
+  },
   "hamina": {
     "file": "photos/hamina.jpg",
     "title": "File:Hanko Lippujuhlan päivä 2013 1.JPG",
@@ -673,6 +849,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": null,
     "page": "https://commons.wikimedia.org/wiki/File:Aasm5.jpg"
   },
+  "hangor": {
+    "file": "photos/hangor.jpg",
+    "title": "File:Yuan (Type 039A) Class Attack Submarine.JPG",
+    "author": "CSR Report RL33153 China Naval Modernization: Implications for U.S. Navy Capabilities—Background and Issues for Congress",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:Yuan_(Type_039A)_Class_Attack_Submarine.JPG"
+  },
   "harop": {
     "file": "photos/harop.jpg",
     "title": "File:IAI Harop PAS 2013 01.jpg",
@@ -683,6 +867,22 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
   },
   "harpoon": {
     "file": "photos/harpoon.jpg",
+    "title": "File:Harpoon asm bowfin museum.jpg",
+    "author": "Avriette",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Harpoon_asm_bowfin_museum.jpg"
+  },
+  "harpoon-coast": {
+    "file": "photos/harpoon-coast.jpg",
+    "title": "File:Harpoon asm bowfin museum.jpg",
+    "author": "Avriette",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Harpoon_asm_bowfin_museum.jpg"
+  },
+  "harpoon-ship": {
+    "file": "photos/harpoon-ship.jpg",
     "title": "File:Harpoon asm bowfin museum.jpg",
     "author": "Avriette",
     "license": "CC BY-SA 3.0",
@@ -720,6 +920,22 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "CC BY 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
     "page": "https://commons.wikimedia.org/wiki/File:IAF-Eitan--Independence-Day-2017-Tel-Nof-IZE-099.jpg"
+  },
+  "himars": {
+    "file": "photos/himars.jpg",
+    "title": "File:Fire support training 140313-A-DM872-123.jpg",
+    "author": "Staff Sgt. Ricardo Hernandez-Arocho",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:Fire_support_training_140313-A-DM872-123.jpg"
+  },
+  "hj-8-team": {
+    "file": "photos/hj-8-team.jpg",
+    "title": "File:SLA Red Arrow 8L.JPG",
+    "author": "Chamal N",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:SLA_Red_Arrow_8L.JPG"
   },
   "hoveyzeh": {
     "file": "photos/hoveyzeh.jpg",
@@ -817,6 +1033,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": null,
     "page": "https://commons.wikimedia.org/wiki/File:Agm-158_JASSM.jpg"
   },
+  "javelin-team": {
+    "file": "photos/javelin-team.jpg",
+    "title": "File:Javelin with checkout equipment.jpg",
+    "author": "U.S. Army Missile Command, Redstone Arsenal",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:Javelin_with_checkout_equipment.jpg"
+  },
   "jf-17": {
     "file": "photos/jf-17.jpg",
     "title": "File:Pakistan Air Force JF-17 Thunder Block III.jpg",
@@ -825,6 +1049,22 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
     "page": "https://commons.wikimedia.org/wiki/File:Pakistan_Air_Force_JF-17_Thunder_Block_III.jpg"
   },
+  "k2": {
+    "file": "photos/k2.jpg",
+    "title": "File:U S , ROK forces forge interoperability with combined arms exercise (8875690).jpg",
+    "author": "U.S. Air Force photo by Staff Sgt. Jason Cochran",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:U_S_,_ROK_forces_forge_interoperability_with_combined_arms_exercise_(8875690).jpg"
+  },
+  "k9": {
+    "file": "photos/k9.jpg",
+    "title": "File:2011.2.17 육군6포병여단 k-9,k-55 자주포사격 (7633864346).jpg",
+    "author": "대한민국 국군 Republic of Korea Armed Forces",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2011.2.17_%EC%9C%A1%EA%B5%B06%ED%8F%AC%EB%B3%91%EC%97%AC%EB%8B%A8_k-9,k-55_%EC%9E%90%EC%A3%BC%ED%8F%AC%EC%82%AC%EA%B2%A9_(7633864346).jpg"
+  },
   "kalibr": {
     "file": "photos/kalibr.jpg",
     "title": "File:3M-54E1.jpg",
@@ -832,6 +1072,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "CC BY-SA 3.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
     "page": "https://commons.wikimedia.org/wiki/File:3M-54E1.jpg"
+  },
+  "kalvari": {
+    "file": "photos/kalvari.jpg",
+    "title": "File:INS Kalvari (S21) at sea.jpg",
+    "author": "Indian Navy",
+    "license": "CC BY 2.5 in",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.5/in/deed.en",
+    "page": "https://commons.wikimedia.org/wiki/File:INS_Kalvari_(S21)_at_sea.jpg"
   },
   "karakurt": {
     "file": "photos/karakurt.jpg",
@@ -872,6 +1120,22 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "CC BY-SA 3.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
     "page": "https://commons.wikimedia.org/wiki/File:KH-11_KENNEN_01.jpg"
+  },
+  "kh-29t": {
+    "file": "photos/kh-29t.jpg",
+    "title": "File:Kh-29L (1).jpg",
+    "author": "KGyST",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Kh-29L_(1).jpg"
+  },
+  "kh-31a": {
+    "file": "photos/kh-31a.jpg",
+    "title": "File:Kh-31 Armia-2018 1.jpg",
+    "author": "Boevaya mashina",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Kh-31_Armia-2018_1.jpg"
   },
   "kh-31p": {
     "file": "photos/kh-31p.jpg",
@@ -921,6 +1185,22 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
     "page": "https://commons.wikimedia.org/wiki/File:File-Sacred_Defence_Week_parade,_2017,_in_Tehran_(0140).jpg"
   },
+  "kilo": {
+    "file": "photos/kilo.jpg",
+    "title": "File:Ae dq ins S62 1.jpg",
+    "author": "http://www.losbarcosdeeugenio.com/credit_en.html",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Ae_dq_ins_S62_1.jpg"
+  },
+  "kilo-636": {
+    "file": "photos/kilo-636.jpg",
+    "title": "File:«Краснодар».jpg",
+    "author": "Ministry of Defence of the Russian Federation",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:%C2%AB%D0%9A%D1%80%D0%B0%D1%81%D0%BD%D0%BE%D0%B4%D0%B0%D1%80%C2%BB.jpg"
+  },
   "kinzhal": {
     "file": "photos/kinzhal.jpg",
     "title": "File:2018 Moscow Victory Day Parade 66.jpg",
@@ -953,6 +1233,54 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
     "page": "https://commons.wikimedia.org/wiki/File:%22Kondor-E%22_reconnaissance_satellite_on_MAKS-2021_airshow.jpg"
   },
+  "kornet-team": {
+    "file": "photos/kornet-team.jpg",
+    "title": "File:Корнет - Контрольная проверка курсантов Учебного центра боевого применения ракетных войск и артиллерии 05.jpg",
+    "author": "Ольги Балашовой, Вадима Савицкого",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:%D0%9A%D0%BE%D1%80%D0%BD%D0%B5%D1%82_-_%D0%9A%D0%BE%D0%BD%D1%82%D1%80%D0%BE%D0%BB%D1%8C%D0%BD%D0%B0%D1%8F_%D0%BF%D1%80%D0%BE%D0%B2%D0%B5%D1%80%D0%BA%D0%B0_%D0%BA%D1%83%D1%80%D1%81%D0%B0%D0%BD%D1%82%D0%BE%D0%B2_%D0%A3%D1%87%D0%B5%D0%B1%D0%BD%D0%BE%D0%B3%D0%BE_%D1%86%D0%B5%D0%BD%D1%82%D1%80%D0%B0_%D0%B1%D0%BE%D0%B5%D0%B2%D0%BE%D0%B3%D0%BE_%D0%BF%D1%80%D0%B8%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F_%D1%80%D0%B0%D0%BA%D0%B5%D1%82%D0%BD%D1%8B%D1%85_%D0%B2%D0%BE%D0%B9%D1%81%D0%BA_%D0%B8_%D0%B0%D1%80%D1%82%D0%B8%D0%BB%D0%BB%D0%B5%D1%80%D0%B8%D0%B8_05.jpg"
+  },
+  "kq-200": {
+    "file": "photos/kq-200.jpg",
+    "title": "File:PLANAF GX-6 - 010.jpg",
+    "author": "中華民國國防部",
+    "license": "Attribution",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:PLANAF_GX-6_-_010.jpg"
+  },
+  "krab": {
+    "file": "photos/krab.jpg",
+    "title": "File:AHS Krab SPH Exercise Dynamic Front 22.jpg",
+    "author": "U.S. Army photo by Kevin Sterling Payne",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:AHS_Krab_SPH_Exercise_Dynamic_Front_22.jpg"
+  },
+  "kub": {
+    "file": "photos/kub.jpg",
+    "title": "File:2P25 VS 2.jpg",
+    "author": "Srđan Popović",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2P25_VS_2.jpg"
+  },
+  "leopard-2": {
+    "file": "photos/leopard-2.jpg",
+    "title": "File:Leopard 2 A7V 313 Bad Frankenhausen 2024.JPG",
+    "author": "Boevaya mashina",
+    "license": "CC BY-SA 3.0 de",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+    "page": "https://commons.wikimedia.org/wiki/File:Leopard_2_A7V_313_Bad_Frankenhausen_2024.JPG"
+  },
+  "lewis-puller": {
+    "file": "photos/lewis-puller.jpg",
+    "title": "File:USNS John Glenn (T-MLP-2) underway in January 2014.jpg",
+    "author": "Christopher G. Johnson, US Navy",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:USNS_John_Glenn_(T-MLP-2)_underway_in_January_2014.jpg"
+  },
   "liutyi": {
     "file": "photos/liutyi.jpg",
     "title": "File:Liutyi long-range strike UAV, side view - MSPO 2026, Poland, Kielce.jpg",
@@ -969,6 +1297,46 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": null,
     "page": "https://commons.wikimedia.org/wiki/File:LORA_missile.JPG"
   },
+  "los-angeles": {
+    "file": "photos/los-angeles.jpg",
+    "title": "File:USS Los Angeles;0868802.jpg",
+    "author": "",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:USS_Los_Angeles;0868802.jpg"
+  },
+  "m109": {
+    "file": "photos/m109.jpg",
+    "title": "File:Kings of battle keep the fire; 1-9 FA fires its last rounds 140910-A-CW513-046.jpg",
+    "author": "Staff Sgt. Richard Wrigley",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:Kings_of_battle_keep_the_fire;_1-9_FA_fires_its_last_rounds_140910-A-CW513-046.jpg"
+  },
+  "m113": {
+    "file": "photos/m113.jpg",
+    "title": "File:Allied Spirit I 150126-A-LO967-001.jpg",
+    "author": "Spc. Tyler Kingsbury",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:Allied_Spirit_I_150126-A-LO967-001.jpg"
+  },
+  "m270": {
+    "file": "photos/m270.jpg",
+    "title": "File:M270A1 Multiple Launch Rocket System South Dakota ANG.jpg",
+    "author": "",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:M270A1_Multiple_Launch_Rocket_System_South_Dakota_ANG.jpg"
+  },
+  "m777": {
+    "file": "photos/m777.jpg",
+    "title": "File:M777 howitzer rear.jpg",
+    "author": "Sgt. Jose E. Guillen",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:M777_howitzer_rear.jpg"
+  },
   "mald": {
     "file": "photos/mald.jpg",
     "title": "File:ADM-160B MALD - Air Force Armament Museum.jpg",
@@ -976,6 +1344,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "Public domain",
     "licenseUrl": null,
     "page": "https://commons.wikimedia.org/wiki/File:ADM-160B_MALD_-_Air_Force_Armament_Museum.jpg"
+  },
+  "merkava-4": {
+    "file": "photos/merkava-4.jpg",
+    "title": "File:Merkava-Mk4m-whiteback01.jpg",
+    "author": "Source: Israel Defense Forces Spokesperson UnitDerivative: User:MathKnight",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Merkava-Mk4m-whiteback01.jpg"
   },
   "mig-29": {
     "file": "photos/mig-29.jpg",
@@ -1033,6 +1409,30 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
     "page": "https://commons.wikimedia.org/wiki/File:Mirage_5BA_(24813620056).jpg"
   },
+  "mk-46": {
+    "file": "photos/mk-46.jpg",
+    "title": "File:Mark 46 torpedo launched by DD-980 1996.JPEG",
+    "author": "PH1 J. Slaughenhaupt, USN",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:Mark_46_torpedo_launched_by_DD-980_1996.JPEG"
+  },
+  "mk-48": {
+    "file": "photos/mk-48.jpg",
+    "title": "File:Mk 48 torpedo maintenance 1982.JPEG",
+    "author": "United States Navy",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:Mk_48_torpedo_maintenance_1982.JPEG"
+  },
+  "mk-54": {
+    "file": "photos/mk-54.jpg",
+    "title": "File:WTUS PostWWII mk54 pic.jpg",
+    "author": "U.S. Navy photo by Mass Communication Specialist Seaman Cory Rose",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:WTUS_PostWWII_mk54_pic.jpg"
+  },
   "mohajer-6": {
     "file": "photos/mohajer-6.jpg",
     "title": "File:IRGC Ground New Equipment 2021 (09).jpg",
@@ -1072,6 +1472,22 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "Attribution",
     "licenseUrl": null,
     "page": "https://commons.wikimedia.org/wiki/File:Barak_8_launcher.jpg"
+  },
+  "msta-s": {
+    "file": "photos/msta-s.jpg",
+    "title": "File:AlabinoTraining0904-34.jpg",
+    "author": "Vitaly V. Kuzmin",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:AlabinoTraining0904-34.jpg"
+  },
+  "namer": {
+    "file": "photos/namer.jpg",
+    "title": "File:Flickr - Israel Defense Forces - 13th Battalion of the Golani Brigade Holds Drill at Golan Heights (8).jpg",
+    "author": "https://www.flickr.com/people/45644610@N03",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Flickr_-_Israel_Defense_Forces_-_13th_Battalion_of_the_Golani_Brigade_Holds_Drill_at_Golan_Heights_(8).jpg"
   },
   "nasams": {
     "file": "photos/nasams.jpg",
@@ -1169,6 +1585,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
     "page": "https://commons.wikimedia.org/wiki/File:Shavit_Ofek7a.jpg"
   },
+  "ohio-ssgn": {
+    "file": "photos/ohio-ssgn.jpg",
+    "title": "File:Good Luck Ohio.JPEG",
+    "author": "PH1 James Preston",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:Good_Luck_Ohio.JPEG"
+  },
   "oniks": {
     "file": "photos/oniks.jpg",
     "title": "File:3M55 Yakhont Onyx SS-N-26 Armia 2018.jpg",
@@ -1201,6 +1625,38 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
     "page": "https://commons.wikimedia.org/wiki/File:Orlan-10_UAV_Army-2022_2022-08-20_2475.jpg"
   },
+  "osa-ii": {
+    "file": "photos/osa-ii.jpg",
+    "title": "File:Osa-I class Project205 DN-SN-84-01770.jpg",
+    "author": "Photographer's Name: PH2 Beech",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:Osa-I_class_Project205_DN-SN-84-01770.jpg"
+  },
+  "p-1": {
+    "file": "photos/p-1.jpg",
+    "title": "File:JMSDF P-1 (9).jpg",
+    "author": "海上自衛隊",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:JMSDF_P-1_(9).jpg"
+  },
+  "p-15m": {
+    "file": "photos/p-15m.jpg",
+    "title": "File:Hiddensee P-20 missile.jpg",
+    "author": "DON S. MONTGOMERY",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:Hiddensee_P-20_missile.jpg"
+  },
+  "p-3c": {
+    "file": "photos/p-3c.jpg",
+    "title": "File:P-3c 03l (modified).jpg",
+    "author": "海上自衛隊",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:P-3c_03l_(modified).jpg"
+  },
   "p-8a": {
     "file": "photos/p-8a.jpg",
     "title": "File:20190401 P-8 Poseidon Tail 169327 Kadena AB-115.jpg",
@@ -1208,6 +1664,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "CC0",
     "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
     "page": "https://commons.wikimedia.org/wiki/File:20190401_P-8_Poseidon_Tail_169327_Kadena_AB-115.jpg"
+  },
+  "paket": {
+    "file": "photos/paket.jpg",
+    "title": "File:Paket-NK Army-2022 2022-08-20 2346.jpg",
+    "author": "Mike1979 Russia",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Paket-NK_Army-2022_2022-08-20_2346.jpg"
   },
   "pantsir-s1": {
     "file": "photos/pantsir-s1.jpg",
@@ -1265,6 +1729,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": null,
     "page": "https://commons.wikimedia.org/wiki/File:Precision_Strike_Missile_(PrSM)_Increment_1_Limited_User_Test.jpg"
   },
+  "puma": {
+    "file": "photos/puma.jpg",
+    "title": "File:Puma, first series.jpg",
+    "author": "Boevaya mashina",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Puma,_first_series.jpg"
+  },
   "qiam-1": {
     "file": "photos/qiam-1.jpg",
     "title": "File:Qiam-1 (09).jpg",
@@ -1305,6 +1777,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
     "page": "https://commons.wikimedia.org/wiki/File:RBS_15_MM_24325.jpg"
   },
+  "rbs-15-coast": {
+    "file": "photos/rbs-15-coast.jpg",
+    "title": "File:RBS 15 MM 24325.jpg",
+    "author": "Marinmuseum (The Swedish Naval Museum)",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:RBS_15_MM_24325.jpg"
+  },
   "rc-135": {
     "file": "photos/rc-135.jpg",
     "title": "File:RC-135 Rivet Joint in flight.jpg",
@@ -1312,6 +1792,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "Public domain",
     "licenseUrl": null,
     "page": "https://commons.wikimedia.org/wiki/File:RC-135_Rivet_Joint_in_flight.jpg"
+  },
+  "rio-damuji": {
+    "file": "photos/rio-damuji.jpg",
+    "title": "File:Rio Damuji n° 390.jpg",
+    "author": "Emmanuel Huybrechts from Laval, Canada",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Rio_Damuji_n%C2%B0_390.jpg"
   },
   "risat": {
     "file": "photos/risat.jpg",
@@ -1328,6 +1816,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "Public domain",
     "licenseUrl": null,
     "page": "https://commons.wikimedia.org/wiki/File:H12_Type_63_multiple_rocket_launcher.JPG"
+  },
+  "rosomak": {
+    "file": "photos/rosomak.jpg",
+    "title": "File:KTO Rosomak IFV with ZSSW-30 RCWS.jpg",
+    "author": "Unknown authorUnknown author",
+    "license": "CC BY 3.0 pl",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0/pl/deed.en",
+    "page": "https://commons.wikimedia.org/wiki/File:KTO_Rosomak_IFV_with_ZSSW-30_RCWS.jpg"
   },
   "rq-4b": {
     "file": "photos/rq-4b.jpg",
@@ -1353,6 +1849,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
     "page": "https://commons.wikimedia.org/wiki/File:S-300_-_2009_Moscow_Victory_Day_Parade_(2).jpg"
   },
+  "s-300vm": {
+    "file": "photos/s-300vm.jpg",
+    "title": "File:9A83ME TEL - Antey-2500 SAM 02.jpg",
+    "author": "Vitaly V. Kuzmin",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:9A83ME_TEL_-_Antey-2500_SAM_02.jpg"
+  },
   "s-400": {
     "file": "photos/s-400.jpg",
     "title": "File:С-400 «Триумф».JPG",
@@ -1360,6 +1864,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
     "page": "https://commons.wikimedia.org/wiki/File:%D0%A1-400_%C2%AB%D0%A2%D1%80%D0%B8%D1%83%D0%BC%D1%84%C2%BB.JPG"
+  },
+  "s-75": {
+    "file": "photos/s-75.jpg",
+    "title": "File:S-75 Dvina.jpg",
+    "author": "Rosen06",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:S-75_Dvina.jpg"
   },
   "saab-340-aew": {
     "file": "photos/saab-340-aew.jpg",
@@ -1481,6 +1993,22 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
     "page": "https://commons.wikimedia.org/wiki/File:Saegheh_(4).jpg"
   },
+  "shishumar": {
+    "file": "photos/shishumar.jpg",
+    "title": "File:INS Shishumar enters Port of Duqm Oman.jpg",
+    "author": "Indian Navy",
+    "license": "GODL-India",
+    "licenseUrl": "https://data.gov.in/sites/default/files/Gazette_Notification_OGDL.pdf",
+    "page": "https://commons.wikimedia.org/wiki/File:INS_Shishumar_enters_Port_of_Duqm_Oman.jpg"
+  },
+  "shyena": {
+    "file": "photos/shyena.jpg",
+    "title": "File:BEML stall at Defexpo 2016.jpg",
+    "author": "Indian Navy",
+    "license": "GODL-India",
+    "licenseUrl": "https://data.gov.in/sites/default/files/Gazette_Notification_OGDL.pdf",
+    "page": "https://commons.wikimedia.org/wiki/File:BEML_stall_at_Defexpo_2016.jpg"
+  },
   "sm-2": {
     "file": "photos/sm-2.jpg",
     "title": "File:RIM-66 Standard missiles on launcher aboard USS Ticonderoga (CG-47) during tests off Puerto Rico March 1983.jpg",
@@ -1513,6 +2041,22 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": null,
     "page": "https://commons.wikimedia.org/wiki/File:9a52_smerch.jpg"
   },
+  "song": {
+    "file": "photos/song.jpg",
+    "title": "File:Song-class Submarine 5.jpg",
+    "author": "SteKrueBe",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Song-class_Submarine_5.jpg"
+  },
+  "soryu": {
+    "file": "photos/soryu.jpg",
+    "title": "File:JS Hakuryu (SS-503) arrives at Joint Base Pearl Harbor-Hickam for a scheduled port visit, -6 Feb. 2013 (YP255-023).jpg",
+    "author": "Christy Hagen, U.S. Navy",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:JS_Hakuryu_(SS-503)_arrives_at_Joint_Base_Pearl_Harbor-Hickam_for_a_scheduled_port_visit,_-6_Feb._2013_(YP255-023).jpg"
+  },
   "spice-2000": {
     "file": "photos/spice-2000.jpg",
     "title": "File:Spice bomb front.JPG",
@@ -1520,6 +2064,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "CC BY 3.0",
     "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
     "page": "https://commons.wikimedia.org/wiki/File:Spice_bomb_front.JPG"
+  },
+  "spike-team": {
+    "file": "photos/spike-team.jpg",
+    "title": "File:SPIKE ATGM.jpg",
+    "author": "Dave1185 (talk)",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:SPIKE_ATGM.jpg"
   },
   "steregushchiy": {
     "file": "photos/steregushchiy.jpg",
@@ -1537,6 +2089,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
     "page": "https://commons.wikimedia.org/wiki/File:RAF_Museum,_Colindale,_London_-_DSC06025.JPG"
   },
+  "stryker": {
+    "file": "photos/stryker.jpg",
+    "title": "File:Stryker ICV front q.jpg",
+    "author": "U.S. Army",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:Stryker_ICV_front_q.jpg"
+  },
   "su-24mk": {
     "file": "photos/su-24mk.jpg",
     "title": "File:Sukhoi Su-24 inflight Mishin-2.jpg",
@@ -1552,6 +2112,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "CC BY-SA 2.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
     "page": "https://commons.wikimedia.org/wiki/File:Sukhoi_Su-25_of_the_Russian_Air_Force_landing_at_Vladivostok_(8683076150).jpg"
+  },
+  "su-30mk2": {
+    "file": "photos/su-30mk2.jpg",
+    "title": "File:Sukhoi Su-30M2 of the Russian Air Force during training Febuary 2017.jpg",
+    "author": "Ministry of Defence of the Russian Federation",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Sukhoi_Su-30M2_of_the_Russian_Air_Force_during_training_Febuary_2017.jpg"
   },
   "su-30mki": {
     "file": "photos/su-30mki.jpg",
@@ -1592,6 +2160,78 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "CC BY-SA 2.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
     "page": "https://commons.wikimedia.org/wiki/File:Sukhoi_Design_Bureau,_054,_Sukhoi_T-50_(Su-57_prototype)_(49581303977).jpg"
+  },
+  "sut": {
+    "file": "photos/sut.jpg",
+    "title": "File:Koarmada 1 TNI-AL - SUT Torpedo.jpg",
+    "author": "Komando Armada I",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:Koarmada_1_TNI-AL_-_SUT_Torpedo.jpg"
+  },
+  "t-64": {
+    "file": "photos/t-64.jpg",
+    "title": "File:T-64BV mod 2017, Kyiv 2021, 16.jpg",
+    "author": "VoidWanderer",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:T-64BV_mod_2017,_Kyiv_2021,_16.jpg"
+  },
+  "t-72": {
+    "file": "photos/t-72.jpg",
+    "title": "File:Alabino05042017-40.jpg",
+    "author": "Vitaly V. Kuzmin",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Alabino05042017-40.jpg"
+  },
+  "t-72b3": {
+    "file": "photos/t-72b3.jpg",
+    "title": "File:Alabino05042017-40.jpg",
+    "author": "Vitaly V. Kuzmin",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Alabino05042017-40.jpg"
+  },
+  "t-80bvm": {
+    "file": "photos/t-80bvm.jpg",
+    "title": "File:T-80BVM.jpg",
+    "author": "Ministry of Defence of the Russian Federation",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:T-80BVM.jpg"
+  },
+  "t-80ud": {
+    "file": "photos/t-80ud.jpg",
+    "title": "File:T-80BVM.jpg",
+    "author": "Ministry of Defence of the Russian Federation",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:T-80BVM.jpg"
+  },
+  "t-90m": {
+    "file": "photos/t-90m.jpg",
+    "title": "File:T-90M.jpg",
+    "author": "Ministry of Defence of the Russian Federation",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:T-90M.jpg"
+  },
+  "t-90s": {
+    "file": "photos/t-90s.jpg",
+    "title": "File:T-90M.jpg",
+    "author": "Ministry of Defence of the Russian Federation",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:T-90M.jpg"
+  },
+  "taigei": {
+    "file": "photos/taigei.jpg",
+    "title": "File:Naming and Launch Ceremony of SS Taigei.jpg",
+    "author": "https://www.mod.go.jp/msdf/ 海上自衛隊",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Naming_and_Launch_Ceremony_of_SS_Taigei.jpg"
   },
   "talwar": {
     "file": "photos/talwar.jpg",
@@ -1705,6 +2345,38 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
     "page": "https://commons.wikimedia.org/wiki/File:PLANS_Huanggang_(FFG-577)_20200720.jpg"
   },
+  "type-53": {
+    "file": "photos/type-53.jpg",
+    "title": "File:53-65K torpedo MW.JPG",
+    "author": "BrokenSphere",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:53-65K_torpedo_MW.JPG"
+  },
+  "type-89": {
+    "file": "photos/type-89.jpg",
+    "title": "File:Type89.jpg",
+    "author": "AnimeadearchV",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Type89.jpg"
+  },
+  "type-90": {
+    "file": "photos/type-90.jpg",
+    "title": "File:SSM-1B missile canister(right) mounted on JS Fuyuzuki(DD-118) right front view at JMSDF Maizuru Naval Base July 27, 2014.jpg",
+    "author": "Hunini",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:SSM-1B_missile_canister(right)_mounted_on_JS_Fuyuzuki(DD-118)_right_front_view_at_JMSDF_Maizuru_Naval_Base_July_27,_2014.jpg"
+  },
+  "type-97": {
+    "file": "photos/type-97.jpg",
+    "title": "File:Type97-torpedo dummy.jpg",
+    "author": "self",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Type97-torpedo_dummy.jpg"
+  },
   "typhoon": {
     "file": "photos/typhoon.jpg",
     "title": "File:Eurofighter Typhoon FGR.4 'ZK356' (35359259191).jpg",
@@ -1753,6 +2425,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "licenseUrl": "https://data.gov.in/sites/default/files/Gazette_Notification_OGDL.pdf",
     "page": "https://commons.wikimedia.org/wiki/File:IAC1_Vikrant_at_Cochin.jpg"
   },
+  "virginia": {
+    "file": "photos/virginia.jpg",
+    "title": "File:US Navy 040730-N-1234E-002 PCU Virginia (SSN 774) returns to the General Dynamics Electric Boat shipyard.jpg",
+    "author": "U.S. Navy photo by General Dynamics Electric Boat",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:US_Navy_040730-N-1234E-002_PCU_Virginia_(SSN_774)_returns_to_the_General_Dynamics_Electric_Boat_shipyard.jpg"
+  },
   "visby-corvette": {
     "file": "photos/visby-corvette.jpg",
     "title": "File:Fo182640-14AF.jpg",
@@ -1768,6 +2448,14 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "CC BY 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
     "page": "https://commons.wikimedia.org/wiki/File:Voronezh-m-radar-lekhtusi.jpg"
+  },
+  "vt-4": {
+    "file": "photos/vt-4.jpg",
+    "title": "File:NORINCO VT-4 at IDEX 2017.jpg",
+    "author": "Mztourist",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:NORINCO_VT-4_at_IDEX_2017.jpg"
   },
   "wasp-lhd": {
     "file": "photos/wasp-lhd.jpg",
@@ -1792,6 +2480,22 @@ export const PHOTOS: Readonly<Record<string, Photo>> = {
     "license": "CC0",
     "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
     "page": "https://commons.wikimedia.org/wiki/File:Byker_YIHA-III.jpg"
+  },
+  "yuan": {
+    "file": "photos/yuan.jpg",
+    "title": "File:Chinese Type 039A submarine.jpg",
+    "author": "Darkranch23 at English Wikipedia",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:Chinese_Type_039A_submarine.jpg"
+  },
+  "zarb": {
+    "file": "photos/zarb.jpg",
+    "title": "File:YJ-62 Anti-ship missiles.jpg",
+    "author": "NATIONAL WAR COLLEGE MILITARY IMAGE COLLECTION",
+    "license": "Attribution",
+    "licenseUrl": null,
+    "page": "https://commons.wikimedia.org/wiki/File:YJ-62_Anti-ship_missiles.jpg"
   },
   "zolfaghar": {
     "file": "photos/zolfaghar.jpg",

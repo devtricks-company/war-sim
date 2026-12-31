@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { LineKeeper, moveTo, sameMarkers, setClass, setText, show, type KeptLine } from "./keep";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CITIES, COUNTRIES, countryAt, type Country } from "../data";
 import { direct, inverse, rangeRing, type LatLon } from "../shared";
@@ -40,6 +41,8 @@ export interface GlobeHandlers {
   onMissionClick?(id: string): void;
   /** Something was dragged from the panels and dropped on a base marker (the drag's text data). */
   onBaseDrop?(id: string, data: string): void;
+  /** The map is as close as it goes and the wheel asks for closer: how far it was turned, in the wheel's own units. */
+  onCloser?(at: LatLon, turned: number): void;
   /** Called every frame before drawing, to move things that move (missions). */
   onFrame?(): void;
 }
@@ -205,6 +208,18 @@ export interface HeldArea {
   readonly labelAt: LatLon;
 }
 
+/** One stretch of a front on land, as it is now (step 14): its line, the land that changed hands and who attacks. */
+export interface FrontArea {
+  readonly line: readonly LatLon[];
+  /** Outline [lon, lat] of the land taken, in the colour of the side that took it. Null while the line has not moved. */
+  readonly taken: readonly (readonly [number, number])[] | null;
+  readonly color: string;
+  /** One for every attack: where its middle stands, the compass direction it points in, and its length in metres. */
+  readonly arrows: readonly { readonly at: LatLon; readonly bearing: number; readonly lengthM: number; readonly color: string }[];
+  readonly label: string;
+  readonly labelAt: LatLon;
+}
+
 export type MapStyle = "map" | "satellite";
 
 export interface GlobeView {
@@ -214,6 +229,8 @@ export interface GlobeView {
   setOverlays(o: Overlays): void;
   /** Land held on the other side of a front line. Empty when the war has none. */
   setHeld(areas: readonly HeldArea[]): void;
+  /** The front on land, sector by sector, when the sides of the war face each other there. */
+  setFront(areas: readonly FrontArea[]): void;
   /** Smoothly moves the camera above a point. Altitude in Earth radii. */
   flyTo(target: LatLon, altitude: number): void;
   setCursor(cursor: string): void;
@@ -225,6 +242,10 @@ export interface GlobeView {
   setIntelRings(rings: readonly IntelRing[]): void;
   /** Kilometres of ground in one pixel, in the middle of the map. */
   kmPerPixel(): number;
+  /** The point under the middle of the map, and how high above it the map looks from, km. */
+  middle(): LatLon & { km: number };
+  /** Stops drawing while something else covers the map. */
+  rest(on: boolean): void;
   /** Air defence firing now. Called every frame. */
   setIntercepts(d: InterceptDrawing): void;
   /** Cloudy squares of the given size in degrees, centred on each point. Empty hides the clouds. */
@@ -250,6 +271,8 @@ const LAND = "#34444f";
 const HELD_SHADE = { map: 0.78, satellite: 0.42, streets: 0.12 } as const;
 /** The label of held land is left out from higher up than this, in Earth radii: it would cover the country. */
 const HELD_LABEL_ALT = 0.9;
+/** The names of the sectors of a front show from lower than this, in Earth radii. */
+const FRONT_LABEL_ALT = 0.11;
 const MIN_ALT = 0.00003; // about 190 m above the ground, close enough to see houses on photos
 const MAX_ALT = 5;
 export const START_VIEW = { target: { lat: 27, lon: 46 }, altitude: 1.15 } as const;
@@ -261,6 +284,15 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   const labelLayer = document.createElement("div");
   labelLayer.className = "globe-labels";
   container.appendChild(labelLayer);
+  // What moves every frame (flights, missiles, explosions and their labels) has a layer of its own,
+  // so the browser does not paint all bases and names again for each of them.
+  const flyLayer = document.createElement("div");
+  flyLayer.className = "globe-labels flying";
+  container.appendChild(flyLayer);
+  /** The size of the map. Kept, because asking the page for it each frame makes the browser lay everything out first. */
+  let width = container.clientWidth, height = container.clientHeight;
+  /** Whole pixels of the screen: something that moved less than one is not painted again. */
+  const px = (v: number): string => `${Math.round(v * renderer.getPixelRatio()) / renderer.getPixelRatio()}px`;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(35, 1, 0.001, 20);
@@ -313,9 +345,12 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   scene.add(borders);
   const heldGroup = new THREE.Group();
   scene.add(heldGroup);
+  const frontGroup = new THREE.Group();
+  scene.add(frontGroup);
   const heldLabels: { el: HTMLSpanElement; at: THREE.Vector3 }[] = [];
+  const frontLabels: { el: HTMLSpanElement; at: THREE.Vector3 }[] = [];
   const shadeHeld = () => {
-    for (const child of heldGroup.children) {
+    for (const child of [...heldGroup.children, ...frontGroup.children]) {
       const mat = (child as THREE.Mesh).material;
       if (mat instanceof THREE.MeshBasicMaterial) mat.opacity = streetsShowing || photosShowing ? HELD_SHADE.streets : style === "satellite" && imagery ? HELD_SHADE.satellite : HELD_SHADE.map;
     }
@@ -331,6 +366,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   overlayGroup.add(routeGroup);
   const intelGroup = new THREE.Group();
   overlayGroup.add(intelGroup);
+  const moveLines = new LineKeeper(moveGroup), routeLines = new LineKeeper(routeGroup), ringLines = new LineKeeper(intelGroup);
   /** Reach rings around flights in the air. Kept from frame to frame and turned to follow each flight. */
   const reachGroup = new THREE.Group();
   overlayGroup.add(reachGroup);
@@ -371,7 +407,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   const dotLabel = document.createElement("span");
   dotLabel.className = "mission-label";
   dotLabel.style.display = "none";
-  labelLayer.appendChild(dotLabel);
+  flyLayer.appendChild(dotLabel);
   let dotLabelAt: THREE.Vector3 | null = null;
   /** Silhouettes of flights and missiles in the air, placed every frame. */
   const MAX_FLIGHT_ICONS = 300;
@@ -384,7 +420,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   // (up to 4 km) would put the camera under them, so they shrink with the camera's height.
   const raised: [THREE.Object3D, number][] = [
     [patchGroup, 1.00005], [photos.group, 1.0001], [fills.mesh, 1.0002], [grid, 1.0003],
-    [streets.group, 1.00025], [heldGroup, 1.00035], [borders, 1.0004], [outline, 1.0006], [cloudGroup, 1.001], [overlayGroup, 1.0015],
+    [streets.group, 1.00025], [heldGroup, 1.00035], [frontGroup, 1.00038], [borders, 1.0004], [outline, 1.0006], [cloudGroup, 1.001], [overlayGroup, 1.0015],
   ];
   const FULL_GAPS_ABOVE = 0.003; // about 19 km
   const placeLayers = (alt: number) => {
@@ -401,6 +437,8 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   controls.maxDistance = 1 + MAX_ALT;
 
   let dirty = true;
+  /** Only units under way moved. */
+  let moved = false;
   controls.addEventListener("change", () => (dirty = true));
 
   // ----- zoom -----
@@ -409,13 +447,14 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
     tween = null;
     const alt = camera.position.length() - 1;
     const next = THREE.MathUtils.clamp(alt * Math.pow(1.0015, e.deltaY), MIN_ALT, MAX_ALT);
+    if (e.deltaY < 0 && alt <= MIN_ALT * 1.001) handlers.onCloser?.(vecToLatLon(camera.position), -e.deltaY);
     camera.position.setLength(1 + next);
     dirty = true;
   };
   renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
   // Icons and labels sit in an HTML layer above the canvas, so the wheel over them never reaches it.
   // Listen there too, so the map zooms wherever the mouse is.
-  labelLayer.addEventListener("wheel", onWheel, { passive: false });
+  for (const l of [labelLayer, flyLayer]) l.addEventListener("wheel", onWheel, { passive: false });
 
   // ----- fly to -----
   let tween: { from: THREE.Vector3; to: THREE.Vector3; t: number } | null = null;
@@ -482,7 +521,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   const projected = new THREE.Vector3();
 
   const placeLabels = () => {
-    const w = container.clientWidth, h = container.clientHeight;
+    const w = width, h = height;
     const cam = camera.position;
     const alt = cam.length() - 1;
     const minArea = 30 * alt * alt;
@@ -511,11 +550,11 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         labelLayer.appendChild(el);
         labelEls.set(c.id, el);
       }
-      el.className = "country-label " + (labelClasses.get(c.id) ?? "") + (c.id === hoveredId ? " hovered" : "");
-      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
-      el.style.display = "";
+      setClass(el, "country-label " + (labelClasses.get(c.id) ?? "") + (c.id === hoveredId ? " hovered" : ""));
+      moveTo(el, `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`);
+      show(el, true);
     }
-    for (const [id, el] of labelEls) if (!shown.has(id)) el.style.display = "none";
+    for (const [id, el] of labelEls) if (!shown.has(id)) show(el, false);
 
     // Cities: bigger and capital cities first, more appear as you zoom in. Hidden once the
     // street map is on screen, because it has its own place names.
@@ -546,11 +585,11 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
           labelLayer.appendChild(el);
           cityEls.set(i, el);
         }
-        el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-4px, -50%)`;
-        el.style.display = "";
+        moveTo(el, `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-4px, -50%)`);
+        show(el, true);
       }
     }
-    for (const [i, el] of cityEls) if (!shownCities.has(i)) el.style.display = "none";
+    for (const [i, el] of cityEls) if (!shownCities.has(i)) show(el, false);
 
     // Bases: drawn above city names; the most important first when they would overlap.
     const shownBases = new Set<string>();
@@ -604,17 +643,17 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         labelLayer.appendChild(el);
         baseEls.set(b.id, el);
       }
-      el.className = "base-marker " + b.cls + (escorts ? " fleet" : "") + (b.leadSelected ? " lead-selected" : "");
-      el.title = b.name;
+      setClass(el, "base-marker " + b.cls + (escorts ? " fleet" : "") + (b.leadSelected ? " lead-selected" : "") + (b.svg ? " has-svg" : ""));
+      if (el.title !== b.name) el.title = b.name;
       const iconEl = el.firstElementChild as HTMLElement;
       const want = b.svg ?? b.icon;
       if (iconEl.dataset["k"] !== want) {
         if (b.svg) iconEl.innerHTML = b.svg; else iconEl.textContent = b.icon;
         iconEl.dataset["k"] = want;
       }
-      if (b.lead) { iconEl.dataset["unit"] = b.lead; iconEl.title = b.name; } else delete iconEl.dataset["unit"];
-      if (b.svg) el.classList.add("has-svg");
-      (el.querySelector(".badge") as HTMLElement).textContent = b.badge + ((b.ships?.length ?? 0) > escorts ? ` +${b.ships!.length - escorts} ships` : "");
+      if (iconEl.dataset["unit"] !== b.lead) { if (b.lead) iconEl.dataset["unit"] = b.lead; else delete iconEl.dataset["unit"]; }
+      if (b.lead && iconEl.title !== b.name) iconEl.title = b.name;
+      setText(el.querySelector(".badge") as HTMLElement, b.badge + ((b.ships?.length ?? 0) > escorts ? ` +${b.ships!.length - escorts} ships` : ""));
       const escortEl = el.querySelector(".escorts") as HTMLElement;
       const escortKey = (b.ships ?? []).slice(0, escorts).map((sh) => `${sh.unit}${sh.selected ? "*" : ""}`).join(",");
       if (escortEl.dataset["k"] !== escortKey) {
@@ -624,26 +663,31 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         }).join("");
         escortEl.dataset["k"] = escortKey;
       }
-      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
-      el.style.display = "";
+      moveTo(el, `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`);
+      show(el, true);
     }
-    for (const [id, el] of baseEls) if (!shownBases.has(id)) el.style.display = "none";
+    for (const [id, el] of baseEls) if (!shownBases.has(id)) show(el, false);
 
+    const altitude = camera.position.length() - 1;
+    for (const o of [...heldLabels, ...frontLabels, ...overlayLabels]) {
+      const high = (altitude > HELD_LABEL_ALT && heldLabels.includes(o)) || (altitude > FRONT_LABEL_ALT && frontLabels.includes(o));
+      if (o.at.dot(cam) < 1.0 || high) { show(o.el, false); continue; }
+      projected.copy(o.at).project(camera);
+      show(o.el, true);
+      moveTo(o.el, `translate(${(((projected.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - projected.y) / 2) * h).toFixed(1)}px) translate(-50%, -130%)`);
+    }
+  };
+  /** Units under way. Apart from the rest, because they move while the clock runs and the map stands still. */
+  const placeMoves = () => {
+    const w = width, h = height, cam = camera.position;
     for (const o of moveLabels) {
-      if (o.at.dot(cam) < 1.0) { o.el.style.display = "none"; continue; }
+      if (o.at.dot(cam) < 1.0) { show(o.el, false); continue; }
       const turn = o.ahead ? screenHeading(o.at, o.ahead, w, h) : 0;
       projected.copy(o.at).project(camera);
-      o.el.style.display = "";
-      o.el.style.transform = `translate(${(((projected.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - projected.y) / 2) * h).toFixed(1)}px) translate(-50%, -50%)`;
-      if (o.ahead) (o.el.firstElementChild as HTMLElement | null)?.style.setProperty("transform", `rotate(${turn.toFixed(0)}deg)`);
-    }
-
-    for (const o of [...heldLabels, ...overlayLabels]) {
-      const high = camera.position.length() - 1 > HELD_LABEL_ALT && heldLabels.includes(o);
-      if (o.at.dot(cam) < 1.0 || high) { o.el.style.display = "none"; continue; }
-      projected.copy(o.at).project(camera);
-      o.el.style.display = "";
-      o.el.style.transform = `translate(${(((projected.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - projected.y) / 2) * h).toFixed(1)}px) translate(-50%, -130%)`;
+      show(o.el, true);
+      moveTo(o.el, `translate(${px(((projected.x + 1) / 2) * w)}, ${px(((1 - projected.y) / 2) * h)}) translate(-50%, -50%)`);
+      const icon = o.ahead ? (o.el.firstElementChild as HTMLElement | null) : null;
+      if (icon) moveTo(icon, `rotate(${turn.toFixed(0)}deg)`);
     }
   };
   const rank = (c: Country) => (labelClasses.has(c.id) ? 1e6 : 0) + (c.id === hoveredId ? 2e6 : 0) + c.labelArea;
@@ -652,6 +696,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   const resize = (): void => {
     const { clientWidth: w, clientHeight: h } = container;
     if (w === 0 || h === 0) return;
+    width = w; height = h;
     renderer.setSize(w, h, false);
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
@@ -663,7 +708,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
   observer.observe(container);
   resize();
 
-  renderer.setAnimationLoop(() => {
+  const draw = (): void => {
     if (tween) {
       tween.t = Math.min(1, tween.t + 1 / 45);
       const k = tween.t * tween.t * (3 - 2 * tween.t);
@@ -682,7 +727,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
     camera.far = alt + 3;
     camera.updateProjectionMatrix();
     if (imagery && patchGroup.visible) { const at = vecToLatLon(camera.position); imagery.near(at.lat, at.lon); }
-    streets.update(camera, container.clientHeight || 800, vecToLatLon(camera.position));
+    streets.update(camera, height || 800, vecToLatLon(camera.position));
     if (streets.showing !== streetsShowing) {
       streetsShowing = streets.showing;
       // The world map's coastlines are too coarse for a city view, so they fade.
@@ -691,7 +736,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       shadeHeld();
       handlers.onStreets?.(streetsShowing ? STREETS_CREDIT : null);
     }
-    photos.update(camera, container.clientHeight || 800, vecToLatLon(camera.position));
+    photos.update(camera, height || 800, vecToLatLon(camera.position));
     if (photosChanged || photos.showing !== photosShowing) {
       photosChanged = false;
       photosShowing = photos.showing;
@@ -701,7 +746,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
     handlers.onFrame?.();
     {
       const cam = camera.position;
-      const w = container.clientWidth, h = container.clientHeight;
+      const w = width, h = height;
       flights.forEach((f, i) => {
         let el = flightEls[i];
         if (!el) {
@@ -716,19 +761,19 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
             if (e.button === 0) handlers.onMissionClick?.(id);
           });
           me.addEventListener("click", (e) => { if (me.dataset["id"]) e.stopPropagation(); });
-          labelLayer.appendChild(el);
+          flyLayer.appendChild(el);
           flightEls.push(el);
         }
         if (el.dataset["id"] !== f.id) el.dataset["id"] = f.id;
-        if (f.at.dot(cam) < 1.0) { el.style.display = "none"; return; }
+        if (f.at.dot(cam) < 1.0) { show(el, false); return; }
         if (flightMarkup[i] !== f.svg) { el.innerHTML = f.svg; flightMarkup[i] = f.svg; }
-        if (el.className !== f.cls) el.className = f.cls;
+        setClass(el, f.cls);
         const turn = f.ahead ? screenHeading(f.at, f.ahead, w, h) : 0;
         projected.copy(f.at).project(camera);
-        el.style.display = "";
-        el.style.transform = `translate(${(((projected.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - projected.y) / 2) * h).toFixed(1)}px) translate(-50%, -50%) rotate(${turn.toFixed(0)}deg)`;
+        show(el, true);
+        moveTo(el, `translate(${px(((projected.x + 1) / 2) * w)}, ${px(((1 - projected.y) / 2) * h)}) translate(-50%, -50%) rotate(${turn.toFixed(0)}deg)`);
       });
-      for (let i = flights.length; i < flightEls.length; i++) flightEls[i]!.style.display = "none";
+      for (let i = flights.length; i < flightEls.length; i++) show(flightEls[i]!, false);
 
       // Reach ring labels, on top of each ring. Skipped where the ring is too small to read on
       // screen, behind the Earth, or where another ring's label already is.
@@ -749,22 +794,22 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         let el = reachLabelEls[shown];
         if (!el) {
           el = document.createElement("span");
-          labelLayer.appendChild(el);
+          flyLayer.appendChild(el);
           reachLabelEls.push(el);
         }
-        if (el.textContent !== r.text) el.textContent = r.text;
-        if (el.className !== r.cls) el.className = r.cls;
-        el.style.display = "";
-        el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+        setText(el, r.text);
+        setClass(el, r.cls);
+        show(el, true);
+        moveTo(el, `translate(${px(x)}, ${px(y)}) translate(-50%, -100%)`);
         shown++;
       }
-      for (let i = shown; i < reachLabelEls.length; i++) reachLabelEls[i]!.style.display = "none";
+      for (let i = shown; i < reachLabelEls.length; i++) show(reachLabelEls[i]!, false);
 
       // Air defence: flashes, and the name of each system that is firing (skipped where another name already is).
       const spot = (els: HTMLSpanElement[], i: number) => {
         let el = els[i];
-        if (!el) { el = document.createElement("span"); labelLayer.appendChild(el); els.push(el); }
-        el.style.display = "";
+        if (!el) { el = document.createElement("span"); flyLayer.appendChild(el); els.push(el); }
+        show(el, true);
         return el;
       };
       let nb = 0, nl = 0;
@@ -774,12 +819,12 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         const x = ((projected.x + 1) / 2) * w + b.dx, y = ((1 - projected.y) / 2) * h + b.dy;
         if (x < -30 || x > w + 30 || y < -30 || y > h + 30) continue;
         const el = spot(burstEls, nb++);
-        if (el.className !== `burst ${b.kind}`) el.className = `burst ${b.kind}`;
+        setClass(el, `burst ${b.kind}`);
         const grow = 0.45 + 0.75 * Math.sqrt(b.age);
-        el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${grow.toFixed(2)})`;
+        moveTo(el, `translate(${px(x)}, ${px(y)}) translate(-50%, -50%) scale(${grow.toFixed(2)})`);
         el.style.opacity = Math.max(0, 1 - b.age * b.age).toFixed(2);
       }
-      for (let i = nb; i < burstEls.length; i++) burstEls[i]!.style.display = "none";
+      for (let i = nb; i < burstEls.length; i++) show(burstEls[i]!, false);
       const named: [number, number, number, number][] = [];
       for (const { at, l } of launchLabels) {
         if (at.dot(cam) < 1.0) continue;
@@ -792,29 +837,28 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         if (row === undefined || x < 0 || x > w || y < 0 || y > h) continue;
         named.push(box(row));
         const el = spot(launchEls, nl++);
-        if (el.textContent !== l.text) el.textContent = l.text;
-        const cls = `launch-label side-${l.side.toLowerCase()}`;
-        if (el.className !== cls) el.className = cls;
-        el.style.transform = `translate(${x.toFixed(1)}px, ${(y + 14 + row * bh).toFixed(1)}px) translate(-50%, 0)`;
+        setText(el, l.text);
+        setClass(el, `launch-label side-${l.side.toLowerCase()}`);
+        moveTo(el, `translate(${px(x)}, ${px(y + 14 + row * bh)}) translate(-50%, 0)`);
       }
-      for (let i = nl; i < launchEls.length; i++) launchEls[i]!.style.display = "none";
+      for (let i = nl; i < launchEls.length; i++) show(launchEls[i]!, false);
     }
     if (dotLabelAt) {
       const cam = camera.position;
-      if (dotLabelAt.dot(cam) < 1.0) dotLabel.style.display = "none";
+      if (dotLabelAt.dot(cam) < 1.0) show(dotLabel, false);
       else {
         projected.copy(dotLabelAt).project(camera);
-        const w = container.clientWidth, h = container.clientHeight;
-        dotLabel.style.display = "";
-        dotLabel.style.transform = `translate(${(((projected.x + 1) / 2) * w + 8).toFixed(1)}px, ${(((1 - projected.y) / 2) * h).toFixed(1)}px) translate(0, -50%)`;
+        const w = width, h = height;
+        show(dotLabel, true);
+        moveTo(dotLabel, `translate(${px(((projected.x + 1) / 2) * w + 8)}, ${px(((1 - projected.y) / 2) * h)}) translate(0, -50%)`);
       }
     }
     renderer.render(scene, camera);
-    if (dirty) {
-      placeLabels();
-      dirty = false;
-    }
-  });
+    if (dirty) placeLabels();
+    if (dirty || moved) placeMoves();
+    dirty = moved = false;
+  };
+  renderer.setAnimationLoop(draw);
 
   function drawCountries(p: CountryPaint) {
     const tmp = new THREE.Color();
@@ -875,12 +919,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       for (const l of heldLabels) l.el.remove();
       heldLabels.length = 0;
       for (const a of areas) {
-        const pos: number[] = [];
-        const pts = a.outline.slice(0, -1).map(([lon, lat]) => new THREE.Vector2(lon, lat));
-        for (const tri of THREE.ShapeUtils.triangulateShape(pts, [])) subdivide(pts[tri[0]!]!, pts[tri[1]!]!, pts[tri[2]!]!, pos, 0, 1.00035);
-        const g = new THREE.BufferGeometry();
-        g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-        heldGroup.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: a.color, transparent: true, depthWrite: false, side: THREE.DoubleSide })));
+        heldGroup.add(shadedLand(a.outline, a.color, 1.00035));
         const front = line(a.front, FRONT_MAT, 1.00055);
         front.computeLineDistances();
         heldGroup.add(front);
@@ -889,6 +928,37 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         el.textContent = a.label;
         labelLayer.appendChild(el);
         heldLabels.push({ el, at: latLonToVec(a.labelAt.lat, a.labelAt.lon, 1) });
+      }
+      shadeHeld();
+      dirty = true;
+    },
+    setFront(areas) {
+      for (const child of [...frontGroup.children]) {
+        frontGroup.remove(child);
+        (child as THREE.Mesh).geometry.dispose();
+        if (child instanceof THREE.Mesh) (child.material as THREE.Material).dispose();
+      }
+      for (const l of frontLabels) l.el.remove();
+      frontLabels.length = 0;
+      for (const a of areas) {
+        if (a.taken) frontGroup.add(shadedLand(a.taken, a.color, 1.00038));
+        frontGroup.add(line(a.line, a.taken ? FRONT_NOW_MAT : FRONT_MAT, 1.0006).computeLineDistances());
+        for (const w of a.arrows) {
+          // Points along the arrow (-0.5 to 0.5 of its length) and to its right.
+          const p = (along: number, right: number): readonly [number, number] => {
+            const q = direct(w.at, w.bearing, along * w.lengthM), r = direct(q, w.bearing + 90, right * w.lengthM);
+            return [r.lon, r.lat];
+          };
+          const ring = [p(-0.5, -0.09), p(0.08, -0.07), p(0.08, -0.22), p(0.5, 0), p(0.08, 0.22), p(0.08, 0.07), p(-0.5, 0.09), p(-0.5, -0.09)];
+          const mesh = shadedLand(ring, w.color, 1.0008);
+          mesh.renderOrder = 1;
+          frontGroup.add(mesh, line(ring.map(([lon, lat]) => ({ lat, lon })), ARROW_EDGE_MAT, 1.00082));
+        }
+        const el = document.createElement("span");
+        el.className = "overlay-label front";
+        el.textContent = a.label;
+        labelLayer.appendChild(el);
+        frontLabels.push({ el, at: latLonToVec(a.labelAt.lat, a.labelAt.lon, 1) });
       }
       shadeHeld();
       dirty = true;
@@ -929,32 +999,30 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       renderer.domElement.style.cursor = cursor;
     },
     setBases(bases) {
+      if (sameMarkers(baseMarkers, bases)) return;
       baseMarkers = bases;
       const keep = new Set(bases.map((b) => b.id));
       for (const [id, el] of baseEls) if (!keep.has(id)) { el.remove(); baseEls.delete(id); }
       dirty = true;
     },
     setRoutes(routes) {
-      for (const child of [...routeGroup.children]) {
-        routeGroup.remove(child);
-        (child as THREE.Line).geometry.dispose();
-      }
-      for (const r of routes) {
-        const pts: LatLon[] = [];
-        for (let i = 0; i + 1 < r.points.length; i++) {
-          const a = r.points[i]!, b = r.points[i + 1]!;
-          const inv = inverse(a, b);
-          const n = Math.max(4, Math.ceil(inv.distanceM / 25_000));
-          for (let k = 0; k < n; k++) pts.push(direct(a, inv.initialBearingDeg, (inv.distanceM * k) / n));
-        }
-        pts.push(r.points[r.points.length - 1]!);
+      routeLines.show(routes.map((r) => {
         const mat = r.kind === "draft" ? DRAFT_MAT : r.kind === "missile" ? (r.side === "A" ? MISSILE_A_MAT : MISSILE_B_MAT)
           : r.kind === "tanker" ? TANKER_MAT : r.selected ? SELECTED_ROUTE_MAT : r.side === "A" ? ROUTE_A_MAT : ROUTE_B_MAT;
-        const ln = line(pts, mat);
-        if (mat instanceof THREE.LineDashedMaterial) ln.computeLineDistances();
-        routeGroup.add(ln);
-      }
-      dirty = true;
+        return { key: r.id, from: [r.points, mat], make: () => {
+          const pts: LatLon[] = [];
+          for (let i = 0; i + 1 < r.points.length; i++) {
+            const a = r.points[i]!, b = r.points[i + 1]!;
+            const inv = inverse(a, b);
+            const n = Math.max(4, Math.ceil(inv.distanceM / 25_000));
+            for (let k = 0; k < n; k++) pts.push(direct(a, inv.initialBearingDeg, (inv.distanceM * k) / n));
+          }
+          pts.push(r.points[r.points.length - 1]!);
+          const ln = line(pts, mat);
+          if (mat instanceof THREE.LineDashedMaterial) ln.computeLineDistances();
+          return ln;
+        } };
+      }));
     },
     setMissionDots(list) {
       let n = 0;
@@ -1020,16 +1088,18 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       // The selected flight's labels win when labels would overlap.
       reachLabels.sort((a, b) => Number(b.cls.endsWith("selected")) - Number(a.cls.endsWith("selected")));
       if (label) {
-        dotLabel.textContent = label.label!;
+        setText(dotLabel, label.label!);
         dotLabelAt = latLonToVec(label.lat, label.lon, 1);
       } else {
         dotLabelAt = null;
-        dotLabel.style.display = "none";
+        show(dotLabel, false);
       }
     },
     kmPerPixel() {
-      return ((camera.position.length() - 1) * 2 * Math.tan((camera.fov * Math.PI) / 360) * EARTH_KM) / Math.max(1, container.clientHeight);
+      return ((camera.position.length() - 1) * 2 * Math.tan((camera.fov * Math.PI) / 360) * EARTH_KM) / Math.max(1, height);
     },
+    middle: () => ({ ...vecToLatLon(camera.position), km: (camera.position.length() - 1) * EARTH_KM }),
+    rest(on) { if (on) renderer.setAnimationLoop(null); else { dirty = true; renderer.setAnimationLoop(draw); } },
     setIntercepts(d) {
       let n = 0;
       for (const tr of d.trails) {
@@ -1057,17 +1127,14 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       launchLabels = d.labels.map((l) => ({ at: latLonToVec(l.lat, l.lon, 1.0025), l }));
     },
     setIntelRings(rings) {
-      for (const child of [...intelGroup.children]) {
-        intelGroup.remove(child);
-        (child as THREE.Line).geometry.dispose();
-      }
-      for (const r of rings) {
-        const mat = r.kind === "danger" ? DANGER_MAT : r.kind === "error" ? ERROR_MAT : r.kind === "frame" ? FRAME_MAT : r.kind === "target" ? TARGET_MAT : r.kind === "jam" ? JAM_MAT : r.kind === "watch" ? WATCH_MAT : SENSOR_MAT;
-        const ln = line(rangeRing(r.center, r.radiusM, r.radiusM > 50_000 ? 180 : 72), mat);
-        if (mat instanceof THREE.LineDashedMaterial) ln.computeLineDistances();
-        intelGroup.add(ln);
-      }
-      dirty = true;
+      ringLines.show(rings.map((r) => ({
+        key: `${r.kind} ${r.center.lat} ${r.center.lon} ${r.radiusM}`, from: [], make: () => {
+          const mat = r.kind === "danger" ? DANGER_MAT : r.kind === "error" ? ERROR_MAT : r.kind === "frame" ? FRAME_MAT : r.kind === "target" ? TARGET_MAT : r.kind === "jam" ? JAM_MAT : r.kind === "watch" ? WATCH_MAT : SENSOR_MAT;
+          const ln = line(rangeRing(r.center, r.radiusM, r.radiusM > 50_000 ? 180 : 72), mat);
+          if (mat instanceof THREE.LineDashedMaterial) ln.computeLineDistances();
+          return ln;
+        },
+      })));
     },
     setClouds(cells, sizeDeg) {
       for (const child of [...cloudGroup.children]) {
@@ -1102,7 +1169,6 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         mesh.renderOrder = 2;
         cloudGroup.add(mesh);
       }
-      dirty = true;
     },
     setCoverage(c) {
       for (const child of [...seenGroup.children]) {
@@ -1117,31 +1183,31 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         mesh.renderOrder = 1;
         seenGroup.add(mesh);
       }
-      dirty = true;
     },
     setMovements(moves) {
-      for (const child of [...moveGroup.children]) {
-        moveGroup.remove(child);
-        (child as THREE.Line).geometry.dispose();
-      }
+      const before = moveLabels.length;
       moveLabels.length = 0;
+      const lines: KeptLine[] = [];
       const keep = new Set<string>();
       for (const m of moves) {
         // The route, leg by leg (one leg for a straight move), drawn along the curve of the Earth.
         const path = m.path && m.path.length >= 2 ? m.path : [m.from, m.to];
+        lines.push({ key: `${m.svg ? "unit" : "group"} ${m.id}`, from: [m.path && m.path.length >= 2 ? m.path : null, m.from, m.to, m.side], make: () => {
+          const pts: LatLon[] = [];
+          for (let k = 1; k < path.length; k++) {
+            const inv = inverse(path[k - 1]!, path[k]!);
+            const n = Math.max(2, Math.ceil(inv.distanceM / 20_000));
+            for (let i = k === 1 ? 0 : 1; i <= n; i++) pts.push(direct(path[k - 1]!, inv.initialBearingDeg, (inv.distanceM * i) / n));
+          }
+          return line(pts, m.side === "A" ? MOVE_A_MAT : MOVE_B_MAT).computeLineDistances();
+        } });
         const legs: { from: LatLon; inv: ReturnType<typeof inverse>; start: number }[] = [];
-        const pts: LatLon[] = [];
         let total = 0;
         for (let k = 1; k < path.length; k++) {
           const inv = inverse(path[k - 1]!, path[k]!);
           legs.push({ from: path[k - 1]!, inv, start: total });
           total += inv.distanceM;
-          const n = Math.max(2, Math.ceil(inv.distanceM / 20_000));
-          for (let i = k === 1 ? 0 : 1; i <= n; i++) pts.push(direct(path[k - 1]!, inv.initialBearingDeg, (inv.distanceM * i) / n));
         }
-        const ln = line(pts, m.side === "A" ? MOVE_A_MAT : MOVE_B_MAT);
-        ln.computeLineDistances();
-        moveGroup.add(ln);
         if (!m.label) continue; // groups at sea: their own marker moves, so no extra label
         const done = total * m.progress;
         let leg = legs[0]!;
@@ -1182,7 +1248,8 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
         moveLabels.push({ el, at: latLonToVec(at.lat, at.lon, 1), ahead });
       }
       for (const [key, el] of moveEls) if (!keep.has(key)) { el.remove(); moveEls.delete(key); }
-      dirty = true;
+      moveLines.show(lines);
+      if (before || moveLabels.length) moved = true;
     },
     dispose(): void {
       disposed = true;
@@ -1193,7 +1260,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       observer.disconnect();
       controls.dispose();
       renderer.domElement.removeEventListener("wheel", onWheel);
-      labelLayer.removeEventListener("wheel", onWheel);
+      for (const l of [labelLayer, flyLayer]) l.removeEventListener("wheel", onWheel);
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
@@ -1208,6 +1275,7 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
       renderer.dispose();
       renderer.domElement.remove();
       labelLayer.remove();
+      flyLayer.remove();
     },
   };
 
@@ -1221,6 +1289,8 @@ export function mountGlobe(container: HTMLElement, handlers: GlobeHandlers, opti
 }
 
 const FRONT_MAT = new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.0022, gapSize: 0.0014 });
+const FRONT_NOW_MAT = new THREE.LineBasicMaterial({ color: 0xfff2b0 });
+const ARROW_EDGE_MAT = new THREE.LineBasicMaterial({ color: 0x0b1622 });
 const ROUTE_A_MAT = new THREE.LineBasicMaterial({ color: 0x6fa8ff, transparent: true, opacity: 0.55 });
 const ROUTE_B_MAT = new THREE.LineBasicMaterial({ color: 0xff8a75, transparent: true, opacity: 0.55 });
 const SELECTED_ROUTE_MAT = new THREE.LineBasicMaterial({ color: 0xffe08a });
@@ -1371,6 +1441,16 @@ const RING_MAT = new THREE.LineBasicMaterial({ color: 0xffc857 });
 const MEASURE_MAT = new THREE.LineBasicMaterial({ color: 0x9ef0ff });
 const MOVE_A_MAT = new THREE.LineDashedMaterial({ color: 0x8fc1ff, dashSize: 0.004, gapSize: 0.003 });
 const MOVE_B_MAT = new THREE.LineDashedMaterial({ color: 0xff9a88, dashSize: 0.004, gapSize: 0.003 });
+
+/** Land laid over the map in one colour, from a closed outline [lon, lat]. */
+function shadedLand(outline: readonly (readonly [number, number])[], color: string, radius: number): THREE.Mesh {
+  const pos: number[] = [];
+  const pts = outline.slice(0, -1).map(([lon, lat]) => new THREE.Vector2(lon, lat));
+  for (const tri of THREE.ShapeUtils.triangulateShape(pts, [])) subdivide(pts[tri[0]!]!, pts[tri[1]!]!, pts[tri[2]!]!, pos, 0, radius);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+}
 
 function line(points: readonly LatLon[], mat: THREE.LineBasicMaterial | THREE.LineDashedMaterial, radius = 1.0015): THREE.Line {
   const v = points.map((p) => latLonToVec(p.lat, p.lon, radius));

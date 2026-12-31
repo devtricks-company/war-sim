@@ -20,12 +20,13 @@
  *
  * Its figures come from the catalogue. How much each thing matters is a game value in SEA_RULES.
  */
-import { EQUIPMENT_BY_ID, countryAt, type SeaPatrol } from "../data";
+import { EQUIPMENT_BY_ID, type SeaPatrol } from "../data";
 import { DEG, dcos, distanceM, dsin, intermediate } from "./detmath";
 import type { LatLon, Side, SideOf } from "./deployment";
 import { MISSION_RULES, missionAt, type Mission, type World } from "./missions";
 import { linked } from "./network";
 import { roll } from "./random";
+import { landId } from "./roadroute";
 import { isLand } from "./searoute";
 import { BOATS_SEEN, BOATS_UNKNOWN, isBoatGroup } from "./boats";
 import { airborne, blur, clockText, missionEndS, see, type Book, type Contact, type Target } from "./recon";
@@ -57,10 +58,6 @@ export const SEA_RULES = {
   /** Watches at sea are suggested this far off an enemy naval base (near enough to tell what leaves port, out of reach of most air defence), not nearer to each other than this, km. */
   offKm: 190,
   apartKm: 300,
-  /** Its route keeps out of enemy countries, and this far from their bases, if a turn over a base of its own side makes that possible, km. */
-  keepOffKm: 150,
-  /** Such a turn may make the way at most this many times as long. */
-  detour: 1.5,
   /** With new orders in flight, it takes the same turn again when that makes the leg at most this many times as long. */
   turnAgain: 1.25,
   /** The computer keeps one such drone or aircraft out there: the next one goes when the last one leaves within this many hours, and tries these times over the point. */
@@ -205,61 +202,6 @@ export function seaSpots(w: World, side: Side, sideOf: SideOf): { baseId: string
     }).filter((x) => overSea(x.at)).sort((x, y) => x.km - y.km);
     return spots.slice(0, 1);
   }).sort((x, y) => x.km - y.km || x.baseId.localeCompare(y.baseId));
-}
-
-const CELL = 0.25;
-const landOf = new Map<number, string>();
-/** Whose land this is, to a quarter of a degree; "" at sea. */
-function landId(p: LatLon): string {
-  const y = Math.floor(p.lat / CELL), x = Math.floor(p.lon / CELL), key = y * 10_000 + x;
-  let id = landOf.get(key);
-  if (id === undefined) landOf.set(key, id = countryAt((y + 0.5) * CELL, (x + 0.5) * CELL)?.id ?? "");
-  return id;
-}
-
-/** Ways round already worked out, by who fights whom, where from and where to: a plan is tried many times with other hours over the point. */
-const ways = new Map<string, LatLon | null>();
-
-/** The turning point that keeps such a drone out of enemy countries on its way to a point: over a base of its own side. Undefined when the straight way is as good. */
-export function wayRound(w: World, side: Side, from: LatLon, to: LatLon, sideOf: SideOf): LatLon | undefined {
-  const who = Object.values(w.deployment.countries).map((c) => `${c.mapId}${sideOf(c.mapId) ?? "-"}`).join("");
-  const key = [side, who, from.lat, from.lon, to.lat, to.lon].join("|");
-  const known = ways.get(key);
-  if (known !== undefined) return known ?? undefined;
-  if (ways.size > 2000) ways.clear();
-  const via = findWay(w, side, from, to, sideOf);
-  ways.set(key, via ?? null);
-  return via;
-}
-
-function findWay(w: World, side: Side, from: LatLon, to: LatLon, sideOf: SideOf): LatLon | undefined {
-  const owner = (b: { country: string }) => sideOf(w.deployment.countries[b.country]?.mapId ?? "");
-  const bases = Object.values(w.deployment.bases).filter((b) => !b.atSea && !b.built).sort((a, b) => a.id.localeCompare(b.id));
-  // A port does not reach a drone this high; airfields and air defence sites may.
-  const theirs = bases.filter((b) => { const o = owner(b); return !!o && o !== side && b.kind !== "naval"; });
-  /** How much of a leg is over enemy land or near an enemy base, in steps of about 50 km. */
-  const danger = (a: LatLon, b: LatLon) => {
-    const steps = Math.max(1, Math.round(distanceM(a, b) / (50 * KM)));
-    let n = 0;
-    for (let i = 0; i < steps; i++) {
-      const p = intermediate(a, b, i / steps);
-      const o = sideOf(landId(p));
-      if ((o && o !== side) || theirs.some((x) => distanceM(x, p) < SEA_RULES.keepOffKm * KM)) n++;
-    }
-    return n;
-  };
-  let best = { via: undefined as LatLon | undefined, danger: danger(from, to), m: distanceM(from, to) };
-  if (best.danger === 0) return undefined;
-  const most = best.m * SEA_RULES.detour;
-  const turns = bases.filter((b) => b.kind === "air" && owner(b) === side).map((b) => ({ via: { lat: b.lat, lon: b.lon }, m: distanceM(from, b) + distanceM(b, to) })).sort((a, b) => a.m - b.m);
-  // The shortest way first, until one is safe all along.
-  for (const { via, m } of turns) {
-    if (m > most || best.danger === 0) break;
-    if (distanceM(from, via) < 100 * KM || distanceM(via, to) < 100 * KM) continue;
-    const d = danger(from, via) + danger(via, to);
-    if (d < best.danger) best = { via, danger: d, m };
-  }
-  return best.via;
 }
 
 /** Whether a straight way over the sea stays off enemy land and at least so far from every enemy base, km; looked at about every 25 km. */

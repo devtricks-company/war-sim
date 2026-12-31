@@ -9,9 +9,11 @@ import { equipmentIcon } from "../render";
 import { ago, knownType, levelText, pointText, warMiddle } from "./intelView";
 import { opensSpec } from "./opensSpec";
 import { TypeIcon } from "./TypeIcon";
-import { intelSideOf, sidesOf, useUi, type ReconTab } from "./store";
+import { usePanel, usePick } from "./panel";
+import { intelSideOf, sidesOf, type ReconTab } from "./store";
 import { StrikesOnTheWay } from "./CancelStrike";
 import { SideSwitch } from "./SideSwitch";
+import { SubMarksList } from "./Undersea";
 import { HowWeKnow, IntelligenceTop, SeenToggle, SurveillanceTab } from "./Isr";
 
 /** One line on what each way of finding targets is good and bad at. */
@@ -32,7 +34,7 @@ const TABS: { id: ReconTab; label: string; title: string }[] = [
 
 /** Find targets, in the three parts of ISR: what you know, the areas you keep in sight, and looking once. */
 export function ReconPanel() {
-  const s = useUi();
+  const s = usePanel();
   if (!s.reconOpen) return null;
   const side = intelSideOf(s);
   const intel = s.world.intel[side];
@@ -116,6 +118,8 @@ export function ReconPanel() {
         </ul>
       )}
 
+      <SubMarksList />
+
       <h3 className="sub-h">Log</h3>
       {intel.log.length === 0 ? <p className="hint">Reports from your sensors appear here.</p> : (
         <ul className="intel-log">
@@ -128,8 +132,8 @@ export function ReconPanel() {
 
 /** A found group in the list: its silhouette ("?" while only suspected). Opens its drawer on the left. */
 function ContactIcon({ c }: { c: Contact }) {
-  const openContact = useUi((s) => s.openContact);
-  const selected = useUi((s) => s.specContact === c.id);
+  const openContact = usePick((s) => s.openContact);
+  const selected = usePick((s) => s.specContact === c.id);
   const type = knownType(c);
   return (
     <button className={`unit-icon enemy${selected ? " selected" : ""}`} {...opensSpec(() => openContact(c.id))} title="Show photo and specification"
@@ -176,7 +180,7 @@ function AssetGroup({ title, trade, units, action, onAct, line, children }: {
 
 /** Details of one thing found, in the Find targets panel. */
 function ContactCard({ c }: { c: Contact }) {
-  const selectContact = useUi((s) => s.selectContact);
+  const selectContact = usePick((s) => s.selectContact);
   return (
     <div className="contact-card">
       <div className="row-between">
@@ -190,7 +194,7 @@ function ContactCard({ c }: { c: Contact }) {
 
 /** What your side knows of something it found: where, when, by what, whether it is still there, and the button to strike it. */
 export function ContactFacts({ c }: { c: Contact }) {
-  const { world, war, addStrikeTargetById, lookAt } = useUi();
+  const { world, war, addStrikeTargetById, lookAt } = usePanel();
   const still = stillThere(c, world.timeS);
   const over = war?.phase === "ended" || war?.phase === "replay";
   return (
@@ -226,7 +230,7 @@ export function ContactFacts({ c }: { c: Contact }) {
 
 /** Asking a satellite for a photo: pick a point, see the next passes, cloud and daylight. */
 export function PhotoPlanner() {
-  const { photoDraft, world, sendPhoto, cancelPhoto, setTool } = useUi();
+  const { photoDraft, world, sendPhoto, cancelPhoto, setTool } = usePanel();
   if (!photoDraft) return null;
   const u = world.deployment.units[photoDraft.unit];
   const e = u ? EQUIPMENT_BY_ID.get(u.equipment) : undefined;

@@ -19,7 +19,7 @@ export * from "./summary";
 export * from "./iso";
 export * from "./network";
 
-/** The country files of the Gulf war, checked against the schema when the game loads. Other regions list their own (regions/). */
+/** The country files of the Persian Gulf war, checked against the schema when the game loads. Other regions list their own (regions/). */
 export const FORCES: readonly CheckedForces[] = [USA, ISR, ARE, QAT, BHR, OMN, KWT, SAU, JOR, IRN, YEM, IRQ, LBN].map(
   (c) => CountrySchema.parse(c),
 );

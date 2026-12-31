@@ -103,10 +103,11 @@ describe("aircraft and drones", () => {
     expect(w.intel.A.contacts["base:IRN:shiraz"]!.contents!.length).toBeGreaterThan(0);
   });
 
-  it("a Rivet Joint over the Gulf hears air defence radars from far away, roughly, and sees no launchers", () => {
+  it("a Rivet Joint over the Persian Gulf hears air defence radars from far away, roughly, and sees no launchers", () => {
     let w = ok(orderFlight(game(), { unit: "USA:rc135", count: 1, task: "recon", target: { lat: 28, lon: 50 }, loiterH: 4 }, sides));
     w = step(w, 6 * H, sides);
-    const cs = Object.values(w.intel.A.contacts);
+    // The troops at the front in Lebanon see the group opposite them without any aircraft.
+    const cs = Object.values(w.intel.A.contacts).filter((c) => !c.by.startsWith("Troops of"));
     expect(cs.length).toBeGreaterThan(0);
     expect(cs.every((c) => c.cls === "air-defence" && c.level === "located" && c.errorKm === RECON_RULES.sigintErrorKm)).toBe(true);
     expect(w.missions["M1"]!.lost).toBeNull(); // stayed out of reach

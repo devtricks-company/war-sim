@@ -16,8 +16,8 @@ export const SAU: CountryForces = {
   forces: "Saudi Arabian Armed Forces (Royal Saudi Air Force, Air Defence Forces, Navy)",
   asOf: TODAY,
   summary:
-    "The biggest air force among the Gulf states, with about 230 F-15s, Typhoons and Tornados, and a " +
-    "large Patriot force hardened by years of Houthi missile attacks. Its oil sites on the Gulf coast " +
+    "The biggest air force among the Persian Gulf states, with about 230 F-15s, Typhoons and Tornados, and a " +
+    "large Patriot force hardened by years of Houthi missile attacks. Its oil sites on the Persian Gulf coast " +
     "are the world's most important and lie within easy reach of Iran.",
   bases: [
     { id: "dhahran", name: "King Abdulaziz Air Base (Dhahran)", lat: 26.265, lon: 50.152, kind: "air", source: OA("OEDR") },
@@ -56,7 +56,7 @@ export const SAU: CountryForces = {
     { equipment: "patriot-pac3", perDay: n(0.3, MADE.pac3, { estimate: true, date: SUPPLY_READ, note: "Game estimate: this country's part of the 620 built in 2025 for all buyers (about 1.7 a day)" }) },
   ],
   strengths: [
-    "About 230 F-15s plus Typhoons: the largest fighter force in the Gulf.",
+    "About 230 F-15s plus Typhoons: the largest fighter force in the Persian Gulf.",
     "Patriot crews with years of real experience against Houthi missiles and drones.",
     "Large country: western bases (Tabuk, Taif) are far from Iran.",
     "E-3 and tanker fleet to support long missions.",
@@ -82,7 +82,7 @@ export const SAU: CountryForces = {
     "The Houthis attacked Saudi airports in Oct 2026. One F-15SA and a Wing Loong II were lost in the war.",
   ],
   sources: [
-    { title: "Middle East Eye: Gulf states cut US access to airspace and bases (used for the politics setting)", url: "https://www.middleeasteye.net/news/gulf-states-derailed-trumps-project-freedom-cutting-us-access-airspace-bases", date: SUPPLY_READ },
+    { title: "Middle East Eye: Persian Gulf states cut US access to airspace and bases (used for the politics setting)", url: "https://www.middleeasteye.net/news/gulf-states-derailed-trumps-project-freedom-cutting-us-access-airspace-bases", date: SUPPLY_READ },
     { title: "2026 Iran war (Wikipedia, what happened from 28 Feb to Dec 2026)", url: W("2026_Iran_war"), date: TODAY },
     { title: "Iran war 2026 losses (Global Military)", url: "https://www.globalmilitary.net/conflicts/iran-2026/", date: TODAY },
     { title: "Royal Saudi Air Force (Wikipedia, inventory from FlightGlobal 2026)", url: RSAF, date: "2026-12-16" },

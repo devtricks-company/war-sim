@@ -56,6 +56,24 @@ export const PlaybookSchema = z.object({
     /** Most flotillas in one attack. */
     flotillas: z.number().int().min(1),
   }).optional(),
+  /** Its submarines: they hide near the enemy's ships and sink them (submarines.ts). */
+  submarines: z.object({
+    /** Hours after its side is first struck before they attack. 0: from the start. Not used with posture attack. */
+    answerH: z.number().min(0),
+    /** Shortest time between two submarines that leave port, hours. */
+    gapH: z.number().min(1),
+    /** Most submarines at sea at the same time. */
+    most: z.number().int().min(1),
+  }).optional(),
+  /** Its army groups at the front, and the reserves behind them (opponent-land.ts). Left out: they hold their ground. */
+  ground: z.object({
+    /** It attacks in a sector where it believes its attack is this many times stronger than the defence, and stops a quarter below that. */
+    from: z.number().min(0.5),
+    /** Most sectors it attacks in at the same time. 0: it never attacks. */
+    most: z.number().int().min(0),
+    /** Hours after its side is first struck before it attacks. 0: from the start. Not used with posture attack. */
+    answerH: z.number().min(0).default(6),
+  }).optional(),
   /** Drones and spy planes it keeps out looking at the same time. */
   scouts: z.number().int().min(0),
   /** Keeps its launchers under cover between waves, and moves them after they fire. */
@@ -65,7 +83,7 @@ export const PlaybookSchema = z.object({
   /** Starts to save interceptors when less than this share of its starting stock is left (1: from the start). */
   saveBelow: z.number().min(0).max(1),
   /** How much it wants to hit each kind of enemy base, and ships at sea. A kind left out is never a target. */
-  wants: z.partialRecord(z.enum(["air", "naval", "missile", "air-defence", "army", "command", "ships"]), z.number().min(0)),
+  wants: z.partialRecord(z.enum(["air", "naval", "missile", "air-defence", "army", "command", "front", "ships"]), z.number().min(0)),
   /** Countries it wants to hit more (or less) than others, by ISO alpha-3. */
   against: z.record(z.string().length(3), z.number().min(0)).default({}),
   /** Bases it wants before all others, as "ISO:base": the goals of a made war (step 13). */
@@ -76,9 +94,12 @@ export const PlaybookSchema = z.object({
 export type PlaybookInput = z.input<typeof PlaybookSchema>;
 export type Playbook = z.output<typeof PlaybookSchema>;
 
+/** Under which kind of base a playbook looks: artillery bases hold launchers, so a country wants them as much as missile bases. */
+export const wantKind = (kind: string): keyof Playbook["wants"] => (kind === "artillery" ? "missile" : kind) as keyof Playbook["wants"];
+
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const KIND_WORDS: Record<string, string> = {
-  air: "air bases", naval: "ports", missile: "missile bases", "air-defence": "air defence sites", army: "army bases",
+  air: "air bases", naval: "ports", missile: "missile bases", "air-defence": "air defence sites", army: "army bases", front: "army groups at the front",
   command: "command posts", ships: "ships at sea", nuclear: "nuclear sites", oil: "oil sites",
 };
 
@@ -97,6 +118,8 @@ export function playbookLines(book: PlaybookInput, nameOf: (iso: string) => stri
     if (p.waves.reserve) out.push(`Keeps ${pct(p.waves.reserve)} of its missiles back.`);
   }
   if (p.boats) out.push(`Attacks enemy ships that come within reach with its fast boats, at least ${p.boats.gapH} h apart: up to ${p.boats.flotillas} flotillas, timed to arrive together. A warship with anti-ship missiles goes out on its own.`);
+  if (p.submarines) out.push(`Sends its submarines to where enemy warships are, at least ${p.submarines.gapH} h apart, with up to ${p.submarines.most} at sea. They sink what comes near and go home when their torpedoes run out.`);
+  if (p.ground) out.push(`${p.ground.most > 0 ? `On land it attacks in up to ${p.ground.most} sector${p.ground.most === 1 ? "" : "s"} of the front, where it believes its attack is at least ${p.ground.from} times as strong as the defence, and stops when that is no longer so` : "On land it holds its ground"}. Its reserves go to the sector that needs them most.`);
   if (p.posture !== "defend") {
     const kinds = Object.entries(p.wants).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => KIND_WORDS[k] ?? k);
     const who = Object.entries(p.against).filter(([, v]) => v > 1).sort((a, b) => b[1] - a[1]).map(([k]) => nameOf(k));

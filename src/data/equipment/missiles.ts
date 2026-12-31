@@ -21,7 +21,7 @@ export const MISSILES: Equipment[] = [
   // ---------------------------------------------------------------- Iran: ballistic
   {
     id: "fateh-110", kind: "missile", name: "Fateh-110 / Fateh-313", origin: "IRN", threat: "ballistic", launch: "ground", target: "land",
-    summary: "Iran's main short-range solid-fuel missile, also supplied to Hezbollah (as M-600) and Iraqi militias. Reaches the Gulf states from Iran's coast.",
+    summary: "Iran's main short-range solid-fuel missile, also supplied to Hezbollah (as M-600) and Iraqi militias. Reaches the Persian Gulf states from Iran's coast.",
     sources: [CSIS("fateh-110")],
     rangeKm: r(200, 500, CSIS("fateh-110"), { note: "Fateh-110 200-300 km, Fateh-313 about 500 km" }),
     speedKmh: n(4900, W("Fateh-110"), { note: "Mach 4" }),
@@ -32,7 +32,7 @@ export const MISSILES: Equipment[] = [
   },
   {
     id: "zolfaghar", kind: "missile", name: "Zolfaghar", origin: "IRN", threat: "ballistic", launch: "ground", target: "land",
-    summary: "Solid-fuel missile with a separating warhead. Reaches all Gulf states from western Iran.",
+    summary: "Solid-fuel missile with a separating warhead. Reaches all Persian Gulf states from western Iran.",
     sources: [CSIS("zolfaghar")],
     rangeKm: n(700, CSIS("zolfaghar")),
     speedKmh: n(7400, CSIS("zolfaghar"), { estimate: true, note: "about Mach 6 on re-entry for this range" }),
@@ -299,7 +299,7 @@ export const MISSILES: Equipment[] = [
   },
   {
     id: "storm-shadow", kind: "missile", name: "Storm Shadow / SCALP", origin: "GBR", threat: "cruise", launch: "air", target: "land",
-    summary: "European air-launched cruise missile, carried by Gulf Rafales, Typhoons and Mirages.",
+    summary: "European air-launched cruise missile, carried by the Rafales, Typhoons and Mirages of the Persian Gulf states.",
     sources: [W("Storm_Shadow")],
     weightKg: n(1300, W("Storm_Shadow")),
     rangeKm: r(250, 550, W("Storm_Shadow"), { note: "550 km; export versions may be limited to under 300 km" }),
@@ -408,10 +408,11 @@ export const MISSILES: Equipment[] = [
     jammable: true, manoeuvring: true,
   },
   {
-    id: "atacms", kind: "missile", name: "ATACMS (unitary)", origin: "USA", threat: "ballistic", launch: "ground", target: "land",
-    summary: "US Army short-range missile fired from HIMARS rocket launchers. Bahrain and the UAE also have it.",
+    id: "atacms", kind: "missile", name: "ATACMS (unitary)", origin: "USA", threat: "ballistic", launch: "ground", target: "land", ownLauncher: true,
+    summary: "US Army ballistic missile with one large warhead, fired from HIMARS and M270 launchers. One fills a whole pod.",
     sources: [W("MGM-140_ATACMS")],
-    rangeKm: r(70, 300, W("MGM-140_ATACMS"), { note: "maximum 300 km" }),
+    weightKg: n(1670, W("MGM-140_ATACMS"), { date: "2026-12-30", note: "M57, the version with one warhead" }),
+    rangeKm: n(300, W("MGM-140_ATACMS"), { date: "2026-12-30", note: "70 to 300 km. Until 30 Dec 2026 the game used the middle of the two, 185 km" }),
     speedKmh: n(3700, W("MGM-140_ATACMS"), { note: "Mach 3" }),
     warheadKg: r(213, 247, W("MGM-140_ATACMS")),
     cepM: n(9, W("MGM-140_ATACMS")),
@@ -419,9 +420,10 @@ export const MISSILES: Equipment[] = [
     jammable: true, manoeuvring: false,
   },
   {
-    id: "prsm", kind: "missile", name: "Precision Strike Missile (PrSM)", origin: "USA", threat: "ballistic", launch: "ground", target: "land",
-    summary: "Replacement for ATACMS with nearly twice the range; two fit in one HIMARS pod.",
+    id: "prsm", kind: "missile", name: "Precision Strike Missile (PrSM)", origin: "USA", threat: "ballistic", launch: "ground", target: "land", ownLauncher: true,
+    summary: "Replacement for ATACMS with nearly twice the range, fired from HIMARS and M270 launchers. Two fit in one pod.",
     sources: [W("Precision_Strike_Missile")],
+    weightKg: r(750, 900, W("Precision_Strike_Missile"), { estimate: true, date: "2026-12-30", note: "no public figure: worked out from its size (4.0 m long, 0.43 m thick) next to ATACMS" }),
     rangeKm: n(500, W("Precision_Strike_Missile"), { note: "500 km or more" }),
     speedKmh: n(3700, W("Precision_Strike_Missile"), { estimate: true }),
     warheadKg: n(91, W("Precision_Strike_Missile"), { note: "200 lb blast fragmentation" }),

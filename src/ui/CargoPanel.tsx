@@ -2,12 +2,15 @@ import { useMemo, useState } from "react";
 import { EQUIPMENT_BY_ID, isControlled } from "../data";
 import { equipmentIcon } from "../render";
 import {
-  busyCount, cargoBaseProblem, depotList, isTransport, perAircraft, planCargo, weaponKg,
+  busyCount, cargoBaseProblem, depotList, isSiteStore, isTransport, perAircraft, planCargo, weaponKg,
   type DBase, type DUnit,
 } from "../sim";
 import { inverse } from "../shared";
 import { formatClock, formatDuration } from "./deployView";
-import { sidesOf, useUi } from "./store";
+import { RowCancelButton } from "./CancelStrike";
+import { useLocked } from "./Moves";
+import { usePanel, usePick } from "./panel";
+import { sidesOf } from "./store";
 import { TypeIcon } from "./TypeIcon";
 
 const n0 = (n: number) => n.toLocaleString("en-GB");
@@ -15,13 +18,14 @@ const eqName = (id: string) => EQUIPMENT_BY_ID.get(id)?.name ?? id;
 
 /** "Weapons stored here": the bombs and air-launched missiles this base holds, by country. */
 export function WeaponsHere({ baseId }: { baseId: string }) {
-  const { world, deployment: d } = useUi();
+  const { world, setup, deployment: d } = usePanel();
+  const locked = useLocked();
   const list = depotList(world, baseId);
-  const coming = Object.values(world.missions).filter((m) => m.cargo && m.cargo.to === baseId && m.result === null && !(m.lost && m.lost.s <= world.timeS));
+  const coming = Object.values(world.missions).filter((m) => m.cargo && m.cargo.to === baseId && !isSiteStore(m.cargo.weapon) && m.result === null && !(m.lost && m.lost.s <= world.timeS));
   const many = new Set(list.map((x) => x.country)).size > 1;
   return (
     <>
-      <h3 className="sub-h">Weapons stored here</h3>
+      <h3 className="sub-h">Aircraft weapons here</h3>
       {list.length === 0 ? <p className="hint">No bombs or air-launched missiles. Aircraft here can only load what this base holds: fly some in with C-17 or C-5 cargo aircraft.</p> : (
         <ul className="type-summary one-col">
           {list.map((x) => (
@@ -39,6 +43,7 @@ export function WeaponsHere({ baseId }: { baseId: string }) {
             <li key={m.id} title={m.why}>
               <span className="cnt">{n0(m.cargo!.amount)}</span>
               <span className="nm">{eqName(m.cargo!.weapon)}<span className="sub">on the way by {m.name.split(": ")[1]} · arrives in {formatDuration(m.arriveS[m.targetIndex]! - world.timeS)}</span></span>
+              {!m.cancelled && !locked && isControlled(setup, d.countries[m.country]?.mapId ?? "") && <RowCancelButton order={{ mission: m.id }} />}
             </li>
           ))}
         </ul>
@@ -55,8 +60,8 @@ interface Source { country: string; weapon: string; base: string; count: number 
  * delivers soonest and how many aircraft the load needs; both can be changed.
  */
 export function CargoPlanner({ baseId, mode }: { baseId: string; mode: "to" | "from" }) {
-  const { world, setup, deployment: d } = useUi();
-  const sendCargo = useUi((s) => s.sendCargo);
+  const { world, setup, deployment: d } = usePanel();
+  const sendCargo = usePick((s) => s.sendCargo);
   const [open, setOpen] = useState(false);
   const [pick, setPick] = useState("");
   const [other, setOther] = useState("");
@@ -88,7 +93,7 @@ export function CargoPlanner({ baseId, mode }: { baseId: string; mode: "to" | "f
   }, [sources]);
 
   if (here.atSea || here.kind !== "air") return null;
-  if (!open) return <button onClick={() => setOpen(true)}>{mode === "to" ? "Bring weapons here…" : "Send weapons from here…"}</button>;
+  if (!open) return <button onClick={() => setOpen(true)}>{mode === "to" ? "Bring aircraft weapons here…" : "Send aircraft weapons…"}</button>;
 
   const key = pick || kinds[0]?.[0] || "";
   const [country, weapon] = key.split("|") as [string, string];
@@ -126,7 +131,7 @@ export function CargoPlanner({ baseId, mode }: { baseId: string; mode: "to" | "f
   return (
     <div className="bring cargo">
       <div className="row-between">
-        <h3 className="sub-h">{mode === "to" ? "Bring weapons here" : "Send weapons from here"}</h3>
+        <h3 className="sub-h">{mode === "to" ? "Bring aircraft weapons here" : "Send aircraft weapons"}</h3>
         <button className="x" onClick={() => setOpen(false)} aria-label="Close">×</button>
       </div>
       {kinds.length === 0 ? <p className="hint">{mode === "to" ? "None of your other air bases holds bombs or missiles that aircraft carry." : "This base holds no bombs or missiles of yours."}</p> : (

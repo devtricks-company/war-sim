@@ -46,7 +46,7 @@ export const IRQ: CountryForces = {
     "Hide among towns and inside an official state force (the PMF), which makes strikes politically hard.",
   ],
   weaknesses: [
-    "Short range; cannot reach Israel or the southern Gulf except with a few long-range drones.",
+    "Short range; cannot reach Israel or the southern Persian Gulf except with a few long-range drones.",
     "No air defence; leaders have been killed by US strikes before.",
   ],
   doctrine: [

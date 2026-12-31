@@ -59,7 +59,7 @@ export const KWT: CountryForces = {
     "By 29 Mar 2026 Kuwait had used about 75% of its Patriot missiles.",
   ],
   sources: [
-    { title: "Middle East Eye: Gulf states cut US access to airspace and bases (used for the politics setting)", url: "https://www.middleeasteye.net/news/gulf-states-derailed-trumps-project-freedom-cutting-us-access-airspace-bases", date: SUPPLY_READ },
+    { title: "Middle East Eye: Persian Gulf states cut US access to airspace and bases (used for the politics setting)", url: "https://www.middleeasteye.net/news/gulf-states-derailed-trumps-project-freedom-cutting-us-access-airspace-bases", date: SUPPLY_READ },
     { title: "2026 Iran war (Wikipedia, what happened from 28 Feb to Dec 2026)", url: W("2026_Iran_war"), date: TODAY },
     { title: "Kuwait Air Force (Wikipedia, inventory from FlightGlobal 2026)", url: KAF, date: "2026-12-16" },
     { title: "MIM-104 Patriot (Wikipedia): operators", url: PATRIOT, date: "2026-12-16" },

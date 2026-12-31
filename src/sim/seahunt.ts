@@ -22,6 +22,7 @@ import type { LatLon, Side, SideOf } from "./deployment";
 import { launch, missionAt, orderRetarget, retargetable, type Mission, type World } from "./missions";
 import { RECON_RULES, addNote, airborne, clockText, knownDanger, type Contact } from "./recon";
 import { clearOfEnemy, overSea, seaPatrolOf, seenShipsName, SEA_RULES } from "./seapatrol";
+import { shipsIn, underFire } from "./undersea";
 
 export const HUNT_RULES = {
   /** Missiles for each enemy warship, and most at one group at a time. Two hits put a warship out of action. */
@@ -62,7 +63,7 @@ export function antiShipLeft(w: World, m: Mission): number {
   const u = w.deployment.units[m.unit];
   if (!load || !u) return 0;
   let fired = 0;
-  for (const x of Object.values(w.missions)) if (x.firedBy === m.id) fired += x.count;
+  for (const x of Object.values(w.missions)) if (x.firedBy === m.id && x.equipment === load.weapon) fired += x.count;
   return Math.max(0, Math.min(load.per * m.count - fired, weaponStock(w, u, load.weapon)));
 }
 
@@ -74,13 +75,6 @@ function shipsTracked(w: World, side: Side, sideOf: SideOf, t: number): Contact[
     return !!b?.atSea && c.name !== BOATS_SEEN && c.name !== BOATS_UNKNOWN && sideOf(w.deployment.countries[b.country]?.mapId ?? "") === other(side);
   });
 }
-
-/** Whether missiles are on their way to a target, or arrived so lately that what they hit is not counted yet (strikeTick runs later in the tick). */
-const underFire = (w: World, side: Side, id: string, t: number): boolean =>
-  Object.values(w.missions).some((m) => m.side === side && m.kind === "missile" && m.aim?.targetId === id && m.result === null && !m.lost && !m.cancelled && m.arriveS[m.targetIndex]! > t - RECON_RULES.tickS);
-
-const shipsIn = (c: Contact): number =>
-  Math.max(1, (c.contents ?? []).filter((x) => EQUIPMENT_BY_ID.get(x.equipment)?.kind === "ship").reduce((n, x) => n + x.count, 0));
 
 /** Armed patrols at one tick: they fire at the warships in reach, and fly after those that are not. */
 export function seaHuntTick(w: World, t: number, sideOf: SideOf): World {
@@ -95,7 +89,7 @@ export function seaHuntTick(w: World, t: number, sideOf: SideOf): World {
     const near = shipsTracked(world, p.side, sideOf, t)
       .map((c) => ({ c, km: distanceM(at, c) / KM }))
       .sort((a, b) => a.km - b.km || a.c.id.localeCompare(b.c.id));
-    const shot = near.find((x) => x.c.level === "identified" && x.km <= load.rangeKm && !underFire(world, p.side, x.c.id, t));
+    const shot = near.find((x) => x.c.level === "identified" && x.km <= load.rangeKm && !underFire(world, p.side, x.c.id, t, RECON_RULES.tickS));
     if (shot) world = fire(world, p, shot.c, shot.km, Math.min(left, HUNT_RULES.most, HUNT_RULES.perShip * shipsIn(shot.c)), load.weapon, t);
     else if (t % (HUNT_RULES.everyMin * 60) === 0 && !near.some((x) => x.km <= load.rangeKm)) world = goAfter(world, p, near.filter((x) => distanceM(p.waypoints[p.targetIndex]!, x.c) <= HUNT_RULES.chaseKm * KM), load.rangeKm, sideOf, t);
   }

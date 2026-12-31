@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EQUIPMENT_BY_ID, FORCES, GULF_EXAMPLE, countryAt, loadsFor, sideOf } from "../src/data";
+import { EQUIPMENT_BY_ID, FORCES, GULF_EXAMPLE, airAsw, countryAt, loadsFor, sideOf } from "../src/data";
 import {
   HUNT_RULES, ISR_RULES, MISSION_RULES, antiShipLeft, antiShipLoad, attackOptions, bestLooker, createGame, depotAt, ferryNeed, flightReach, fuelRangeKm, heightKm, missionAt, opponentTick, orderFlight,
   orderPackage, orderRetarget, orderShipSail, orderWatch, planFlight, planPackage, replay, samReachKm, seaPatrolOf, seaPhase, sensorOf, singleAttack, step, suggestPackage, targetFromBase, watchFlights, watchLimitH,
@@ -44,8 +44,9 @@ describe("the P-8A Poseidon", () => {
     expect(sensorOf(e)).toEqual({ kind: "imaging", rangeKm: 100 });
     expect(antiShipLoad("p-8a")).toEqual({ weapon: "harpoon", per: 4, rangeKm: 124 });
     expect(loadsFor("p-8a").map((l) => l.weapon)).toEqual(["harpoon"]);
-    // What waits for submarines is described, not promised.
-    for (const x of ["129 sonobuoys", "Mk 54 torpedoes"]) expect(sp.kit.find((k) => k.name === x)!.does).toMatch(/[Nn]ot used yet/);
+    // What it has against submarines is used since step 14 (tests/submarines.test.ts).
+    for (const x of ["129 sonobuoys", "Mk 54 torpedoes"]) expect(sp.kit.find((k) => k.name === x)!.does).toMatch(/submarines/);
+    expect(airAsw("p-8a")).toMatchObject({ buoys: { value: 129 }, torpedoes: { value: 5 }, torpedo: "mk-54" });
     expect(keyFact(e)).toMatch(/Sea patrol · finds ships within 463 km/);
     expect(antiShipLoad("mq-4c")).toBeNull();
     expect(antiShipLoad("f-16")).toBeNull();

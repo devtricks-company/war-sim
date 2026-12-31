@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EQUIPMENT_BY_ID, FORCES, FORCES_BY_ISO, GULF_EXAMPLE, sideOf } from "../src/data";
 import {
-  DEFENCE_RULES, EW_RULES, canScramble, createGame, defend, fireWave, jamFactor, launch, missionAt, orderFlight, orderPackage, planLaunch, step, suggestPackage,
+  DEFENCE_RULES, EW_RULES, canScramble, createGame, defend, fireWave, isTorpedo, jamFactor, launch, missionAt, orderFlight, orderPackage, planLaunch, step, suggestPackage,
   targetFromBase, type Mission, type SideOf, type World,
 } from "../src/sim";
 
@@ -87,7 +87,7 @@ describe("air defence against missiles and drones", () => {
     const second = salvo(r1.world, "IRN:srbm-south", "zolfaghar", 20, "BHR:isa");
     const r2 = defend(second.w, second.m, arrive(first.m) + 600, sides, new Map());
     expect(r2.through).toBeGreaterThan(r1.through);
-    expect(r2.lines.some((l) => /Out of ready rounds or stock/.test(l))).toBe(true);
+    expect(r2.lines.some((l) => /No interceptors left in the store: Patriot PAC-3 MSE near Air defence sites, Manama/.test(l))).toBe(true);
   });
 
   it("gets through untouched where nothing covers the target", () => {
@@ -185,7 +185,7 @@ describe("the computer answers strikes", () => {
 
   it("every arrived salvo says what the air defence did", () => {
     const w = step(struck(), 12 * H, sides);
-    const arrived = Object.values(w.missions).filter((m) => m.kind === "missile" && m.result);
+    const arrived = Object.values(w.missions).filter((m) => m.kind === "missile" && m.result && !isTorpedo(m)); // no air defence meets a torpedo
     expect(arrived.length).toBeGreaterThan(0);
     for (const m of arrived) {
       expect(m.defence!.at(-1)).toMatch(/of \d+ got through\.$/);

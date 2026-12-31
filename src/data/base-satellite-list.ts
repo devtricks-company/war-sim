@@ -18,6 +18,7 @@ export const BASE_SATELLITE_LIST: readonly string[] = [
   "bandar-lengeh",
   "barksdale",
   "bushehr-naval",
+  "camp-casey",
   "caoc",
   "charleston",
   "cherry-point",
@@ -33,6 +34,9 @@ export const BASE_SATELLITE_LIST: readonly string[] = [
   "elmendorf",
   "erbil",
   "fort-bliss",
+  "fort-bragg",
+  "fort-sill",
+  "guam-naval",
   "haifa",
   "hatzerim",
   "hatzor",
@@ -90,5 +94,6 @@ export const BASE_SATELLITE_LIST: readonly string[] = [
   "whidbey-island",
   "whiteman",
   "yokosuka",
-  "yuma"
+  "yuma",
+  "zarqa"
 ];

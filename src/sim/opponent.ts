@@ -8,13 +8,14 @@
  * 1. gives its standing orders: hide the launchers, save interceptors when stocks run low, repair the
  *    base it needs most first, help allies that run out (opponent-supply.ts);
  * 2. fires a wave of missiles and drones if it is due (opponent-waves.ts);
- * 3. sends scouts, and plans an air strike on what its side has found (opponent-air.ts).
+ * 3. tells its army groups at the front to attack or hold, and sends reserves there (opponent-land.ts);
+ * 4. sends scouts, and plans an air strike on what its side has found (opponent-air.ts).
  *
  * It follows the same rules as a player and gives the same orders. It uses only what its own side
  * knows: public bases, contacts, launches seen on radar, and what its own strikes did. Its targets are
  * military bases and ships only, never cities.
  */
-import { EQUIPMENT_BY_ID, forceOf, type Playbook } from "../data";
+import { EQUIPMENT_BY_ID, forceOf, wantKind, type Playbook } from "../data";
 import { orderFireMode, orderHide, fireModeOf, startStock, COVER_RULES } from "./cover";
 import type { DBase, LatLon, Outcome, Side, SideOf } from "./deployment";
 import type { World } from "./missions";
@@ -28,6 +29,9 @@ import { believedState } from "./repair";
 import { believedCut, postOf } from "./network";
 import { BOATS_SEEN, BOATS_UNKNOWN } from "./boats";
 import { raidTick } from "./opponent-boats";
+import { coastOrders, shipsOrders, subsOrders } from "./opponent-sea";
+import { frontValue, groundOrders } from "./opponent-land";
+import { isTorpedo } from "./undersea";
 
 export const OPPONENT_RULES = {
   /** How often each country thinks, minutes. Countries take turns, one every five minutes. */
@@ -72,6 +76,8 @@ export interface Mind {
   looked?: Readonly<Record<string, number>>;
   /** When it last sent boats to attack ships. */
   raidS?: number;
+  /** When its last submarine left port. */
+  subS?: number;
   /** When it last sent interceptors to an ally. */
   giftS?: number;
 }
@@ -111,6 +117,10 @@ export function opponentTick(w: World, t: number, sideOf: SideOf): World {
     world = upkeepTick(world, iso, side, sideOf, t);
     world = waveTick(world, iso, side, p, sideOf, t);
     world = raidTick(world, iso, side, p, sideOf, t);
+    world = subsOrders(world, iso, side, p, sideOf, t);
+    world = shipsOrders(world, iso, side, p, sideOf, t);
+    world = coastOrders(world, iso, side, p, sideOf, t);
+    world = groundOrders(world, iso, side, p, sideOf, t);
     world = scoutTick(world, iso, side, p, sideOf, t);
     world = airTick(world, iso, side, p, sideOf, t);
   });
@@ -152,7 +162,7 @@ export interface Wanted { base: DBase; pos: LatLon; value: number; why: string }
 function throughShare(w: World, side: Side, baseId: string): number {
   let fired: number = OPPONENT_RULES.expectWeapons, through = OPPONENT_RULES.expectWeapons / 2;
   for (const m of Object.values(w.missions)) {
-    if (m.side !== side || m.kind !== "missile" || !m.report || m.aim?.targetId !== `base:${baseId}`) continue;
+    if (m.side !== side || m.kind !== "missile" || !m.report || isTorpedo(m) || m.aim?.targetId !== `base:${baseId}`) continue;
     fired += m.aim.weapons;
     through += m.report.arrived;
   }
@@ -170,15 +180,21 @@ export function wantedBases(w: World, iso: string, side: Side, p: Playbook, side
   for (const b of Object.values(w.deployment.bases)) {
     const c = w.deployment.countries[b.country];
     if (!c || sideOf(c.mapId) !== other(side)) continue;
-    const want = p.wants[(b.atSea ? "ships" : b.kind) as keyof Playbook["wants"]] ?? 0;
+    const want = p.wants[b.atSea ? "ships" : wantKind(b.kind)] ?? 0;
     if (want <= 0) continue;
     const contact = w.intel[side].contacts[`base:${b.id}`];
     // Fast boats are gone before a strike arrives: helicopters, patrols and guns deal with them (boats.ts).
     if (b.atSea && contact && (contact.name === BOATS_SEEN || contact.name === BOATS_UNKNOWN)) continue;
     if (b.atSea) { if (!contact || contact.goneS !== null || contact.destroyedS !== null || t - contact.seenS > R.shipFreshH * H) continue; }
-    else if (b.built && !contact) continue;
+    else if (b.fallen || (b.built && !contact)) continue;
     const why: string[] = [];
     let value = want * (p.against[b.country] ?? 1);
+    if (b.kind === "front") {
+      const f = frontValue(w, side, b.id, sideOf);
+      if (f.value <= 0) continue;
+      value *= f.value;
+      if (f.why) why.push(f.why);
+    }
     if (p.focus?.includes(b.id)) { value *= R.focusValue; why.push("a goal of the war"); }
     const aircraft = (contact?.contents ?? []).filter((x) => EQUIPMENT_BY_ID.get(x.equipment)?.kind === "aircraft").reduce((n, x) => n + x.count, 0);
     if (aircraft > 0) { value *= 1 + Math.min(1, aircraft / R.fullOfAircraft); why.push(`${aircraft} aircraft seen there`); }

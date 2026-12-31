@@ -1,7 +1,7 @@
 import { forceOnMap, isControlled } from "../data";
-import { COVER_RULES, coverAt, fireModeOf, type DUnit, type World } from "../sim";
+import { COVER_RULES, coastMissile, coverAt, fireModeOf, seaState, type DUnit, type World } from "../sim";
 import { formatDuration } from "./deployView";
-import { useUi } from "./store";
+import { usePanel } from "./panel";
 
 /** Whether a unit is one that can hide between launches: launchers on land. */
 export function canHide(w: World, u: DUnit): boolean {
@@ -21,7 +21,7 @@ export function coverText(w: World, id: string): string {
  * countries given (one, or all of yours).
  */
 export function StandingOrders({ mapIds }: { mapIds: readonly string[] }) {
-  const s = useUi();
+  const s = usePanel();
   const w = s.world;
   const isos = mapIds.filter((id) => isControlled(s.setup, id)).flatMap((id) => { const f = forceOnMap(w, id); return f ? [f.id] : []; });
   if (!isos.length) return null;
@@ -29,6 +29,8 @@ export function StandingOrders({ mapIds }: { mapIds: readonly string[] }) {
   const hidden = units.filter((u) => w.cover?.[u.id]?.on);
   const saving = isos.filter((iso) => fireModeOf(w, iso) === "save");
   const defends = Object.values(w.deployment.units).some((u) => isos.includes(u.country) && u.cls === "air-defence" && u.count > 0);
+  const coast = units.filter((u) => coastMissile(u));
+  const quiet = coast.filter((u) => seaState(w).coastHold[u.id]);
   if (!units.length && !defends) return null;
   const some = (n: number, all: number) => (n > 0 && n < all ? ` (now ${n} of ${all})` : "");
   return (
@@ -41,6 +43,17 @@ export function StandingOrders({ mapIds }: { mapIds: readonly string[] }) {
               title="They stand in the open, ready to fire at once. Easier for the enemy to find.">Ready to fire</button>
             <button role="radio" aria-checked={hidden.length === units.length} onClick={() => s.hideLaunchers(units.filter((u) => !w.cover?.[u.id]?.on).map((u) => u.id), true)} disabled={hidden.length === units.length}
               title={`They hide in tunnels and under nets between launches, and move after they fire. About half as easy to find, but they need ${COVER_RULES.readyH} hour to come out before they fire.`}>Hide</button>
+          </div>
+        </>
+      )}
+      {coast.length > 0 && (
+        <>
+          <div className="standing-name">Coastal missiles{some(quiet.length, coast.length)}</div>
+          <div className="seg" role="radiogroup" aria-label="Coastal missiles">
+            <button role="radio" aria-checked={quiet.length === 0} onClick={() => s.orderBatteries(quiet.map((u) => u.id), "fire")} disabled={quiet.length === 0}
+              title="They fire by themselves at enemy warships that your side is tracking within reach.">Fire at warships</button>
+            <button role="radio" aria-checked={quiet.length === coast.length} onClick={() => s.orderBatteries(coast.filter((u) => !quiet.includes(u)).map((u) => u.id), "hold")} disabled={quiet.length === coast.length}
+              title="They keep their missiles until you fire them yourself from 2 Strike.">Hold fire</button>
           </div>
         </>
       )}

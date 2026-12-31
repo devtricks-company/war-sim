@@ -1,15 +1,16 @@
 import { SIDE_COLORS } from "./colors";
 import { formatClock, formatDuration } from "./deployView";
-import { baseState, clockText, isInterceptor, launcherCount, supplyRows, type Mission } from "../sim";
+import { baseState, clockText, isSiteStore, launcherCount, supplyRows, type Mission } from "../sim";
 import { EQUIPMENT_BY_ID } from "../data";
-import { enemyMissionName, incomingAt, ownTarget, sidesOf, useUi } from "./store";
+import { usePanel } from "./panel";
+import { enemyMissionName, incomingAt, ownTarget, sidesOf } from "./store";
 
 /**
  * Two players on one computer (step 10). While the computer changes hands the whole screen is covered;
  * then the next player reads what happened since their last turn, plans, and ends the turn.
  */
 export function TurnScreens() {
-  const s = useUi();
+  const s = usePanel();
   const tn = s.turns;
   if (!tn || tn.phase === "plan" || (s.war && s.war.phase !== "playing")) return null;
   const name = s.setup[tn.who].name;
@@ -32,7 +33,7 @@ export function TurnScreens() {
 
 /** Before the first turn of a war: this side's briefing and what it must do to win. */
 function FirstTurn() {
-  const s = useUi();
+  const s = usePanel();
   const side = s.turns!.who;
   const war = s.war!;
   const goals = war.status.goals;
@@ -77,7 +78,7 @@ export function Goals({ goals, lengthH, defends }: { goals: { text: string; limi
 
 /** What this side knows of the hours since it last planned: its strikes, enemy hits, losses, what it found. */
 function Since() {
-  const s = useUi();
+  const s = usePanel();
   const tn = s.turns!;
   const side = tn.who;
   const sides = sidesOf(s.war?.campaign.setup ?? s.setup); // from the start: hits on a country that has left since count too
@@ -100,7 +101,7 @@ function Since() {
     const b = w.deployment.bases[id]!, st = baseState(w, id);
     return isos.includes(b.country) && !w.left?.[b.country] && st.closedUntilS !== null ? [`${b.name.replace(/ \(.*\)$/, "")} (until about ${clockText(st.closedUntilS)})`] : [];
   });
-  const low = isos.filter((iso) => !w.left?.[iso]).flatMap((iso) => supplyRows(w, iso).filter((r) => r.low && isInterceptor(r.equipment)).map((r) => `${EQUIPMENT_BY_ID.get(r.equipment)?.name} in ${w.deployment.countries[iso]!.name}`));
+  const low = isos.filter((iso) => !w.left?.[iso]).flatMap((iso) => supplyRows(w, iso).filter((r) => r.low && isSiteStore(r.equipment)).map((r) => `${EQUIPMENT_BY_ID.get(r.equipment)?.name} in ${w.deployment.countries[iso]!.name}`));
   const line = (m: Mission, name: string) => (
     <li key={m.id}><b>{clockText(m.arriveS[m.targetIndex]!)}</b> {name}. {(m.result ?? "").split(": ").slice(1).join(": ").split(" (")[0]}</li>
   );

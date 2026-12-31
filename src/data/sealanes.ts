@@ -206,6 +206,7 @@ export const SEA_POINTS = {
   "great-belt-north": { lat: 55.65, lon: 10.85 },
   "great-belt": { lat: 55.3, lon: 11.0, passage: "the Great Belt" },
   "great-belt-south": { lat: 54.75, lon: 10.8 },
+  "kiel-bight": { lat: 54.6, lon: 10.35 },
   "fehmarn-belt": { lat: 54.57, lon: 11.3 },
   // The Baltic
   "gedser-off": { lat: 54.45, lon: 12.1 },
@@ -238,7 +239,7 @@ export const SEA_LEGS: readonly SeaLeg[] = [
   ["crimea-south", "sevastopol-off"],
   ["sevastopol-off", "black-sea-west"],
   ["black-sea-west", "odesa-off"],
-  // Gulf
+  // Persian Gulf
   ["gulf-kuwait", "gulf-north"],
   ["gulf-north", "gulf-bahrain"],
   ["gulf-north", "gulf-mid"],
@@ -476,6 +477,8 @@ export const SEA_LEGS: readonly SeaLeg[] = [
   ["great-belt-north", "great-belt", "narrow"],
   ["great-belt", "great-belt-south", "narrow"],
   ["great-belt-south", "fehmarn-belt", "narrow"],
+  ["great-belt-south", "kiel-bight", "narrow"],
+  ["kiel-bight", "fehmarn-belt", "narrow"],
   ["fehmarn-belt", "gedser-off", "narrow"],
   // The Baltic
   ["gedser-off", "arkona"],

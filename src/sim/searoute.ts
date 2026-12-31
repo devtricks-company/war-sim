@@ -7,7 +7,7 @@
  * Pure and deterministic: own trig (detmath), no randomness, ties broken by name.
  */
 import { COUNTRIES, SEA_LEGS, SEA_POINTS, countryAt, type SeaPointId } from "../data";
-import { distanceM, intermediate } from "./detmath";
+import { DEG, dcos, distanceM, dsin, intermediate } from "./detmath";
 
 type LatLon = { lat: number; lon: number };
 
@@ -112,6 +112,30 @@ export function clearAtSea(a: LatLon, b: LatLon, skipA = false, skipB = false): 
   clearCache.set(k, ok);
   return ok;
 }
+
+/**
+ * A point on land beside the nearest shore, for a port near `p`: found from a point on land or at sea, at most
+ * `withinKm` away. Null when there is no shore that near. A lake or a sea without a way out counts too: see `opensToSea`.
+ */
+export function shoreNear(p: LatLon, withinKm: number): LatLon | null {
+  const start = isLand(p), WAYS = 32, STEP = 1;
+  const out = (way: number, km: number): LatLon => ({ lat: p.lat + (km * dcos((way * 360 / WAYS) * DEG)) / 111.2, lon: p.lon + (km * dsin((way * 360 / WAYS) * DEG)) / (111.2 * Math.max(0.05, dcos(p.lat * DEG))) });
+  for (let km = STEP; km <= withinKm; km += STEP) {
+    for (let way = 0; way < WAYS; way++) {
+      if (isLand(out(way, km)) === start) continue;
+      // The shore lies between the last two points: halve the stretch until it is a few metres long, and stay on land.
+      let near = km - STEP, far = km;
+      for (let i = 0; i < 8; i++) { const mid = (near + far) / 2; if (isLand(out(way, mid)) === start) near = mid; else far = mid; }
+      // Then a little further from the water, where there is room for it, so that rounding never puts a port in the sea.
+      const edge = start ? near : far, back = start ? Math.max(0, near - 0.15) : far + 0.15;
+      return out(way, isLand(out(way, back)) ? back : edge);
+    }
+  }
+  return null;
+}
+
+/** Whether ships can get from a port at p to the sea lanes: not from a lake, or from the Caspian Sea. */
+export const opensToSea = (p: LatLon): boolean => joins(p, true).length > 0;
 
 /** Lane points a ship at p can sail to in a straight line, nearest first. */
 function joins(p: LatLon, atStart: boolean): { id: SeaPointId; m: number }[] {

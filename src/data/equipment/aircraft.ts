@@ -462,7 +462,7 @@ export const AIRCRAFT: Equipment[] = [
   },
   {
     id: "p-8a", kind: "aircraft", name: "P-8A Poseidon", origin: "USA", role: "maritime", carrier: false, signature: "large",
-    summary: "The US Navy's sea patrol aircraft, built from the Boeing 737-800. It searches the sea hundreds of km around it by radar, listens for enemy radars, goes down to look closely, and sinks ships with Harpoon missiles. Its main job, hunting submarines, waits until submarines are in the game.",
+    summary: "The US Navy's sea patrol aircraft, built from the Boeing 737-800. It searches the sea hundreds of km around it by radar, listens for enemy radars, goes down to look closely, and sinks ships with Harpoon missiles. Its main job is hunting submarines, with sonobuoys and torpedoes.",
     sources: [P8.wiki, P8.navy, P8.maker],
     maxSpeedKmh: p8(kn(490), P8.navy, "490 knots"),
     cruiseSpeedKmh: p8(kn(440), P8.wiki, "440 knots"),
@@ -494,8 +494,8 @@ export const AIRCRAFT: Equipment[] = [
       maxWatchH: p8(10, P8.pilot, "one crew on board; flights of 10.5 hours and more are published", true),
       crew: p8(9, P8.navy, "two pilots and seven at the screens in the cabin (third pilot, tactical coordinators, sensor operators, technician)"),
       kit: [
-        { name: "129 sonobuoys", does: "Floating microphones that it drops to hear submarines: 96 in racks and 33 in rotary launchers. Not used yet: there are no submarines in the game.", source: P8.maker },
-        { name: "Mk 54 torpedoes", does: "Five fit in the bay behind the wings. A wing kit lets them glide down from up to 9 km. Not used yet, for the same reason; the same goes for its depth charges and naval mines.", source: P8.wiki },
+        { name: "129 sonobuoys", does: "Floating microphones that it drops to hear submarines: 96 in racks and 33 in rotary launchers.", source: P8.maker },
+        { name: "Mk 54 torpedoes", does: "Five fit in the bay behind the wings. A wing kit lets them glide down from up to 9 km. On an armed patrol it drops them on submarines it has found. Its depth charges and naval mines are not used in the game.", source: P8.wiki },
         { name: "11 weapon stations", does: "Five in the bay and six outside. The four under the wings take Harpoon anti-ship missiles.", source: P8.wiki },
         { name: "AIS receiver and Link 16", does: "Tells merchant ships from others by their radio signal, and sends what it sees to ships and aircraft at once.", source: P8.maker },
         { name: "Self-protection", does: "Warns of missiles, throws flares and jams their seekers. In the game it is still an easy target: stay away from air defence.", source: P8.pod },

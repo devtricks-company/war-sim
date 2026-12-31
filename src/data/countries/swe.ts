@@ -5,8 +5,10 @@ import { NE, OA, TODAY, W } from "./sources";
 /** Sweden on 20 Dec 2026, a NATO member since March 2024. */
 const READ = "2026-12-25";
 const SAF = W("Swedish_Air_Force");
+const BATTALION = "https://defence-industry.eu/sweden-establishes-new-coastal-missile-battalion-armed-with-rbs15-missiles/";
 const NAVY = W("Swedish_Navy");
 const RZESZOW = "https://thedefensepost.com/2026/12/09/swedish-patriot-unit-poland/";
+const SUBS = W("Gotland-class_submarine");
 const est = (lo: number, hi: number, source: string, note: string) => r(lo, hi, source, { estimate: true, date: READ, note });
 const GRIPENS = "71 Gripen C and 23 D in all, and the first two Gripen E; the split between wings is a game estimate";
 
@@ -30,6 +32,8 @@ export const SWE: CountryForces = {
     { id: "ad-halmstad", name: "Air Defence Regiment (Halmstad)", lat: 56.69, lon: 12.82, kind: "air-defence", source: OA("ESMT") },
     { id: "ad-rzeszow", name: "Swedish Patriots at Rzeszów", lat: 50.11, lon: 22.02, kind: "air-defence", host: "POL", source: RZESZOW },
     { id: "karlskrona", name: "Karlskrona naval base", lat: 56.16, lon: 15.59, kind: "naval", source: NAVY },
+    { id: "coast", name: "32nd Coastal Missile Battalion (Karlskrona)", lat: 56.1, lon: 15.8, kind: "missile", source: BATTALION, note: "Game position on the coast near its garrison: the trucks move." },
+    { id: "ssk-gotland", name: "Submarine east of Gotland", lat: 57.0, lon: 19.7, kind: "naval", atSea: true, source: SUBS, note: "Game position: where submarines are is secret." },
   ],
   units: [
     { id: "gripen-satenas", name: "Skaraborg Wing (F 7), Gripen", equipment: "gripen", base: "satenas", count: est(16, 24, SAF, GRIPENS) },
@@ -40,9 +44,13 @@ export const SWE: CountryForces = {
     { id: "patriot", name: "Patriot batteries", equipment: "patriot-pac3", base: "ad-halmstad", count: est(2, 3, SAF, "Four in all, one of them in Poland") },
     { id: "patriot-rzeszow", name: "Patriot battery in Poland", equipment: "patriot-pac3", base: "ad-rzeszow", count: n(1, RZESZOW, { estimate: true, date: READ, note: "guards the airport that help for Ukraine passes through, since Dec 2026" }) },
     { id: "visby", name: "Visby corvettes", names: ["Visby", "Helsingborg", "Härnösand", "Nyköping"], equipment: "visby-corvette", base: "karlskrona", count: est(4, 4, NAVY, "Five in service; one is counted as in maintenance") },
+    { id: "rb15-coast", name: "32nd Coastal Missile Battalion, RBS 15 launchers", equipment: "rbs-15-coast", base: "coast", count: est(4, 8, BATTALION, "Game estimate: a battery had six launchers; new ones with the Mk3 arrive from 2026") },
+    { id: "ssk-gotland", name: "Gotland-class submarine at sea", equipment: "gotland", base: "ssk-gotland", count: n(1, SUBS, { date: READ, estimate: true, note: "Game estimate: three in all" }) },
+    { id: "gotland-class", name: "1st Submarine Flotilla, Karlskrona", equipment: "gotland", base: "karlskrona", count: n(1, SUBS, { date: READ, estimate: true, note: "Game estimate: three in all, one of them at sea, one in repair. The older Södermanland goes to Poland on loan and is left out" }) },
   ],
   stocks: [
     { equipment: "rbs-15", count: est(80, 200, W("RBS_15"), "Game estimate: for ships and Gripens together") },
+    { equipment: "rbs-15-coast", count: est(16, 60, W("RBS_15"), "Game estimate: the older Mk2, a few loads for the trucks") },
     { equipment: "gbu-39", count: est(100, 400, SAF, "Game estimate: small guided bombs") },
     { equipment: "patriot-pac3", count: est(100, 300, SAF, "Game estimate: 100 PAC-3 MSE and 200 older missiles ordered in 2018") },
   ],
@@ -62,7 +70,7 @@ export const SWE: CountryForces = {
     "Protects first: its air bases and Gotland, then the sea lanes to Finland and the Baltic states.",
     "Joins strikes that its allies plan.",
   ],
-  playbook: { posture: "defend", joins: true, scouts: 0, hides: false, decoys: 0, saveBelow: 0.7, wants: {}, guards: ["air", "naval"] },
+  playbook: { posture: "defend", submarines: { answerH: 1, gapH: 12, most: 2 }, joins: true, scouts: 0, hides: false, decoys: 0, saveBelow: 0.7, wants: {}, guards: ["air", "naval"] },
   politics: { stays: false, support: 85, why: "Joined NATO in 2024 because of Russia, after 200 years outside any alliance." },
   network: {
     joins: "NATO's air and missile defence network", aircraftLink: true,

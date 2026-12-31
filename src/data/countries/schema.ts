@@ -2,6 +2,10 @@ import { z } from "zod";
 import { SourcedSchema } from "../sourced";
 import { PlaybookSchema } from "./playbook";
 
+/** The kinds of base a player can build during a war, or add to a made one. The rules for each are in RULES.build (src/sim/deployment.ts). */
+export const BUILD_KINDS = ["air", "naval", "army", "artillery", "missile", "air-defence"] as const;
+export type BuildKind = (typeof BUILD_KINDS)[number];
+
 /**
  * A country's forces in the theatre (its order of battle), as data. Units are groups: a squadron,
  * a battery, a missile brigade, a ship. See .claude/skills/add-country.
@@ -11,7 +15,11 @@ export const BaseSchema = z.object({
   name: z.string().min(1),
   lat: z.number().min(-90).max(90),
   lon: z.number().min(-180).max(180),
-  kind: z.enum(["air", "naval", "missile", "air-defence", "army", "command", "nuclear", "oil"]),
+  /**
+   * front: an army group that faces the enemy in a sector of the region's front (src/data/fronts.ts). It moves with the line.
+   * artillery: gun and rocket launcher positions. Only bases that players build are of this kind so far.
+   */
+  kind: z.enum(["air", "naval", "missile", "air-defence", "army", "artillery", "command", "nuclear", "oil", "front"]),
   /** ISO alpha-3 of the host when the base is in another country (US forces at Al Dhafra: "ARE"). */
   host: z.string().length(3).optional(),
   /**

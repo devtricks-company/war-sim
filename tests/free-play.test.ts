@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_SETUP, EQUIPMENT_BY_ID, REGIONS, WORLD, cloudChance, forceOf, forceOnMap, regionOf, sideOf, skyOver, type CheckedForces, type WarSetup } from "../src/data";
-import { createGame, isCloudy, isDaylight, sameNetwork, step, widen } from "../src/sim";
+import { EQUIPMENT_BY_ID, REGIONS, WORLD, cloudChance, forceOf, forceOnMap, regionOf, sideOf, skyOver, type CheckedForces, type WarSetup } from "../src/data";
+import { createGame, isCloudy, isDaylight, sameNetwork, step, widen, type Contact } from "../src/sim";
 import { baseMarkers } from "../src/ui/deployView";
+import { contactMarkers } from "../src/ui/intelView";
+import { baseNear, countryNear } from "../src/ui/placeView";
 import { startWorld, useUi } from "../src/ui/store";
 
 const H = 3600;
@@ -21,9 +23,11 @@ describe("the whole world, for free play", () => {
     }
     for (const f of WORLD.forces) {
       const bases = new Set(f.bases.map((b) => b.id));
+      // Troops of an ally may stand with another country's army group, written in full ("LTU:front-vilnius").
+      const stands = (at: string) => bases.has(at) || forceOf(WORLD_OF, at.split(":")[0]!)?.bases.some((b) => b.id === at.split(":")[1]) === true;
       expect(bases.size, f.id).toBe(f.bases.length);
       expect(new Set(f.units.map((u) => u.id)).size, f.id).toBe(f.units.length);
-      for (const u of f.units) { expect(bases.has(u.base), `${f.id} ${u.id}`).toBe(true); expect(EQUIPMENT_BY_ID.has(u.equipment)).toBe(true); }
+      for (const u of f.units) { expect(stands(u.base), `${f.id} ${u.id}`).toBe(true); expect(EQUIPMENT_BY_ID.has(u.equipment)).toBe(true); }
       expect(forceOnMap(WORLD_OF, f.mapId)).toBe(f);
     }
   });
@@ -72,7 +76,9 @@ describe("the whole world, for free play", () => {
       }
       expect(cloudChance(r.view.lat, r.clouds)).toBeGreaterThan(0);
     }
-    expect(regionOf(WORLD_OF).held).toEqual(regionOf({ region: "ukraine" }).held);
+    // Land held by another country, and the fronts, are those of every region.
+    expect(regionOf(WORLD_OF).held).toEqual(PARTS.flatMap((r) => r.held ?? []));
+    expect(regionOf(WORLD_OF).fronts).toEqual(PARTS.flatMap((r) => r.fronts ?? []));
   });
 
   it("plays a war between countries of different regions, by the computer on both sides", () => {
@@ -128,26 +134,74 @@ describe("leaving a war for free play", () => {
   });
 });
 
-describe("neutral countries on the map in free play", () => {
-  it("shows the bases of every country in grey, and in their side's colour once it is on one", () => {
+describe("bases on the map in free play", () => {
+  const shown = () => baseMarkers(st().deployment, st().setup, null, st().world.intel.A.contacts);
+  const of = (iso: string) => shown().filter((m) => m.id.startsWith(`${iso}:`));
+
+  it("shows a country's bases only while it is on a side", () => {
     st().freePlay("ukraine");
-    const d = st().deployment;
-    expect(baseMarkers(d, EMPTY_SETUP, null)).toEqual([]);
-    const grey = baseMarkers(d, EMPTY_SETUP, null, undefined, null, new Set(), true);
-    for (const f of WORLD.forces) expect(grey.some((m) => m.id.startsWith(`${f.id}:`) && m.cls.includes("neutral")), f.id).toBe(true);
-    st().assignCountry("804", "A");
-    const now = baseMarkers(d, st().setup, null, undefined, null, new Set(), true);
-    expect(now.filter((m) => m.id.startsWith("UKR:")).every((m) => m.cls.includes("side-a"))).toBe(true);
-    expect(now.filter((m) => m.id.startsWith("RUS:")).every((m) => m.cls.includes("neutral"))).toBe(true);
+    expect(shown()).toEqual([]);
+    for (const f of WORLD.forces) {
+      st().assignCountry(f.mapId, "A");
+      expect(shown().length, f.id).toBeGreaterThan(0);
+      expect(shown().every((m) => m.id.startsWith(`${f.id}:`) && m.cls.includes("side-a")), f.id).toBe(true);
+      st().assignCountry(f.mapId, "neutral");
+      expect(shown(), f.id).toEqual([]);
+    }
   });
-  it("puts a country on a side with a click on one of its bases, while you pick sides", () => {
+  it("puts a country on a side with a click on its land, and its bases appear", () => {
     st().freePlay("gulf");
-    st().selectBase("RUS:belbek");
-    expect(st().selectedBaseId).toBe("RUS:belbek");
-    expect(st().setup.B.countries).toEqual([]);
     st().setBrush("B");
-    st().selectBase("RUS:belbek");
+    st().clickEarth({ lat: 55, lon: 60 }, "643");
     expect(st().setup.B.countries).toEqual(["643"]);
+    expect(of("RUS").length).toBeGreaterThan(0);
+    expect(of("RUS").every((m) => m.cls.includes("side-b"))).toBe(true);
+    expect(of("UKR")).toEqual([]);
     st().setBrush("inspect");
+  });
+  it("takes a click just beside a small country's coast for that country, and the open sea for none", () => {
+    expect(countryNear({ lat: 26.23, lon: 50.68 }, 40)?.id).toBe("048"); // off Manama, Bahrain
+    expect(countryNear({ lat: 29.45, lon: 48.05 }, 40)?.id).toBe("414"); // Kuwait Bay
+    expect(countryNear({ lat: 15, lon: 60 }, 40)).toBeNull(); // Arabian Sea
+  });
+  it("says so when a country has no forces in the game", () => {
+    st().freePlay("gulf");
+    st().assignCountry("076", "A"); // Brazil
+    expect(st().setup.A.countries).toEqual(["076"]);
+    expect(st().notice?.text).toBe("Brazil has no forces in the game yet, so no bases appear.");
+    expect(shown()).toEqual([]);
+  });
+  it("closes a base when its country is taken off its side", () => {
+    st().freePlay("gulf");
+    st().assignCountry("784", "A");
+    st().selectBase("ARE:al-dhafra");
+    expect([st().selectedBaseId, st().specBase]).toEqual(["ARE:al-dhafra", "ARE:al-dhafra"]);
+    st().assignCountry("682", "A"); // another country joins: the base stays open
+    expect(st().selectedBaseId).toBe("ARE:al-dhafra");
+    st().assignCountry("784", "neutral");
+    expect([st().selectedBaseId, st().specBase]).toEqual([null, null]);
+    expect(of("ARE")).toEqual([]);
+    expect(of("SAU").length).toBeGreaterThan(0);
+  });
+  it("takes what reconnaissance found off the map with its country, and offers no 3D view there", () => {
+    st().loadExample("gulf");
+    const w = st().world, seen = { id: "grp:test", kind: "group", country: "IRN", name: "Launchers", equipment: null, count: null, lat: 33, lon: 50, errorKm: 1, firstS: 0, seenS: 0, by: "satellite", level: "suspected", contents: null, goneS: null, cls: "launcher", destroyedS: null } as unknown as Contact;
+    useUi.setState({ world: { ...w, intel: { ...w.intel, A: { ...w.intel.A, contacts: { ...w.intel.A.contacts, [seen.id]: seen } } } } });
+    const found = () => contactMarkers(st()).length;
+    expect(found()).toBeGreaterThan(0);
+    const b = st().deployment.bases["ARE:al-dhafra"]!;
+    expect(baseNear(st(), b, 4)).toMatch(/:al-dhafra$/); // the UAE and the US both have a base there
+    st().clearSetup();
+    expect(found()).toBe(0);
+    expect(baseNear(st(), b, 4)).toBeNull();
+  });
+  it("shows only the countries of the war after leaving it for free play", () => {
+    st().startWar("ukraine-3", { player: "A", control: { mode: "A" } });
+    st().beginWar();
+    st().freePlay();
+    const inWar = new Set([...st().setup.A.countries, ...st().setup.B.countries]);
+    for (const m of shown()) expect(inWar.has(st().deployment.countries[m.id.split(":")[0]!]!.mapId), m.id).toBe(true);
+    expect(of("UKR").length).toBeGreaterThan(0);
+    expect(of("POL")).toEqual([]);
   });
 });
