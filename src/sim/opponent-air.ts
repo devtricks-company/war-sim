@@ -23,7 +23,7 @@ import type { DUnit, LatLon, Side, SideOf } from "./deployment";
 import { busyCount, launch, planFlight, type Mission, type Plan, type World } from "./missions";
 import { mindOf, other, remember, wantedBases } from "./opponent";
 import { struckBetween } from "./opponent-waves";
-import { addNote, clockText, knownDanger, missionEndS, requestPhoto, sensorOf, stillThere, type Contact } from "./recon";
+import { addNote, knownDanger, missionEndS, requestPhoto, sensorOf, stillThere, type Contact } from "./recon";
 import {
   knownSamsCovering, orderPackage, planPackage, suggestPackage, targetFromBase, targetFromContact, type Package, type PackageStyle, type StrikeTarget, type UnitFilter,
 } from "./strike";
@@ -32,6 +32,7 @@ import { ASW_RULES } from "./asw";
 import { subContacts } from "./undersea";
 import { SEA_RULES, overSea, seaPatrolOf, seaSpots } from "./seapatrol";
 import { weaselKit } from "./weasel";
+import { beforeWar, clockText, crosses } from "./prewar";
 
 export const AIR_RULES = {
   /** Hours a scout watches one place. */
@@ -107,7 +108,7 @@ function seaTick(w: World, iso: string, side: Side, p: Playbook, sideOf: SideOf,
         const r = planFlight(w, { unit: u.id, count: 1, task: antiShipLoad(u.equipment) || airAsw(u.equipment) ? "patrol" : "recon", target: spot.at, loiterH }, sideOf);
         if (!r.ok) continue;
         const m = r.value.missions[0]!;
-        if (knownDanger(w, side, m).risk > (p.air?.maxRisk ?? AIR_RULES.scoutRisk)) break;
+        if (tooRisky(w, side, m, p, sideOf)) break;
         const there = m.arriveS[m.targetIndex]!, stayH = (m.leaveS[m.targetIndex]! - there) / H;
         const score = Math.sqrt(stayH) / (1 + (there - t) / H);
         if (!best || score > best.score) best = { plan: r.value, score };
@@ -159,6 +160,10 @@ export function scoutTick(w0: World, iso: string, side: Side, p: Playbook, sideO
 }
 
 /** The best scout for a place: far-seeing and soon there. It stays back as far as its sensor lets it see the whole place. */
+/** Whether a scout would run into too much air defence. Before the war it keeps outside the enemy's borders, where nobody fires at it. */
+const tooRisky = (w: World, side: Side, m: Mission, p: Playbook, sideOf: SideOf): boolean =>
+  beforeWar(w) ? crosses(w, m, other(side), sideOf) : knownDanger(w, side, m).risk > (p.air?.maxRisk ?? AIR_RULES.scoutRisk);
+
 function scoutPlan(w: World, side: Side, units: DUnit[], place: Place, p: Playbook, sideOf: SideOf) {
   const options = units.flatMap((u) => {
     const e = EQUIPMENT_BY_ID.get(u.equipment)!;
@@ -172,7 +177,7 @@ function scoutPlan(w: World, side: Side, units: DUnit[], place: Place, p: Playbo
   }).sort((a, b) => b.score - a.score || a.u.id.localeCompare(b.u.id));
   for (const { u, at } of options) {
     const r = planFlight(w, { unit: u.id, count: 1, task: "recon", target: at, loiterH: AIR_RULES.watchH }, sideOf);
-    if (!r.ok || knownDanger(w, side, r.value.missions[0]!).risk > (p.air?.maxRisk ?? AIR_RULES.scoutRisk)) continue;
+    if (!r.ok || tooRisky(w, side, r.value.missions[0]!, p, sideOf)) continue;
     return r.value;
   }
   return null;
@@ -279,7 +284,7 @@ export function airTick(w0: World, iso: string, side: Side, p: Playbook, sideOf:
     const joint = order(jointTargets, "joint");
     if (!names.length) return w0;
     const how = joint.length ? `; a joint attack on ${joint.map((x) => x.name).join(", ")}: decoys first, jamming aircraft and Wild Weasels waiting` : "";
-    const said = addNote(world, side, t, `${ops.join(" and ")} ordered by ${w.deployment.countries[iso]!.name}: ${names.join(", ")}, on target about ${clockText(tot)}${how}.`);
+    const said = addNote(world, side, t, `${ops.join(" and ")} ordered by ${w.deployment.countries[iso]!.name}: ${names.join(", ")}, on target about ${clockText(tot, w)}${how}.`);
     return { ...remember(said, iso, { strikeS: t, ...(baseDone ? { baseS: t } : {}) }), timeS: w0.timeS };
   }
   // All together; with fewer targets if there are not enough aircraft or tankers for all.
@@ -289,7 +294,7 @@ export function airTick(w0: World, iso: string, side: Side, p: Playbook, sideOf:
       const next = Object.values(r.value.missions).filter((m) => !w.missions[m.id] && m.aim);
       const op = next[0]?.op ?? "Strike";
       const tot = Math.max(...next.filter((m) => !m.aim!.released).map((m) => m.arriveS[m.targetIndex]!));
-      const said = addNote(r.value, side, t, `${op} ordered by ${w.deployment.countries[iso]!.name}: ${targets.map((x) => x.name).join(", ")}, on target about ${clockText(tot)}.`);
+      const said = addNote(r.value, side, t, `${op} ordered by ${w.deployment.countries[iso]!.name}: ${targets.map((x) => x.name).join(", ")}, on target about ${clockText(tot, w)}.`);
       return { ...remember(said, iso, { strikeS: t, ...(base ? { baseS: t } : {}) }), timeS: w0.timeS };
     }
     const dropped = targets.pop()!;

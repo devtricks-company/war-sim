@@ -11,6 +11,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm run test && npm run build",
+    "reset-password": "node scripts/reset-password.ts",
     "fetch-imagery": "node scripts/fetch-imagery.ts",
     "fetch-streets": "node scripts/fetch-streets.ts",
     "fetch-cities": "node scripts/fetch-cities.ts",

@@ -16,6 +16,7 @@ import { isFlotilla, type Side, type SideOf } from "./deployment";
 import type { World } from "./missions";
 import { groundOf } from "./land";
 import { canLeave, leftOf } from "./politics";
+import { beforeWar } from "./prewar";
 
 export interface GoalState {
   kind: GoalDef["kind"];
@@ -76,12 +77,13 @@ export function launcherCount(w: World, side: Side, sideOf: SideOf): { lost: num
   return { lost, total };
 }
 
-/** Your aircraft lost so far: whole flights shot down, single aircraft lost from flights, and aircraft destroyed on the ground. */
+/** Your aircraft lost so far, since the war began: whole flights shot down, single aircraft lost from flights, and aircraft destroyed on the ground. */
 export function aircraftLost(w: World, side: Side): number {
   let n = 0;
+  const from = w.beganS === undefined ? -Infinity : w.beganS ?? Infinity;
   for (const m of Object.values(w.missions)) {
     if (m.side !== side || m.kind !== "flight") continue;
-    n += (m.downed?.length ?? 0) + (m.lost ? m.count : 0);
+    n += (m.downed?.filter((d) => d.s >= from).length ?? 0) + (m.lost && m.lost.s >= from ? m.count : 0);
   }
   return n + groundLosses(w, side);
 }
@@ -234,14 +236,17 @@ function attackerStatus(w: World, c: Campaign, sideOf: SideOf, startS: number): 
       }
     }
   });
-  const endS = startS + c.lengthH * 3600;
+  // Before the war its days do not run.
+  const before = beforeWar(w);
+  const endS = (before ? w.timeS : startS) + c.lengthH * 3600;
   const leftS = Math.max(0, endS - w.timeS);
   const attack = goals.filter((g) => !g.limit);
   const limits = goals.filter((g) => g.limit);
   const broken = limits.find((g) => g.broken);
   let outcome: WarOutcome = "playing";
   let reason = "";
-  if (broken) { outcome = "defeat"; reason = broken.kind === "protect" ? `Limit broken: ${broken.text}. It is at ${broken.now.split(" ")[0]}.` : `Limit broken: ${broken.text.toLowerCase()}. You have ${broken.now}.`; }
+  if (before) outcome = "playing";
+  else if (broken) { outcome = "defeat"; reason = broken.kind === "protect" ? `Limit broken: ${broken.text}. It is at ${broken.now.split(" ")[0]}.` : `Limit broken: ${broken.text.toLowerCase()}. You have ${broken.now}.`; }
   else if (attack.every((g) => g.met)) { outcome = "victory"; reason = "Every goal met."; }
   else if (leftS <= 0) { outcome = "defeat"; reason = `Time ran out with ${attack.filter((g) => !g.met).length} goal${attack.filter((g) => !g.met).length === 1 ? "" : "s"} not met.`; }
   const attackScore = attack.reduce((s, g) => s + g.progress, 0) / Math.max(1, attack.length);

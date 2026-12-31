@@ -15,8 +15,9 @@ import { fromBase, weaponStock } from "./cargo";
 import { sharesOf, startPerBattery } from "./magazines";
 import { busyCount, launch, perLauncher, planLaunch, weaponsFor, type Mission, type World } from "./missions";
 import { mindOf, other, remember, wantedBases, type Wanted } from "./opponent";
-import { RECON_RULES, clockText } from "./recon";
+import { RECON_RULES } from "./recon";
 import { STRIKE_RULES } from "./strike";
+import { clockText } from "./prewar";
 
 export const WAVE_RULES = {
   /** It sends enough weapons to hit about this share of a target's aim points, if this share of them gets through. */
@@ -135,9 +136,9 @@ export function fireWave(w0: World, iso: string, sideOf: SideOf, t: number): Wor
   world = {
     ...world, timeS: w0.timeS,
     waves: { ...world.waves, [side]: { n, lastS: t } },
-    intel: { ...world.intel, [side]: log(side, `${op} fired by ${country.name}: ${what} at ${where}, arriving at ${clockText(tot)}.`) },
+    intel: { ...world.intel, [side]: log(side, `${op} fired by ${country.name}: ${what} at ${where}, arriving at ${clockText(tot, w)}.`) },
   };
-  world = { ...world, intel: { ...world.intel, [other(side)]: log(other(side), `Incoming ${op.toLowerCase()}: ${what} from ${country.name} toward ${where}, arriving about ${clockText(tot)}.`) } };
+  world = { ...world, intel: { ...world.intel, [other(side)]: log(other(side), `Incoming ${op.toLowerCase()}: ${what} from ${country.name} toward ${where}, arriving about ${clockText(tot, w)}.`) } };
   return remember(world, iso, { waveS: t });
 }
 

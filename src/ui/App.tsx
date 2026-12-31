@@ -10,12 +10,13 @@ import { ModelView3D } from "./ModelView3D";
 import { WarView3D } from "./WarView3D";
 import { SoundButton } from "./SoundButton";
 import { followSounds } from "./soundCues";
+import { AccountButton, AccountForm } from "./AccountScreens";
+import { keepSaving, whoPlays } from "./account";
 import { sound } from "../audio/sound";
 import { RoomConfirm } from "./RoomConfirm";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { formatClock } from "./deployView";
-import { COUNTRY_BY_ID, forceOnMap, forcesOf, heldAt, regionOf } from "../data";
-import type { Deployment } from "../sim";
+import { COUNTRY_BY_ID, forceOnMap, forcesOf, heldAt, isControlled, regionOf, type WarSetup } from "../data";
+import { beforeWar, type Deployment } from "../sim";
 import { CapabilitySheets } from "./CapabilitySheet";
 import { DetailsPanel, fmtLL } from "./DetailsPanel";
 import { GlobeCanvas } from "./GlobeCanvas";
@@ -28,6 +29,7 @@ import { WarScreens } from "./War";
 import { TurnScreens } from "./Turns";
 import { usePanel, usePick } from "./panel";
 import { SPEEDS, incomingAt, intelSideOf, sidesOf, useUi, type Tool } from "./store";
+import { formatClock } from "./clock";
 
 const TOOLS: { id: Tool; label: string; key: string }[] = [
   { id: "select", label: "Select", key: "S" },
@@ -78,6 +80,9 @@ export function App() {
   // Sound: it starts with the first click, and follows the war from then on.
   useEffect(() => { const a = sound.listen(), b = followSounds(); return () => { a(); b(); }; }, []);
 
+  // Who plays, and their games: asked once, then every game saves itself.
+  useEffect(() => { void whoPlays(); return keepSaving(); }, []);
+
   return (
     <div className={cls}>
       <header className="topbar">
@@ -89,6 +94,7 @@ export function App() {
             <span className="spacer" />
             <TimeControls />
             <SoundButton />
+            <AccountButton />
             <button className="icon" onClick={s.toggleRight} aria-pressed={s.rightOpen} title="Details panel">ⓘ</button>
           </>
         )}
@@ -118,6 +124,7 @@ export function App() {
       <ModelView3D />
       <BaseView3D />
       <ResultsDialog />
+      <AccountForm />
     </div>
   );
 }
@@ -203,7 +210,7 @@ function MainActions() {
       <button onClick={show(s.reconOpen, s.toggleRecon)} aria-pressed={s.reconOpen} title="Find enemy targets with satellites, spy planes and drones">
         <span className="step-num">1</span>Find targets{found ? <span className="badge">{found} found</span> : null}
       </button>
-      <button onClick={show(!!s.strike, s.strike ? s.cancelStrike : s.openStrike)} aria-pressed={!!s.strike} title="Pick targets; the game suggests aircraft and weapons">
+      <button onClick={show(!!s.strike, s.strike ? s.cancelStrike : s.openStrike)} aria-pressed={!!s.strike} className={beforeWar(s.world) ? "later" : ""} title={beforeWar(s.world) ? "Nobody attacks before the war: press Start the war first" : "Pick targets; the game suggests aircraft and weapons"}>
         <span className="step-num">2</span>Strike
       </button>
       <button onClick={s.toggleResults} aria-pressed={s.resultsOpen} className={incoming ? "warn" : ""} title="What happened and why: your strikes, enemy waves, losses">
@@ -225,6 +232,8 @@ function Clock() {
 function TimeControls() {
   const s = usePanel();
   const next = nextArrival(s.deployment);
+  const prep = beforeWar(s.world);
+  const coming = prep ? lastArrival(s.deployment, s.setup) : null;
   const busy = !!s.draft || !!s.photoDraft || !!s.strike;
   if (s.turns) {
     // Two players: the clock runs only after both have planned.
@@ -234,6 +243,7 @@ function TimeControls() {
         <Clock />
         <span className="turn-who" title={`Turn ${s.turns.round}. The clock runs ${s.turns.hours} h after both have planned.`}><span className="dot" style={{ background: SIDE_COLORS[s.turns.who].you }} />{s.setup[s.turns.who].name}</span>
         <button className="play" onClick={s.endTurn} disabled={busy} title={busy ? "Launch or close the plan you are making first" : last ? `Both have planned then: the clock runs ${s.turns.hours} h` : "Hand the computer to the other player"}>End turn</button>
+        <StartWar />
         {!s.war && <button onClick={s.stopTurns} title="Back to one player">Stop taking turns</button>}
       </div>
     );
@@ -253,11 +263,28 @@ function TimeControls() {
             {([["1 hour", 3600], ["6 hours", 6 * 3600], ["1 day", 86400]] as const).map(([label, sec]) => (
               <button key={label} onClick={() => { s.advanceTime(sec); close(); }}>{label}</button>
             ))}
+            {prep && <button onClick={() => { s.advanceTime(7 * 86400); close(); }}>1 week</button>}
             <button disabled={next === null} onClick={() => { const d = useUi.getState().deployment, at = nextArrival(d); if (at !== null) s.advanceTime(at - d.timeS); close(); }}>To the next arrival</button>
+            {prep && <button disabled={coming === null} onClick={() => { const u = useUi.getState(), at = lastArrival(u.deployment, u.setup); if (at !== null) u.advanceTime(at - u.deployment.timeS); close(); }}>Until all your moves have arrived</button>}
           </>
         )}
       </Menu>
+      <StartWar />
     </div>
+  );
+}
+
+/** Before the war: the button that starts it. With two players it starts when this turn is over. */
+function StartWar() {
+  const s = usePanel();
+  const { A, B } = s.setup, both = A.countries.length > 0 && B.countries.length > 0;
+  if (!beforeWar(s.world) || (s.war ? s.war.phase !== "playing" : !A.countries.length && !B.countries.length)) return null;
+  const by = s.turns?.begin, theirs = by !== undefined && by !== s.turns!.who;
+  if (theirs) return <span className="turn-who" title="The other side has pressed Start the war">The war starts after this turn</span>;
+  return (
+    <button className="start-war" onClick={s.declareWar} disabled={!both} aria-pressed={s.turns ? by !== undefined : undefined} title={!both ? "Put at least one country on each side first" : s.turns ? "The war starts when the time of this turn has passed. Press again to take it back." : "The days of the war count from now, and both sides may attack"}>
+      {by !== undefined ? "War after this turn ✓" : "Start the war"}
+    </button>
   );
 }
 
@@ -330,6 +357,13 @@ function nextArrival(d: Deployment): number | null {
     if (b.readyAtS > d.timeS && (t === null || b.readyAtS < t)) t = b.readyAtS;
   }
   return t;
+}
+
+/** When the last of your own moves arrives, or null when nothing of yours is on its way. */
+function lastArrival(d: Deployment, setup: WarSetup): number | null {
+  const own = (iso: string) => isControlled(setup, d.countries[iso]?.mapId ?? "");
+  const at = [...Object.values(d.units), ...Object.values(d.bases)].flatMap((x) => (x.move && own(x.country) ? [x.move.arriveS] : []));
+  return at.length ? Math.max(...at) : null;
 }
 
 function Notice() {

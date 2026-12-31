@@ -24,7 +24,7 @@ import {
   type DBase, type DUnit, type Deployment, type LatLon, type Outcome, type Side, type SideOf,
 } from "./deployment";
 import type { DamageReport, Mission, World } from "./missions";
-import { Book, RECON_RULES, addNote, basePosition, blur, clockText, enemyShips, see, type Contact, type Target } from "./recon";
+import { Book, RECON_RULES, addNote, basePosition, blur, enemyShips, see, type Contact, type Target } from "./recon";
 import { closedFor } from "./repair";
 import { roll } from "./random";
 import { seaRoute } from "./searoute";
@@ -32,6 +32,7 @@ import { SEA_RULES, overSea, seenShipsName } from "./seapatrol";
 import { STRIKE_RULES } from "./strike";
 import { cellsLeft } from "./supply";
 import { SOUND_RULES, addTorpedoes, seaAround, seaState, soundFactor, torpedoOf, torpedoesArriving, underFire, withSea, type SubState } from "./undersea";
+import { beforeWar, clockText } from "./prewar";
 
 export const SUB_RULES = {
   /** In deep water sonar hears ships this far away, km, with this chance per five minutes; and tells what they are this near. */
@@ -157,7 +158,7 @@ export function orderSub(w: World, o: SubOrder, sideOf: SideOf): Outcome<World> 
   if (u.move) return { ok: false, reason: `${u.name} is on its way to ${w.deployment.bases[u.move.to]?.name}. Wait until it arrives.` };
   const b = w.deployment.bases[u.base];
   if (!b) return { ok: false, reason: "Its base no longer exists." };
-  if (b.readyAtS > w.timeS) return { ok: false, reason: `${u.name} is in port or in repair and cannot sail yet. It is ready at ${clockText(b.readyAtS)}.` };
+  if (b.readyAtS > w.timeS) return { ok: false, reason: `${u.name} is in port or in repair and cannot sail yet. It is ready at ${clockText(b.readyAtS, w)}.` };
   switch (o.act) {
     case "attack":
     case "hold": {
@@ -285,7 +286,7 @@ function act(w: World, u: DUnit, side: Side, t: number, sideOf: SideOf): World {
     return r ? addNote(r, side, t, `${u.name} has no torpedoes left and goes home to ${p!.base.name}.`) : settle(w, u, st, t);
   }
   const at = basePosition(b, t);
-  const prey = st.mode === "attack" ? Object.values(w.intel[side].contacts)
+  const prey = st.mode === "attack" && !beforeWar(w) ? Object.values(w.intel[side].contacts)
     .filter((c) => subPrey(w, c) && t - c.seenS <= SUB_RULES.freshMin * 60 && distanceM(st.post, c) <= SUB_RULES.chaseKm * KM && !underFire(w, side, c.id, t, RECON_RULES.tickS))
     .map((c) => ({ c, d: distanceM(at, c) }))
     .sort((x, y) => Number(y.c.id === st.target?.id) - Number(x.c.id === st.target?.id) || x.d - y.d || x.c.id.localeCompare(y.c.id)) : [];
@@ -406,10 +407,10 @@ export function subStatus(w: World, u: DUnit): string {
   if (u.move) return `On the way to ${w.deployment.bases[u.move.to]?.name ?? "port"}.`;
   if (!b?.atSea) return st.torpedoes < torpedoLoad(u) ? "In port, taking on torpedoes." : "In port, ready to sail.";
   switch (st.phase) {
-    case "sail": return b.move ? `On the way to its station, there at ${clockText(b.move.arriveS)}.` : "At its station, listening.";
+    case "sail": return b.move ? `On the way to its station, there at ${clockText(b.move.arriveS, w)}.` : "At its station, listening.";
     case "stalk": return `Creeping closer to ${st.target?.name ?? "enemy ships"}.`;
-    case "evade": return `Getting away until ${clockText(st.evadeS ?? w.timeS)}.`;
-    case "home": return `On the way home to ${w.deployment.bases[st.port ?? ""]?.name ?? "port"}${b.move ? `, there at ${clockText(b.move.arriveS)}` : ""}.`;
+    case "evade": return `Getting away until ${clockText(st.evadeS ?? w.timeS, w)}.`;
+    case "home": return `On the way home to ${w.deployment.bases[st.port ?? ""]?.name ?? "port"}${b.move ? `, there at ${clockText(b.move.arriveS, w)}` : ""}.`;
     case "post": return st.mode === "attack" ? "At its station, waiting for enemy ships." : "At its station, only listening.";
   }
 }

@@ -1,10 +1,10 @@
 import { EQUIPMENT_BY_ID, airAsw, type Equipment, type KitLine } from "../data";
 import { ASW_RULES, HUNT_RULES, SEA_RULES, antiShipLeft, antiShipLoad, buoysLeft, distanceM, heightKm, isLow, missionAt, seaPatrolOf, seaPhase, shipHorizonKm, shipReachKm, suggestSeaWatch, torpedoesLeft, watchLimitH, type Contact, type Mission, type World } from "../sim";
 import { Num } from "./CapabilitySheet";
-import { formatClock } from "./deployView";
 import { usePanel, usePick } from "./panel";
 import { intelSideOf, sidesOf } from "./store";
 import { AirAswSpecs } from "./Undersea";
+import { formatClock } from "./clock";
 
 /**
  * The screen parts of a drone or aircraft that patrols the sea (the MQ-4C Triton, the P-8A Poseidon):
@@ -80,7 +80,7 @@ export function SeaPatrolRows({ m }: { m: Mission }) {
   const subs = airAsw(m.equipment);
   const h = heightKm(m, t);
   const flying = h !== null && h > 0 && !(m.lost && t >= m.lost.s);
-  const phase = seaPhase(m, t);
+  const phase = seaPhase(m, t, world);
   const seen = flying ? shipsInSight(world, m) : [];
   const next = (m.low ?? []).find((x) => x.fromS > t);
   return (

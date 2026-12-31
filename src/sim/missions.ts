@@ -17,7 +17,7 @@ import {
   type DBase, type Deployment, type DUnit, type UnitMove, type LatLon, type Outcome, type Side, type SideOf,
 } from "./deployment";
 import { ENGINE_VERSION } from "./engine";
-import { EMPTY_INTEL, RECON_RULES, clockText, intelTick, missionEndS, watchLaunches, type SideIntel } from "./recon";
+import { EMPTY_INTEL, RECON_RULES, intelTick, missionEndS, watchLaunches, type SideIntel } from "./recon";
 import { strikeTick } from "./strike";
 import { ewTick } from "./ew";
 import { seaHuntTick } from "./seahunt";
@@ -45,6 +45,7 @@ import { coastTick } from "./coast";
 import { landTick, type LandState } from "./land";
 import type { SeaState } from "./undersea";
 import { hostProblem, politicsTick, sidesNow, type Left, type Support } from "./politics";
+import { beforeWar, clockText, tooEarly } from "./prewar";
 
 export const MISSION_RULES = {
   /** Hours on the ground to arm, fuel and brief before take-off. */
@@ -215,6 +216,8 @@ export interface World {
   readonly region?: string;
   readonly seed: number;
   readonly timeS: number;
+  /** When the war began: null while both sides still get ready (prewar.ts). Not set when it began with the clock. */
+  readonly beganS?: number | null;
   readonly deployment: Deployment;
   readonly missions: Readonly<Record<string, Mission>>;
   /** Missiles, drones and interceptors left, by country (ISO3) and equipment id. */
@@ -331,6 +334,8 @@ export function step(w: World, seconds: number, sideOf: SideOf = NO_SIDES): Worl
   if (!(seconds >= 0)) throw new RangeError("seconds must be zero or more");
   const end = w.timeS + seconds;
   const tick = RECON_RULES.tickS;
+  // Before the war both sides move and look around, and nobody fires (prewar.ts).
+  const war = !beforeWar(w);
   let world = w;
   for (let t = Math.floor(w.timeS / tick) * tick + tick; t <= end; t += tick) {
     const home = comingHome(world.deployment, t);
@@ -344,7 +349,7 @@ export function step(w: World, seconds: number, sideOf: SideOf = NO_SIDES): Worl
     world = repairTick(world, t, sides);
     world = supplyTick(world, t, sides);
     // Wild Weasels shoot first at radars that switch on, before the batteries can fire (weasel.ts).
-    world = weaselTick(world, t, sides);
+    if (war) world = weaselTick(world, t, sides);
     world = intelTick(world, t, sides);
     world = watchLaunches(world, t, sides);
     // Fast boats sail, fire and are hunted (boats.ts). Their missiles arrive at the next tick.
@@ -356,9 +361,9 @@ export function step(w: World, seconds: number, sideOf: SideOf = NO_SIDES): Worl
     // Submarines listen, sail and fire torpedoes (submarines.ts), and are hunted (asw.ts).
     world = subsTick(world, t, sides);
     world = aswTick(world, t, sides);
-    world = ewTick(world, t, sides);
+    if (war) world = ewTick(world, t, sides);
     // Armed patrols at sea fire at the warships they track (seahunt.ts).
-    world = seaHuntTick(world, t, sides);
+    if (war) world = seaHuntTick(world, t, sides);
     world = landingTick(world, t, tick);
     world = strikeTick(world, t, sides);
     // Army groups at the front fight, and the line moves (land.ts).
@@ -524,7 +529,7 @@ export function planFlight(w: World, order: FlightOrder, sideOf: SideOf): Outcom
   // A pilot in a pressure suit breathes pure oxygen first. The ground team may still be on its way.
   const readyS = ((isDrone ? MISSION_RULES.dronePrepH : MISSION_RULES.aircraftPrepH) + (hi ? hi.oxygenMin.value / 60 : 0) + (slow ? REPAIR_RULES.slowStartH : 0)) * H;
   const prepS = Math.max(readyS, teamReadyS(w, u) - w.timeS);
-  if (prepS > readyS) warnings.push(`${base.name} has no ground team for it yet: take-off waits until ${clockText(w.timeS + prepS)}.`);
+  if (prepS > readyS) warnings.push(`${base.name} has no ground team for it yet: take-off waits until ${clockText(w.timeS + prepS, w)}.`);
   if (slow) warnings.push(`${base.name} is damaged: getting ready takes ${REPAIR_RULES.slowStartH} h longer.`);
 
   if (o.via) {
@@ -783,12 +788,12 @@ export function launch(w: World, plan: Plan): World {
 }
 
 export function orderFlight(w: World, o: FlightOrder, sideOf: SideOf): Outcome<World> {
-  const p = planFlight(w, o, sideOf);
+  const p = (o.task === "strike" && tooEarly(w)) || planFlight(w, o, sideOf);
   return p.ok ? { ok: true, value: launch(w, p.value), why: [p.why, ...p.value.warnings].join(" ") } : p;
 }
 
 export function orderLaunch(w: World, o: LaunchOrder, sideOf: SideOf): Outcome<World> {
-  const p = planLaunch(w, o, sideOf);
+  const p = tooEarly(w) ?? planLaunch(w, o, sideOf);
   return p.ok ? { ok: true, value: launch(w, p.value), why: p.why } : p;
 }
 
@@ -1018,7 +1023,7 @@ export function planRetarget(w: World, o: RetargetOrder): Outcome<Plan> {
   const landing = fuel[fuel.length - 1]!;
   const d1 = distanceM(from, o.target), d2 = distanceM(o.target, home);
   const tkNote = flown.refuels.length ? ` Refuels from its tanker ${flown.refuels.length > 1 ? "on the way out and back" : "on the way back"}.` : tkOn ? " Its tanker is no longer needed and goes home." : "";
-  const why = `New orders at ${clockText(start)}: ${km(d1)} km to the new point${loiterS ? `, ${hm(loiterS)} over it` : ""}, then ${km(d2)} km back to ${homeName}.${tkNote} Fuel left on landing: ${pct(landing)}.`;
+  const why = `New orders at ${clockText(start, w)}: ${km(d1)} km to the new point${loiterS ? `, ${hm(loiterS)} over it` : ""}, then ${km(d2)} km back to ${homeName}.${tkNote} Fuel left on landing: ${pct(landing)}.`;
   const spells = [...lowUntil(m, t), ...(o.low && loiterS > 0 ? [{ fromS: Math.round(arrive[targetIndex]!), toS: Math.round(leave[targetIndex]!) }] : [])];
   const next: Mission = {
     ...m, ...(m.low || spells.length ? { low: spells } : {}),
@@ -1088,7 +1093,7 @@ export function planHome(w: World, id: string, note: string): Outcome<Mission[]>
   const tHome = flown.arrive[flown.arrive.length - 1]!;
   const landing = fuel[fuel.length - 1]!;
   const tkNote = flown.refuels.length ? " Refuels from its tanker on the way." : tkOn ? " Its tanker is no longer needed and goes home." : "";
-  const why = `${note} Turns for home ${km(distanceM(part.from, home))} km from ${homeName} and lands at ${clockText(tHome)}.${tkNote} Fuel left on landing: ${Math.round(landing * 100)}%.`;
+  const why = `${note} Turns for home ${km(distanceM(part.from, home))} km from ${homeName} and lands at ${clockText(tHome, w)}.${tkNote} Fuel left on landing: ${Math.round(landing * 100)}%.`;
   const next: Mission = {
     ...m, ...(m.low ? { low: lowUntil(m, t) } : {}),
     // The point where it turned is its last "target": from there on it is returning.

@@ -6,10 +6,11 @@ import {
   type DBase, type DUnit, type SubContact, type World,
 } from "../sim";
 import { Num } from "./CapabilitySheet";
-import { formatClock, formatDuration } from "./deployView";
+import { formatDuration } from "./deployView";
 import { ago, pointText } from "./intelView";
 import { usePanel, usePick } from "./panel";
 import { intelSideOf } from "./store";
+import { formatClock } from "./clock";
 
 /**
  * The screen parts of the war under and on the sea (step 14): orders for your submarines, what your side has

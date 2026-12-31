@@ -23,6 +23,7 @@ import { SUB_RULES, orderSub, subKmh, subPrey, subState, submarinesOf, torpedoLo
 import { groupReachKm, orderShips } from "./surface";
 import { coastMissile, orderCoast } from "./coast";
 import { seaAround, seaState, shipsIn } from "./undersea";
+import { beforeWar } from "./prewar";
 
 export const SUB_ORDERS_RULES = {
   /** It goes for ships seen this lately, hours: they rarely sail far in that time. */
@@ -49,7 +50,7 @@ export const SHIPS_ORDERS_RULES = {
 
 /** Whether the war has begun for a country: it attacks by itself, or its side was struck some hours ago. */
 export const begun = (w: World, side: Side, p: Playbook, t: number): boolean =>
-  p.posture === "attack" || struckBetween(w, side, -1, t - (p.submarines?.answerH ?? SHIPS_ORDERS_RULES.answerH) * H);
+  !beforeWar(w) && (p.posture === "attack" || struckBetween(w, side, -1, t - (p.submarines?.answerH ?? SHIPS_ORDERS_RULES.answerH) * H));
 
 /** Orders to the warships a country has at sea: hold fire or not, and go after enemy ships that are near. */
 export function shipsOrders(w0: World, iso: string, side: Side, p: Playbook, sideOf: SideOf, t: number): World {

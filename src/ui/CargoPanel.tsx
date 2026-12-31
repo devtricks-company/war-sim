@@ -6,12 +6,13 @@ import {
   type DBase, type DUnit,
 } from "../sim";
 import { inverse } from "../shared";
-import { formatClock, formatDuration } from "./deployView";
+import { formatDuration } from "./deployView";
 import { RowCancelButton } from "./CancelStrike";
 import { useLocked } from "./Moves";
 import { usePanel, usePick } from "./panel";
 import { sidesOf } from "./store";
 import { TypeIcon } from "./TypeIcon";
+import { formatClock } from "./clock";
 
 const n0 = (n: number) => n.toLocaleString("en-GB");
 const eqName = (id: string) => EQUIPMENT_BY_ID.get(id)?.name ?? id;

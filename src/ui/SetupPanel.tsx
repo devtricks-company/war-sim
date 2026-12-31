@@ -5,7 +5,7 @@ import { ENGINE_VERSION, leftOf } from "../sim";
 import { FrontCard } from "./Front";
 import { StandingOrders } from "./StandingOrders";
 import { SupplyCard } from "./Supplies";
-import { WarGoals } from "./War";
+import { BeforeWar, WarGoals } from "./War";
 import { usePanel } from "./panel";
 import { TURN_HOURS, type Brush } from "./store";
 
@@ -49,6 +49,7 @@ export function SetupPanel() {
 
   return (
     <>
+      <BeforeWar />
       <h2>War setup</h2>
       <p className="hint">{countries.length} countries have forces in the game. A country's bases appear on the map when you put it on a side.</p>
       <div className="row setup-pick">

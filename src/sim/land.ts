@@ -25,6 +25,7 @@ import type { World } from "./missions";
 import { Book, addNote, enemyTargets, see, type Target } from "./recon";
 import { roll } from "./random";
 import { baseState, believedState } from "./repair";
+import { beforeWar, tooEarly } from "./prewar";
 
 export const LAND_RULES = {
   /** What one vehicle, gun or team counts for, attacking and defending. */
@@ -236,6 +237,8 @@ export interface FrontOrder { base: string; act: "attack" | "hold" }
 /** Tells an army group at the front to attack, or to hold its ground. */
 export function orderFront(w: World, o: FrontOrder, sideOf: SideOf): Outcome<World> {
   const b = w.deployment.bases[o.base];
+  const early = o.act === "attack" ? tooEarly(w) : null;
+  if (early) return early;
   if (b?.kind !== "front") return { ok: false, reason: "That is not an army group at the front." };
   if (!sideOf(w.deployment.countries[b.country]?.mapId ?? "")) return { ok: false, reason: `${w.deployment.countries[b.country]?.name ?? b.country} is not in the war. Put it in a coalition first.` };
   const at = sectorOf(w, b.id, sideOf);
@@ -261,6 +264,7 @@ export function landTick(w0: World, t: number, sideOf: SideOf): World {
   if (!sectors.length) return w0;
   let w = w0;
   if (t % (LAND_RULES.lookH * H) === 0 || t === H) w = lookAcross(w, sectors, t, sideOf);
+  if (beforeWar(w)) return w;
   for (const x of sectors) w = fight(w, x, t);
   return passBases(w, t, sideOf);
 }

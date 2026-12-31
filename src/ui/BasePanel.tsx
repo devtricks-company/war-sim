@@ -1,7 +1,7 @@
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, isControlled } from "../data";
-import { BOATS_SEEN, BOATS_UNKNOWN, ISR_RULES, SORTIE_RULES, busyCount, distanceM, isFlotilla, isSubGroup, isSubmarine, raidArms, raidOf, raidOfGroup, raidProblem, raidTargets, watchesOf, cellsLeft, damageSummary, isTired, roomUsed, seenShipsName, shipCells, subState, subStatus, torpedoLoad, unitsAt, weaponsFor, type DUnit, type World } from "../sim";
+import { BOATS_SEEN, BOATS_UNKNOWN, ISR_RULES, NOT_YET, SORTIE_RULES, beforeWar, busyCount, distanceM, isFlotilla, isSubGroup, isSubmarine, raidArms, raidOf, raidOfGroup, raidProblem, raidTargets, watchesOf, cellsLeft, damageSummary, isTired, roomUsed, seenShipsName, shipCells, subState, subStatus, torpedoLoad, unitsAt, weaponsFor, type DUnit, type World } from "../sim";
 import { BaseDamageBlock } from "./Damage";
-import { baseSide, formatClock, formatDuration, visibleSides } from "./deployView";
+import { baseSide, formatDuration, visibleSides } from "./deployView";
 import { useState } from "react";
 import { equipmentIcon } from "../render";
 import { RaidBlock } from "./Boats";
@@ -20,6 +20,7 @@ import { WorkingOrder } from "./Repairs";
 import { canHide, coverText } from "./StandingOrders";
 import { ArmyOpposite, ArmyOrders } from "./Front";
 import { GroupOrders, SendShips } from "./Undersea";
+import { formatClock } from "./clock";
 
 const ROOM: [keyof ReturnType<typeof roomUsed>, string][] = [
   ["aircraft", "Aircraft"], ["launchers", "Launchers"], ["airDefence", "Air defence batteries"], ["ships", "Ships"],
@@ -136,7 +137,7 @@ export function BasePanel() {
               {here.map((u) => (
                 <UnitRow key={u.id} u={u} yours={yours} moving={movingUnitId === u.id} onMove={(n) => { startMove(u.id, n); backToWar(); }}
                   busy={busyCount(world, u.id)} state={unitState(world, u)}
-                  onAttack={yours && raidArms(u) && !b.atSea ? { why: raidProblem(world, u), go: () => startRaid({ unit: u.id }) } : undefined}
+                  onAttack={yours && raidArms(u) && !b.atSea ? { why: beforeWar(world) ? NOT_YET : raidProblem(world, u), go: () => startRaid({ unit: u.id }) } : undefined}
                   sail={u.cls === "ship" && !b.move && !raid && !isFlotilla(u) ? shipSail(u, here.length > 1, b.atSea, b.readyAtS > d.timeS, sailingUnitId === u.id, () => startSailShip(u.id)) : undefined}
                   onMission={u.cls === "aircraft" ? () => startDraft(u.id, "flight") : u.cls === "space" ? () => startPhoto(u.id) : undefined}
                   missionLabel={u.cls === "space" ? "Photo" : "Mission"}

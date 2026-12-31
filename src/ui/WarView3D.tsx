@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { clockText } from "../sim";
 import { AutoSwitch, FilmItem, useWarEnd } from "./FilmList";
 import { ModelFilm, type Scene } from "./ModelFilm";
 import { elsewhere } from "./modelView";
@@ -7,6 +6,7 @@ import { usePanel, usePick } from "./panel";
 import { intelSideOf, useUi } from "./store";
 import { useScenes, type Mode, type Past } from "./useScenes";
 import { goingOn, warEngagements, type Fight } from "./warEngagements";
+import { formatClock } from "./clock";
 
 /**
  * The war in 3D, in place of the map: opened with "3D" beside Map and Satellite. While the war plays, every engagement
@@ -55,7 +55,7 @@ function Stage() {
           <div className="view3d-head">
             <div className="view3d-what">
               <b className={`film-${scene.kind}`}>{scene.title}</b>
-              <span>{scene.kind === "now" ? (playing ? "Now. The next engagement is shown as soon as it happens." : "Now. Press ▶ Play to let the war go on.") : `${clockText(acts.when)}${acts.live ? ` · just happened${playing ? "" : ", the clock waits"}` : ""}`}</span>
+              <span>{scene.kind === "now" ? (playing ? "Now. The next engagement is shown as soon as it happens." : "Now. Press ▶ Play to let the war go on.") : `${formatClock(acts.when)}${acts.live ? ` · just happened${playing ? "" : ", the clock waits"}` : ""}`}</span>
             </div>
           </div>
         )}
@@ -67,7 +67,7 @@ function Stage() {
         <AutoSwitch />
         {now.length > 0 && <><h3>Now</h3>{now.map((x) => item(x, "now", null))}</>}
         <h3>Engagements</h3>
-        {war.map((x) => item(x, "war", clockText(x.s)))}
+        {war.map((x) => item(x, "war", formatClock(x.s)))}
         {war.length === 0 && <p>None yet. They are shown as they happen, and stay in this list to watch again.</p>}
       </nav>
     </div>

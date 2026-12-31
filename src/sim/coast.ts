@@ -21,6 +21,7 @@ import { SEA_RULES } from "./seapatrol";
 import { orderPackage, singleAttack, targetFromContact } from "./strike";
 import { SURFACE_RULES, isPrey, preyName } from "./surface";
 import { seaState, shipsIn, underFire, withSea } from "./undersea";
+import { beforeWar } from "./prewar";
 
 export const COAST_RULES = {
   /** The radar of a battery sees ships this far out, km, with this chance per five minutes. From a mast near the beach the horizon is about this far. */
@@ -66,6 +67,7 @@ export function coastTick(w: World, t: number, sideOf: SideOf): World {
     const units = batteries(world).filter((u) => sideOf(u.mapId) === side && !world.deployment.bases[u.base]?.atSea);
     if (!units.length) continue;
     world = watchSea(world, side, units, t, sideOf);
+    if (beforeWar(w)) continue;
     for (const u of units) if (!seaState(world).coastHold[u.id]) world = fireAt(world, u, side, t, sideOf);
   }
   return world;

@@ -22,11 +22,12 @@ import { EQUIPMENT_BY_ID, isAirWeapon, isPodMissile, loadsFor, type Equipment } 
 import { distanceM } from "./detmath";
 import { accessProblem, type DBase, type DUnit, type Deployment, type LatLon, type Outcome, type SideOf } from "./deployment";
 import { MISSION_RULES, busyCount, flownPart, launch, makeMission, type Mission, type Plan, type World } from "./missions";
-import { clockText } from "./recon";
+import { } from "./recon";
 import { closedReason } from "./repair";
 import { hostProblem } from "./politics";
 import { wayRound } from "./airway";
 import { airfieldFor, haulOn, holdersOf, sendProblem, takeOut, takerAt } from "./magazines";
+import { clockText } from "./prewar";
 
 /** Game rules for cargo flights. Not real-world numbers: tune them freely. */
 export const CARGO_RULES = {
@@ -368,8 +369,8 @@ export function planCargoBack(w: World, id: string, note: string): Outcome<{ mis
   leave.push(s); labels.push(homeName);
   const name = EQUIPMENT_BY_ID.get(m.cargo.weapon)?.name ?? m.cargo.weapon;
   const why = loaded
-    ? `${note} Takes its ${m.cargo.amount} ${name} back to ${from.name}, unloads them there from ${clockText(arrive[targetIndex]!)}, and is home at ${homeName} at ${clockText(s)}.`
-    : `${note} Flies home empty and lands at ${homeName} at ${clockText(s)}. The ${m.cargo.amount} ${name} stay at ${w.deployment.bases[m.cargo.from]?.name ?? from.name}.`;
+    ? `${note} Takes its ${m.cargo.amount} ${name} back to ${from.name}, unloads them there from ${clockText(arrive[targetIndex]!, w)}, and is home at ${homeName} at ${clockText(s, w)}.`
+    : `${note} Flies home empty and lands at ${homeName} at ${clockText(s, w)}. The ${m.cargo.amount} ${name} stay at ${w.deployment.bases[m.cargo.from]?.name ?? from.name}.`;
   const { cargo, ...rest } = m;
   const mission: Mission = {
     ...rest, ...(loaded ? { cargo: { weapon: cargo.weapon, amount: cargo.amount, from: cargo.from, to: cargo.from, ...(cargo.gift ? { gift: m.country } : {}), ...(cargo.load ? { load: cargo.load, unload: cargo.load, truckS: cargo.wayIn?.truckS ?? 0, route: cargo.wayIn?.route ?? [] } : {}) } } : {}),
@@ -420,7 +421,7 @@ export function cargoTick(w: World, t: number, tickS: number): World {
     const gift = m.cargo.gift;
     if (field && delivered) {
       world = haulOn(world, { side: m.side, country: m.country, weapon: m.cargo.weapon, amount: delivered, airfield: field, to: m.cargo.to, truckS: m.cargo.truckS ?? 0, route: m.cargo.route ?? [], ...(gift ? { gift } : {}) }, at);
-      result += ` Trucks take them on to ${world.deployment.bases[m.cargo.to]?.name ?? m.cargo.to}, there at ${clockText(world.hauls!.at(-1)!.arriveS)}.`;
+      result += ` Trucks take them on to ${world.deployment.bases[m.cargo.to]?.name ?? m.cargo.to}, there at ${clockText(world.hauls!.at(-1)!.arriveS, w)}.`;
     }
     // What goes to an ally left its country's stock when the flight was ordered; everything else is still counted in it.
     const stocks = gift ? (field ? world.stocks : changeStock(world.stocks, gift, m.cargo.weapon, delivered))

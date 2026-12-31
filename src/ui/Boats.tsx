@@ -6,10 +6,11 @@ import {
   type DUnit, type Raid,
 } from "../sim";
 import { Num } from "./CapabilitySheet";
-import { formatClock, formatDuration } from "./deployView";
+import { formatDuration } from "./deployView";
 import { ago } from "./intelView";
 import { usePanel, usePick } from "./panel";
 import { intelSideOf, raidUnits, sidesOf } from "./store";
+import { formatClock } from "./clock";
 
 /**
  * The screen parts of fast attack boats and of ships that go out to attack other ships: planning an attack,

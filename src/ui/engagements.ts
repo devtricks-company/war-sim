@@ -1,9 +1,10 @@
 import { EQUIPMENT, EQUIPMENT_BY_ID, countryAt, type Equipment } from "../data";
 import { aOf, nameOf, propOf, type Act, type Target, type Who } from "../render/model3d/film/act";
-import { clockText, landState, missionAt, seaState, sectorOf, unitsAt, type DUnit, type Mission } from "../sim";
+import { landState, missionAt, seaState, sectorOf, unitsAt, type DUnit, type Mission } from "../sim";
 import { knownType } from "./intelView";
 import { shownSides } from "./missionView";
 import { intelSideOf, ownTarget, sidesOf, type useUi } from "./store";
+import { formatClock } from "./clock";
 
 /**
  * What the open item did in this war and what it does now, for its 3D view. Everything here is already told to the
@@ -97,7 +98,7 @@ export function engagementsOf(s: EngagementState): Engagement[] {
       if (m.aim && !m.parent && !m.cancelled && !gone && m.kind !== "tanker" && !m.cargo) {
         const what = plural(child?.aim?.weapons ?? m.aim.weapons, m.aim.weapon);
         if (m.result && m.aim.weapons > 0) add(`${m.id}:strike`, at(child ?? m), `${what} on ${m.aim.name}`, m.result, strikeAct(s, m, who, side));
-        else if (!m.result && ((m.kind === "missile" && m.leaveS[0]! <= t) || child)) add(`${m.id}:fired`, child ? child.leaveS[0]! : m.leaveS[0]!, `${what} on their way to ${m.aim.name}`, `They arrive at ${clockText(at(child ?? m))}.`, { ...strikeAct(s, m, who, side), underway: true } as Act);
+        else if (!m.result && ((m.kind === "missile" && m.leaveS[0]! <= t) || child)) add(`${m.id}:fired`, child ? child.leaveS[0]! : m.leaveS[0]!, `${what} on their way to ${m.aim.name}`, `They arrive at ${formatClock(at(child ?? m))}.`, { ...strikeAct(s, m, who, side), underway: true } as Act);
       }
       // Losses on the way.
       if (m.kind !== "missile") for (const f of fallsOf(m)) add(`${m.id}:lost:${f.s}`, f.s, `Shot down${f.by ? ` by ${f.by}` : ""}`, f.why, { kind: "shotat", who, n: m.count, weapon: m.aim?.weapon ?? null, by: f.sam ? { id: f.sam.id, country: f.sam.origin } : null, byName: f.by ?? "the enemy", shots: f.n, lost: f.n });
@@ -159,9 +160,9 @@ export function doingNow(s: EngagementState): Doing | null {
   const m = open ?? (one ? all.filter((x) => x.unit === one && !x.parent && !x.lost && x.leaveS[0]! <= t && x.arriveS[x.arriveS.length - 1]! > t).sort((a, b) => b.count - a.count)[0] : undefined);
   if (m) {
     const st = missionAt(m, t), ours = shown.has(m.side), n = Math.max(1, m.count - (m.downed?.length ?? 0)), who: Who = { id: m.equipment, country: m.country }, to = m.aim?.name ?? `the ${(m.labels[m.targetIndex] ?? "target").toLowerCase()}`, over = countryAt(st.position.lat, st.position.lon) ? "land" as const : "sea" as const, e = kindOf(m.equipment), name = `${n > 1 ? `${n} × ` : ""}${nameOf(m.equipment)}`;
-    if (!["outbound", "returning", "holding", "flying"].includes(st.status)) return ours && open && st.status === "preparing" && m.kind !== "missile" ? { id: `${m.id}:pre`, text: `Takes off at ${clockText(m.leaveS[0]!)}.`, act: { kind: "takeoff", who, weapon: m.aim?.weapon ?? null, text: `${name} ${n > 1 ? "take" : "takes"} off.` } } : null;
+    if (!["outbound", "returning", "holding", "flying"].includes(st.status)) return ours && open && st.status === "preparing" && m.kind !== "missile" ? { id: `${m.id}:pre`, text: `Takes off at ${formatClock(m.leaveS[0]!)}.`, act: { kind: "takeoff", who, weapon: m.aim?.weapon ?? null, text: `${name} ${n > 1 ? "take" : "takes"} off.` } } : null;
     if (e?.kind === "torpedo") return { id: `${m.id}:run`, text: `On its way to ${to}.`, act: { kind: "cruise", weapon: who, n, over: "deep", text: `${name} on the way to ${to}.` } };
-    if (m.kind === "missile") return { id: `${m.id}:run`, text: ours ? `On the way to ${to}, there at ${clockText(at(m))}.` : "In the air.", act: { kind: "cruise", weapon: who, n, over: e?.kind === "missile" && (e.threat === "ballistic" || e.threat === "hypersonic") && e.rangeKm.value > 150 ? "space" : over, text: ours ? `${name} on the way to ${to}.` : `${name} in the air.` } };
+    if (m.kind === "missile") return { id: `${m.id}:run`, text: ours ? `On the way to ${to}, there at ${formatClock(at(m))}.` : "In the air.", act: { kind: "cruise", weapon: who, n, over: e?.kind === "missile" && (e.threat === "ballistic" || e.threat === "hypersonic") && e.rangeKm.value > 150 ? "space" : over, text: ours ? `${name} on the way to ${to}.` : `${name} in the air.` } };
     if (!ours) return { id: `${m.id}:fly`, text: "In the air. Where it is going is not known.", act: { kind: "fly", who, n, weapon: null, text: `${name} in the air.` } };
     if (st.status === "holding" && m.role === "jam") return { id: `${m.id}:jam`, text: `Jamming near ${to}.`, act: jamming(s, m, who, side) };
     if (st.status === "holding" && e?.kind === "aircraft" && e.role === "awacs") return { id: `${m.id}:aew`, text: "Watching the air.", act: { kind: "sweep", who, friend: null, sees: null } };

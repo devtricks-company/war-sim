@@ -19,7 +19,7 @@ export function fromBase64Url(code: string): Uint8Array<ArrayBuffer> {
 }
 
 /** Runs bytes through a (de)compression stream, and gives up when too much comes out. */
-async function through(bytes: Uint8Array<ArrayBuffer>, stream: CompressionStream | DecompressionStream): Promise<Uint8Array<ArrayBuffer>> {
+export async function through(bytes: Uint8Array<ArrayBuffer>, stream: CompressionStream | DecompressionStream, most = MAX_BYTES): Promise<Uint8Array<ArrayBuffer>> {
   const reader = new Blob([bytes]).stream().pipeThrough(stream).getReader();
   const parts: Uint8Array[] = [];
   let size = 0;
@@ -27,7 +27,7 @@ async function through(bytes: Uint8Array<ArrayBuffer>, stream: CompressionStream
     const { done, value } = await reader.read();
     if (done) break;
     size += value.length;
-    if (size > MAX_BYTES) { await reader.cancel(); throw new Error("too large"); }
+    if (size > most) { await reader.cancel(); throw new Error("too large"); }
     parts.push(value);
   }
   const out = new Uint8Array(size);

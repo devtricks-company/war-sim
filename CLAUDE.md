@@ -39,6 +39,7 @@ version before adding a package, and pin it.
 | `src/ui` | React panels, Zustand interface state | anything |
 | `src/data` | Equipment, country, region and scenario data with Zod schemas | `shared`, `zod` |
 | `src/shared` | Types and geo math used by both sides | nothing from the other folders |
+| `server` | Account server: players, logins, saved games. Runs inside Vite (`npm run dev`) | `shared`, `zod`, Node only |
 | `tests` | Vitest tests | anything |
 | `scripts` | Project tools such as the architecture check | Node only |
 
@@ -60,6 +61,10 @@ something pass. Move the code instead.
 6. **Every real-world number has a source and a date.** See "Realism" below.
 7. A shared link stores the scenario, seed, orders and `ENGINE_VERSION`. Bump the version when
    rules change results.
+8. **Saved games hold the whole `World` as plain data.** Keep it that way: no classes, Maps, Sets or functions in it.
+   New fields of `World` and `War` are optional, so that games saved before still open (`src/ui/savegame.ts`).
+9. **Nobody attacks before the war begins.** A new kind of attack asks `tooEarly(w)`, and one that fires by itself
+   asks `beforeWar(w)` (`src/sim/prewar.ts`). Times on the screen come from `formatClock` (`src/ui/clock.ts`).
 
 ## Realism
 

@@ -24,8 +24,9 @@ import { startStock } from "./cover";
 import { RULES, accessProblem, isSubGroup, takesLaunchers, unitsAt, type DBase, type DUnit, type Deployment, type LatLon, type Outcome, type Side, type SideOf } from "./deployment";
 import { distanceM } from "./detmath";
 import { busyCount, type Mission, type World } from "./missions";
-import { addNote, clockText } from "./recon";
+import { addNote } from "./recon";
 import { roadRoute, type RoadRoute } from "./roadroute";
+import { clockText } from "./prewar";
 
 export const MAGAZINE_RULES = {
   /** An airfield this far away at most serves a site without a runway, km. */
@@ -320,7 +321,7 @@ export function haulOn(w: World, x: { side: Side; country: string; weapon: strin
   const haul: Haul = {
     id: `h${w.nextId}`, side: x.side, country: x.country, from: a.id, to: b.id, weapon: x.weapon, amount: x.amount, ...(x.gift ? { gift: x.gift } : {}), flown: true,
     route: x.route, orderedS: t, departS, arriveS,
-    why: `Flown to ${a.name}; trucks take the ${x.amount} ${storeName(x.weapon)} on to ${b.name}, there at ${clockText(arriveS)}.`,
+    why: `Flown to ${a.name}; trucks take the ${x.amount} ${storeName(x.weapon)} on to ${b.name}, there at ${clockText(arriveS, w)}.`,
   };
   return { ...w, hauls: [...(w.hauls ?? []), haul], nextId: w.nextId + 1 };
 }
@@ -333,14 +334,14 @@ export function planHaulBack(w: World, id: string): Outcome<{ what: string; line
   const from = w.deployment.bases[h.from]!, load = `${h.amount} ${storeName(h.weapon)}`;
   const what = `the trucks with ${load} to ${w.deployment.bases[h.to]?.name ?? h.to}`;
   const plan = (line: string, back: Haul | null): Outcome<{ what: string; lines: string[]; back: Haul | null }> => {
-    const why = `Trucks called back at ${clockText(w.timeS)}. ${line}`;
+    const why = `Trucks called back at ${clockText(w.timeS, w)}. ${line}`;
     return { ok: true, why, value: { what, lines: [line], back: back && { ...back, why } } };
   };
   if (w.timeS < h.departS) return plan(`They have not left yet: the ${load} stay at ${from.name}.`, null);
   // The way back takes as long as they have driven so far; drawn as the same road the other way.
   const whole = roadEndS(h) - h.departS, driven = Math.min(whole, w.timeS - h.departS);
   const arriveS = w.timeS + driven + CARGO_RULES.unloadH * H;
-  return plan(`They turn round now and bring the ${load} back to ${from.name} at ${clockText(arriveS)}.`, {
+  return plan(`They turn round now and bring the ${load} back to ${from.name} at ${clockText(arriveS, w)}.`, {
     ...h, to: h.from, route: [...h.route].reverse(), back: true, ...(h.gift ? { gift: h.country } : {}),
     orderedS: w.timeS, departS: w.timeS - (whole - driven), arriveS,
   });

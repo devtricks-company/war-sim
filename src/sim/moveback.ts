@@ -19,7 +19,8 @@ import { distanceM } from "./detmath";
 import { highFlightOf } from "./highflight";
 import { loadText, storeOf, unloadTick } from "./magazines";
 import { MISSION_RULES, missionAt, type Mission, type World } from "./missions";
-import { RECON_RULES, basePosition, clockText } from "./recon";
+import { RECON_RULES, basePosition } from "./recon";
+import { clockText } from "./prewar";
 
 const H = 3600;
 /** A group at sea that is further than this from where the unit left it has sailed on, metres. */
@@ -88,7 +89,7 @@ export function planMoveBack(w: World, unitId: string, sideOf: SideOf): Outcome<
     const packs = setsUp(u) ? Math.min(RULES.roadSetupH / 2 * H, mv.leaveS - mv.departS) : mv.leaveS - mv.departS;
     const undo = Math.max(0, t - (mv.leaveS - packs));
     if (undo > 0) readyS = atTick(t + undo);
-    lines.push(`${it} ${u.count === 1 ? "has" : "have"} not left yet and ${u.count === 1 ? "stays" : "stay"} at ${from.name}, ready again ${readyS > t ? `at ${clockText(readyS)}` : "at once"}.`);
+    lines.push(`${it} ${u.count === 1 ? "has" : "have"} not left yet and ${u.count === 1 ? "stays" : "stay"} at ${from.name}, ready again ${readyS > t ? `at ${clockText(readyS, w)}` : "at once"}.`);
   } else {
     const whole = mv.reachS - mv.leaveS, gone = Math.min(t, mv.reachS) - mv.leaveS;
     const setS = setsUp(u) ? RULES.roadSetupH / 2 * H : 0;
@@ -100,7 +101,7 @@ export function planMoveBack(w: World, unitId: string, sideOf: SideOf): Outcome<
       from: mv.to, to: mv.from, fromPos: mv.toPos, toPos: mv.fromPos, departS: t, arriveS: readyS, leaveS, reachS, back: true,
       ...(mv.byAir ? { byAir: mv.byAir } : {}), ...(mv.route ? { route: [...mv.route].reverse() } : {}), why: "",
     };
-    lines.push(`${it} ${u.count === 1 ? "turns" : "turn"} round now and ${u.count === 1 ? "is" : "are"} ready again at ${from.name} at ${clockText(readyS)}.`);
+    lines.push(`${it} ${u.count === 1 ? "turns" : "turn"} round now and ${u.count === 1 ? "is" : "are"} ready again at ${from.name} at ${clockText(readyS, w)}.`);
   }
   if (readyS > t && !move) {
     const at = mv.fromPos;
@@ -115,7 +116,7 @@ export function planMoveBack(w: World, unitId: string, sideOf: SideOf): Outcome<
     const home = d.bases[tk.base]?.name;
     lines.push(!flight ? `The tankers stay at ${home}.` : `The tankers ${left ? "fly back with them and then" : "go"} home to ${home}.`);
   }
-  const why = `Move cancelled at ${clockText(t)}. ${lines.join(" ")}`;
+  const why = `Move cancelled at ${clockText(t, w)}. ${lines.join(" ")}`;
   if (move) move = { ...move, why };
   return { ok: true, why, value: { unit: u.id, what, lines, readyS, move, tankers } };
 }
@@ -139,7 +140,7 @@ function tankersBack(w: World, tk: DUnit, m: Mission, u: DUnit, via: { pos: LatL
   if (via && distanceM(via.pos, home) > 1000) go(via.pos, Math.round(via.s), `Back at ${via.name}`);
   const last = wp[wp.length - 1]!;
   go(home, via && last === wp[turned] ? Math.round(via.s) : Math.round(leave[leave.length - 1]! + distanceM(last, home) / speed), base.name);
-  const why = `Flew with ${u.name}, whose move was cancelled at ${clockText(t)}. It goes home to ${base.name} and lands at ${clockText(arrive[arrive.length - 1]!)}.`;
+  const why = `Flew with ${u.name}, whose move was cancelled at ${clockText(t, w)}. It goes home to ${base.name} and lands at ${clockText(arrive[arrive.length - 1]!, w)}.`;
   return {
     ...m, oneWay: false, waypoints: wp, arriveS: arrive, leaveS: leave, labels, targetIndex: turned,
     freeS: Math.round(arrive[arrive.length - 1]! + MISSION_RULES.turnaroundH * H), why, cancelled: { s: t, why, back: false },

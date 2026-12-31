@@ -22,9 +22,10 @@
 import { EQUIPMENT_BY_ID, isAirWeapon, isPodMissile } from "../data";
 import type { Outcome, Side } from "./deployment";
 import { missionAt, planHome, type Mission, type World } from "./missions";
-import { clockText, missionEndS } from "./recon";
+import { missionEndS } from "./recon";
 import { changeDepot, planCargoBack } from "./cargo";
 import { isTorpedo } from "./undersea";
+import { clockText } from "./prewar";
 
 /** Calls off a strike package's attack on one target. */
 export interface StrikeCancelOrder {
@@ -125,7 +126,7 @@ function planMissionCancel(w: World, id: string, note?: string): Outcome<CancelP
     const served = Object.values(w.missions).find((x) => x.tanker === m.id && !x.cancelled);
     return served ? planMissionCancel(w, served.id, note) : { ok: false, reason: `${m.name} is already on its way home.` };
   }
-  const head = note ?? `${m.name} cancelled at ${clockText(t)}.`;
+  const head = note ?? `${m.name} cancelled at ${clockText(t, w)}.`;
   const done = (part: Partial<CancelPlan> & { missions: Mission[]; lines: string[] }): Outcome<CancelPlan> => {
     const why = `${head} ${part.lines.join(" ")}`;
     return { ok: true, why, value: { removed: [], back: [], turned: [], grounded: [], notFired: [], tooLate: [], targetName: m.name, what: m.name, why, ...part } };
@@ -159,11 +160,11 @@ function planMissionCancel(w: World, id: string, note?: string): Outcome<CancelP
     const r = planCargoBack(w, id, head);
     if (!r.ok) return r;
     const { mission, loaded } = r.value;
-    const lands = clockText(mission.arriveS.at(-1)!);
+    const lands = clockText(mission.arriveS.at(-1)!, w);
     return done({
       missions: [stamp(mission)], turned: [m], back: loaded ? [] : cargoBack,
       lines: loaded
-        ? [`${n} ${it ? "turns" : "turn"} back now with the ${cargoText} on board.`, `The weapons go back to ${fromName} at ${clockText(mission.arriveS[mission.targetIndex]!)}; then the aircraft ${it ? "flies" : "fly"} home and ${it ? "lands" : "land"} at ${lands}.`]
+        ? [`${n} ${it ? "turns" : "turn"} back now with the ${cargoText} on board.`, `The weapons go back to ${fromName} at ${clockText(mission.arriveS[mission.targetIndex]!, w)}; then the aircraft ${it ? "flies" : "fly"} home and ${it ? "lands" : "land"} at ${lands}.`]
         : [`${n} ${it ? "flies" : "fly"} home empty now and ${it ? "lands" : "land"} at ${lands}.`, `The ${cargoText} stay at ${fromName}.`],
     });
   }
@@ -178,7 +179,7 @@ function planMissionCancel(w: World, id: string, note?: string): Outcome<CancelP
   const flight = missions.find((x) => x.id === id)!;
   const lines = [ground
     ? `${n} not yet in the air ${it ? "stays" : "stay"} at ${m.labels[0]} and ${it ? "is" : "are"} free again now.`
-    : `${n} ${it ? "turns" : "turn"} for home now and ${it ? "lands" : "land"} at ${flight.labels.at(-1)} at ${clockText(flight.arriveS.at(-1)!)}.`];
+    : `${n} ${it ? "turns" : "turn"} for home now and ${it ? "lands" : "land"} at ${flight.labels.at(-1)} at ${clockText(flight.arriveS.at(-1)!, w)}.`];
   if (m.cargo) lines.push(`The ${cargoText} stay at ${fromName}.`);
   const watch = m.watch && !m.checking ? w.isr?.watches[m.watch] : undefined;
   if (watch) lines.push(`Your watch over ${watch.name} goes on: another aircraft takes its place. To end it, press Stop next to it in Find targets, Surveillance.`);
@@ -194,7 +195,7 @@ function planStrikeCancel(w: World, o: StrikeCancelOrder): Outcome<CancelPlan> {
   if (all.length === 0) return { ok: false, reason: `${o.op} has no strike on that target.` };
   const targetName = all.find((m) => m.aim && m.aim.targetId === o.target)?.aim?.name ?? all.find((m) => m.aim)?.aim?.name ?? "the target";
   const what = `${o.op}'s strike on ${targetName}`;
-  return callOff(w, all, what, targetName, `${what} cancelled at ${clockText(t)}.`, o.op);
+  return callOff(w, all, what, targetName, `${what} cancelled at ${clockText(t, w)}.`, o.op);
 }
 
 /** Works out calling off these missions of a strike: all of a strike the player cancels, or one flight that cannot go. */
@@ -264,7 +265,7 @@ function callOff(w: World, all: readonly Mission[], what: string, targetName: st
   if (grounded.length) lines.push(`${plural(grounded.length, "flight")} (${plural(aircraft(grounded), "aircraft", "aircraft")}) not yet in the air ${one(grounded, "stays", "stay")} on the ground${grounded.some((m) => m.aim) ? `; ${one(grounded, "its", "their")} weapons go back to the store` : ""}.`);
   const count = (ms: Mission[]) => ms.reduce((n, m) => n + m.count, 0);
   if (notFired.length) lines.push(`${weaponsText(notFired)} not fired: ${count(notFired) === 1 ? "it stays" : "they stay"} in stock.`);
-  if (tooLate.length) lines.push(`Too late for ${weaponsText(tooLate)} already in the air: ${count(tooLate) === 1 ? "it arrives" : "they arrive"} at ${clockText(Math.min(...tooLate.map((m) => m.arriveS.at(-1)!)))}.`);
+  if (tooLate.length) lines.push(`Too late for ${weaponsText(tooLate)} already in the air: ${count(tooLate) === 1 ? "it arrives" : "they arrive"} at ${clockText(Math.min(...tooLate.map((m) => m.arriveS.at(-1)!)), w)}.`);
   const tk = tankerLine(w, changed.values());
   if (tk) lines.push(tk);
   const why = `${head} ${lines.join(" ")}`;

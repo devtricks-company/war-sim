@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { EQUIPMENT_BY_ID, cloudChance, isControlled, skyOver } from "../data";
 import {
-  COVER_RULES, busyCount, clockText, isCloudy, nextPasses, satellitesOf, sensorOf, stillThere, warningSatellite,
+  COVER_RULES, busyCount, isCloudy, nextPasses, satellitesOf, sensorOf, stillThere, warningSatellite,
   type Contact, type DUnit, type SensorKind,
 } from "../sim";
 import { formatDuration } from "./deployView";
@@ -15,6 +15,7 @@ import { StrikesOnTheWay } from "./CancelStrike";
 import { SideSwitch } from "./SideSwitch";
 import { SubMarksList } from "./Undersea";
 import { HowWeKnow, IntelligenceTop, SeenToggle, SurveillanceTab } from "./Isr";
+import { formatClock } from "./clock";
 
 /** One line on what each way of finding targets is good and bad at. */
 const TRADE: Record<SensorKind, string> = {
@@ -70,7 +71,7 @@ export function ReconPanel() {
       {s.reconTab === "reconnaissance" && <>
         <p className="tab-lead">Look at one place, once: before a strike, or to be sure.</p>
         <AssetGroup title="Satellites" trade={TRADE.satellite} units={sats} action="Photo" onAct={(u) => s.startPhoto(u.id)}
-          line={(u) => { const p = nextPasses(s.world, u.id, warMiddle(s), 1)[0]; const e = EQUIPMENT_BY_ID.get(u.equipment); return `${e?.kind === "satellite" && e.sensor === "radar" ? "radar" : "camera"} · next pass over the region ${p ? clockText(p.s) : "?"}`; }}>
+          line={(u) => { const p = nextPasses(s.world, u.id, warMiddle(s), 1)[0]; const e = EQUIPMENT_BY_ID.get(u.equipment); return `${e?.kind === "satellite" && e.sensor === "radar" ? "radar" : "camera"} · next pass over the region ${p ? formatClock(p.s) : "?"}`; }}>
           {warning && (
             <li title={EQUIPMENT_BY_ID.get(warning.equipment)?.summary}>
               <span className="cnt">{warning.count}</span>
@@ -111,7 +112,7 @@ export function ReconPanel() {
               onClick={() => { s.selectContact(c.id); s.flyToPoint(c.lat, c.lon, 0.08); }}>
               {c.kind === "base" ? <span className={`lvl lvl-${c.level}`}>B</span> : <ContactIcon c={c} />}
               <span className="nm">{c.name}
-                <span className="sub">{c.decoy ? `Not real: seen through ${clockText(c.destroyedS ?? c.seenS)} · off the map` : c.destroyedS !== null ? `Destroyed ${clockText(c.destroyedS)} · off the map` : <>{levelText(c)} · seen {ago(s.world, c.seenS)} by {c.by}{c.kind === "group" ? ` · ${c.goneS !== null ? "has moved" : `${Math.round(stillThere(c, s.world.timeS) * 100)}% still there`}` : ""}</>}</span>
+                <span className="sub">{c.decoy ? `Not real: seen through ${formatClock(c.destroyedS ?? c.seenS)} · off the map` : c.destroyedS !== null ? `Destroyed ${formatClock(c.destroyedS)} · off the map` : <>{levelText(c)} · seen {ago(s.world, c.seenS)} by {c.by}{c.kind === "group" ? ` · ${c.goneS !== null ? "has moved" : `${Math.round(stillThere(c, s.world.timeS) * 100)}% still there`}` : ""}</>}</span>
               </span>
             </li>
           ))}
@@ -123,7 +124,7 @@ export function ReconPanel() {
       <h3 className="sub-h">Log</h3>
       {intel.log.length === 0 ? <p className="hint">Reports from your sensors appear here.</p> : (
         <ul className="intel-log">
-          {[...intel.log].reverse().slice(0, 25).map((l, i) => <li key={`${l.s}-${i}`}><b>{clockText(l.s)}</b> {l.text}</li>)}
+          {[...intel.log].reverse().slice(0, 25).map((l, i) => <li key={`${l.s}-${i}`}><b>{formatClock(l.s)}</b> {l.text}</li>)}
         </ul>
       )}
     </>;
@@ -200,13 +201,13 @@ export function ContactFacts({ c }: { c: Contact }) {
   return (
     <>
       <div className="muted">{world.deployment.countries[c.country]?.name} · {levelText(c)} · {pointText(c)}{c.errorKm >= 1 ? ` (within ${Math.round(c.errorKm)} km)` : ""}</div>
-      <p>First seen {clockText(c.firstS)}. Last seen {clockText(c.seenS)} ({ago(world, c.seenS)}) by {c.by}.</p>
+      <p>First seen {formatClock(c.firstS)}. Last seen {formatClock(c.seenS)} ({ago(world, c.seenS)}) by {c.by}.</p>
       {c.decoy && <p className="plan-warn">Dummies: these launchers were not real. They are no longer drawn on the map.</p>}
-      {c.destroyedS !== null && !c.decoy && <p className="plan-warn">Destroyed: your crews reported at {clockText(c.destroyedS)} that nothing is left{c.kind === "base" ? " of this group of ships" : ""}. It is no longer drawn on the map.</p>}
+      {c.destroyedS !== null && !c.decoy && <p className="plan-warn">Destroyed: your crews reported at {formatClock(c.destroyedS)} that nothing is left{c.kind === "base" ? " of this group of ships" : ""}. It is no longer drawn on the map.</p>}
       {c.kind === "group" && c.destroyedS === null && (
         <p className={c.goneS !== null || still < 0.5 ? "plan-warn" : ""}>
           {c.goneS !== null
-            ? `Gone: a look at ${clockText(c.goneS)} found the place empty. Find it again before you strike.`
+            ? `Gone: a look at ${formatClock(c.goneS)} found the place empty. Find it again before you strike.`
             : `Chance it is still there: ${Math.round(still * 100)}%. ${c.cls === "air-defence" ? "Air defence batteries" : "Launcher groups"} move about every ${c.cls === "air-defence" ? 12 : 8} hours${c.cls === "air-defence" ? "" : ", and after they fire"}.`}
         </p>
       )}
@@ -215,7 +216,7 @@ export function ContactFacts({ c }: { c: Contact }) {
       {!over && <div className="row"><button className="primary" onClick={() => addStrikeTargetById(c.id)} disabled={c.goneS !== null || c.destroyedS !== null}>Strike this</button>{c.destroyedS === null && <button onClick={() => lookAt(c.id)} title="Plan a flight of the drone or spy plane that can be there soonest">Look closer</button>}</div>}
       {c.level === "suspected" && <p className="hint">Suspected only: the place is rough and nobody has seen clearly what it is. Look again with a drone or a sharper satellite.</p>}
       {c.level === "located" && c.cls === "air-defence" && <p className="hint">Located from its radar signals only: the position is rough and nobody has seen it.</p>}
-      {c.level === "located" && c.cls === "launcher" && c.firedS !== undefined && <p className="hint">Seen firing from space at {clockText(c.firedS)}: the place is rough. Launchers often move on within {COVER_RULES.backMin} minutes of firing, so look quickly.</p>}
+      {c.level === "located" && c.cls === "launcher" && c.firedS !== undefined && <p className="hint">Seen firing from space at {formatClock(c.firedS)}: the place is rough. Launchers often move on within {COVER_RULES.backMin} minutes of firing, so look quickly.</p>}
       <HowWeKnow c={c} />
       {c.contents && (
         c.contents.length === 0 ? <p className="hint">Nothing in the open at the last look.</p> : (
@@ -254,14 +255,14 @@ export function PhotoPlanner() {
           <div><b>Point</b> {pointText(p)}</div>
           <div><b>Next passes</b></div>
           <ul className="passes">
-            {passes.map((x) => <li key={x.s} className={x.usable ? "" : "no"}>{clockText(x.s)} · in {formatDuration(x.s - world.timeS)}{x.daylight ? "" : " · night"}{x.usable ? "" : ": cannot see"}</li>)}
+            {passes.map((x) => <li key={x.s} className={x.usable ? "" : "no"}>{formatClock(x.s)} · in {formatDuration(x.s - world.timeS)}{x.daylight ? "" : " · night"}{x.usable ? "" : ": cannot see"}</li>)}
           </ul>
           {e.blockedByCloud && (
             <div>
               <b>Weather</b> {cloudNow ? "cloudy there now" : "clear there now"} · cloud about {Math.round(cloudChance(p.lat, skyOver(world, p.lat, p.lon).clouds) * 100)}% of the time at this latitude. Cloud on the pass spoils the photo; it then tries again.
             </div>
           )}
-          {first ? <button className="primary launch" onClick={sendPhoto}>Request photo ({clockText(first.s)})</button> : <p className="plan-refused">No pass that can see it soon.</p>}
+          {first ? <button className="primary launch" onClick={sendPhoto}>Request photo ({formatClock(first.s)})</button> : <p className="plan-refused">No pass that can see it soon.</p>}
         </div>
       )}
     </div>

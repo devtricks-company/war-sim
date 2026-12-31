@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { COUNTRY_BY_ID, EQUIPMENT, EQUIPMENT_BY_ID, forcesOf, regionOf, ISO3_TO_NUMERIC, PHOTOS, isControlled, loadsFor, type CheckedForces, type Equipment, type Sourced, type WarSetup } from "../data";
 import { DECOY_RULES, EW_RULES, MISSION_RULES, WEASEL_RULES, airPicture, carriesAircraft, gameChanceNote, harmsLeft, isFlotilla, isSubmarine, isTorpedo, missionAt, raidOf, retargetable, seaState, storeOf, unitsAt, type Contact, type DUnit, type Mission } from "../sim";
 import { shipSail } from "./BasePanel";
-import { formatClock, formatDuration } from "./deployView";
+import { formatDuration } from "./deployView";
 import { equipmentIcon } from "../render";
 import { Num } from "./CapabilitySheet";
 import { ContactFacts } from "./Recon";
@@ -18,6 +18,7 @@ import { HighFlightRows, HighFlightSpecs } from "./HighFlight";
 import { AttackShips, HelicopterLine, RaidBlock, ShipSpecs } from "./Boats";
 import { SeaPatrolRows, SeaPatrolSpecs } from "./SeaPatrol";
 import { ShipSeaSpecs, SubMarkDrawer, SubmarineOrders, SubmarineSpecs, TorpedoSpecs, subHelicopterLine } from "./Undersea";
+import { formatClock } from "./clock";
 
 /**
  * Orders for one of your ships, right in its drawer: sail it on its own, sail its whole group, or

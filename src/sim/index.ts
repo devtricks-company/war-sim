@@ -3,6 +3,7 @@ export { distanceM } from "./detmath";
 export * from "./deployment";
 export * from "./missions";
 export * from "./recon";
+export * from "./prewar";
 export * from "./isr";
 export * from "./random";
 export * from "./strike";

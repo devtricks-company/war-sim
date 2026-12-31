@@ -4,7 +4,6 @@ import { demosOf } from "../render/model3d/film/demos";
 import type * as Catalog from "../render/model3d/catalog";
 import type { Look, Pose } from "../render/model3d/catalog";
 import type { ModelView, Side } from "../render/model3d/view";
-import { clockText } from "../sim";
 import { doingNow, engagementsOf, type EngagementState } from "./engagements";
 import { AutoSwitch, FilmItem, useWarEnd } from "./FilmList";
 import { ModelFilm, type Scene } from "./ModelFilm";
@@ -14,6 +13,7 @@ import { usePanel, usePick } from "./panel";
 import { useUi } from "./store";
 import { useScenes, type Mode, type Past } from "./useScenes";
 import { warEngagements } from "./warEngagements";
+import { formatClock } from "./clock";
 
 /**
  * The 3D view of one aircraft, weapon, vehicle, ship or satellite: opened with "View in 3D" in its drawer. It
@@ -157,7 +157,7 @@ function Stage({ what, state }: { what: ModelOf; state: EngagementState }) {
           {scene && (
             <div className="view3d-what">
               <b className={`film-${scene.kind}`}>{scene.title}</b>
-              <span>{scene.kind === "demo" ? "Demonstration, not part of your war" : scene.kind === "now" ? "Now" : `${clockText(acts.when)}${acts.live ? ` · just happened${playing ? "" : ", the clock waits"}` : ""}`}</span>
+              <span>{scene.kind === "demo" ? "Demonstration, not part of your war" : scene.kind === "now" ? "Now" : `${formatClock(acts.when)}${acts.live ? ` · just happened${playing ? "" : ", the clock waits"}` : ""}`}</span>
             </div>
           )}
         </div>
@@ -170,9 +170,9 @@ function Stage({ what, state }: { what: ModelOf; state: EngagementState }) {
         <AutoSwitch />
         {acts.now && <><h3>Now</h3>{item(acts.now, "now", null)}</>}
         {(acts.war.length > 0 || acts.none) && <h3>In this war</h3>}
-        {acts.war.map((x) => item(x, "war", clockText(x.s)))}
+        {acts.war.map((x) => item(x, "war", formatClock(x.s)))}
         {acts.war.length === 0 && acts.none && <p>{acts.none}</p>}
-        {others.length > 0 && <><h3>Elsewhere in the war</h3>{others.map((x) => item(x, "war", clockText(x.s)))}<button className="film-all" onClick={() => useUi.getState().open3dWar()}>All engagements in 3D</button></>}
+        {others.length > 0 && <><h3>Elsewhere in the war</h3>{others.map((x) => item(x, "war", formatClock(x.s)))}<button className="film-all" onClick={() => useUi.getState().open3dWar()}>All engagements in 3D</button></>}
         <h3>How it fights</h3>
         <p>Demonstrations, not part of your war.</p>
         {acts.demos.map((x) => item(x, "demo", null))}

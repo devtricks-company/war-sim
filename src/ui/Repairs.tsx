@@ -3,9 +3,10 @@ import {
   NETWORK_RULES, REPAIR_RULES, baseState, believedCut, believedState, closedFor, cutUntil, hostProblem, postOf, unitsAt,
   type BaseState, type DBase, type PartState, type World,
 } from "../sim";
-import { baseSide, formatClock, formatDuration, visibleSides } from "./deployView";
+import { baseSide, formatDuration, visibleSides } from "./deployView";
 import { usePanel } from "./panel";
 import { intelSideOf, type UiState } from "./store";
+import { formatClock } from "./clock";
 
 /** What a damaged part means for the base, in a few words. */
 function effectOf(w: World, p: PartState, b: DBase): string {

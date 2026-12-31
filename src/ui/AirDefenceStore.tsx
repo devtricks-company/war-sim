@@ -6,12 +6,13 @@ import {
   type DBase, type Haul, type MagazineRow, type Outcome, type Way, type World,
 } from "../sim";
 import { BringForces } from "./BringForces";
-import { formatClock, formatDuration, visibleSides } from "./deployView";
+import { formatDuration, visibleSides } from "./deployView";
 import { RowCancelButton } from "./CancelStrike";
 import { shortName, useLocked } from "./Moves";
 import { usePanel, usePick } from "./panel";
 import { sidesOf, useUi, type AskOrder, type StoreKind } from "./store";
 import { TypeIcon } from "./TypeIcon";
+import { formatClock } from "./clock";
 
 /**
  * Missiles that a base keeps for its air defence batteries, and for its rocket launchers (HIMARS and M270): how many

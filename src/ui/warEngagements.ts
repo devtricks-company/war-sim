@@ -1,9 +1,10 @@
 import { EQUIPMENT_BY_ID } from "../data";
 import { nameOf, type Act, type Guard, type Volley, type Who } from "../render/model3d/film/act";
-import { boatsState, clockText, landState, RECON_RULES, sectorOf, unitsAt, type Mission } from "../sim";
+import { boatsState, landState, RECON_RULES, sectorOf, unitsAt, type Mission } from "../sim";
 import { at, doingNow, fallsOf, fighting, gunner, kindOf, plural, strikeAct, unitOf, type Doing, type Engagement, type EngagementState } from "./engagements";
 import { shownSides } from "./missionView";
 import { incomingAt, intelSideOf, ownTarget, sidesOf } from "./store";
+import { formatClock } from "./clock";
 
 /**
  * Every engagement of the war that the player's side knows of, whoever fought it, for the 3D view of the war: own
@@ -81,7 +82,7 @@ export function warEngagements(s: EngagementState): Fight[] {
     const target = { name: theirs ? "fast attack boats" : "your boats", things: Array.from({ length: Math.min(3, k.count) }, () => boat), sea: true }, who: Who = plane ? { id: plane.id, country: base?.country ?? plane.origin } : { id: "@helicopter", country: base?.country ?? "" };
     const act: Act = /gun/i.test(k.by) && ship ? { kind: "guns", who: { id: ship.equipment, country: ship.country }, target, shots: k.count + 1, hits: k.count }
       : { kind: "attack", theirs: false, volleys: [{ who, n: 1, weapon: "@missile", fired: k.count, from: "air", hits: k.count }], guards: [], target, fired: k.count, stopped: 0, hits: k.count, missed: 0, lost: 0, sunk: true };
-    return { id: `${r.id}:sunk:${k.s}:${k.by}`, s: k.s, title: `${theirs ? "Enemy" : "Your"} ${k.count === 1 ? "boat" : "boats"} sunk by ${/gun/i.test(k.by) ? "the ships' guns" : k.by}`, result: `${k.count} ${k.count === 1 ? "boat" : "boats"} sunk at ${clockText(k.s)}.`, act, of: [], target: null, weight: 4 };
+    return { id: `${r.id}:sunk:${k.s}:${k.by}`, s: k.s, title: `${theirs ? "Enemy" : "Your"} ${k.count === 1 ? "boat" : "boats"} sunk by ${/gun/i.test(k.by) ? "the ships' guns" : k.by}`, result: `${k.count} ${k.count === 1 ? "boat" : "boats"} sunk at ${formatClock(k.s)}.`, act, of: [], target: null, weight: 4 };
   }
 }
 const isDecoy = (id: string): boolean => { const e = kindOf(id); return e?.kind === "missile" && !!(e as { decoy?: unknown }).decoy; };
@@ -92,7 +93,7 @@ export function goingOn(s: EngagementState): Doing[] {
   const add = (d: Doing | null, kind: string) => { if (d && !had.has(kind)) { had.add(kind); out.push(d); } }, open = (x: Partial<EngagementState>): EngagementState => ({ ...s, specId: null, specUnit: null, specMission: null, specContact: null, ...x });
   for (const m of incomingAt(w, side, sides).filter((x) => x.leaveS[0]! <= t && x.aim).sort((a, b) => at(a) - at(b)).slice(0, 12)) {
     const id = m.aim!.weapon, e = kindOf(id), n = m.aim!.weapons || m.count; if (!e || e.kind === "torpedo") continue;
-    add({ id: `in:${m.id}`, text: `Enemy: ${n} × ${nameOf(id)} on the way to ${m.aim!.name}, there at ${clockText(at(m))}`, act: { kind: "cruise", weapon: { id, country: m.country }, n, over: e.kind === "missile" && (e.threat === "ballistic" || e.threat === "hypersonic") && e.rangeKm.value > 150 ? "space" : "land", text: `Enemy: ${n} × ${nameOf(id)} on the way to ${m.aim!.name}.` } }, `in:${id}`);
+    add({ id: `in:${m.id}`, text: `Enemy: ${n} × ${nameOf(id)} on the way to ${m.aim!.name}, there at ${formatClock(at(m))}`, act: { kind: "cruise", weapon: { id, country: m.country }, n, over: e.kind === "missile" && (e.threat === "ballistic" || e.threat === "hypersonic") && e.rangeKm.value > 150 ? "space" : "land", text: `Enemy: ${n} × ${nameOf(id)} on the way to ${m.aim!.name}.` } }, `in:${id}`);
     if (out.length >= 2) break;
   }
   const flying = Object.values(w.missions).filter((m) => m.side === side && !m.lost && !m.cancelled && m.leaveS[0]! <= t && m.arriveS[m.arriveS.length - 1]! > t);

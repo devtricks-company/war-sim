@@ -20,7 +20,7 @@ import {
   busyCount, launch, perLauncher, planFlight, planLaunch, weaponsFor,
   type Aim, type DamageReport, type DamageWhat, type Mission, type Plan, type StrikeRole, type World,
 } from "./missions";
-import { RECON_RULES, addNote, clockText, enemyTargets, knownDanger, stillThere, type Contact, type GroupClass } from "./recon";
+import { RECON_RULES, addNote, enemyTargets, knownDanger, stillThere, type Contact, type GroupClass } from "./recon";
 import { roll } from "./random";
 import { defend } from "./defence";
 import { changeDepot, fromBase, isSiteStore, weaponStock } from "./cargo";
@@ -35,6 +35,7 @@ import { SEA_RULES, laserOn, seenShipsName } from "./seapatrol";
 import { BOAT_RULES } from "./boats";
 import { isTorpedo } from "./undersea";
 import { DECOY_RULES, JOINT_RULES, decoyEndS, decoyFlightS, decoyRelease, isDecoy } from "./decoys";
+import { clockText, tooEarly } from "./prewar";
 
 export const STRIKE_RULES = {
   /** Weapons needed to cover a base, by kind: runways and shelters, piers, launch pads, buildings. */
@@ -665,7 +666,7 @@ function planDecoys(w: World, t: StrikeTarget, u: DUnit, el: Element, sideOf: Si
     name: `${op} · Decoys ${id}: ${weapons} × ${eqName(weapon)} from ${plane.id}`,
     waypoints: [release, t.pos, t.pos], arriveS: [relS, arrive, end], leaveS: [relS, end, end], labels: ["Released", "Over the target", "Out of fuel"], targetIndex: 1,
     orderedS: w.timeS, freeS: w.timeS, busyUnits: 0, minFuel: null, fuel: null, refuelAt: [], tanker: null, oneWay: true,
-    why: `${weapons} × ${eqName(weapon)} released ${Math.round(distanceM(release, t.pos) / KM)} km from ${t.name}. They get there just before the attack and circle over it until ${clockText(end)}, looking like fighters on the enemy's radar.`,
+    why: `${weapons} × ${eqName(weapon)} released ${Math.round(distanceM(release, t.pos) / KM)} km from ${t.name}. They get there just before the attack and circle over it until ${clockText(end, w)}, looking like fighters on the enemy's radar.`,
     aim: { ...aim, released: false }, parent: plane.id,
   });
   return { ok: true, why: plane.why, value: { missions: out, arrive: arrive + DECOY_RULES.aheadS, weapons, why: plane.why } };
@@ -728,7 +729,7 @@ export function planPackage(w: World, side: Side, pkg: Package, sideOf: SideOf):
     const nAircraft = missions.filter((m) => m.kind === "flight" && m.role).reduce((n, m) => n + m.count, 0);
     const nWeapons = els.reduce((n, e) => n + e.weapons, 0);
     const bases = new Set(missions.filter((m) => m.role).map((m) => w.deployment.units[m.unit]?.base));
-    const why = `${nAircraft} aircraft and ${nWeapons} weapons from ${bases.size} base${bases.size === 1 ? "" : "s"}, all on target at ${clockText(tot)}.`;
+    const why = `${nAircraft} aircraft and ${nWeapons} weapons from ${bases.size} base${bases.size === 1 ? "" : "s"}, all on target at ${clockText(tot, w)}.`;
     return { ok: true, why, value: { missions, tot, earliest, warnings, elements: els, why } };
   }
   return { ok: false, reason: lastReason || "The package cannot be timed." };
@@ -742,7 +743,7 @@ function timed(w: World, pkg: Package, sideOf: SideOf, tot: number, op: string):
     const r = planElement(wk, pkg, el, sideOf, tot, op);
     if (!r.ok) return r;
     if (Math.abs(r.value.arrive - tot) > 120) {
-      return { ok: false, reason: `${wk.deployment.units[el.unit]?.name} cannot make ${clockText(tot)}: a tanker it needs is busy. Choose a later time on target or remove a flight.` };
+      return { ok: false, reason: `${wk.deployment.units[el.unit]?.name} cannot make ${clockText(tot, w)}: a tanker it needs is busy. Choose a later time on target or remove a flight.` };
     }
     wk = launch(wk, { missions: r.value.missions, warnings: [], why: "" });
     missions.push(...r.value.missions);
@@ -773,10 +774,10 @@ function packageWarnings(w: World, side: Side, pkg: Package, missions: Mission[]
   if (neutral.size) out.push(`Routes cross neutral airspace: ${[...neutral].map((id) => COUNTRY_BY_ID.get(id)?.name ?? id).join(", ")}. It is closed unless they agree.`);
   for (const t of pkg.targets) {
     const c = w.intel[side].contacts[t.id];
-    if (c && c.destroyedS !== null) out.push(`${t.name} was reported destroyed at ${clockText(c.destroyedS)}: there is nothing left to hit.`);
+    if (c && c.destroyedS !== null) out.push(`${t.name} was reported destroyed at ${clockText(c.destroyedS, w)}: there is nothing left to hit.`);
     else if (t.kind === "group" && c) {
       if (c.goneS !== null) out.push(`${t.name} has moved since it was seen: the strike will hit an empty place. Find it again first.`);
-      else if (stillThere(c, tot) < STRIKE_RULES.oldInfo) out.push(`${t.name} was seen ${Math.round((w.timeS - c.seenS) / 360) / 10} h ago; by ${clockText(tot)} there is only ${Math.round(stillThere(c, tot) * 100)}% chance it is still there. Strike sooner or look again.`);
+      else if (stillThere(c, tot) < STRIKE_RULES.oldInfo) out.push(`${t.name} was seen ${Math.round((w.timeS - c.seenS) / 360) / 10} h ago; by ${clockText(tot, w)} there is only ${Math.round(stillThere(c, tot) * 100)}% chance it is still there. Strike sooner or look again.`);
       if (c.errorKm > STRIKE_RULES.hitKm) {
         // Bombs dropped by Wild Weasels: their targeting pod searches around the fix.
         const els = pkg.elements.filter((el) => pkg.targets[el.target] === t && el.weapon);
@@ -820,7 +821,7 @@ export function neutralOver(points: readonly LatLon[], sideOf: SideOf): string[]
 
 /** Plans and launches a package. */
 export function orderPackage(w: World, side: Side, pkg: Package, sideOf: SideOf): Outcome<World> {
-  const p = planPackage(w, side, pkg, sideOf);
+  const p = tooEarly(w) ?? planPackage(w, side, pkg, sideOf);
   if (!p.ok) return p;
   const plan: Plan = { missions: p.value.missions, warnings: p.value.warnings, why: p.value.why };
   return { ok: true, value: launch(w, plan), why: p.value.why };
@@ -876,7 +877,7 @@ function decoysArrive(w: World, m: Mission, at: number, through: number, summary
   const aim = m.aim!;
   const end = m.arriveS[m.arriveS.length - 1]!;
   const fired = intercepts?.groups.reduce((k, g) => k + g.shots.reduce((x, s) => x + s.fired, 0), 0) ?? 0;
-  const result = `${aim.weapons} × ${eqName(aim.weapon)} over ${aim.name} at ${clockText(at)}: ${summary}.${through > 0 ? ` The rest circle over it until ${clockText(end)}, drawing the radars' attention from your aircraft.` : " None are left to draw fire."}`;
+  const result = `${aim.weapons} × ${eqName(aim.weapon)} over ${aim.name} at ${clockText(at, w)}: ${summary}.${through > 0 ? ` The rest circle over it until ${clockText(end, w)}, drawing the radars' attention from your aircraft.` : " None are left to draw fire."}`;
   const lost = through < 1 ? { s: at, pos: aim.pos, why: "All the decoys were shot down or failed." } : null;
   const missions = { ...w.missions, [m.id]: { ...m, result, defence: lines, lost, ...(intercepts?.groups.length ? { intercepts } : {}) } };
   if (m.parent && missions[m.parent]) missions[m.parent] = { ...missions[m.parent]!, result };
@@ -896,7 +897,7 @@ function groundFlights(w: World, baseId: string, t: number, sideOf: SideOf): Wor
     const until = closedFor(w, baseId, u.cls, t);
     if (u.cls === "ship" || until === null || m.leaveS[0]! >= until) continue;
     const before = world;
-    world = callHome(world, m.id, `Called off: ${w.deployment.bases[baseId]!.name} was hit and is closed until about ${clockText(until)}.`);
+    world = callHome(world, m.id, `Called off: ${w.deployment.bases[baseId]!.name} was hit and is closed until about ${clockText(until, w)}.`);
     if (world !== before) stopped++;
   }
   const b = w.deployment.bases[baseId];
@@ -988,7 +989,7 @@ function resolve(w: World, m: Mission, at: number, sideOf: SideOf, weapons: numb
   } else if (target.kind === "group") {
     // The group moved, and a sensor of the network saw it at its new place: sent there in flight.
     const r = target.decoy ? null : redirectFor(w, m, w.intel[m.side].contacts[aim.targetId], at);
-    if (r) sent = ` The group had moved ${Math.round(r.km)} km; ${r.by} saw it there at ${clockText(r.seenS)}, and the new place was sent ${r.how}.`;
+    if (r) sent = ` The group had moved ${Math.round(r.km)} km; ${r.by} saw it there at ${clockText(r.seenS, w)}, and the new place was sent ${r.how}.`;
     const d = distanceM(target.pos, r?.pos ?? aim.pos) / KM;
     // A sea patrol drone low over the group measures its place by laser, and bombers of its network get it before they drop.
     const laser = !antiRadar && !target.decoy && m.kind === "flight" && d > STRIKE_RULES.hitKm && d <= SEA_RULES.laserFollowKm ? laserOn(w, m.country, m.side, target, at) : null;
@@ -1148,7 +1149,7 @@ function resolve(w: World, m: Mission, at: number, sideOf: SideOf, weapons: numb
       }
     }
   }
-  const head = `${aim.weapons} × ${eqName(aim.weapon)} on ${aim.name} at ${clockText(at)}`;
+  const head = `${aim.weapons} × ${eqName(aim.weapon)} on ${aim.name} at ${clockText(at, w)}`;
   const through = defended ? ` Air defence: ${defended}.` : "";
   const result = weapons < 1
     ? `${head}: none got through.${through}`

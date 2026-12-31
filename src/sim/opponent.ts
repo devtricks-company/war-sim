@@ -32,6 +32,7 @@ import { raidTick } from "./opponent-boats";
 import { coastOrders, shipsOrders, subsOrders } from "./opponent-sea";
 import { frontValue, groundOrders } from "./opponent-land";
 import { isTorpedo } from "./undersea";
+import { beforeWar } from "./prewar";
 
 export const OPPONENT_RULES = {
   /** How often each country thinks, minutes. Countries take turns, one every five minutes. */
@@ -107,6 +108,7 @@ export function opponentTick(w: World, t: number, sideOf: SideOf): World {
   if (!w.ai.length) return w;
   const slots = (OPPONENT_RULES.thinkEveryMin * 60) / RECON_RULES.tickS;
   const slot = Math.round(t / RECON_RULES.tickS) % slots;
+  const war = !beforeWar(w);
   let world = w;
   Object.keys(w.deployment.countries).sort().forEach((iso, i) => {
     if (i % slots !== slot || !w.ai.includes(iso)) return;
@@ -115,14 +117,16 @@ export function opponentTick(w: World, t: number, sideOf: SideOf): World {
     if (!side || !p) return;
     world = standingOrders(world, iso, p, sideOf);
     world = upkeepTick(world, iso, side, sideOf, t);
-    world = waveTick(world, iso, side, p, sideOf, t);
-    world = raidTick(world, iso, side, p, sideOf, t);
+    if (war) {
+      world = waveTick(world, iso, side, p, sideOf, t);
+      world = raidTick(world, iso, side, p, sideOf, t);
+    }
     world = subsOrders(world, iso, side, p, sideOf, t);
     world = shipsOrders(world, iso, side, p, sideOf, t);
     world = coastOrders(world, iso, side, p, sideOf, t);
     world = groundOrders(world, iso, side, p, sideOf, t);
     world = scoutTick(world, iso, side, p, sideOf, t);
-    world = airTick(world, iso, side, p, sideOf, t);
+    if (war) world = airTick(world, iso, side, p, sideOf, t);
   });
   return world;
 }

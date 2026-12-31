@@ -20,9 +20,10 @@ import { changeDepot, weaponStock } from "./cargo";
 import { DEG, dcos, distanceM, dsin } from "./detmath";
 import type { LatLon, Side, SideOf } from "./deployment";
 import { launch, missionAt, orderRetarget, retargetable, type Mission, type World } from "./missions";
-import { RECON_RULES, addNote, airborne, clockText, knownDanger, type Contact } from "./recon";
+import { RECON_RULES, addNote, airborne, knownDanger, type Contact } from "./recon";
 import { clearOfEnemy, overSea, seaPatrolOf, seenShipsName, SEA_RULES } from "./seapatrol";
 import { shipsIn, underFire } from "./undersea";
+import { clockText } from "./prewar";
 
 export const HUNT_RULES = {
   /** Missiles for each enemy warship, and most at one group at a time. Two hits put a warship out of action. */
@@ -117,7 +118,7 @@ function fire(w: World, p: Mission, c: Contact, km: number, n: number, weapon: s
   };
   const world = launch(w, { missions: [m], warnings: [], why: "" });
   return addNote({ ...world, depots: changeDepot(world.depots, u.base, u.country, weapon, -n) }, p.side, t,
-    `${name} (${p.id}) fired ${n} × ${e.name} at ${ships} from ${Math.round(km)} km at ${clockText(t)}. They arrive at ${clockText(arrive)}.`);
+    `${name} (${p.id}) fired ${n} × ${e.name} at ${ships} from ${Math.round(km)} km at ${clockText(t, w)}. They arrive at ${clockText(arrive, w)}.`);
 }
 
 /** Places at sea from which its missiles reach ships there, on a way that keeps off the enemy's coast and bases; the nearest first. */

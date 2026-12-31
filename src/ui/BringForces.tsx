@@ -2,10 +2,11 @@ import { useMemo, useState } from "react";
 import { EQUIPMENT_BY_ID, isControlled } from "../data";
 import { equipmentIcon } from "../render";
 import { arrivalsFor, loadText, takesAlong, type Arrival, type DUnit } from "../sim";
-import { formatClock, formatDuration } from "./deployView";
+import { formatDuration } from "./deployView";
 import { usePanel, usePick } from "./panel";
 import { sidesOf, type StoreKind } from "./store";
 import { opensSpec, useSpecSelected } from "./opensSpec";
+import { formatClock } from "./clock";
 
 /** Launchers in one battery: the first number suggested. */
 const LAUNCHER_BATTERY = 9;

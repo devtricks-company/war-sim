@@ -27,8 +27,11 @@ import { orderShips, type ShipsOrder } from "./surface";
 import { orderCoast, type CoastOrder } from "./coast";
 import { orderFront, type FrontOrder } from "./land";
 import { orderRaid, orderRaidHome, type RaidHomeOrder, type RaidOrder } from "./boats";
+import { orderBegin } from "./prewar";
 
 export type Order =
+  /** The war starts now, after a time to get ready (prewar.ts). */
+  | { t: number; kind: "begin" }
   | { t: number; kind: "flight"; o: FlightOrder }
   | { t: number; kind: "launch"; o: LaunchOrder }
   | { t: number; kind: "retarget"; o: RetargetOrder }
@@ -63,6 +66,7 @@ export type Order =
 export function applyOrder(w: World, o: Order, sidesAtStart: SideOf): Outcome<World> {
   const sideOf = sidesNow(w, sidesAtStart);
   switch (o.kind) {
+    case "begin": return orderBegin(w);
     case "flight": return orderFlight(w, o.o, sideOf);
     case "launch": return orderLaunch(w, o.o, sideOf);
     case "retarget": {

@@ -16,7 +16,7 @@ import { EQUIPMENT_BY_ID, type Equipment, type ThreatClass } from "../data";
 import { distanceM } from "./detmath";
 import type { DUnit, LatLon, Side, SideOf } from "./deployment";
 import type { Mission, World } from "./missions";
-import { basePosition, clockText, enemyTargets, isCloudy } from "./recon";
+import { basePosition, enemyTargets, isCloudy } from "./recon";
 import { roll } from "./random";
 import { EW_RULES, jammerOver } from "./ew";
 import { changeDepot, isInterceptor } from "./cargo";
@@ -26,6 +26,7 @@ import { COVER_RULES, fireModeOf, startStock } from "./cover";
 import { closedFor } from "./repair";
 import { NETWORK_RULES, fliesLow, linkOf, radarPlaneOver, warningRadar, type Link, type Watcher } from "./network";
 import { forceOf } from "../data";
+import { clockText } from "./prewar";
 
 export const DEFENCE_RULES = {
   /**
@@ -391,7 +392,7 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
     if (!dead) { through++; if (skipped) saturated++; }
   }
   const name = e?.name ?? m.equipment;
-  const lines = [`${n} × ${name} arriving at ${m.aim.name} at ${clockText(at)}.`];
+  const lines = [`${n} × ${name} arriving at ${m.aim.name} at ${clockText(at, w)}.`];
   if (lure) lines.push("Decoys look like fighters on radar, so the batteries tracked them and fired at them as at aircraft.");
   if (failed) lines.push(`${failed} failed in flight (${pct(DEFENCE_RULES.reliability)} game chance each works).`);
   if (!defenders.length) lines.push(`No air defence of the defending side covers ${m.aim.name} against this kind of threat.`);

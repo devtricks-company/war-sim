@@ -5,11 +5,12 @@ import {
   BOAT_RULES, shipCells, supplyRows, supportOf, type Mood, type World,
 } from "../sim";
 import { LowMissiles } from "./AirDefenceStore";
-import { formatClock, formatDuration } from "./deployView";
+import { formatDuration } from "./deployView";
 import { stateLine } from "./Repairs";
 import { SideSwitch } from "./SideSwitch";
 import { usePanel, usePick } from "./panel";
 import { intelSideOf, sidesOf, useUi } from "./store";
+import { formatClock } from "./clock";
 
 const n0 = (n: number) => Math.round(n).toLocaleString("en-GB");
 const eqName = (id: string) => EQUIPMENT_BY_ID.get(id)?.name ?? id;

@@ -20,12 +20,13 @@ import { BOAT_RULES, boatsState } from "./boats";
 import { distanceM } from "./detmath";
 import { submarineOf, type DUnit, type LatLon, type Side, type SideOf } from "./deployment";
 import { missionAt, orderRetarget, retargetable, type DamageReport, type Mission, type World } from "./missions";
-import { RECON_RULES, addNote, airPicture, airborne, basePosition, blur, clockText, knownDanger } from "./recon";
+import { RECON_RULES, addNote, airPicture, airborne, basePosition, blur, knownDanger } from "./recon";
 import { roll } from "./random";
 import { HUNT_RULES } from "./seahunt";
 import { clearOfEnemy, overSea, seaHeightKm } from "./seapatrol";
 import { SUB_RULES, evade, setSub, snorkels, subState, submarinesOf } from "./submarines";
 import { SOUND_RULES, addTorpedoes, isTorpedo, seaState, soundFactor, subContacts, torpedoOf, torpedoesArriving, underFire, withSea, type SubContact } from "./undersea";
+import { beforeWar, clockText } from "./prewar";
 
 export const ASW_RULES = {
   /** Chance to hear a submarine, as a share, by how quiet it is. */
@@ -337,6 +338,7 @@ function hunt(w: World, side: Side, theirs: readonly DUnit[], own: readonly DUni
   // 2. Everybody listens.
   for (const u of theirs) if (world.deployment.units[u.id]!.count > 0) world = hearSub(world, side, u, posOf.get(u.id)!, ships, flights, ears, t);
   // 3. Torpedoes on what was heard just now.
+  if (beforeWar(w)) return world;
   for (const c of subContacts(world, side)) {
     if (t - c.seenS <= ASW_RULES.dropMin * 60 && (c.deafS ?? 0) <= t && c.errorKm <= ASW_RULES.dropErrorKm && !underFire(world, side, c.id, t, RECON_RULES.tickS)) world = attack(world, side, c, ships, flights, ears, t);
   }
@@ -371,4 +373,4 @@ function divert(w: World, side: Side, sideOf: SideOf, t: number): World {
 }
 
 /** Where a side last heard something under water, in words. */
-export const heardText = (c: SubContact, t: number): string => `${c.by}, at ${clockText(c.seenS)}. It is within ${Math.round(doubtKm(c, t))} km of the mark.`;
+export const heardText = (w: World, c: SubContact, t: number): string => `${c.by}, at ${clockText(c.seenS, w)}. It is within ${Math.round(doubtKm(c, t))} km of the mark.`;

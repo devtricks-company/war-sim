@@ -19,10 +19,11 @@ import { EQUIPMENT_BY_ID, loadsFor } from "../data";
 import { distanceM } from "./detmath";
 import type { LatLon, Side, SideOf } from "./deployment";
 import { launch, missionAt, type Mission, type World } from "./missions";
-import { RECON_RULES, addNote, airborne, baseName, clockText, enemyTargets } from "./recon";
+import { RECON_RULES, addNote, airborne, baseName, enemyTargets } from "./recon";
 import { changeDepot, weaponStock } from "./cargo";
 import { decoyNear, decoysUp } from "./decoys";
 import { heightKm, hiddenBy, samReachKm } from "./highflight";
+import { clockText } from "./prewar";
 
 export const EW_RULES = {
   /** Chance per five-minute look that a jamming aircraft's receivers locate an air defence radar within range. */
@@ -140,7 +141,7 @@ export function ewTick(w: World, t: number, sideOf: SideOf): World {
       // The missiles come off the aircraft: from the country's stock (launch) and its base's store.
       world = launch(world, { missions: [m], warnings: [], why: "" });
       world = { ...world, depots: changeDepot(world.depots, u.base, u.country, EW_RULES.harm, -n), quiet: { ...world.quiet, [tg.id]: t + EW_RULES.quietH * 3600 } };
-      world = addNote(world, side, t, `${j.name} (${j.mission.id}) fired ${n} × ${harm.name} at the ${radar}, which was tracking ${what}, at ${clockText(t)}.`);
+      world = addNote(world, side, t, `${j.name} (${j.mission.id}) fired ${n} × ${harm.name} at the ${radar}, which was tracking ${what}, at ${clockText(t, w)}.`);
       world = addNote(world, other(side), t, `${tg.name} near ${where} switched its radar off for ${EW_RULES.quietH} hour${EW_RULES.quietH === 1 ? "" : "s"}: anti-radar missiles were fired at it.`);
     }
   }

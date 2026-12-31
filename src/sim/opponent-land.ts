@@ -11,6 +11,7 @@ import { planMove, type Side, type SideOf } from "./deployment";
 import { orderUnitMove, type World } from "./missions";
 import { landState, orderFront, outlook, strengthOf, troopsAt, type Outlook } from "./land";
 import { struckBetween } from "./opponent-waves";
+import { beforeWar } from "./prewar";
 
 export const GROUND_ORDERS_RULES = {
   /** It stops an attack that has become this much weaker than what it starts one with. */
@@ -32,7 +33,7 @@ export function groundOrders(w0: World, iso: string, side: Side, p: Playbook, si
   const mine = front.filter((x) => x.mine.country === iso);
 
   // 1. Attack or hold, sector by sector.
-  const may = book.most > 0 && (p.posture === "attack" || struckBetween(w, side, -1, t - book.answerH * H));
+  const may = !beforeWar(w) && book.most > 0 && (p.posture === "attack" || struckBetween(w, side, -1, t - book.answerH * H));
   const good = mine.filter((x) => x.seenS !== null && x.attack >= book.from - (x.attacking ? GROUND_ORDERS_RULES.stopBelow : 0))
     .sort((a, b) => b.attack - a.attack || a.mine.id.localeCompare(b.mine.id)).slice(0, may ? book.most : 0);
   for (const x of mine) {

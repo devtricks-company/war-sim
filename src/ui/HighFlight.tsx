@@ -2,7 +2,7 @@ import { usePanel, usePick } from "./panel";
 import { EQUIPMENT_BY_ID, type Equipment, type KitLine, type SwapSensorId } from "../data";
 import { HIGH_RULES, NETWORK_RULES, filmReadyS, fittedOn, heightKm, highFlightOf, highPhase, pilotsOf, pilotRestH, type Mission } from "../sim";
 import { Num } from "./CapabilitySheet";
-import { formatClock } from "./deployView";
+import { formatClock } from "./clock";
 
 
 /**

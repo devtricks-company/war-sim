@@ -1,5 +1,5 @@
 import { BUILD_KINDS, isControlled, type BuildKind } from "../data";
-import { RULES, roomText } from "../sim";
+import { RULES, beforeWar, roomText } from "../sim";
 import { BASE_ICON } from "./deployView";
 import { usePanel } from "./panel";
 
@@ -29,7 +29,7 @@ export function BuildPanel() {
   const { setup, deployment, world, war, build, tool, builder, buildKind, startBuild } = usePanel();
   if (tool !== "build" || !builder) return null;
   const mine = Object.entries(deployment.countries).filter(([, c]) => isControlled(setup, c.mapId)).sort((a, b) => a[1].name.localeCompare(b[1].name));
-  const leftH = war?.phase === "playing" ? (war.status.endS - world.timeS) / 3600 : Infinity;
+  const leftH = war?.phase === "playing" && !beforeWar(world) ? (war.status.endS - world.timeS) / 3600 : Infinity;
   const built = Object.values(deployment.bases).filter((b) => b.built && b.country === builder).length;
   return (
     <div className="card build-panel">

@@ -4,7 +4,7 @@ import { GROUND_CREDIT } from "../data/ground-list";
 import { EQUIPMENT_BY_ID } from "../data";
 import type { Clip } from "../render/base3d/clip";
 import type { BaseView, CameraMode } from "../render/base3d/view3d";
-import { clockText, type Mission, type World } from "../sim";
+import { type Mission, type World } from "../sim";
 import { AutoSwitch } from "./FilmList";
 import { decided, LIVE, lineUp } from "./live";
 import { ModelFilm } from "./ModelFilm";
@@ -13,6 +13,7 @@ import { fight } from "./soundCues";
 import { useUi } from "./store";
 import type { Past } from "./useScenes";
 import { warEngagements } from "./warEngagements";
+import { formatClock } from "./clock";
 
 /**
  * The close 3D view of a base (step 16). It covers the map under the top bar, so the clock's buttons stay in
@@ -260,7 +261,7 @@ function Stage({ target, mission, n }: { target: string; mission: string | null;
       {ever.current && <ModelFilm scene={away} onEnd={shownAway} onAgain={againAway} skip={{ left, go: on }} />}
       {away && (
         <div className="view3d-head">
-          <div className="view3d-what"><b className="film-war">{away.title}</b><span>{clockText(away.s)} · just happened{place && away.title.includes(place.name) ? "" : " elsewhere"}{waits ? ", the clock waits" : ""}</span></div>
+          <div className="view3d-what"><b className="film-war">{away.title}</b><span>{formatClock(away.s)} · just happened{place && away.title.includes(place.name) ? "" : " elsewhere"}{waits ? ", the clock waits" : ""}</span></div>
         </div>
       )}
       <button className="view3d-close" onClick={close} title={`${back} (Esc, or zoom all the way out)`}>← {back}</button>

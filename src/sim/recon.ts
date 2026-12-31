@@ -38,6 +38,7 @@ import { HIGH_RULES, clearFor, dodgeOf, filmReadyS, fittedOn, heightKm, hiddenBy
 import { SEA_RULES, landSight, listeningOf, seaLook } from "./seapatrol";
 import { BOATS_SEEN, BOAT_RULES, isBoatGroup } from "./boats";
 import { isTorpedo } from "./undersea";
+import { beforeWar, clockText, landOf } from "./prewar";
 
 export const RECON_RULES = {
   /** Sensors look, and air defence fires, at multiples of this many game seconds. */
@@ -517,7 +518,7 @@ export function requestPhoto(w: World, unitId: string, point: LatLon, sideOf: Si
   const first = passes.find((p) => p.usable);
   const id = `P${w.nextId}`;
   const why = first
-    ? `${e.name}: next pass that can see it is ${clockText(first.s)}${waiting ? ` (${waiting} photo${waiting > 1 ? "s" : ""} queued before it)` : ""}.${e.blockedByCloud ? " Optical: cloud there at that moment spoils the photo." : " Radar: sees through cloud and at night."}`
+    ? `${e.name}: next pass that can see it is ${clockText(first.s, w)}${waiting ? ` (${waiting} photo${waiting > 1 ? "s" : ""} queued before it)` : ""}.${e.blockedByCloud ? " Optical: cloud there at that moment spoils the photo." : " Radar: sees through cloud and at night."}`
     : `${e.name}: no daylight pass soon.`;
   const req: PhotoRequest = { id, unit: unitId, point, madeS: w.timeS, state: "waiting", note: why, doneS: null };
   const next = { ...intel, requests: [...intel.requests, req] };
@@ -525,13 +526,6 @@ export function requestPhoto(w: World, unitId: string, point: LatLon, sideOf: Si
 }
 
 // ------------------------------------------------------------------ the tick
-
-/** "Day 2, 14:30". */
-export function clockText(s: number): string {
-  const m = Math.floor(s / 60);
-  const d = Math.floor(m / 1440) + 1, h = Math.floor((m % 1440) / 60), min = m % 60;
-  return `Day ${d}, ${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
-}
 
 export function missionEndS(m: Mission): number {
   return m.lost ? Math.min(m.lost.s, m.arriveS[m.arriveS.length - 1]!) : m.arriveS[m.arriveS.length - 1]!;
@@ -653,14 +647,14 @@ function seenThrough(book: Book, w: World, tg: Target, looker: string, t: number
 }
 
 /** A look at an area found nothing where we believed a group was: it has moved. `clear` says whether the sensor sees a place at all. */
-function checkGone(book: Book, targets: Target[], center: LatLon, radiusKm: number, t: number, by: string, clear: (p: LatLon) => boolean = () => true) {
+function checkGone(book: Book, w: World, targets: Target[], center: LatLon, radiusKm: number, t: number, by: string, clear: (p: LatLon) => boolean = () => true) {
   for (const c of Object.values(book.contacts)) {
     if (c.kind !== "group" || c.goneS !== null || c.destroyedS !== null || c.seenS >= t) continue;
     if (distanceM(c, center) > radiusKm * KM || !clear(c)) continue;
     const tg = targets.find((x) => x.id === c.id);
     if (tg && distanceM(tg.pos, c) <= (c.errorKm + 1) * KM) continue;
     book.contacts[c.id] = { ...c, goneS: t };
-    book.note(t, `${by}: ${c.name} is no longer where it was seen at ${clockText(c.seenS)}. It has moved.`);
+    book.note(t, `${by}: ${c.name} is no longer where it was seen at ${clockText(c.seenS, w)}. It has moved.`);
   }
 }
 
@@ -709,7 +703,7 @@ function look(book: Book, w: World, m: Mission, t: number, targets: Target[], fi
     const news = describeNews(w, tg, before, book.contacts[tg.id]!);
     if (news) book.note(t, `${e.name} (${m.id}) ${news}`);
   }
-  if (sensor.kind === "imaging" && fitted?.id !== "film") checkGone(book, targets, pos, sensor.rangeKm, t, e.name, fitted ? (p) => clearFor(w, fitted.id, p, t) : undefined);
+  if (sensor.kind === "imaging" && fitted?.id !== "film") checkGone(book, w, targets, pos, sensor.rangeKm, t, e.name, fitted ? (p) => clearFor(w, fitted.id, p, t) : undefined);
 }
 
 /** One look by an aircraft's signals receivers at something in their reach: the radars of air defence, and for some the radios of launcher crews. */
@@ -763,7 +757,7 @@ function develop(book: Book, w: World, m: Mission, t: number) {
     ...(groups ? [`${groups} launcher or air defence ${groups === 1 ? "group" : "groups"} (most will have moved since)`] : []),
     ...(dummies ? [`${dummies} dummy launcher ${dummies === 1 ? "group" : "groups"}, taken off the map`] : []),
   ];
-  const span = frames.length ? ` taken ${clockText(frames[0]!.s)} to ${clockText(frames.at(-1)!.s)}` : "";
+  const span = frames.length ? ` taken ${clockText(frames[0]!.s, w)} to ${clockText(frames.at(-1)!.s, w)}` : "";
   book.note(t, `The film of ${e.name} (${m.id})${span} is developed. ${found.length ? `It shows ${list(found)}.` : "Nothing new on it."}`);
 }
 
@@ -843,7 +837,7 @@ function hts(book: Book, w: World, m: Mission, tg: Target, t: number, by: string
 function describeNews(w: World, tg: Target, before: Contact | undefined, after: Contact): string | null {
   if (tg.kind === "base") {
     // Struck since the last look: how bad it is now.
-    if (after.damage && after.damage.share !== (before?.damage?.share ?? 0)) return `checked the damage at ${tg.name}: ${damageText(after.damage)}`;
+    if (after.damage && after.damage.share !== (before?.damage?.share ?? 0)) return `checked the damage at ${tg.name}: ${damageText(after.damage, w)}`;
     if (before?.contents) return null;
     const list = after.contents ?? [];
     return list.length
@@ -880,12 +874,12 @@ function passes(book: Book, w: World, side: Side, sideOf: SideOf, t: number, tar
     function shoot(r: PhotoRequest): PhotoRequest {
       if (e.kind !== "satellite") return r;
       if (e.blockedByCloud && !isDaylight(t, r.point.lon, w, r.point.lat)) {
-        return { ...r, note: `Night at the point on the ${clockText(t)} pass. Waiting for a daylight pass.` };
+        return { ...r, note: `Night at the point on the ${clockText(t, w)} pass. Waiting for a daylight pass.` };
       }
       frames--;
       if (e.blockedByCloud && isCloudy(w, r.point.lat, r.point.lon, t)) {
-        if (!r.watch) book.note(t, `${e.name} photo${r.check ? ` to check the damage at ${baseNameOf(w, r.check)}` : ""} spoiled by cloud (${clockText(t)}). It will try again on the next pass.`);
-        return { ...r, note: `Cloud over the point on the ${clockText(t)} pass. Trying again on the next pass.` };
+        if (!r.watch) book.note(t, `${e.name} photo${r.check ? ` to check the damage at ${baseNameOf(w, r.check)}` : ""} spoiled by cloud (${clockText(t, w)}). It will try again on the next pass.`);
+        return { ...r, note: `Cloud over the point on the ${clockText(t, w)} pass. Trying again on the next pass.` };
       }
       const radius = RECON_RULES.satFrameKm[cls];
       const all = targets();
@@ -903,12 +897,12 @@ function passes(book: Book, w: World, side: Side, sideOf: SideOf, t: number, tar
           : { level: "identified", pos: tg.pos, errorKm: 0.2, by: e.name, byCountry: u.country, ...(cls === "coarse" ? { coarse: true } : {}) }, t);
         const c = book.contacts[tg.id]!;
         if (!coarse && seenThrough(book, w, tg, r.id, t, null)) { found.push("dummy launchers, not real ones"); news = true; continue; }
-        const hit = c.damage && c.damage.s === t && c.damage.share > 0 ? `; damage: ${damageText(c.damage)}` : "";
+        const hit = c.damage && c.damage.s === t && c.damage.share > 0 ? `; damage: ${damageText(c.damage, w)}` : "";
         news ||= tg.kind === "base" ? !old?.contents || (!!hit && old.damage?.share !== c.damage!.share) : res === "new" || old!.goneS !== null || old!.level !== c.level || distanceM(old!, c) > (old!.errorKm + 1) * KM;
         found.push(tg.kind === "base" ? `${c.name} (${c.contents?.length ? c.contents.map((x) => `${x.count} × ${eqName(x.equipment)}`).join(", ") : "nothing in the open"}${hit})` : `${c.name}${res === "new" ? ", new" : ""}`);
       }
-      checkGone(book, all, r.point, radius, t, e.name);
-      const text = found.length ? `Photo taken ${clockText(t)}: ${found.join(", ")}.` : `Photo taken ${clockText(t)}: nothing found within ${radius} km.`;
+      checkGone(book, w, all, r.point, radius, t, e.name);
+      const text = found.length ? `Photo taken ${clockText(t, w)}: ${found.join(", ")}.` : `Photo taken ${clockText(t, w)}: nothing found within ${radius} km.`;
       if (!r.watch || news) book.note(t, `${e.name}: ${text}`);
       return { ...r, state: "done" as const, doneS: t, note: text };
     }
@@ -971,7 +965,7 @@ export function watchLaunches(w: World, t: number, sideOf: SideOf): World {
 export interface Shot { missionId: string; why: string; target: Target }
 
 /** Enemy air defence fires at the side's reconnaissance flights in range. */
-function shots(w: World, side: Side, t: number, targets: Target[]): Shot[] {
+function shots(w: World, side: Side, t: number, targets: Target[], sideOf: SideOf): Shot[] {
   if (t % (RECON_RULES.engageEveryMin * 60) !== 0) return [];
   const out: Shot[] = [];
   // The side's decoys in the air: a battery that tracks them as well has less chance against the real aircraft.
@@ -992,9 +986,11 @@ function shots(w: World, side: Side, t: number, targets: Target[]): Shot[] {
       const p = tg.sam.pk * sig * RECON_RULES.engageShare * jam * lured * dodge;
       const r = roll(w.seed, "shot", m.id, tg.id, t);
       if (r >= p) continue;
+      // Before the war air defence fires only at aircraft over its own side's land (prewar.ts).
+      if (beforeWar(w) && landOf(w, pos, sideOf) !== other(side)) break;
       out.push({
         missionId: m.id, target: tg,
-        why: `Shot down by ${tg.sam.name} near ${baseName(w, tg)} at ${clockText(t)}. Chance ${pct(tg.sam.pk)} per missile × ${pct(sig)} for a ${e.signature} radar signature${hidden === "low" ? ` (it flew low, and was seen ${Math.round(distanceM(pos, tg.pos) / KM)} km off)` : ""} × ${pct(RECON_RULES.engageShare)} that a shot is taken${jam < 1 ? ` × ${pct(jam)} for ${jamReason(w, m, pos, t)}` : ""}${lured < 1 ? ` × ${pct(lured)} for the decoys it was also tracking` : ""}${dodge > 1 ? ` × ${pct(dodge)} because it cannot dodge at ${height!.toFixed(1)} km, a few knots from its stall` : ""} = ${pct(p)}. Roll ${Math.round(r * 100)}: hit.`,
+        why: `Shot down by ${tg.sam.name} near ${baseName(w, tg)} at ${clockText(t, w)}. Chance ${pct(tg.sam.pk)} per missile × ${pct(sig)} for a ${e.signature} radar signature${hidden === "low" ? ` (it flew low, and was seen ${Math.round(distanceM(pos, tg.pos) / KM)} km off)` : ""} × ${pct(RECON_RULES.engageShare)} that a shot is taken${jam < 1 ? ` × ${pct(jam)} for ${jamReason(w, m, pos, t)}` : ""}${lured < 1 ? ` × ${pct(lured)} for the decoys it was also tracking` : ""}${dodge > 1 ? ` × ${pct(dodge)} because it cannot dodge at ${height!.toFixed(1)} km, a few knots from its stall` : ""} = ${pct(p)}. Roll ${Math.round(r * 100)}: hit.`,
       });
       break;
     }
@@ -1034,7 +1030,7 @@ export function intelTick(w: World, t: number, sideOf: SideOf): World {
     let units = world.deployment.units;
     let enemyBook: Book | null = null;
     if (reconUp) {
-      for (const s of shots(world, side, t, targets())) {
+      for (const s of shots(world, side, t, targets(), sideOf)) {
         const m = missions[s.missionId]!;
         const pos = missionAt(m, t).position;
         const u = units[m.unit];
@@ -1149,7 +1145,7 @@ export interface Danger { risk: number; threats: string[] }
  * KNOWS about (its contacts, not the truth), with the same rules as the real thing. With `fromS`,
  * only the part of the route from then on counts (a flight given new orders in the air).
  */
-export function knownDanger(w: World, side: Side, m: Mission, fromS = m.leaveS[0]!): Danger {
+export function knownDanger(w: World, side: Side, m: Mission, fromS = m.leaveS[0]!, sideOf?: SideOf): Danger {
   const e = EQUIPMENT_BY_ID.get(m.equipment);
   if (!e || (e.kind !== "aircraft" && e.kind !== "drone") || m.kind !== "flight") return { risk: 0, threats: [] };
   const sig = RECON_RULES.signatureFactor[e.signature];
@@ -1163,8 +1159,11 @@ export function knownDanger(w: World, side: Side, m: Mission, fromS = m.leaveS[0
   let survive = 1;
   const names = new Set<string>();
   const every = RECON_RULES.engageEveryMin * 60;
+  // Before the war nobody fires at an aircraft outside the borders (prewar.ts).
+  const safe = beforeWar(w) ? sideOf : undefined;
   for (let t = Math.ceil(Math.max(m.leaveS[0]!, fromS) / every) * every; t < m.arriveS[m.arriveS.length - 1]!; t += every) {
     const pos = missionAt(m, t).position;
+    if (safe && landOf(w, pos, safe) !== other(side)) continue;
     const height = heightKm(m, t);
     for (const s of sams) {
       if (distanceM(pos, s.c) >= samReachKm(s.sam, height, hidden) * KM) continue;

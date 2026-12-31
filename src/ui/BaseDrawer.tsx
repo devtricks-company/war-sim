@@ -4,9 +4,10 @@ import { COUNTRY_BY_ID, EQUIPMENT_BY_ID } from "../data";
 import { roomUsed, unitsAt } from "../sim";
 import { equipmentIcon } from "../render";
 import { GROUPS, basesHere, capabilities, facilities, inventory, isFriendlyBase, placePhotos, type CapabilityId, type Item } from "./baseView";
-import { formatClock, formatDuration } from "./deployView";
+import { formatDuration } from "./deployView";
 import { opensSpec, useSpecSelected } from "./opensSpec";
 import { PhotoCredit } from "./PhotoCredit";
+import { formatClock } from "./clock";
 
 
 export const BASE_KIND: Record<string, string> = {

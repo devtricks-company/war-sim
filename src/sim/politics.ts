@@ -19,7 +19,8 @@ import { callHome } from "./cancel";
 import type { DBase, DUnit, Side, SideOf } from "./deployment";
 import { orderHaulBack } from "./magazines";
 import type { World } from "./missions";
-import { addNote, clockText } from "./recon";
+import { addNote } from "./recon";
+import { clockText } from "./prewar";
 
 export const POLITICS_RULES = {
   /** Support lost for each hit by a 450 kg warhead on a base on its soil (small warheads count less). */
@@ -103,7 +104,7 @@ function change(w: World, iso: string, by: number, t: number, hit: boolean, why:
 function leave(w: World, iso: string, side: Side, t: number, why: string, sideOf: SideOf): World {
   const c = w.deployment.countries[iso]!;
   let world: World = { ...w, left: { ...w.left, [iso]: { s: t, side } } };
-  const head = `${c.name} left the war at ${clockText(t)}.`;
+  const head = `${c.name} left the war at ${clockText(t, w)}.`;
   for (const m of Object.values(world.missions)) {
     const to = m.cargo ? world.deployment.bases[m.cargo.to] : undefined;
     if (m.country === iso || to?.country === iso) world = callHome(world, m.id, head); // also gifts on their way to it

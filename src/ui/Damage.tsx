@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, ISO3_TO_NUMERIC } from "../data";
-import { STRIKE_RULES, clockText, type BaseDamage, type DamageReport, type DamageSummary, type DamageWhat, type Deployment } from "../sim";
-import { formatClock } from "./deployView";
+import { STRIKE_RULES, type BaseDamage, type DamageReport, type DamageSummary, type DamageWhat, type Deployment } from "../sim";
+import { formatClock } from "./clock";
 
 const eq = (id: string) => EQUIPMENT_BY_ID.get(id)?.name ?? id;
 const pct = (x: number | null) => `${Math.round((x ?? 0) * 100)}%`;
@@ -25,7 +25,7 @@ const fate = (d: { what: DamageWhat; equipment: string }, back: boolean) => (bac
 function destroyedLine(d: DamageReport["destroyed"][number], dep: Deployment): string {
   const unit = dep.units[d.unit]?.name;
   if (d.what === "ship" && !isBoat(d.equipment)) return `${unit ?? eq(d.equipment)} (${eq(d.equipment)}, ${country(d.country)}) ${WHAT.ship}`;
-  return `${d.count} × ${eq(d.equipment)} ${fate(d, d.backS !== undefined)}${d.backS !== undefined ? ` until about ${clockText(d.backS)}` : ""}${unit ? ` (${unit}, ${country(d.country)})` : ""}`;
+  return `${d.count} × ${eq(d.equipment)} ${fate(d, d.backS !== undefined)}${d.backS !== undefined ? ` until about ${formatClock(d.backS)}` : ""}${unit ? ` (${unit}, ${country(d.country)})` : ""}`;
 }
 
 /** What one strike or salvo did, item by item: hits, parts of the base, equipment lost, ships damaged, weapons lost in stores. */

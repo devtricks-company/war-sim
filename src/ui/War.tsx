@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
 import { REGIONS, isControlled, regionOf, type Region, type Side } from "../data";
-import { baseState, closedFor, enemyTargets, groundLost, groundOf, isTorpedo, type SideOf, type World, launcherCount, leftOf, sectorsOf, aircraftLost, unitsAt, warStatus } from "../sim";
-import { formatClock, formatDuration } from "./deployView";
+import { baseState, beforeWar, closedFor, enemyTargets, groundLost, groundOf, isTorpedo, type SideOf, type World, launcherCount, leftOf, sectorsOf, aircraftLost, unitsAt, warStatus } from "../sim";
+import { formatDuration } from "./deployView";
 import { canHide } from "./StandingOrders";
 import { ScenarioCard, ScenariosPage } from "./Scenarios";
 import { codeIn } from "./share";
 import { usePanel } from "./panel";
 import { intelSideOf, sidesOf, useUi } from "./store";
+import { StartScreen, YourGames } from "./AccountScreens";
 import { Goals } from "./Turns";
 import { WhoPick, choiceOf, whoIn } from "./WhoPick";
+import { formatClock } from "./clock";
 
 /**
  * The playable war (step 9): the start screen, the briefing, the goals while you play, the end of the
@@ -25,7 +27,7 @@ export function WarScreens() {
   }, []);
   if (s.card) return <ScenarioCard s={s.card.scenario} id={s.card.id} />;
   if (s.scenariosOpen) return <ScenariosPage />;
-  if (s.welcome && !s.war) return <Welcome />;
+  if (s.welcome && !s.war) return <StartScreen fresh={<Welcome />} />;
   if (!s.war) return null;
   if (s.war.phase === "briefing") return <Briefing />;
   if (s.war.phase === "ended") return <WarEnd />;
@@ -48,6 +50,7 @@ function Welcome() {
   return (
     <div className="war-modal" role="dialog" aria-label="Start">
       <div className="war-card">
+        <YourGames />
         <div className="war-title">War Sim</div>
         <p>A coalition war game with real countries and their published forces, played on a globe. You see only what your side has found.</p>
         {REGIONS.length > 1 && (
@@ -124,10 +127,12 @@ function Briefing() {
           <>
             <h3>{two ? `Two players, ${war.choice.turnHours} hour${war.choice.turnHours === 1 ? "" : "s"} a turn` : "How to play"}</h3>
             <ol className="how-to">{how.map(([t, d]) => <li key={t}><b>{t}.</b> {d}</li>)}</ol>
+            <p className="prep-note"><b>First, get ready.</b> Before the war you can move your forces and look around for as long as you like. None of that time counts as days of the war, and nobody attacks. The {c.lengthH / 24} days start when you press Start the war{two ? ", after both have ended that turn" : ""}.</p>
             <p className="muted">{two ? `${c.setup.A.name} plans first. Each side's goals come before its first turn.` : "Your goals and what to do next stay in the panel on the left."}</p>
             <div className="row">
               {!two && <button onClick={() => setStep(0)}>Back</button>}
-              <button className="primary" onClick={beginWar}>Start the war</button>
+              <button className="primary" onClick={() => beginWar(true)}>Get ready first</button>
+              <button onClick={() => beginWar()}>Start the war at once</button>
               {war.shared && <button onClick={() => startWar(c.id)}>Start again</button>}
             </div>
           </>
@@ -151,10 +156,35 @@ function closedHere(s: ReturnType<typeof useUi.getState>): string | null {
   return null;
 }
 
+/** Free play before the war: what to do first, and that nobody attacks yet. */
+export function BeforeWar() {
+  const s = usePanel();
+  if (!beforeWar(s.world)) return null;
+  const both = s.setup.A.countries.length > 0 && s.setup.B.countries.length > 0;
+  return (
+    <div className="next-step" role="status">
+      <div className="next-step-head">Before the war</div>
+      {both ? prepHint(s, intelSideOf(s)) : "Put at least one country on each side. Then move forces and look around for as long as you like: nobody attacks until you press Start the war."}
+    </div>
+  );
+}
+
+/** What to do before the war. */
+function prepHint(s: ReturnType<typeof useUi.getState>, side: Side): string {
+  const d = s.deployment, own = (iso: string) => isControlled(s.setup, d.countries[iso]?.mapId ?? "");
+  const coming = Object.values(d.units).filter((u) => u.move && own(u.country)).length + Object.values(d.bases).filter((b) => b.move && own(b.country)).length;
+  const looked = Object.values(s.world.missions).some((m) => m.side === side && m.task === "recon" && own(m.country));
+  const start = s.turns ? "Press Start the war at the top right when you are ready: it starts after both have ended that turn." : "Press Start the war at the top right when you are ready.";
+  if (coming) return `${coming} ${coming === 1 ? "move is" : "moves are"} under way. ${s.turns ? "End your turns until they have arrived" : "Run the clock, or press Skip ahead and Until all your moves have arrived"}. ${start}`;
+  if (!looked) return `Move your forces first: click one of your bases near the enemy and press Bring forces here. Then look around with 1 Find targets. Flights that stay outside the enemy's borders are safe; over its land they can be shot at. ${start}`;
+  return `Move more forces, or look around with 1 Find targets. ${start}`;
+}
+
 /** What to do next, for a new player. */
 function hint(s: ReturnType<typeof useUi.getState>): string {
   const side = intelSideOf(s);
   const w = s.world;
+  if (beforeWar(w)) return prepHint(s, side);
   const go = s.turns ? "Press End turn at the top right when you are done." : "Press ▶ Play at the top right (or Skip ahead) to run the clock.";
   if (s.strike) return "Click targets on the map, check the package on the right, then Launch operation.";
   if (s.draft || s.photoDraft) return "Click the point on the map, then Launch on the right.";
@@ -196,14 +226,14 @@ export function WarGoals() {
     <>
       {war.phase === "playing" && (
         <div className="next-step" role="status">
-          <div className="next-step-head">What to do next</div>
+          <div className="next-step-head">{beforeWar(s.world) ? "Before the war" : "What to do next"}</div>
           {hint(s)}
         </div>
       )}
       <h2>Your goals</h2>
       <div className="card goals">
         <div className="row-between">
-          <b>{formatDuration(st.leftS)} left</b>
+          <b>{beforeWar(s.world) ? `${war.campaign.lengthH / 24} days, not started yet` : `${formatDuration(st.leftS)} left`}</b>
           <span className="muted">score {st.score}</span>
         </div>
         {side !== war.campaign.attacker && <p className="goal-note">Hold out until the time ends{yours ? `, or reach ${yours === 1 ? "the first goal" : `one of the first ${["", "", "two", "three", "four", "five"][yours] ?? yours} goals`}` : ""}. You lose when the enemy has met {theirs === 1 ? "its goal" : theirs === 2 ? "both of its goals" : "all of its goals"}.</p>}

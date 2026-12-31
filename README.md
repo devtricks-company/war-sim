@@ -12,12 +12,15 @@ npm install      # once
 npm run dev      # starts the game, open the address it prints (usually http://localhost:5173)
 ```
 
+`npm run dev` also starts the account server, for signing up, logging in and saved games (see "Accounts and saved games").
+That part needs Node.js 22.13 or newer; with an older one the game works, without accounts.
+
 ## The screen
 
 - **Top bar**: the three things you do in a war, in order: **1 Find targets**, **2 Strike**,
   **3 Results** (with how many targets you found and how many enemy weapons are incoming), then
   **Country forces** (the capability sheets). On the right: the game clock, **▶ Play**, the speed
-  and **Skip ahead**, and the speaker for sound. ☰ shows or hides the left panel, ⓘ the right one.
+  and **Skip ahead**, the speaker for sound, and your name: your games, a new game, whether this game is saved, and logging out. ☰ shows or hides the left panel, ⓘ the right one.
 - **Left panel**: in a war, "What to do next", your goals, supplies and repairs, your standing orders and the two sides; in free play, the war setup.
 - **Right panel**: whatever you clicked on the map (a base, ship, aircraft or country) and the
   planners. It only shows the parts that are in use.
@@ -33,6 +36,37 @@ npm run dev      # starts the game, open the address it prints (usually http://l
   Fighters on patrol have no ring yet, because air-to-air missiles are not in the game. Worked out
   by `flightReach` in `src/sim/reach.ts`.
 
+## Accounts and saved games
+
+The start screen first asks who plays: **Sign up**, **Log in**, or **Play without an account**. After that it shows
+your saved games, each with **Continue** (or **Result and replay** for a finished war) and **Delete**, and **New game**.
+
+- **Games save themselves.** A war is kept from the moment it begins, free play once both sides have a country. A save
+  follows about a second after an order or a pause, about every half minute while the clock runs, and when you leave the
+  game. Your name at the top right shows whether it worked, and has **Save now**.
+- **A saved game goes on exactly as it would have.** Kept are the whole world, all orders and the world at every hour, so
+  the truth replay works too. Plans you have not launched yet are not kept. "Start again" makes a new game and leaves the old one.
+- **Two players**: the screen is covered when the game opens again, so nobody sees the other side's plans.
+- **Newer versions**: a game saved with an older engine goes on with today's rules, with a message. If it cannot, the game says so.
+- **Without an account** games are kept only in this browser. Sign up in the middle of a game (your name's button) and
+  that game goes on in your account. A copy of the game without a server, such as the preview page, works this way too.
+- **No email is asked.** So a forgotten password cannot be sent: use `npm run reset-password -- <name>`. The player is logged
+  out everywhere, saved games stay.
+
+Where it is kept: one SQLite file, `.war-sim/accounts.db` in your home folder (Windows: `C:\Users\<you>\.war-sim`). It is outside the
+game's folder on purpose, so it never gets into Git and stays when the folder is replaced. Copy that folder, with the game closed, to make a
+backup. `WARSIM_ACCOUNTS` names another file. At most 100 games for each player; a war of seven days takes about 1 to 1.5 MB.
+
+Safety: passwords are kept only as salted scrypt hashes, of a login only a hash of its key. The login cookie cannot be read by
+scripts or used by other websites, and lasts 60 days. After 10 wrong passwords a name waits a quarter of an hour. The server
+answers only on your own computer, as Vite does by default. **Before the game opens to the public** it needs a real web address with
+HTTPS, a way to delete an account, and email for forgotten passwords.
+
+Code: `server/accounts.ts` (the file), `server/api.ts` (the addresses under `api/`), `server/plugin.ts` (starts it with Vite),
+`src/shared/account.ts` (rules both sides use), `src/shared/pack.ts` (packs a game: what many hours share is written once),
+`src/ui/savegame.ts` (what a saved game holds), `src/ui/account.ts` (who plays, and saving by itself), `src/ui/gameStore.ts`
+(server or browser), `src/ui/AccountScreens.tsx` (the screens). Tests: `tests/accounts.test.ts`, `tests/savegame.test.ts`.
+
 ## Other commands
 
 | Command | What it does |
@@ -41,6 +75,7 @@ npm run dev      # starts the game, open the address it prints (usually http://l
 | `npm run typecheck` | Checks the TypeScript types |
 | `npm run build` | Makes the production version in `dist/` |
 | `npm run check` | All three of the above, in order |
+| `npm run reset-password -- <name>` | Gives a player who forgot it a new password, on the computer that runs the game |
 | `npm run fetch-streets` | Downloads the street map packs for the built-in cities into `public/streets/` |
 | `npm run fetch-cities` | Rebuilds the city list in `src/data/cities.json` from Natural Earth (already included, rarely needed) |
 | `npm run fetch-imagery` | Downloads NASA satellite imagery again into `public/imagery/` (already included, rarely needed) |
@@ -57,7 +92,8 @@ npm run dev      # starts the game, open the address it prints (usually http://l
 | `src/audio` | Sound effects, music, radio voices and the volume settings | nothing from the others |
 | `src/ui` | React panels, Zustand interface state | anything |
 | `src/data` | Equipment catalogue (`equipment/`), country forces (`countries/`), regions, scenarios, map data and their Zod schemas | `shared`, `zod` |
-| `src/shared` | Types and geo math used by both sides | nothing from the others |
+| `src/shared` | Types and geo math used by both sides; what the page and the account server agree on | nothing from the others |
+| `server` | The account server: players, logins, saved games. Runs inside `npm run dev` | `shared`, `zod`, Node |
 | `tests` | Vitest tests | anything |
 | `scripts` | Project tools, such as the architecture check | Node only |
 
@@ -239,7 +275,7 @@ What it added to the engine. Each is data that a file can switch on, and the oth
 
 ## Clock and missions
 
-- **▶ Play / ❚❚ Pause** at the top right (or the space bar) starts and stops the clock. The speed list next to it: real time, 10× real time, 1 minute a second, 10 minutes a second, 1 hour a second. **Skip ahead** jumps 1 hour, 6 hours, 1 day or to the next arrival.
+- **▶ Play / ❚❚ Pause** at the top right (or the space bar) starts and stops the clock. The speed list next to it: real time, 10× real time, 1 minute a second, 10 minutes a second, 1 hour a second. **Skip ahead** jumps 1 hour, 6 hours, 1 day or to the next arrival. Before the war it also jumps 1 week, or until all your moves have arrived.
 - Click a base, then **Mission** on an aircraft or drone unit (strike, patrol or reconnaissance), or **Fire** on a missile unit or warship. Click the target on the map, an enemy base or a target you have found. The clock pauses while you plan.
 - A **Strike** mission or a **Fire** order is a real attack with the weapon you choose in the **Weapon** menu (bombs or missiles the aircraft carries and its base has in store, or the missiles and drones a launcher or ship can fire). The plan shows when the weapons hit and how many; it is a strike package of one, so it meets air defence and its result shows in Operations and **3 Results**. Aircraft with no bombs in the game (fighters, tankers, spy planes) start on Patrol.
 - The plan shows take-off, time over the target, time home and the lowest fuel. Too far for the fuel: a tanker of your side is added and sent to a refuelling point, or the plan is refused with the reason (out of range, cannot refuel in the air, not enough aircraft ready, no missiles left).
@@ -1302,7 +1338,8 @@ nothing is said about what its people or parliament do.
 
 Open the game and press **Play the war** (`src/data/campaigns.ts`, `src/sim/campaign.ts`, `src/ui/War.tsx`).
 
-- A briefing, the goals and a short "how to play". During the war the panel on the left shows
+- A briefing, the goals and a short "how to play". Then **Get ready first** or **Start the war at once** (see "Before the war").
+  During the war the panel on the left shows
   "What to do next", the goals with their progress, the time left and the score.
 - Win by meeting every goal (destroy launchers, hit missile bases). Lose by breaking a limit (too many
   of your bases badly hit, too many aircraft lost, in the long war too many partners gone) or when the time runs out. The score shows how
@@ -1313,6 +1350,47 @@ Open the game and press **Play the war** (`src/data/campaigns.ts`, `src/sim/camp
   the result, with "Play this war yourself".
 - "Free play" on the start screen has no goals: you pick the sides yourself, from every country in the
   game (see below).
+
+### Before the war: time to get ready (engine 0.42.0)
+
+Press **Get ready first** in the briefing. The clock then shows "Prep day 1", and this time has **no limit**. Moves and
+reconnaissance done now use none of the days of the war: those start when you press the red **Start the war** button at the top.
+Moves and reconnaissance during the war work as before and do use its time. A move that is still on its way when the war begins goes on.
+
+- **Nobody attacks before the war**, the computer included. Strikes, missiles, boat attacks and attacks on land cannot be ordered.
+  Ships, submarines and coastal batteries hold their fire.
+- **Both sides use the time.** The computer hides its launchers, moves them and looks around too, but its scouts stay outside the borders.
+- **Reconnaissance**: a flight that stays outside the enemy's borders is safe. Over the enemy's land it can be shot at.
+- **What is lost before the war does not count in the goals.** Otherwise a war could be won or lost before it begins.
+- **No new weapons are delivered** while you wait, so waiting longer gives neither side more. In the war the first delivery comes as in any war.
+- **Skip ahead** has two more choices: 1 week, and until all your moves have arrived. It stops by itself when something needs you, and
+  Pause stops it too.
+- **Two players**: both take turns to get ready. When one of them presses Start the war, it begins at the end of that turn's time.
+- **Every way to play has it**: the wars of all regions, scenarios, wars you build yourself and wars from a link. A war can also
+  start at once from the briefing.
+- **Free play** has no briefing, so it always opens before the war. Pick the sides, move forces and look around, then press Start the war.
+  The button works once both sides have a country. **Reset deployment** goes back to before the war. Free play saved with an
+  older version goes on as a war that has begun.
+- Replays start with the war. A shared link plays the time before the war again first (up to 120 days of it).
+
+Checked: 16 wars for each number, the side that attacks first, wars of three days. In the Persian Gulf a script plays the US-led side; in the
+other regions the computer plays both.
+
+| Days before the war | 0 | 1 | 3 | 7 |
+|---|---|---|---|---|
+| Persian Gulf | 10 | | 8, with every US aircraft, launcher and battery that can move brought over | 9 |
+| India and Pakistan | 7 | 5 | 5 | 12 |
+| Taiwan Strait | 8 | 8 | 10 | 12 |
+| Baltic | 10 | 9 | 11 | 10 |
+| Russia and Ukraine | 8 | 6 | 4 | 9 |
+
+With 16 wars, three or four wins more or less can be luck. So preparing makes no war too easy or hopeless; seven days help a little (52 of 80
+wins against 43 of 80). Aircraft fight only with the bombs and missiles stored at their base: whoever brings many to one base must bring weapons too.
+
+A day before the war takes about 0.6 seconds to compute in the Persian Gulf war and 1.6 seconds in free play, which has 33 countries.
+
+Code: `src/sim/prewar.ts` (the rules in one place), `World.beganS` (null before the war, the moment it began after it, not set in games
+without this time, such as "Start the war at once"), order kind `"begin"`, `beginWar` in `src/ui/store.ts`, `src/ui/clock.ts`. Tests: `tests/prewar.test.ts`.
 
 ### Free play: the forces of every country
 

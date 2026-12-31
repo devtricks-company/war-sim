@@ -21,6 +21,7 @@ import { roll } from "./random";
 import { SEA_RULES, seenShipsName } from "./seapatrol";
 import { inPort } from "./supply";
 import { seaState, shipsIn, underFire, withSea } from "./undersea";
+import { beforeWar, tooEarly } from "./prewar";
 
 export const SURFACE_RULES = {
   /** Helicopters of warships look for other ships this far out, km, with this chance per five minutes. (Their own radar: BOAT_RULES.shipSeesKm.) */
@@ -97,6 +98,8 @@ export function orderShips(w: World, o: ShipsOrder, sideOf: SideOf): Outcome<Wor
     const here = basePosition(b, w.timeS);
     return { ok: true, why: `${b.name} stops here.`, value: endChase({ ...w, deployment: { ...w.deployment, bases: { ...w.deployment.bases, [b.id]: { ...b, ...here, move: null } } } }, b.id) };
   }
+  const early = tooEarly(w);
+  if (early) return early;
   const c = w.intel[side].contacts[o.target];
   if (!c || !isPrey(w, c)) return { ok: false, reason: "Your side does not know where these ships are any more." };
   const name = preyName(w, c);
@@ -153,7 +156,7 @@ export function surfaceTick(w: World, t: number, sideOf: SideOf): World {
     for (const g of own) {
       const chase = seaState(world).chases[g.id];
       if (chase) world = follow(world, g, side, t);
-      if (!seaState(world).holdFire[g.id] && !raidOfGroup(world, g.id)) world = fireAt(world, world.deployment.bases[g.id]!, side, t);
+      if (!beforeWar(w) && !seaState(world).holdFire[g.id] && !raidOfGroup(world, g.id)) world = fireAt(world, world.deployment.bases[g.id]!, side, t);
     }
   }
   return world;

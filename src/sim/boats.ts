@@ -24,12 +24,13 @@ import {
   type DUnit, type Deployment, type LatLon, type Outcome, type Side, type SideOf,
 } from "./deployment";
 import { launch, makeMission, missionAt, type Mission, type World } from "./missions";
-import { Book, RECON_RULES, addNote, airborne, basePosition, blur, clockText, enemyTargets, see, type Contact, type Target } from "./recon";
+import { Book, RECON_RULES, addNote, airborne, basePosition, blur, enemyTargets, see, type Contact, type Target } from "./recon";
 import { closedFor } from "./repair";
 import { roll } from "./random";
 import { seaRoute, type SeaRoute } from "./searoute";
 import { SEA_RULES, seenShipsName } from "./seapatrol";
 import { cellsLeft, shipCells } from "./supply";
+import { clockText, tooEarly } from "./prewar";
 
 export const BOAT_RULES = {
   /** Share of the top speed they keep up over the whole trip: at full speed they burn too much fuel and jump over the waves. */
@@ -213,7 +214,7 @@ export function raidProblem(w: World, u: DUnit): string | null {
   const b = w.deployment.bases[u.base];
   if (!b || b.atSea || b.kind !== "naval") return `${u.name} is not in port. Attacks start from a port.`;
   const rest = boatsState(w).restS[u.id] ?? 0;
-  if (rest > w.timeS) return `${u.name} is back from an attack. It is ready again at ${clockText(rest)}.`;
+  if (rest > w.timeS) return `${u.name} is back from an attack. It is ready again at ${clockText(rest, w)}.`;
   const shut = closedFor(w, b.id, "ship", w.timeS);
   if (shut !== null) return `The piers at ${b.name} are damaged. Nothing can leave until they are repaired.`;
   if (raidLoad(w, u) < 1) return `No ${EQUIPMENT_BY_ID.get(a.weapon)?.name ?? a.weapon} left for ${u.name}.`;
@@ -272,14 +273,14 @@ export function planRaid(w: World, side: Side, o: RaidOrder, sideOf: SideOf): Ou
   const old = w.timeS - c.seenS;
   if (old > 2 * H) warnings.push(`Your side last saw these ships ${Math.round(old / H)} h ago. They may have sailed on: if nobody finds them again, the boats come home without firing.`);
   return {
-    ok: true, why: `Fires about ${clockText(fireS)}.`,
+    ok: true, why: `Fires about ${clockText(fireS, w)}.`,
     value: { target: c, targetName, legs: legs.map(({ ready: _r, travel, ...x }) => ({ ...x, departS: Math.round(fireS - travel), fireS })), fireS, warnings },
   };
 }
 
 /** Orders an attack on enemy ships. */
 export function orderRaid(w: World, side: Side, o: RaidOrder, sideOf: SideOf): Outcome<World> {
-  const p = planRaid(w, side, o, sideOf);
+  const p = tooEarly(w) ?? planRaid(w, side, o, sideOf);
   if (!p.ok) return p;
   const st = boatsState(w);
   const op = `Boat attack ${st.ops + 1}`;
@@ -290,11 +291,11 @@ export function orderRaid(w: World, side: Side, o: RaidOrder, sideOf: SideOf): O
     raids[id] = {
       id, op, side, country: u.country, unit: u.id, home: u.base, group: null, target: o.target, targetName: p.value.targetName, boats: u.count,
       orderedS: w.timeS, departS: x.departS, phase: "port", sunk: [],
-      log: [{ s: w.timeS, text: `Ordered to attack ${p.value.targetName}: ${Math.round(x.km)} km by sea. Leaves at ${clockText(x.departS)}.` }],
+      log: [{ s: w.timeS, text: `Ordered to attack ${p.value.targetName}: ${Math.round(x.km)} km by sea. Leaves at ${clockText(x.departS, w)}.` }],
     };
   }
   const names = p.value.legs.map((x) => (isFlotilla(w.deployment.units[x.unit]!) ? `${x.name} (${x.boats} boats)` : x.name)).join(", ");
-  const why = `${op}: ${names} to ${p.value.targetName}. They fire about ${clockText(p.value.fireS)}.`;
+  const why = `${op}: ${names} to ${p.value.targetName}. They fire about ${clockText(p.value.fireS, w)}.`;
   return { ok: true, value: addNote({ ...w, boats: { ...st, ops: st.ops + 1, raids } }, side, w.timeS, why), why: [why, ...p.value.warnings].join(" ") };
 }
 
@@ -394,7 +395,7 @@ function arrive(w: World, r: Raid, t: number): World {
     ...(cells ? { cellsUsed: { ...w.cellsUsed, [u.id]: Math.min(cells, shipCells(u)) } } : {}),
     boats: { ...st, restS: { ...st.restS, [u.id]: readyS } },
   };
-  const text = `${crewWords(u)} back in ${port.name}${lost > 0 ? `, ${lost} lost` : ""}. Ready again at ${clockText(readyS)}.`;
+  const text = `${crewWords(u)} back in ${port.name}${lost > 0 ? `, ${lost} lost` : ""}. Ready again at ${clockText(readyS, w)}.`;
   return dropContact(patch(world, r, { phase: "done", endS: t }, text, t), other(r.side), r.group!, t, `went into port at ${port.name}`, SEA_RULES.trackMin * 60);
 }
 
@@ -630,14 +631,14 @@ export function boatsTick(w: World, t: number, sideOf: SideOf): World {
 export function raidStatus(w: World, r: Raid): string {
   const b = r.group ? w.deployment.bases[r.group] : undefined;
   switch (r.phase) {
-    case "port": return `Leaves ${w.deployment.bases[r.home]?.name ?? "port"} at ${clockText(r.departS)}`;
+    case "port": return `Leaves ${w.deployment.bases[r.home]?.name ?? "port"} at ${clockText(r.departS, w)}`;
     case "out": {
       const c = w.intel[r.side].contacts[r.target];
       const at = b ? basePosition(b, w.timeS) : null;
       return `On the way to ${r.targetName}${c && at ? `, ${km(distanceM(at, c))} km away` : ""}`;
     }
     case "search": return `Looking for ${r.targetName}`;
-    case "home": return b?.move ? `On the way home, in port at ${clockText(b.move.arriveS)}` : "On the way home";
+    case "home": return b?.move ? `On the way home, in port at ${clockText(b.move.arriveS, w)}` : "On the way home";
     case "done": return r.fired ? "Back in port" : "Back in port, did not fire";
     case "lost": return "All lost";
   }

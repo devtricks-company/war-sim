@@ -24,7 +24,8 @@
 import { EQUIPMENT_BY_ID } from "../data";
 import type { Outcome, Side, SideOf, UnitClass } from "./deployment";
 import type { World } from "./missions";
-import { addNote, clockText } from "./recon";
+import { addNote } from "./recon";
+import { clockText } from "./prewar";
 
 /** What a base suffers while a part of it is being repaired. */
 export type PartRole = "close" | "start" | "turn";
@@ -192,7 +193,7 @@ export function closedFor(w: World, baseId: string, cls: UnitClass, t = w.timeS)
 /** Why aircraft, launchers or ships at a base cannot go to work now, or null. */
 export function closedReason(w: World, baseId: string, cls: UnitClass, t = w.timeS): string | null {
   const until = closedFor(w, baseId, cls, t);
-  return until === null ? null : `${w.deployment.bases[baseId]!.name} is closed until about ${clockText(until)}. ${STOPPED[cls]}.`;
+  return until === null ? null : `${w.deployment.bases[baseId]!.name} is closed until about ${clockText(until, w)}. ${STOPPED[cls]}.`;
 }
 
 // ------------------------------------------------------------------ repair first
@@ -225,7 +226,7 @@ export function orderRepair(w: World, o: RepairOrder): Outcome<World> {
   const out: World = { ...w, repairs, repairFirst: o.base ? { ...rest, [o.country]: o.base } : rest };
   if (!o.base) return { ok: true, value: out, why: `${c.name} repairs all its bases at the same speed.` };
   const s = baseState(out, o.base);
-  return { ok: true, value: out, why: `${c.name} repairs ${next!.name} first: ${REPAIR_RULES.firstFactor} times as fast, ${s.closedUntilS ? `open again about ${clockText(s.closedUntilS)}, ` : ""}all done about ${clockText(s.doneS!)}.` };
+  return { ok: true, value: out, why: `${c.name} repairs ${next!.name} first: ${REPAIR_RULES.firstFactor} times as fast, ${s.closedUntilS ? `open again about ${clockText(s.closedUntilS, w)}, ` : ""}all done about ${clockText(s.doneS!, w)}.` };
 }
 
 // ------------------------------------------------------------------ every tick

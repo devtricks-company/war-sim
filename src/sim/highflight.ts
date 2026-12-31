@@ -25,10 +25,11 @@ import { distanceM } from "./detmath";
 import type { DUnit, LatLon } from "./deployment";
 import type { Mission, World } from "./missions";
 import { NETWORK_RULES, networkName } from "./network";
-import { clockText, isCloudy, isDaylight, missionEndS, type Contact, type Target } from "./recon";
+import { isCloudy, isDaylight, missionEndS, type Contact, type Target } from "./recon";
 import { roll } from "./random";
 import { closedFor } from "./repair";
 import { seaHeightKm, seaPatrolOf } from "./seapatrol";
+import { clockText } from "./prewar";
 
 export const HIGH_RULES = {
   /** Its sensors, receivers and relay work from this height up, km: on the way up after about 20 minutes. */
@@ -211,7 +212,7 @@ export function pilotProblem(w: World, u: DUnit, count: number): string | null {
   const p = pilotsOf(w, u.id);
   if (!p || count <= p.ready) return null;
   const name = EQUIPMENT_BY_ID.get(u.equipment)?.name ?? u.name;
-  return `${p.ready ? `Only ${p.ready}` : "None"} of the ${p.all} ${name} pilots ${p.ready === 1 ? "is" : "are"} rested. After a long flight in the pressure suit a pilot rests up to three days.${p.nextS === null ? "" : ` The next one can fly at ${clockText(p.nextS)}.`}`;
+  return `${p.ready ? `Only ${p.ready}` : "None"} of the ${p.all} ${name} pilots ${p.ready === 1 ? "is" : "are"} rested. After a long flight in the pressure suit a pilot rests up to three days.${p.nextS === null ? "" : ` The next one can fly at ${clockText(p.nextS, w)}.`}`;
 }
 
 /** Why a flight is too long for its one pilot, or null. */
@@ -236,7 +237,7 @@ export function teamFollows(w: World, equipment: string, toBase: string, arriveS
   const at = Math.round(arriveS + HIGH_RULES.teamH * H);
   return {
     world: { ...w, groundTeams: { ...w.groundTeams, [toBase]: at } },
-    note: ` This base has no ground team for it. The crew, the chase car and its special fuel follow by air: it can fly from there from ${clockText(at)}.`,
+    note: ` This base has no ground team for it. The crew, the chase car and its special fuel follow by air: it can fly from there from ${clockText(at, w)}.`,
   };
 }
 

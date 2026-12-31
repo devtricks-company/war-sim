@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { isControlled } from "../data";
-import { LAND_RULES, groundFactor, landState, outlook, paceOf, type DBase, type Outlook, type Side } from "../sim";
+import { LAND_RULES, NOT_YET, beforeWar, groundFactor, landState, outlook, paceOf, type DBase, type Outlook, type Side } from "../sim";
 import { ago } from "./intelView";
 import { kmText, sectorText } from "./frontView";
 import { usePanel, usePick } from "./panel";
@@ -58,7 +58,7 @@ export function FrontCard() {
                   <span className="row-between"><b>{l.sector.s.name}</b>{moved && <span className={l.km > 0 ? "good" : "bad"}>{l.km > 0 ? "+" : "−"}{kmText(l.km)}</span>}</span>
                   <span className="sub">{sectorText(world, l, side)}</span>
                 </button>
-                {yours && <button className={`mini${l.attacking ? "" : " go"}`} onClick={() => orderArmy({ base: l.mine.id, act: l.attacking ? "hold" : "attack" })} title={l.attacking ? "Stops the attack and holds the ground" : l.seenS === null ? UNCOUNTED : pushText(l, l.attack, true)}>{l.attacking ? "Hold" : "Attack"}</button>}
+                {yours && <button className={`mini${l.attacking ? "" : " go"}`} onClick={() => orderArmy({ base: l.mine.id, act: l.attacking ? "hold" : "attack" })} disabled={!l.attacking && beforeWar(world)} title={beforeWar(world) ? NOT_YET : l.attacking ? "Stops the attack and holds the ground" : l.seenS === null ? UNCOUNTED : pushText(l, l.attack, true)}>{l.attacking ? "Hold" : "Attack"}</button>}
               </li>
             );
           })}
@@ -99,7 +99,7 @@ export function ArmyOrders({ b, yours }: { b: DBase; yours: boolean }) {
       {yours && !over && (
         <div className="seg" role="radiogroup" aria-label="Orders for this army group">
           <button role="radio" aria-checked={!l.attacking} onClick={() => { if (l.attacking) orderArmy({ base: b.id, act: "hold" }); }} title="It stays in its positions and defends them">Hold</button>
-          <button role="radio" aria-checked={l.attacking} onClick={() => { if (!l.attacking) orderArmy({ base: b.id, act: "attack" }); }} title="It tries to push the line forward. The attacker loses more than the defender unless it is clearly stronger.">Attack</button>
+          <button role="radio" aria-checked={l.attacking} onClick={() => { if (!l.attacking) orderArmy({ base: b.id, act: "attack" }); }} disabled={beforeWar(world)} title={beforeWar(world) ? NOT_YET : "It tries to push the line forward. The attacker loses more than the defender unless it is clearly stronger."}>Attack</button>
         </div>
       )}
       {(l.ownShape < 1 || l.enemyShape < 1) && <p className="hint">{[l.ownShape < 1 ? "Your group fights with less strength" : "", l.enemyShape < 1 ? `${l.ownShape < 1 ? "and the enemy" : "The enemy fights with less strength"}` : ""].filter(Boolean).join(" ")}: supply dumps or command posts were hit from the air and are being replaced.</p>}

@@ -21,6 +21,7 @@ import { isFlotilla, type DUnit, type SideOf } from "./deployment";
 import type { World } from "./missions";
 import { addNote } from "./recon";
 import { closedFor } from "./repair";
+import { beforeWar, warStartS } from "./prewar";
 
 export const SUPPLY_RULES = {
   /** Deliveries arrive at this hour every day (game clock). */
@@ -94,6 +95,9 @@ function depotFor(w: World, country: string, weapon: string): string | null {
   return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null;
 }
 
+/** The clock's day on whose morning the first deliveries of the war come. */
+const firstMorning = (w: Pick<World, "beganS">): number => Math.floor((warStartS(w) - SUPPLY_RULES.deliverAtH * H) / DAY) + 1;
+
 /** Deliveries, ships reloading in port, and the record of the stocks. */
 export function supplyTick(w: World, t: number, sideOf: SideOf): World {
   if (t % H !== 0) return w;
@@ -109,8 +113,9 @@ export function supplyTick(w: World, t: number, sideOf: SideOf): World {
     }
     if (cells) world = { ...world, cellsUsed: cells };
   }
-  if ((t / H) % 24 === SUPPLY_RULES.deliverAtH) {
-    const day = Math.floor(t / DAY);
+  // Before the war nothing new comes in: waiting longer changes the stocks of neither side.
+  if ((t / H) % 24 === SUPPLY_RULES.deliverAtH && !beforeWar(w)) {
+    const day = Math.floor(t / DAY) - firstMorning(w);
     for (const iso of Object.keys(world.deployment.countries).sort()) {
       const side = sideOf(world.deployment.countries[iso]!.mapId);
       if (!side) continue;
@@ -146,10 +151,11 @@ export interface SupplyRow {
 }
 
 /** When the next delivery of a weapon reaches a country, and how many. */
-export function nextDelivery(w: Pick<World, "region" | "files">, country: string, equipment: string, t: number): { count: number; s: number } | null {
-  const first = Math.floor((t - SUPPLY_RULES.deliverAtH * H) / DAY) + 1;
-  for (let day = Math.max(0, first); day < first + 60; day++) {
-    const d = deliveriesOn(w, country, day).find((x) => x.equipment === equipment);
+export function nextDelivery(w: Pick<World, "region" | "files" | "beganS">, country: string, equipment: string, t: number): { count: number; s: number } | null {
+  if (beforeWar(w)) return null;
+  const first = Math.floor((t - SUPPLY_RULES.deliverAtH * H) / DAY) + 1, start = firstMorning(w);
+  for (let day = Math.max(start, first); day < first + 60; day++) {
+    const d = deliveriesOn(w, country, day - start).find((x) => x.equipment === equipment);
     if (d) return { count: d.count, s: day * DAY + SUPPLY_RULES.deliverAtH * H };
   }
   return null;

@@ -29,7 +29,8 @@ import { roll } from "./random";
 import { landId } from "./roadroute";
 import { isLand } from "./searoute";
 import { BOATS_SEEN, BOATS_UNKNOWN, isBoatGroup } from "./boats";
-import { airborne, blur, clockText, missionEndS, see, type Book, type Contact, type Target } from "./recon";
+import { airborne, blur, missionEndS, see, type Book, type Contact, type Target } from "./recon";
+import { clockText, type WarClock } from "./prewar";
 
 export const SEA_RULES = {
   /** Chance per five-minute look that the radar picks a group of ships out from the traffic, once it is above the horizon. */
@@ -231,7 +232,7 @@ export function laserOn(w: World, country: string, side: "A" | "B", target: Targ
 // ------------------------------------------------------------------ for the screen
 
 /** What such a drone or aircraft is doing now, in a few words. Null for other types, and when lost. */
-export function seaPhase(m: Mission, t: number): string | null {
+export function seaPhase(m: Mission, t: number, w: WarClock = {}): string | null {
   const sp = seaPatrolOf(m.equipment);
   if (!sp || m.kind !== "flight" || (m.lost && t >= m.lost.s)) return null;
   const off = m.leaveS[0]!, down = m.arriveS[m.arriveS.length - 1]!;
@@ -241,6 +242,6 @@ export function seaPhase(m: Mission, t: number): string | null {
   if (isLow(m, t)) return "Low over its point, looking closely with its camera.";
   if (h >= top - 1e-6) return "High up, searching all around it.";
   const next = (m.low ?? []).find((x) => x.fromS > t);
-  if (next && h < seaHeightKm(m, t - 60)!) return `Going down for a close look, there at ${clockText(next.fromS)}.`;
+  if (next && h < seaHeightKm(m, t - 60)!) return `Going down for a close look, there at ${clockText(next.fromS, w)}.`;
   return h < seaHeightKm(m, t - 60)! ? "Coming down." : "Climbing.";
 }

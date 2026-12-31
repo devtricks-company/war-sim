@@ -27,12 +27,13 @@ import { busyCount, launch, missionAt, planFlight, planHome, planRetarget, type 
 import { movesOf } from "./cover";
 import { roll } from "./random";
 import {
-  Book, RECON_RULES, airborne, baseNameOf, blur, clockText, enemyTargets, flightSensor, isTip, knownDanger, looksLive, missionEndS, nextPasses, requestPhoto, samOf, satClass, satellitesOf, see, sensorOf,
+  Book, RECON_RULES, airborne, baseNameOf, blur, enemyTargets, flightSensor, isTip, knownDanger, looksLive, missionEndS, nextPasses, requestPhoto, samOf, satClass, satellitesOf, see, sensorOf,
   type Contact, type DamageSeen, type Danger, type PhotoRequest, type Target,
 } from "./recon";
 import { stateOfSeen } from "./repair";
 import { cruiseKm, hiddenAs, samReachKm } from "./highflight";
 import { SEA_RULES, crewedSeaPatrol, listeningOf, overSea, seaPatrolOf, seaSpots, watchLimitH } from "./seapatrol";
+import { clockText, type WarClock } from "./prewar";
 
 export const ISR_RULES = {
   /** Radius of a standing watch, km: launchers hide up to 40 km from their base. */
@@ -177,7 +178,7 @@ export function bestLooker(w: World, side: Side, at: LatLon, sideOf: SideOf): { 
       if (!r.ok) { reason = r.reason; continue; }
       const m = r.value.missions[0]!;
       const there = m.arriveS[m.targetIndex]!;
-      if (knownDanger(w, side, m).risk > ISR_RULES.maxRisk) { reason = "Air defence you know of would probably shoot the aircraft down there."; continue; }
+      if (knownDanger(w, side, m, undefined, sideOf).risk > ISR_RULES.maxRisk) { reason = "Air defence you know of would probably shoot the aircraft down there."; continue; }
       if (!best || there < best.s) best = { unit: u.id, target, loiterH, s: there };
       break;
     }
@@ -192,8 +193,8 @@ const recentLosses = (w: World, side: Side): LatLon[] =>
   Object.values(w.missions).filter((m) => m.side === side && m.kind === "flight" && m.lost && m.lost.s > w.timeS - ISR_RULES.lostH * H).map((m) => m.lost!.pos);
 
 /** The chance of losing a watch flight, from what the side knows: the batteries it found, and the places where aircraft were shot down. */
-function flightDanger(w: World, side: Side, m: Mission, losses: readonly LatLon[]): Danger {
-  const d = knownDanger(w, side, m);
+function flightDanger(w: World, side: Side, m: Mission, losses: readonly LatLon[], sideOf: SideOf): Danger {
+  const d = knownDanger(w, side, m, undefined, sideOf);
   const near = losses.some((p) => m.waypoints.some((to, i) => i > 0 && passKm(m.waypoints[i - 1]!, to, p) < ISR_RULES.lostKm));
   return near ? { risk: 1, threats: d.threats.length ? d.threats : ["the air defence that shot one down before"] } : d;
 }
@@ -261,12 +262,12 @@ function bestFlight(w: World, x: Watch, turn: number, sideOf: SideOf): Pick | st
       const order = { unit: u.id, count: 1, task: "recon" as const, target, loiterH };
       let r = planFlight(w, order, sideOf);
       if (!r.ok) { short ??= r.reason; continue; }
-      let d = flightDanger(w, x.side, r.value.missions[0]!, losses);
+      let d = flightDanger(w, x.side, r.value.missions[0]!, losses, sideOf);
       if (d.risk > ISR_RULES.maxRisk) {
         // Not straight there: round the air defence, if the fuel allows.
         for (const via of waysRound(w, x.side, u.country, u.equipment, b, target, losses)) {
           const round = planFlight(w, { ...order, via }, sideOf);
-          const danger = round.ok ? flightDanger(w, x.side, round.value.missions[0]!, losses) : d;
+          const danger = round.ok ? flightDanger(w, x.side, round.value.missions[0]!, losses, sideOf) : d;
           if (round.ok && danger.risk <= ISR_RULES.maxRisk) { r = round; d = danger; break; }
         }
       }
@@ -307,7 +308,7 @@ function serve(w0: World, id: string, sideOf: SideOf): World {
   const all = Object.values(w.missions).filter((m) => m.watch === id);
   const lost = all.filter((m) => m.lost && m.lost.s > t - ISR_RULES.lossH * H).map((m) => m.lost!.s);
   const pausedTo = lost.length >= ISR_RULES.losses ? Math.max(...lost) + ISR_RULES.pauseH * H : 0;
-  if (pausedTo > t) return withProblem(w, x, `${lost.length} aircraft were shot down here in the last ${ISR_RULES.lossH} hours. No new ones go before ${clockText(pausedTo)}.`);
+  if (pausedTo > t) return withProblem(w, x, `${lost.length} aircraft were shot down here in the last ${ISR_RULES.lossH} hours. No new ones go before ${clockText(pausedTo, w)}.`);
   const now = watchFlights(w, id);
   const coveredTo = now.length ? Math.max(...now.map((m) => m.leaveS[m.targetIndex]!)) : null;
   // Nothing takes longer than this to get ready and fly there.
@@ -373,7 +374,7 @@ export function orderWatch(w: World, side: Side, o: WatchOrder, sideOf: SideOf):
   const world = serve({ ...w, nextId: w.nextId + 1, isr: { ...isr, watches: { ...isr.watches, [id]: x } } }, id, sideOf);
   const first = watchFlights(world, id)[0];
   const why = first
-    ? `Watching ${o.name}: ${anA(eqName(first.equipment))} is there at ${clockText(first.arriveS[first.targetIndex]!)}, and the next one takes over before it leaves.`
+    ? `Watching ${o.name}: ${anA(eqName(first.equipment))} is there at ${clockText(first.arriveS[first.targetIndex]!, w)}, and the next one takes over before it leaves.`
     : `Watching ${o.name}. ${isrOf(world).watches[id]!.problem ?? ""}`.trim();
   return { ok: true, value: say(world, side, why), why };
 }
@@ -478,13 +479,13 @@ function launchesFromSpace(w: World, t: number, sideOf: SideOf): World {
 // ------------------------------------------------------------------ checking strikes
 
 /** What a look at a struck base showed, in words. */
-export function damageText(d: DamageSeen): string {
+export function damageText(d: DamageSeen, w: WarClock): string {
   const share = Math.round(d.share * 100);
   if (share <= 0) return "no damage seen.";
   const s = stateOfSeen(d.repairs, d.s);
   const work = s.parts.length
     ? s.closedUntilS !== null
-      ? ` Closed: ${list(s.parts.filter((p) => p.closedUntilS !== null).map((p) => p.name.toLowerCase()))}, perhaps until ${clockText(s.closedUntilS)}.`
+      ? ` Closed: ${list(s.parts.filter((p) => p.closedUntilS !== null).map((p) => p.name.toLowerCase()))}, perhaps until ${clockText(s.closedUntilS, w)}.`
       : ` Open, but still repairing: ${list(s.parts.map((p) => p.name.toLowerCase()))}.`
     : " Everything it needs works again.";
   return `about ${share}% of the base hit.${work}`;
@@ -558,7 +559,7 @@ function checkTips(w: World, t: number, sideOf: SideOf): World {
       }).sort((a, b) => a.min - b.min || a.m.id.localeCompare(b.m.id));
       for (const { m, to, min } of options) {
         const plan = ISR_RULES.tipStayH.map((loiterH) => planRetarget(world, { mission: m.id, target: to, loiterH })).find((r) => r.ok);
-        if (!plan?.ok || knownDanger(world, side, plan.value.missions[0]!, t).risk > ISR_RULES.maxRisk) continue;
+        if (!plan?.ok || knownDanger(world, side, plan.value.missions[0]!, t, sideOf).risk > ISR_RULES.maxRisk) continue;
         const missions = { ...world.missions };
         for (const x of plan.value.missions) missions[x.id] = x.id === m.id ? { ...x, checking: c.id } : x;
         world = { ...world, missions };

@@ -23,12 +23,13 @@ import { EQUIPMENT_BY_ID } from "../data";
 import { distanceM } from "./detmath";
 import type { LatLon, Side, SideOf } from "./deployment";
 import { launch, missionAt, type Mission, type World } from "./missions";
-import { RECON_RULES, addNote, airborne, baseName, clockText, enemyTargets, type Contact, type Target } from "./recon";
+import { RECON_RULES, addNote, airborne, baseName, enemyTargets, type Contact, type Target } from "./recon";
 import { EW_RULES, harmsLeft } from "./ew";
 import { changeDepot, weaponStock } from "./cargo";
 import { aircraftLinked, linked } from "./network";
 import { decoyNear, decoysUp } from "./decoys";
 import { heightKm, hiddenBy, samReachKm } from "./highflight";
+import { clockText } from "./prewar";
 
 export const WEASEL_RULES = {
   /** Chance per five-minute look that the HTS pod picks up a radar that is on, within its range. */
@@ -181,7 +182,7 @@ export function weaselTick(w: World, t: number, sideOf: SideOf): World {
       };
       world = launch(world, { missions: [m], warnings: [], why: "" });
       world = { ...world, depots: changeDepot(world.depots, u.base, u.country, EW_RULES.harm, -n), quiet: { ...world.quiet, [tg.id]: t + EW_RULES.quietH * H } };
-      world = addNote(world, side, t, `${j.name} (${j.mission.id}) fired ${n} × ${harm.name} first at the ${radar} as it switched on to track ${what}, at ${clockText(t)}. It went quiet before it could fire. Its fix: ${fixText(c.errorKm)}.`);
+      world = addNote(world, side, t, `${j.name} (${j.mission.id}) fired ${n} × ${harm.name} first at the ${radar} as it switched on to track ${what}, at ${clockText(t, w)}. It went quiet before it could fire. Its fix: ${fixText(c.errorKm)}.`);
       world = addNote(world, other(side), t, `${tg.name} near ${where} switched its radar off for ${EW_RULES.quietH} hour${EW_RULES.quietH === 1 ? "" : "s"} before it could fire: anti-radar missiles were fired at it.`);
     }
   }

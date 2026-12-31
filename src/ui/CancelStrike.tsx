@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
 import { isTorpedo, missionAt, opTargetOf, planCancel, planHaulBack, planMoveBack, strikesOnTheWay, type Mission, type Outcome, type SideOf, type World } from "../sim";
-import { formatClock, formatDuration } from "./deployView";
+import { formatDuration } from "./deployView";
 import { usePanel } from "./panel";
 import { intelSideOf, sidesOf, type AskOrder, type AskWhere } from "./store";
+import { formatClock } from "./clock";
 
 /** What calling something off would do now: what it is and what happens, or why it is not possible. */
 function planAsk(w: World, o: AskOrder, sideOf: SideOf): Outcome<{ what: string; lines: string[] }> {

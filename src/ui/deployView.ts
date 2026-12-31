@@ -179,9 +179,3 @@ export function formatDuration(s: number): string {
   return `${min} min`;
 }
 
-/** Game clock: "Day 2, 14:30" counting from the start of the deployment phase. */
-export function formatClock(s: number): string {
-  const m = Math.floor(s / 60);
-  const d = Math.floor(m / 1440) + 1, h = Math.floor((m % 1440) / 60), min = m % 60;
-  return `Day ${d}, ${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
-}

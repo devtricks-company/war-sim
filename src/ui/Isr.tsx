@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { EQUIPMENT_BY_ID, isControlled } from "../data";
 import {
-  ISR_RULES, airPicture, checksOn, clockText, damageText, distanceM, flightSensor, looksLive, missionAt, missionEndS, overSea, sensorOf, stillThere, suggestWatches, tipsOf, warningSatellite, watchFlights, watchRadiusKm, watchesOf,
+  ISR_RULES, airPicture, checksOn, damageText, distanceM, flightSensor, looksLive, missionAt, missionEndS, overSea, sensorOf, stillThere, suggestWatches, tipsOf, warningSatellite, watchFlights, watchRadiusKm, watchesOf,
   type Contact, type Mission, type Watch, type World,
 } from "../sim";
 import { equipmentIcon } from "../render";
@@ -10,6 +10,7 @@ import { ago, howText } from "./intelView";
 import { SeaWatchIdea } from "./SeaPatrol";
 import { usePanel } from "./panel";
 import { intelSideOf, sidesOf, useUi } from "./store";
+import { formatClock } from "./clock";
 
 const eqName = (id: string) => EQUIPMENT_BY_ID.get(id)?.name ?? id;
 const Icon = ({ eq }: { eq: string }) => <span className="mini-icon" dangerouslySetInnerHTML={{ __html: equipmentIcon(eq) }} />;
@@ -139,7 +140,7 @@ export function IntelligenceTop() {
             return (
               <li key={c.id} onClick={() => { s.selectBase(c.id.slice(5)); s.flyToPoint(c.lat, c.lon, 0.08); }}>
                 <span className="nm">{c.name.replace(/ \(.*\)$/, "")}
-                  <span className="sub">{c.damage?.share ? `${cap(damageText(c.damage))} Seen ${ago(w, c.damage.s)} by ${c.damage.by}.` : "Not looked at since your strike."}{waiting ? ` ${waiting.note.replace(/^.*?: next/, "Next").replace(/ Optical:.*| Radar:.*/, "")}` : ""}</span>
+                  <span className="sub">{c.damage?.share ? `${cap(damageText(c.damage, w))} Seen ${ago(w, c.damage.s)} by ${c.damage.by}.` : "Not looked at since your strike."}{waiting ? ` ${waiting.note.replace(/^.*?: next/, "Next").replace(/ Optical:.*| Radar:.*/, "")}` : ""}</span>
                 </span>
               </li>
             );
@@ -211,8 +212,8 @@ export function HowWeKnow({ c }: { c: Contact }) {
     <details className="how-know" open={steps.length > 1}>
       <summary>How we know</summary>
       <ol>
-        {steps.map((x, i) => <li key={`${x.s}-${i}`}><b>{clockText(x.s)}</b> {cap(howText(x))}{x.errorKm >= 1 ? `, within ${Math.round(x.errorKm)} km` : ""}</li>)}
-        {c.goneS !== null && <li><b>{clockText(c.goneS)}</b> Looked again: the place was empty</li>}
+        {steps.map((x, i) => <li key={`${x.s}-${i}`}><b>{formatClock(x.s)}</b> {cap(howText(x))}{x.errorKm >= 1 ? `, within ${Math.round(x.errorKm)} km` : ""}</li>)}
+        {c.goneS !== null && <li><b>{formatClock(c.goneS)}</b> Looked again: the place was empty</li>}
       </ol>
     </details>
   );

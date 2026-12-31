@@ -1,12 +1,13 @@
 import { useMemo } from "react";
 import { EQUIPMENT_BY_ID, loadsFor } from "../data";
 import {
-  STRIKE_RULES, aimPointsFor, attackOptions, candidates, clockText, isDecoy, stillThere, weaponChoices, weaponsForTarget,
+  STRIKE_RULES, aimPointsFor, attackOptions, candidates, isDecoy, stillThere, weaponChoices, weaponsForTarget,
   type AttackKind, type AttackOption, type DUnit, type Element, type StrikeRole, type StrikeTarget,
 } from "../sim";
 import { formatDuration } from "./deployView";
 import { usePanel } from "./panel";
 import { canUseOf, intelSideOf, sidesOf, useUi } from "./store";
+import { formatClock } from "./clock";
 
 const ROLE: Record<StrikeRole, string> = {
   strike: "Strike", escort: "Escort", sead: "Suppress", standoff: "Missiles", decoy: "Decoys", jam: "Jamming", hunt: "Wild Weasels",
@@ -135,7 +136,7 @@ export function StrikePlanner() {
                             {weapons.map((x) => <option key={x.id} value={x.id}>{el.role === "standoff" ? "" : `${x.per} × `}{EQUIPMENT_BY_ID.get(x.id)?.name}{el.role === "standoff" ? "" : " each"}{x.stock ? ` (${x.stock} left)` : ""}</option>)}
                           </select>
                         ) : el.weapon ? <span className="sub wpn-text">{per > 1 ? `${per} × ` : ""}{EQUIPMENT_BY_ID.get(el.weapon)?.name}{per > 1 ? " each" : ""}</span> : <span className="sub wpn-text">{KIT[el.role] ?? ""}</span>}
-                        <span className="sub">{base?.name}{el.site ? ` · against ${el.site.name}` : ""}{m ? ` · takes off ${clockText(m.leaveS[0]!)}` : ""}</span>
+                        <span className="sub">{base?.name}{el.site ? ` · against ${el.site.name}` : ""}{m ? ` · takes off ${formatClock(m.leaveS[0]!)}` : ""}</span>
                       </td>
                       <td>
                         <span className="stepper">
@@ -185,7 +186,7 @@ export function StrikePlanner() {
           <h3 className="sub-h">Time on target</h3>
           {plan ? (
             <div className="tot">
-              <b>{clockText(plan.tot)}</b>{plan.tot === plan.earliest ? " (earliest)" : ""} · in {formatDuration(plan.tot - s.world.timeS)}
+              <b>{formatClock(plan.tot)}</b>{plan.tot === plan.earliest ? " (earliest)" : ""} · in {formatDuration(plan.tot - s.world.timeS)}
               <span className="row">
                 <button className="mini" onClick={() => s.setTot(null)} disabled={st.pkg.tot === null}>Earliest</button>
                 <button className="mini" onClick={() => s.setTot(plan.tot + 15 * 60)}>+15 min</button>

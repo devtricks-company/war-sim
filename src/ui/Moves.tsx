@@ -2,9 +2,10 @@ import { EQUIPMENT_BY_ID, isControlled, sideOf } from "../data";
 import { equipmentIcon } from "../render";
 import { RULES, alongRoute, loadText, progress, storeOf, unitsAt, type DUnit, type UnitMove, type World } from "../sim";
 import { CancelButton, RowCancelButton } from "./CancelStrike";
-import { along, formatClock, formatDuration, movingAs, visibleSides } from "./deployView";
+import { along, formatDuration, movingAs, visibleSides } from "./deployView";
 import { usePanel, usePick } from "./panel";
 import { useUi } from "./store";
+import { formatClock } from "./clock";
 
 /** Units on their way to another base (batteries, launchers, aircraft, ships, tanks): where they are, and a Cancel button to call them back. */
 
