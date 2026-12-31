@@ -1,5 +1,5 @@
 import { EQUIPMENT_BY_ID, PHOTOS, airAsw, shipAsw, basePhotos, photoAtBase, photoOfCountry, loadsFor, sideOf, type BasePhoto, type Equipment, type Photo, type WarSetup } from "../data";
-import { ASW_RULES, BASE_PARTS, coastMissile, strengthOf, DEFENCE_RULES, SUB_RULES, antiShipLoad, busyCount, canScramble, damageSummary, depotList, isFlotilla, isSubmarine, raidArms, seaPatrolOf, unitsAt, subState, watchLimitH, weaponsFor, type DBase, type DUnit, type World } from "../sim";
+import { ASW_RULES, BASE_PARTS, coastMissile, strengthOf, DEFENCE_RULES, SUB_RULES, antiShipLoad, busyCount, canScramble, damageSummary, depotList, isFlotilla, magazinesAt, isSubmarine, raidArms, seaPatrolOf, unitsAt, subState, watchLimitH, weaponsFor, type DBase, type DUnit, type World } from "../sim";
 import { inverse } from "../shared";
 import { baseSide, visibleSides } from "./deployView";
 
@@ -64,6 +64,7 @@ function groupOf(e: Equipment): Group {
   switch (e.kind) {
     case "aircraft": return e.role === "fighter" || e.role === "strike" || e.role === "bomber" ? "Combat aircraft" : "Support aircraft";
     case "drone": return e.role === "one-way-attack" ? "Missile and drone launchers" : "Drones";
+    case "launcher":
     case "missile": return "Missile and drone launchers";
     case "air-defence":
     case "radar": return "Air defence and radars";
@@ -80,6 +81,12 @@ const ROLE: Record<string, string> = {
   maritime: "Sea patrol", "electronic-attack": "Jamming", isr: "Spy plane", transport: "Cargo plane",
 };
 
+/** "6 GMLRS M31, 6 ER GMLRS, 2 PrSM or 1 ATACMS": what one pod of a rocket launcher holds. */
+function podText(e: Extract<Equipment, { kind: "launcher" }>): string {
+  const list = e.loads.map((l) => `${n0(l.perPod.value)} ${(EQUIPMENT_BY_ID.get(l.weapon)?.name ?? l.weapon).replace(/ \(.*\)$/, "").replace("Precision Strike Missile", "PrSM")}`);
+  return `${list.slice(0, -1).join(", ")} or ${list.at(-1)}`;
+}
+
 /** The figure that matters most: reach for fighters, fuel for tankers, range for air defence. */
 export function keyFact(e: Equipment): string {
   switch (e.kind) {
@@ -93,6 +100,7 @@ export function keyFact(e: Equipment): string {
     }
     case "drone": return e.seaPatrol ? `Sea patrol drone · finds ships within ${km(e.seaPatrol.radar.shipKm.value)}` : `${e.role === "one-way-attack" ? "Attack drone" : e.role === "isr" ? "Spy drone" : "Armed drone"} · range ${km(e.rangeKm.value)}${e.externalTanks ? " with extra tanks" : ""}`;
     case "missile": return `Range ${km(e.rangeKm.value)} · ${n0(e.warheadKg.value)} kg warhead`;
+    case "launcher": return `${e.pods.value === 1 ? "One missile pod" : `${n0(e.pods.value)} missile pods`} · each holds ${podText(e)}`;
     case "torpedo": return `${e.size === "heavy" ? "Heavy" : "Light"} torpedo · range ${km(e.rangeKm.value)}`;
     case "air-defence": return `Reaches ${km(Math.max(...e.envelopes.map((v) => v.rangeKm.value)))}`;
     case "ship": return e.submarine ? `Submarine · ${n0(e.submarine.torpedoes.value)} torpedoes, ${plural(e.missileCells.value, "missile tube")}` : e.boat ? `${e.boat.short} · fires from ${km(e.boat.fireKm.value)}` : e.aircraft ? `Carries about ${n0(e.aircraft.value)} aircraft` : `${n0(e.missileCells.value)} missile cells`;
@@ -138,13 +146,15 @@ export function inventory(w: World, bases: readonly DBase[]): Item[] {
         unit: u.id, units: [u.name], fact: e.kind === "ship" ? `${e.name} · ${keyFact(e).toLowerCase()}` : keyFact(e), photo: photoFor(b, u.country, e.id),
       });
     }
-    for (const x of depotList(w, b.id)) {
+    const missiles = magazinesAt(w, b.id).flatMap((r) => (r.left ? [{ country: r.country, weapon: r.weapon, count: r.left }] : []));
+    for (const x of [...missiles, ...depotList(w, b.id)]) {
       const e = EQUIPMENT_BY_ID.get(x.weapon);
       if (!e) continue;
+      const rounds = e.kind === "air-defence";
       const key = `store:${x.country}:${x.weapon}`;
       const have = items.get(key);
       if (have) { have.count += x.count; continue; }
-      items.set(key, { key, group: "Weapons stored here", equipment: e.id, name: e.name, country: x.country, count: x.count, busy: 0, unit: null, units: [], fact: keyFact(e), photo: photoFor(b, x.country, e.id) });
+      items.set(key, { key, group: "Weapons stored here", equipment: e.id, name: rounds ? `${e.name} missiles` : e.name, country: x.country, count: x.count, busy: 0, unit: null, units: [], fact: keyFact(e), photo: photoFor(b, x.country, e.id) });
     }
   }
   // The clicked base's own country first where two share the airfield.
@@ -266,11 +276,17 @@ export function capabilities(w: World, bases: readonly DBase[]): Capability[] {
   if (batteries.length > 0) {
     const reach = new Map<string, number>();
     for (const b of batteries) for (const v of b.e.envelopes) reach.set(v.threat, Math.max(reach.get(v.threat) ?? 0, v.rangeKm.value));
-    const ready = batteries.reduce((s, b) => s + b.n * b.e.launchersPerBattery.value * b.e.interceptorsPerLauncher.value, 0);
+    // What the launchers hold, but no more than the base has in its store (magazines.ts).
+    const loads = new Map<string, { full: number; left: number }>();
+    for (const { e, n, unit: { u } } of batteries) {
+      const key = `${u.base}|${u.country}|${e.id}`, left = u.cls === "air-defence" && w.stocks[u.country]?.[e.id] !== undefined ? w.depots[u.base]?.[u.country]?.[e.id] ?? 0 : Infinity;
+      loads.set(key, { full: (loads.get(key)?.full ?? 0) + n * e.launchersPerBattery.value * e.interceptorsPerLauncher.value, left });
+    }
+    const ready = [...loads.values()].reduce((s, x) => s + Math.min(x.full, x.left), 0);
     const atOnce = batteries.reduce((s, b) => s + b.n * (b.e.targetsAtOnce?.value ?? DEFENCE_RULES.channelsPerBattery), 0);
     const list = [...reach].sort((a, b) => b[1] - a[1]).map(([t, r]) => `${THREAT[t] ?? t} (${km(r)})`);
     out.push({
-      id: "defend", title: "Shoot down attacks", text: `Stops ${list.join(", ")}. Up to ${n0(atOnce)} targets at once, about ${n0(ready)} interceptors on the launchers`,
+      id: "defend", title: "Shoot down attacks", text: `Stops ${list.join(", ")}. Up to ${n0(atOnce)} targets at once, ${ready > 0 ? `about ${n0(ready)}` : "but no"} interceptors ready to fire`,
       by: names([...new Map(batteries.map((b) => [b.unit.u.id, b.unit])).values()]),
     });
   }

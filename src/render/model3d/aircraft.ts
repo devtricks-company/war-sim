@@ -4,7 +4,7 @@ import { BLACK, Kit, STEEL, WHITE, smooth, type Cut, type Rib, type Spot3 } from
  * How an aircraft is put together from its measures. The shapes themselves are in airframes.ts (fighters and
  * bombers), bigplanes.ts (airliners, transports, patrol aircraft) and drones.ts, in metres from the nose back.
  */
-export interface State { flying: boolean; /** Launchers: missiles up, ready to fire. */ raised?: boolean }
+export interface State { flying: boolean; /** Launchers: missiles up, ready to fire. */ raised?: boolean; /** The missile on the rail has left. */ empty?: boolean }
 export interface Airframe {
   len: number; span: number;
   body: readonly Cut[];

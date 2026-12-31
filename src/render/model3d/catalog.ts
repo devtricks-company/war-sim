@@ -6,7 +6,7 @@ import { ARMOUR } from "./armour";
 import { BIG } from "./bigplanes";
 import { airCoat, landCoat, onSand, shipCoat, subCoat } from "./coats";
 import { DRONES } from "./drones";
-import { Kit, rowAt, smooth, type Built } from "./kit";
+import { Kit, rowAt, smooth, type Built, type Mouth } from "./kit";
 import { LAUNCHERS } from "./launchers";
 import type { Scheme } from "./paint";
 import { SHIPS, type ShipLook } from "./ships";
@@ -42,7 +42,7 @@ export function posesOf(id: string): readonly Pose[] {
   if (FRAME[id]) return ["air", "ground"];
   if (SATELLITES[id]) return ["space"];
   if (SHIPS[id]) return e?.kind === "ship" && e.role === "submarine" ? ["sea", "under"] : ["sea"];
-  if (LAUNCHERS[id]) return FIXED.has(id) ? ["ground"] : e?.kind === "radar" ? ["ready", "road"] : ["ready", "road", "missile"];
+  if (LAUNCHERS[id]) return FIXED.has(id) ? ["ground"] : e?.kind === "radar" || !shotOf(id) ? ["ready", "road"] : ["ready", "road", "missile"];
   if (ARMOUR[id]) return FOLDS.has(id) ? ["ready", "road"] : [id === "m777" ? "ready" : "ground"];
   return e?.kind === "torpedo" ? ["under"] : ["missile"];
 }
@@ -57,12 +57,13 @@ export interface Look {
   /** False when length and width say nothing: soldiers, a building. */ sized: boolean;
   coat: Scheme; /** Size of the plates in the skin, and how clear the lines between them are. */ panel: number; lines: number;
   /** Where the country's mark is painted: middle, half size. */ marks: readonly { at: THREE.Vector3; size: number; on: "top" | "side" }[];
-  parked: NonNullable<ShipLook["parked"]>; person: readonly [x: number, y: number, z: number];
+  /** Where its weapons leave it. */ mouths: readonly Mouth[];
+  parked: NonNullable<ShipLook["parked"]>; /** The parked aircraft in one piece, once it was drawn. */ deck?: THREE.BufferGeometry; person: readonly [x: number, y: number, z: number];
 }
-export interface Wish { pose: Pose; /** Weapon to hang under the wings. */ weapon?: string | null; country: string }
+export interface Wish { pose: Pose; /** Weapon to hang under the wings. */ weapon?: string | null; country: string; /** A missile whose motor does not burn (yet), a launcher whose missile has left. */ cold?: boolean; empty?: boolean }
 
 export function lookOf(id: string, w: Wish): Look {
-  const e = EQUIPMENT_BY_ID.get(id), base = { sized: true, sand: onSand(w.country), lines: 0.42, marks: [], parked: [], person: [0, 0, 0] as const };
+  const e = EQUIPMENT_BY_ID.get(id), base = { sized: true, sand: onSand(w.country), lines: 0.42, marks: [], mouths: [] as readonly Mouth[], parked: [], person: [0, 0, 0] as const };
   const frame = frameOf(id);
   if (frame) {
     const flying = w.pose !== "ground", m = makeAircraft(frame, { flying }), k = m.kit;
@@ -71,23 +72,23 @@ export function lookOf(id: string, w: Wish): Look {
     if (w.weapon && !INSIDE.has(id)) arm(k, id === "ea-18g" ? { ...frame, pylons: frame.pylons!.slice(1) } : frame, w.weapon, armsOf(id).find((a) => a.weapon === w.weapon)?.count ?? 2);
     const built = k.build();
     return { ...base, built, len: frame.len, span: frame.span, scene: flying ? "sky" : "apron", floor: frame.gear ? -m.stands : lowest(built), // without wheels it lies on its belly
-      coat: airCoat(id, FRAME[id]!, w.country), panel: Math.max(0.4, Math.min(1.9, frame.len / 14)), lines: frame.len < 9 ? 0.16 : 0.42, marks: markPlaces(frame), person: [frame.span * 0.5 + 1.2, frame.len * 0.32, frame.gear ? -m.stands : lowest(built)] };
+      coat: airCoat(id, FRAME[id]!, w.country), panel: Math.max(0.4, Math.min(1.9, frame.len / 14)), lines: frame.len < 9 || /^(f35|f22|b2|j20|su57)/.test(FRAME[id]!) ? 0.18 : 0.42, marks: markPlaces(frame), person: [frame.span * 0.5 + 1.2, frame.len * 0.32, frame.gear ? -m.stands : lowest(built)] };
   }
   const sat = SATELLITES[id];
   if (sat) { const m = sat(); return { ...base, built: m.kit.build(), len: m.len, span: m.span, scene: "space", floor: 0, coat: { main: 0xffffff }, panel: 1, lines: 0 }; }
   const ship = SHIPS[id];
   if (ship) {
     const under = w.pose === "under", m = ship({ flying: under }), sub = m.water !== undefined;
-    return { ...base, built: m.kit.build(), len: m.len, span: m.span, scene: under ? "deep" : "sea", floor: sub && !under ? m.water! : 0, coat: sub ? subCoat(id) : shipCoat(id, w.country), panel: sub ? 1.1 : 3.2, lines: sub ? 0.22 : 0.16, parked: m.parked ?? [], person: m.person ?? [0, 0, 0] };
+    return { ...base, mouths: m.kit.mouths, built: m.kit.build(), len: m.len, span: m.span, scene: under ? "deep" : "sea", floor: sub && !under ? m.water! : 0, coat: sub ? subCoat(id) : shipCoat(id, w.country), panel: sub ? 1.1 : 3.2, lines: sub ? 0.22 : 0.16, parked: m.parked ?? [], person: m.person ?? [0, 0, 0] };
   }
   const shot = shotOf(id), machine = LAUNCHERS[id] ?? ARMOUR[id];
   if (machine && w.pose !== "missile") {
-    const flying = w.pose === "air", m = machine({ flying, raised: w.pose === "ready" }), big = FIXED.has(id);
-    return { ...base, sized: !big && !HOVERS.has(id) && !id.endsWith("-team"), built: m.kit.build(), len: m.len, span: m.span, scene: flying ? "sky" : "field", floor: 0, coat: landCoat(w.country), panel: 2, lines: 0, person: big ? [0, -6, 0] : [m.span / 2 + 1, m.len * 0.3, 0] };
+    const flying = w.pose === "air", m = machine({ flying, raised: w.pose === "ready", empty: !!w.empty }), big = FIXED.has(id);
+    return { ...base, sized: !big && !HOVERS.has(id) && !id.endsWith("-team"), mouths: m.kit.mouths, built: m.kit.build(), len: m.len, span: m.span, scene: flying ? "sky" : "field", floor: 0, coat: landCoat(w.country), panel: 2, lines: 0, person: big ? [0, -6, 0] : [m.span / 2 + 1, m.len * 0.3, 0] };
   }
   if (!shot) throw new Error(`no model for ${id}`);
   const deep = e?.kind === "torpedo";
-  return { ...base, built: makeShot(shot, { flying: !deep }).build(), len: shot.len, span: Math.max(shot.r * 2, (shot.wing?.[2] ?? 0) * 2), scene: deep ? "deep" : "sky", floor: 0, coat: { main: 0xffffff }, panel: 1, lines: 0 };
+  return { ...base, built: makeShot(shot, { flying: !deep && !w.cold }).build(), len: shot.len, span: Math.max(shot.r * 2, (shot.wing?.[2] ?? 0) * 2), scene: deep ? "deep" : "sky", floor: 0, coat: { main: 0xffffff }, panel: 1, lines: 0 };
 }
 
 const lowest = (b: Built): number => { let y = 0; for (const g of b.values()) { g.computeBoundingBox(); y = Math.min(y, g.boundingBox!.min.y); } return y; };

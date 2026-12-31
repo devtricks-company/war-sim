@@ -1,6 +1,6 @@
 import { EQUIPMENT_BY_ID, isControlled, sideOf, type Campaign, type Scenario, type WarSetup } from "../data";
 import { equipmentIcon, type BaseMarker, type MovementMarker } from "../render";
-import { alongRoute, occupiedBases, progress, roomUsed, seenShipsName, shipsAt, unitsAt, type Contact, type DBase, type Deployment, type DUnit, type Side } from "../sim";
+import { alongRoute, haulProgress, occupiedBases, progress, roomUsed, seenShipsName, shipsAt, unitsAt, type Contact, type DBase, type Deployment, type DUnit, type Haul, type Side } from "../sim";
 
 /** Sides whose forces the player may see in full. The other side's bases show, but not what is in them. */
 export function visibleSides(setup: WarSetup): Set<Side> {
@@ -13,8 +13,9 @@ export function visibleSides(setup: WarSetup): Set<Side> {
   return s;
 }
 
-const ICON: Record<DBase["kind"], string> = {
-  air: "✈", naval: "⚓", missile: "M", "air-defence": "D", army: "G", command: "★", nuclear: "☢", oil: "⛽", front: "⚔",
+/** The sign of each kind of base on the map, while nothing of yours stands there. */
+export const BASE_ICON: Record<DBase["kind"], string> = {
+  air: "✈", naval: "⚓", missile: "M", "air-defence": "D", army: "G", artillery: "A", command: "★", nuclear: "☢", oil: "⛽", front: "⚔",
 };
 
 export function baseSide(d: Deployment, setup: WarSetup, b: DBase): Side | undefined {
@@ -52,7 +53,7 @@ export function baseMarkers(d: Deployment, setup: WarSetup, selectedId: string |
       name: `${b.atSea ? seenShipsName(b.name, contact) : b.name} (${owner.name})${b.fallen ? ": taken, behind the front now" : closed.has(b.id) ? known ? ": closed, being repaired" : ": probably closed, being repaired" : ""}`,
       lat: pos.lat,
       lon: pos.lon,
-      icon: b.atSea ? "⛴" : ICON[b.kind],
+      icon: b.atSea ? "⛴" : BASE_ICON[b.kind],
       cls: [
         `side-${side.toLowerCase()}`,
         isControlled(setup, owner.mapId) ? "yours" : "",
@@ -127,15 +128,25 @@ function isAircraft(id: string): boolean {
   return k === "aircraft" || k === "drone";
 }
 
+/** What is drawn for a unit on the move: the cargo aircraft that flies a battery, until it has landed; otherwise the unit itself. */
+export function movingAs(u: DUnit, t: number): string {
+  return u.move?.byAir && t < u.move.reachS ? u.move.byAir : u.equipment;
+}
+
 /** Lines for units and groups on the move, for the sides the player may see. */
-export function movementMarkers(d: Deployment, setup: WarSetup, selectedUnit: string | null = null): MovementMarker[] {
+export function movementMarkers(d: Deployment, setup: WarSetup, selectedUnit: string | null = null, hauls: readonly Haul[] = []): MovementMarker[] {
   const seen = visibleSides(setup);
   const out: MovementMarker[] = [];
   for (const u of Object.values(d.units)) {
     if (!u.move || u.move.withMission) continue; // tankers flying with fighters show as their flight
     const side = sideOf(setup, u.mapId);
     if (!side || !seen.has(side)) continue;
-    out.push({ id: u.id, from: u.move.fromPos, to: u.move.toPos, progress: progress(u.move, d.timeS), label: u.name, side, svg: equipmentIcon(u.equipment), count: u.count, selected: u.id === selectedUnit, ...(u.move.route ? { path: u.move.route } : {}) });
+    out.push({ id: u.id, from: u.move.fromPos, to: u.move.toPos, progress: progress(u.move, d.timeS), label: `${u.name}${u.move.byAir ? `, by ${EQUIPMENT_BY_ID.get(u.move.byAir)?.name}` : ""}`, side, svg: equipmentIcon(movingAs(u, d.timeS)), count: u.count, selected: u.id === selectedUnit, ...(u.move.route ? { path: u.move.route } : {}) });
+  }
+  // Trucks with interceptors.
+  for (const h of hauls) {
+    if (!seen.has(h.side)) continue;
+    out.push({ id: `haul:${h.id}`, from: h.route[0]!, to: h.route.at(-1)!, path: h.route, progress: haulProgress(h, d.timeS), label: `${h.amount} ${EQUIPMENT_BY_ID.get(h.weapon)?.name} missiles on trucks`, side: h.side, svg: equipmentIcon(h.weapon) });
   }
   for (const b of Object.values(d.bases)) {
     if (!b.move) continue;

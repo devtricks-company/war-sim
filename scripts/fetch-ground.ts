@@ -9,7 +9,8 @@
  * Writes public/ground/pictures-<n>.jpg (49 places each), public/ground/land-<n>.json and
  * src/data/ground-list.ts. What was fetched is kept in .ground-cache/, so it can be stopped and started again.
  *
- * Run: `NODE_USE_ENV_PROXY=1 npm run fetch-ground`.
+ * Run: `NODE_USE_ENV_PROXY=1 npm run fetch-ground`, or with `-- --add` for new bases only: they are put behind
+ * the places that are in the files already, which stay as they are.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
@@ -276,6 +277,25 @@ async function land(lat: number, lon: number) {
 }
 
 // ------------------------------------------------------------------ all places
+mkdirSync(CACHE, { recursive: true }); mkdirSync(OUT, { recursive: true });
+const keyOf = (p: { lat: number; lon: number }) => `${p.lat.toFixed(3)}_${p.lon.toFixed(3)}`;
+/** Picture files that hold only places that were there before: they are not written again. */
+let keep = 0;
+/** Takes the places of the last run first, in the order of the files, and unpacks what is needed of them into the cache. */
+async function addPlaces(): Promise<void> {
+  const old = await import("../src/data/ground-list.ts"), had = old.GROUND_PLACES.map(([lat, lon]) => ({ lat, lon, kind: "" }));
+  const near = (p: { lat: number; lon: number }) => had.some((q) => Math.hypot(p.lat - q.lat, (p.lon - q.lon) * Math.cos((p.lat * Math.PI) / 180)) * 111 < 0.4);
+  const fresh = places.filter((p) => !near(p)), per = ACROSS * ACROSS;
+  places.splice(0, places.length, ...had, ...fresh);
+  keep = Math.floor(had.length / per);
+  for (let f = 0; f < FILES; f++) (JSON.parse(readFileSync(`${OUT}/land-${f}.json`, "utf8")) as unknown[]).forEach((x, i) => writeFileSync(`${CACHE}/${keyOf(had[f * old.GROUND_LAND.perFile + i]!)}.json`, JSON.stringify(x)));
+  for (const [i, p] of had.entries()) {
+    const file = `${CACHE}/${keyOf(p)}.png`, n = i % per;
+    if (!old.GROUND_PLACES[i]![2] || existsSync(file)) continue;
+    await sharp(`${OUT}/pictures-${Math.floor(i / per)}.jpg`).extract({ left: (n % ACROSS) * PX, top: Math.floor(n / ACROSS) * PX, width: PX, height: PX }).png().toFile(file);
+  }
+  console.log(`${fresh.length} new: ${fresh.map(keyOf).join(", ")}`);
+}
 const vite = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
 const data = (await vite.ssrLoadModule("/src/data/index.ts")) as typeof import("../src/data/index.ts");
 const places: { lat: number; lon: number; kind: string }[] = [];
@@ -287,11 +307,11 @@ for (const r of [data.WORLD, ...data.REGIONS]) for (const f of r.forces) for (co
 }
 await vite.close();
 places.sort((a, b) => a.lon - b.lon || a.lat - b.lat);
+const add = process.argv.includes("--add");
+if (add) await addPlaces();
 console.log(`${places.length} places`);
 template = (JSON.parse((await get("https://tiles.openfreemap.org/planet"))!.toString()) as { tiles: string[] }).tiles[0]!;
-mkdirSync(CACHE, { recursive: true }); mkdirSync(OUT, { recursive: true });
-const keyOf = (p: { lat: number; lon: number }) => `${p.lat.toFixed(3)}_${p.lon.toFixed(3)}`;
-const only = process.argv.slice(2);
+const only = process.argv.slice(2).filter((x) => x !== "--add");
 const todo = places.filter((p) => !only.length || only.includes(keyOf(p)));
 let n = 0;
 await Promise.all(Array.from({ length: 10 }, async () => {
@@ -305,7 +325,7 @@ await Promise.all(Array.from({ length: 10 }, async () => {
 if (only.length) process.exit(0);
 
 const have = places.filter((p) => existsSync(`${CACHE}/${keyOf(p)}.json`));
-for (let f = 0; f * ACROSS * ACROSS < have.length; f++) {
+for (let f = keep; f * ACROSS * ACROSS < have.length; f++) {
   const part = have.slice(f * ACROSS * ACROSS, (f + 1) * ACROSS * ACROSS);
   const input = part.flatMap((p, i) => (existsSync(`${CACHE}/${keyOf(p)}.png`) ? [{ input: `${CACHE}/${keyOf(p)}.png`, left: (i % ACROSS) * PX, top: Math.floor(i / ACROSS) * PX }] : []));
   await sharp({ create: { width: ACROSS * PX, height: ACROSS * PX, channels: 3, background: { r: 0, g: 0, b: 0 } } }).composite(input).jpeg({ quality: 74, mozjpeg: true }).toFile(`${OUT}/pictures-${f}.jpg`);

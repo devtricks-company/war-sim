@@ -21,6 +21,7 @@ const SPLIT = "Game estimate: this base's part of the published total";
 const BATTERY = "Game estimate: 9 Patriot batteries in all, three of them around Taipei; where the others are is not fully published";
 const BOW = "Game estimate: 12 or more Sky Bow III batteries in all; sites reported around Taipei, on Penghu and near the large cities and bases";
 const COAST_SPLIT = "Game estimate: trucks of this group of the coastal command. How many launchers there are is not published; more than 1,000 Hsiung Feng II and III missiles were planned by the end of 2026";
+const ROCKETS = "https://www.taipeitimes.com/News/taiwan/archives/2025/06/17/2003838750";
 const est = (lo: number, hi: number, src: string, note: string) => r(lo, hi, src, { estimate: true, date: D, note });
 
 export const TWN: CountryForces = {
@@ -77,7 +78,7 @@ export const TWN: CountryForces = {
     { id: "leshan-radar", name: "Leshan radar", equipment: "leshan-radar", base: "leshan", count: n(1, W("PAVE_PAWS"), { date: D }) },
     // Missiles that strike back, on land and at sea.
     { id: "hf2e", name: "Hsiung Feng IIE missile command", equipment: "hsiung-feng-2e", base: "sanxia", count: est(12, 30, W("Hsiung_Feng_IIE"), "Game estimate: launch trucks; about 300 missiles are thought to exist, how many trucks is not published") },
-    { id: "himars", name: "HIMARS with ATACMS", equipment: "atacms", base: "taichung-ad", count: n(11, ARMY_LIST, { date: D, note: "11 delivered; 82 more were approved on 17 Dec 2025" }) },
+    { id: "himars", name: "HIMARS battalion", equipment: "himars", base: "taichung-ad", count: n(11, ARMY_LIST, { date: D, note: "11 delivered, 18 more expected at the end of 2026, and 82 more approved on 17 Dec 2025" }) },
     { id: "hf3-north", name: "Coastal missiles, north", equipment: "hsiung-feng-3", base: "coast-north", count: est(6, 14, COAST, COAST_SPLIT) },
     { id: "hf3-centre", name: "Coastal missiles, centre", equipment: "hsiung-feng-3", base: "coast-centre", count: est(6, 14, COAST, COAST_SPLIT) },
     { id: "hf3-south", name: "Coastal missiles, south", equipment: "hsiung-feng-3", base: "coast-south", count: est(6, 14, COAST, COAST_SPLIT) },
@@ -97,7 +98,8 @@ export const TWN: CountryForces = {
     { equipment: "patriot-pac3", count: est(400, 600, PATRIOT, "Game estimate: about 380 PAC-3 and 200 older GEM missiles were bought; 102 of the new MSE type are arriving") },
     { equipment: "sky-bow-3", count: est(400, 700, "https://armyrecognition.com/news/army-news/2023/taiwan-to-build-12-new-domestic-tien-kung-iii-sky-bow-iii-missile-sites-by-2026", "Game estimate: 400 or more; up to 96 a year can be built") },
     { equipment: "hsiung-feng-2e", count: est(200, 350, W("Hsiung_Feng_IIE"), "Game estimate: about 300 are thought to exist") },
-    { equipment: "atacms", count: est(60, 90, ARMY_LIST, "Game estimate: 64 ordered with the first launchers, more approved") },
+    { equipment: "atacms", count: est(60, 90, ARMY_LIST, "Game estimate: 84 ordered in all, 64 of them due by early 2025; more approved") },
+    { equipment: "gmlrs", count: r(300, 860, ROCKETS, { estimate: true, date: "2026-12-30", note: "864 ordered; how many have come is not published" }) },
     { equipment: "hsiung-feng-3", count: est(180, 320, HF_PLAN, "Game estimate: more than 1,000 Hsiung Feng II and III were planned by the end of 2026, most of them of the older type") },
     { equipment: "hsiung-feng-2-ship", count: est(500, 800, HF_PLAN, "Game estimate: more than 1,000 Hsiung Feng II and III were planned by the end of 2026, most of them of the older type") },
     { equipment: "wan-chien", count: est(150, 300, W("Wan_Chien"), "Game estimate: more than 150 built") },

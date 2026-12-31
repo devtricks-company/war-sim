@@ -8,7 +8,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
  * becomes one mesh. Measures are metres: `y` runs from the nose back, `x` to the side (both sides are the
  * same unless told otherwise) and `z` up from the middle of the body. On the screen the nose points to +z.
  */
-export type Mat = "paint" | "plain" | "metal" | "rubber" | "glass" | "light" | "blur";
+export type Mat = "paint" | "plain" | "metal" | "rubber" | "glass" | "light" | "flame" | "blur";
 export type Col = THREE.ColorRepresentation;
 /** One cut through a body: where, half its width, how far it goes up and down from its middle, how square it is (2 round, 6 a box), and where its middle is. */
 export type Cut = readonly [y: number, w: number, up: number, down: number, n?: number, z?: number, x?: number];
@@ -20,9 +20,12 @@ export const DARK = 0x1b1e21, BLACK = 0x0c0d0e, STEEL = 0x7b8085, GUNMETAL = 0x3
 const F = [0, 0.012, 0.05, 0.13, 0.28, 0.48, 0.72, 1], T = [0, 0.33, 0.62, 0.88, 1, 0.88, 0.52, 0.03];
 
 export type Built = Map<Mat, THREE.BufferGeometry>;
+/** Where a weapon leaves the model: a tube, a rail, the end of a barrel. Seen from the middle of the model, nose to +z. */
+export interface Mouth { kind: "missile" | "gun" | "close"; at: THREE.Vector3; dir: THREE.Vector3 }
 
 export class Kit {
   private piles = new Map<Mat, THREE.BufferGeometry[]>();
+  readonly mouths: Mouth[] = [];
   constructor(readonly len = 0) {}
   Z(y: number): number { return this.len / 2 - y; }
 
@@ -45,6 +48,11 @@ export class Kit {
   /** Another model on this one (a missile under a wing), moved and turned. */
   put(b: Built, m: THREE.Matrix4): this {
     for (const [mat, g] of b) this.add(mat, g.clone().applyMatrix4(m));
+    return this;
+  }
+  /** Remembers where weapons leave: points of a part that was put on with `m`, all pointing the way that part points. */
+  opens(kind: Mouth["kind"], m: THREE.Matrix4, points: readonly (readonly [number, number, number])[], dir = new THREE.Vector3(0, 0, 1)): this {
+    for (const p of points) this.mouths.push({ kind, at: new THREE.Vector3(...p).applyMatrix4(m), dir: dir.clone().transformDirection(m) });
     return this;
   }
   build(): Built {
@@ -82,6 +90,8 @@ export class Kit {
   /** A body turned on a lathe around a line along the nose: [y, radius] from front to back. */
   turned(mat: Mat, line: readonly (readonly [number, number])[], o: { x?: number; z?: number; color?: Col; both?: boolean; sides?: number; soft?: boolean } = {}): this {
     const g = new THREE.LatheGeometry(line.map(([y, r]) => new THREE.Vector2(Math.max(0.0005, r), y)), o.sides ?? 28);
+    // A flame is white hot where it leaves the engine and fades to nothing.
+    if (mat === "flame") { const p = g.getAttribute("position"), c = new THREE.Color(o.color ?? 0xffffff), a = line[0]![0], l = line[line.length - 1]![0] - a || 1, out = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const u = (p.getY(i) - a) / l, k = (1 - u) ** 1.7 * 1.5, w = 0.7 * (1 - u) ** 5; out.set([(c.r + (1 - c.r) * w) * k, (c.g + (1 - c.g) * w) * k, (c.b + (1 - c.b) * w) * k], i * 3); } g.setAttribute("color", new THREE.BufferAttribute(out, 3)); }
     g.rotateX(-Math.PI / 2).translate(o.x ?? 0, o.z ?? 0, this.len / 2);
     return this.add(mat, outward(o.soft ? g : crease(g)), o.color, o.both);
   }

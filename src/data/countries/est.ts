@@ -1,12 +1,13 @@
 import { EST_ARMY } from "../armies/baltic";
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { NE, OA, TODAY, W } from "./sources";
+import { HIMARS_READ, NE, OA, TODAY, W } from "./sources";
 
 /** Estonia on 20 Dec 2026. */
 const READ = "2026-12-25";
 const LAND = W("Estonian_Land_Forces");
 const IRIS = "https://euro-sd.com/2026/06/news/air/51780/diehl-defence-strengthens-nato-air-defence-in-the-baltic-states/";
+const GMLRS = "https://www.asdnews.com/news/defense/2022/07/15/estonia-m142-high-mobility-artillery-rocket-system-himars";
 const est = (lo: number, hi: number, source: string, note: string) => r(lo, hi, source, { estimate: true, date: READ, note });
 
 export const EST: CountryForces = {
@@ -26,13 +27,14 @@ export const EST: CountryForces = {
     ...EST_ARMY.bases,
   ],
   units: [
-    { id: "himars", name: "HIMARS battery", equipment: "atacms", base: "tapa", count: n(6, LAND, { date: READ, note: "delivered in April 2025" }) },
+    { id: "himars", name: "HIMARS battery", equipment: "himars", base: "tapa", count: n(6, LAND, { date: READ, note: "delivered in April 2025" }) },
     { id: "blue-spear", name: "Blue Spear coastal launchers", equipment: "blue-spear", base: "coast", count: est(2, 4, W("Gabriel_(missile)"), "In use since Feb 2024; the number is not published") },
     { id: "iris", name: "IRIS-T SLM fire unit", equipment: "iris-t-slm", base: "amari", count: n(1, IRIS, { date: READ, note: "the first of three, handed over in June 2026" }) },
     ...EST_ARMY.units,
   ],
   stocks: [
     { equipment: "atacms", count: est(12, 24, W("MGM-140_ATACMS"), "18 were in the order of 2022") },
+    { equipment: "gmlrs", count: r(150, 430, GMLRS, { estimate: true, date: HIMARS_READ, note: "Up to 72 pods of six were in the order of 2022; how many have come is not published" }) },
     { equipment: "blue-spear", count: est(12, 40, W("Gabriel_(missile)"), "Game estimate: not published") },
     { equipment: "iris-t-slm", count: est(24, 60, IRIS, "Game estimate: one to three loads") },
   ],

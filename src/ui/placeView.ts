@@ -20,7 +20,7 @@ const dry = ({ lat, lon }: LatLon) => lat > 10 && lat < 39 && lon > -18 && lon <
 
 export function shownPlace(s: State, target: string, mission?: Mission): ShownPlace | null {
   const w = s.world, side = intelSideOf(s), contact = w.intel[side].contacts[target], extra = lostThere(mission), gone = !!mission?.report?.missed && mission.report.hits === 0;
-  const spec = (at: LatLon, kind: string, atSea: boolean, country: string, units: PlaceSpec["units"]): PlaceSpec => ({ lat: at.lat, lon: at.lon, kind, atSea, coat: atSea ? "navy" : dry(at) ? "sand" : "green", air: country === "IRN" || country === "ISR" ? "sand" : "grey", units: [...units, ...extra], seed: hash(target) });
+  const spec = (at: LatLon, kind: string, atSea: boolean, country: string, units: PlaceSpec["units"]): PlaceSpec => ({ lat: at.lat, lon: at.lon, kind, atSea, coat: atSea ? "navy" : dry(at) ? "sand" : "green", air: country === "IRN" || country === "ISR" ? "sand" : "grey", country, units: [...units, ...extra], seed: hash(target) });
   if (target.startsWith("base:")) {
     const b = w.deployment.bases[target.slice(5)];
     if (!b) return null;

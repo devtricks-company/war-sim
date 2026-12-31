@@ -7,8 +7,8 @@
  * not fit any more is left out and reported (`scenarioProblems`), never guessed.
  */
 import {
-  ATTACK_GOALS, CAMPAIGN_BY_ID, COUNTRY_BY_ID, EQUIPMENT_BY_ID, REGION_BY_ID, WORLD, equipmentName, forceOnMap, loadsFor,
-  type Base, type Campaign, type CheckedForces, type Equipment, type ForceChanges, type GoalDef, type Scenario, type ScenarioGoal, type Sourced, type Unit,
+  ATTACK_GOALS, CAMPAIGN_BY_ID, COUNTRY_BY_ID, EQUIPMENT_BY_ID, REGION_BY_ID, WORLD, equipmentName, forceOnMap, isPodMissile, loadsFor, podsFor, wantKind,
+  type Base, type Campaign, type CheckedForces, type Equipment, type ForceChanges, type GoalDef, type Launcher, type Scenario, type ScenarioGoal, type Sourced, type Unit,
 } from "../data";
 import { carriesAircraft, classOf, isFlotilla, stationProblem, type Side } from "./deployment";
 import { createGame, type World } from "./missions";
@@ -59,11 +59,25 @@ function usualStock(e: Equipment): number {
   return r;
 }
 
+/**
+ * What comes with a rocket launcher that a country did not have before: the missiles that at least half of the
+ * countries with such launchers have, as many for each pod as they have on average.
+ */
+function usualPods(e: Launcher): { weapon: string; perPod: number }[] {
+  const have = WORLD.forces.map((f) => ({ f, pods: (weapon: string) => f.units.reduce((k, u) => k + u.count.value * podsFor(u.equipment, weapon), 0) })).filter((x) => x.pods(e.loads[0]!.weapon) > 0);
+  return e.loads.flatMap(({ weapon }) => {
+    let pods = 0, stock = 0, n = 0;
+    for (const x of have) { const st = x.f.stocks.find((s) => s.equipment === weapon)?.count.value ?? 0; if (st > 0) { n++; stock += st; pods += x.pods(weapon); } }
+    return n * 2 >= have.length && pods > 0 ? [{ weapon, perPod: stock / pods }] : [];
+  });
+}
+
 /** Whether a type can be added to a country's forces in the builder. Carriers lead a group of their own, and satellites are few and in orbit. */
 export function canAdd(e: Equipment): boolean {
   if (e.kind === "ship") return !e.aircraft;
   if (e.kind === "satellite" || e.kind === "warning-satellite" || e.kind === "torpedo") return false;
-  if (e.kind === "missile") return e.launch === "ground" && (e.target === "land" || e.target === "bunker" || e.target === "ship");
+  // Missiles in pods come with their launcher, which is the unit.
+  if (e.kind === "missile") return !isPodMissile(e.id) && e.launch === "ground" && (e.target === "land" || e.target === "bunker" || e.target === "ship");
   if (e.kind === "air-defence") return e.platform === "ground";
   return true;
 }
@@ -71,7 +85,7 @@ export function canAdd(e: Equipment): boolean {
 /** Why a type cannot start at a base, or null when it can. */
 export function placeProblem(equipment: string, name: string, b: Pick<Base, "name" | "kind" | "atSea">): string | null {
   const e = EQUIPMENT_BY_ID.get(equipment);
-  return e ? stationProblem({ name, equipment, cls: classOf(e) }, { name: short(b.name), kind: b.kind, atSea: !!b.atSea, built: false }) : "This version of the game does not have it.";
+  return e ? stationProblem({ name, equipment, cls: classOf(e) }, { name: short(b.name), kind: b.kind, atSea: !!b.atSea }) : "This version of the game does not have it.";
 }
 
 const CACHE = new WeakMap<Scenario, ScenarioFiles>();
@@ -103,7 +117,7 @@ function build(s: Scenario): ScenarioFiles {
       return { ...ready, name: short(b.name), lat: at.lat, lon: at.lon }; // "(Bremerton, in maintenance)" is no longer true
     });
     for (const id of Object.keys(c.places ?? {})) if (!f.bases.some((b) => `${f.id}:${b.id}` === id && b.atSea)) notes.push(`${f.name} has no group at sea "${id}" any more.`);
-    for (const x of c.bases ?? []) mine.push({ id: x.id, name: x.name, lat: x.lat, lon: x.lon, kind: "air", source: "Made in the scenario builder" });
+    for (const x of c.bases ?? []) mine.push({ id: x.id, name: x.name, lat: x.lat, lon: x.lon, kind: x.kind ?? "air", source: "Made in the scenario builder" });
     ownBases.set(f.id, mine);
     for (const b of mine) bases.set(`${f.id}:${b.id}`, { b, side });
   }
@@ -168,6 +182,7 @@ function stocksFor(f: CheckedForces, units: readonly Unit[], fixed: Readonly<Rec
   for (const id of new Set([...was.keys(), ...now.keys()])) {
     const e = EQUIPMENT_BY_ID.get(id), a = was.get(id) ?? 0, b = now.get(id) ?? 0;
     if (!e || a === b) continue;
+    if (e.kind === "launcher") continue; // below: two types of launcher share their missiles
     const have = stocks.get(id)?.count.value ?? 0;
     if (classOf(e) === "launcher" || e.kind === "air-defence") {
       if (a > 0 && have > 0) put(id, (have * b) / a);
@@ -179,6 +194,16 @@ function stocksFor(f: CheckedForces, units: readonly Unit[], fixed: Readonly<Rec
       if (loads.length && !loads.some((l) => (stocks.get(l.weapon)?.count.value ?? 0) > 0)) put(loads[0]!.weapon, loads[0]!.perAircraft.value * b * SCENARIO_RULES.loadsPerAircraft);
     }
   }
+  // Missiles in pods: more or fewer pods on launchers bring more or fewer of each type.
+  const pods = (by: ReadonlyMap<string, number>, weapon: string) => [...by].reduce((k, [id, n]) => k + n * podsFor(id, weapon), 0);
+  const launchers = [...new Set([...was.keys(), ...now.keys()])].flatMap((id) => { const e = EQUIPMENT_BY_ID.get(id); return e?.kind === "launcher" ? [e] : []; });
+  for (const weapon of new Set(launchers.flatMap((e) => e.loads.map((l) => l.weapon)))) {
+    const a = pods(was, weapon), b = pods(now, weapon), have = stocks.get(weapon)?.count.value ?? 0;
+    if (a !== b && a > 0 && have > 0) put(weapon, (have * b) / a);
+  }
+  if (!launchers.some((e) => was.has(e.id))) for (const e of launchers) for (const x of usualPods(e)) {
+    put(x.weapon, (stocks.get(x.weapon)?.count.value ?? 0) + x.perPod * (now.get(e.id) ?? 0) * e.pods.value);
+  }
   for (const [id, n] of Object.entries(fixed)) if (EQUIPMENT_BY_ID.has(id)) put(id, n);
   return [...stocks.values()];
 }
@@ -189,7 +214,7 @@ function playbookFor(s: Scenario, f: CheckedForces, units: readonly Unit[], side
   const types = [...new Set(units.map((u) => u.equipment))].flatMap((id) => EQUIPMENT_BY_ID.get(id) ?? []);
   if (s.stance[side] === "defend") { const { boats: _, ...quiet } = p; p = { ...quiet, posture: "defend", joins: false }; }
   if (s.stance[side] === "attack") {
-    const fires = types.some((e) => classOf(e) === "launcher" && (e.kind === "drone" || (e.kind === "missile" && (e.target === "land" || e.target === "bunker"))));
+    const fires = types.some((e) => classOf(e) === "launcher" && (e.kind === "launcher" || e.kind === "drone" || (e.kind === "missile" && (e.target === "land" || e.target === "bunker"))));
     const flies = types.some((e) => e.kind === "aircraft" && loadsFor(e.id).length > 0);
     p = {
       ...p, posture: "attack", scouts: Math.max(p.scouts, types.some((e) => e.kind === "drone" || (e.kind === "aircraft" && e.role === "isr")) ? 2 : 0),
@@ -208,7 +233,7 @@ function playbookFor(s: Scenario, f: CheckedForces, units: readonly Unit[], side
     .filter((id) => { const x = bases.get(id); return x && x.side !== side && x.b.kind !== "oil" && x.b.kind !== "nuclear"; });
   if (!focus.length) return p;
   const wants: Record<string, number> = { ...p.wants };
-  for (const id of focus) { const k = bases.get(id)!.b.kind; wants[k] = Math.max(wants[k] ?? 0, 0.5); }
+  for (const id of focus) { const k = wantKind(bases.get(id)!.b.kind); wants[k] = Math.max(wants[k] ?? 0, 0.5); }
   return { ...p, wants, focus };
 }
 
@@ -254,7 +279,7 @@ export function frontOf(s: Scenario): string[] {
   return (REGION_BY_ID.get(regionId(s))?.fronts ?? []).filter(({ groups: [x, y] }) => (at(A, x) && at(B, y)) || (at(B, x) && at(A, y))).map((x) => x.name);
 }
 
-const KIND_WORD: Record<Base["kind"], string> = { air: "air", naval: "naval", missile: "missile", "air-defence": "air defence", army: "army", command: "command", front: "front", nuclear: "nuclear", oil: "oil" };
+const KIND_WORD: Record<Base["kind"], string> = { air: "air", naval: "naval", missile: "missile", "air-defence": "air defence", army: "army", artillery: "artillery", command: "command", front: "front", nuclear: "nuclear", oil: "oil" };
 
 /** What is wrong with a scenario: `stop` must be put right before it can be played, `notes` is good to know. */
 export function scenarioProblems(s: Scenario): { stop: string[]; notes: string[] } {

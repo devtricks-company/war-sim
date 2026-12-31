@@ -1,14 +1,14 @@
 import { create } from "zustand";
-import {
+import { isPodMissile,
   airAsw, assign, CAMPAIGN_BY_ID, campaignFor, COUNTRY_BY_ID, EMPTY_SETUP, forceOnMap, GULF, ISO3_TO_NUMERIC, isControlled, regionOf, REGION_BY_ID, sideOf, toggleControl, WORLD,
-  forcesOf, EMPTY_SCENARIO, ScenarioSchema, type Campaign, type Control, type Region, type Scenario, type Side, type SwapSensorId, type WarSetup,
+  forcesOf, EMPTY_SCENARIO, ScenarioSchema, type BuildKind, type Campaign, type Control, type Region, type Scenario, type Side, type SwapSensorId, type WarSetup,
 } from "../data";
 import {
-  createGame, widen, orderBuildBase, weaponsFor, orderFlight, orderLaunch, orderPackage, orderSail, orderShipSail, orderUnitMove, orderCargo, moveRoomWarning, planFlight, planLaunch, planPackage, bestSensor, fittedSensor,
+  applyOrder, BUILD_NAME, createGame, widen, orderBuildBase, weaponsFor, orderFlight, orderLaunch, orderPackage, orderSail, orderShipSail, orderUnitMove, orderCargo, orderHaul, orderHaulBack, orderMoveBack, quickestWay, lowMagazines, moveRoomWarning, planFlight, planLaunch, planPackage, bestSensor, fittedSensor,
   orderCancel, orderRetarget, planRetarget, retargetable, requestPhoto, seaPatrolOf, sensorOf, singleAttack, weaponChoices, step, suggestPackage, targetFromBase, targetFromContact, targetFromPoint,
   type Deployment, type DUnit, type Element, type Outcome, type Package, type PackagePlan, type PackageStyle, type Plan, type SideOf, type StrikeRole,
-  type StrikeTarget, type Task, type World, type FlightOrder, type CancelOrder, type CargoOrder, type RaidPlan,
-  ENGINE_VERSION, airPicture, orderControl, orderFireMode, orderHide, orderRepair, orderWatch, orderUnwatch, orderChecks, orderRaid, orderRaidHome, planRaid, raidArms, raidProblem, raidTargets, isFlotilla, bestLooker, distanceM, replay, warStatus, closedFor, clockText, type FireMode, type Mission, type Order, type WarStatus,
+  type StrikeTarget, type Task, type World, type FlightOrder, type CancelOrder, type CargoOrder, type HaulOrder, type RaidPlan,
+  ENGINE_VERSION, airPicture, depotAt, orderControl, orderFireMode, orderHide, orderRepair, orderWatch, orderUnwatch, orderChecks, orderRaid, orderRaidHome, planRaid, raidArms, raidProblem, raidTargets, isFlotilla, bestLooker, distanceM, replay, warStatus, closedFor, clockText, type FireMode, type Mission, type Order, type WarStatus,
   busyCount, orderShips, orderSub, seaState, type ShipsOrder, type SubOrder, orderCoast, orderFront, type CoastOrder, type FrontOrder,
   campaignOf, madeId, scenarioFiles, scenarioFrom, scenarioPreview, scenarioProblems, scenarioStart, type TrialRun,
 } from "../sim";
@@ -29,6 +29,11 @@ export type Tool = "select" | "measure" | "ring" | "move" | "sail" | "build" | "
 export type ReconTab = "intelligence" | "surveillance" | "reconnaissance";
 
 /** A strike package being put together (step 7). */
+/** The two kinds of missiles that a base keeps for its ground units: for air defence batteries, and for rocket launchers (HIMARS, M270). */
+export type StoreKind = "air-defence" | "rockets";
+/** The open list to bring missiles to a base, or to send some away from it. */
+export interface MissilePlan { base: string; mode: "to" | "from"; kind: StoreKind }
+
 export interface StrikeDraft {
   pkg: Package;
   plan: Outcome<PackagePlan> | null;
@@ -152,6 +157,11 @@ export const SPEEDS = [1, 10, 60, 600, 3600] as const;
 /** What a click on a country does in the select tool. */
 export type Brush = "inspect" | Side | "neutral";
 
+/** What the player can call off: a strike, a mission, the move of a unit, or trucks with missiles. */
+export type AskOrder = CancelOrder | { unit: string } | { haul: string };
+/** Where the question is shown: on a card of the panel on the right, in the Operations list, or in the drawer on the left. */
+export type AskWhere = "card" | "ops" | "drawer";
+
 export interface UiState {
   leftOpen: boolean;
   rightOpen: boolean;
@@ -208,6 +218,10 @@ export interface UiState {
   view3d: View3d | null;
   /** The open drawer's aircraft, weapon, vehicle or ship is shown in 3D beside it. Stays on for the next item until the drawer closes. */
   model3d: boolean;
+  /** The whole war in 3D instead of on the map: what goes on, and every engagement as it happens. */
+  war3d: boolean;
+  /** Engagements that just happened are shown by themselves in the 3D views, while the clock waits. */
+  auto3d: boolean;
   /** The base in the middle of a map that is zoomed in on it: the map offers its 3D view. */
   near3d: string | null;
   /** Supplies and repairs: damaged bases, stocks and deliveries, and how firm each partner is (step 11). */
@@ -215,7 +229,7 @@ export interface UiState {
   /** Contact picked in the reconnaissance panel or on the map. */
   selectedContactId: string | null;
   /** A strike the player asked to cancel, waiting for "Yes, cancel it" (the clock is paused meanwhile). */
-  cancelAsk: { order: CancelOrder; resume: boolean; where: "card" | "ops" } | null;
+  cancelAsk: { order: AskOrder; resume: boolean; where: AskWhere } | null;
   photoDraft: PhotoDraft | null;
   /** An attack by fast boats, or by a warship, on enemy ships. */
   raidDraft: RaidDraft | null;
@@ -243,6 +257,8 @@ export interface UiState {
   sailingUnitId: string | null;
   /** Country (ISO3) that the Build base tool builds for. */
   builder: string | null;
+  /** The kind of base it builds; null until one is chosen. */
+  buildKind: BuildKind | null;
   /** Result of the last order: why it was refused, or how long it takes. */
   notice: { kind: "ok" | "refused" | "alert"; text: string; n: number } | null;
   /** A move that would put a base over its room, waiting for the player to confirm. */
@@ -288,10 +304,17 @@ export interface UiState {
   cancelRoomMove(): void;
   /** Orders a cargo flight of bombs or missiles between two bases. */
   sendCargo(o: CargoOrder): boolean;
+  /** Bringing air defence missiles to a base, or sending some away: the list that is open in the base's panel. */
+  missilePlan: MissilePlan | null;
+  planMissiles(p: MissilePlan | null): void;
+  /** Sends air defence missiles to another base, the quickest way: by truck or with cargo aircraft. */
+  sendMissiles(o: HaulOrder): boolean;
   startSail(baseId: string): void;
   /** Sails one ship on its own: the next click at sea is where it goes. */
   startSailShip(unitId: string): void;
-  startBuild(country: string | null): void;
+  startBuild(country: string | null, kind?: BuildKind | null): void;
+  /** Gives up a base that is still being built. */
+  stopBuild(baseId: string): void;
   advanceTime(seconds: number): void;
   setPlaying(p: boolean): void;
   setSpeed(x: number): void;
@@ -326,6 +349,10 @@ export interface UiState {
   /** Shows what is in the open drawer in 3D, and goes back to the map. */
   open3dModel(): void;
   close3dModel(): void;
+  /** The whole war in 3D, in place of the map. */
+  open3dWar(): void;
+  close3dWar(): void;
+  setAuto3d(on: boolean): void;
   toggleSupplies(): void;
   /** Names the base a country repairs first (null: none). */
   repairFirst(country: string, base: string | null): void;
@@ -394,7 +421,7 @@ export interface UiState {
   launchStrike(): void;
   cancelStrike(): void;
   /** Asks to call off a package's strike on one target: shows what would happen and pauses the clock. */
-  askCancel(order: CancelOrder, where?: "card" | "ops"): void;
+  askCancel(order: AskOrder, where?: AskWhere): void;
   /** Calls it off (after askCancel), or keeps it. */
   confirmCancel(): void;
   keepMission(): void;
@@ -454,6 +481,8 @@ export const useUi = create<UiState>()((set, get) => ({
   resultsOpen: false,
   view3d: null,
   model3d: false,
+  war3d: false,
+  auto3d: true,
   near3d: null,
   suppliesOpen: false,
   selectedContactId: null,
@@ -474,6 +503,7 @@ export const useUi = create<UiState>()((set, get) => ({
   sailingBaseId: null,
   sailingUnitId: null,
   builder: null,
+  buildKind: null,
   notice: null,
   roomConfirm: null,
   mapStyle: "map",
@@ -510,11 +540,12 @@ export const useUi = create<UiState>()((set, get) => ({
       set({ tool: "select" });
       get().editDraftTarget(point);
     } else if (s.tool === "build" && s.builder) {
+      if (!s.buildKind) { set({ notice: { kind: "refused", text: "Choose the kind of base first, in the list at the top right of the map.", n: Date.now() } }); return; }
       const before = new Set(Object.keys(s.deployment.bases));
-      const r = orderBuildBase({ ...s.deployment, timeS: s.world.timeS }, s.builder, point, sidesOf(s.setup), regionOf(s.world).held);
+      const r = orderBuildBase({ ...s.deployment, timeS: s.world.timeS }, s.builder, point, sidesOf(s.setup), regionOf(s.world).held, s.buildKind);
       const newId = r.ok ? Object.keys(r.value.bases).find((id) => !before.has(id)) ?? null : null;
-      apply(set, r.ok ? { ok: true, why: r.why, value: { ...s.world, deployment: r.value } } : r, r.ok ? { tool: "select", selectedBaseId: newId } : {});
-      if (r.ok) record({ t: s.world.timeS, kind: "build", country: s.builder, at: point });
+      apply(set, r.ok ? { ok: true, why: r.why, value: { ...s.world, deployment: r.value } } : r, r.ok ? { tool: "select", builder: null, buildKind: null, selectedBaseId: newId, ...(s.specBase ? { specBase: newId } : {}) } : {});
+      if (r.ok) record({ t: s.world.timeS, kind: "build", country: s.builder, at: point, base: s.buildKind });
     } else if (s.tool === "move") {
       set({ notice: { kind: "refused", text: "Click a base marker to send the unit there, or press Esc to cancel.", n: Date.now() } });
     } else {
@@ -729,6 +760,24 @@ export const useUi = create<UiState>()((set, get) => ({
     if (r.ok) record({ t: s.world.timeS, kind: "cargo", o });
     return r.ok;
   },
+  missilePlan: null,
+  planMissiles: (missilePlan) => set({ missilePlan }),
+  sendMissiles: (o) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return false; }
+    const c = s.deployment.countries[o.country];
+    if (!c || !isControlled(s.setup, c.mapId)) {
+      set({ notice: { kind: "refused", text: `You do not control ${c?.name ?? o.country}; the computer does.`, n: Date.now() } });
+      return false;
+    }
+    const way = quickestWay(s.world, o, sidesOf(s.setup));
+    if (!way.ok) { set({ notice: { kind: "refused", text: way.reason, n: Date.now() } }); return false; }
+    if (way.value.by === "air") return get().sendCargo(way.value.order);
+    const r = orderHaul(s.world, o, sidesOf(s.setup));
+    apply(set, r, {});
+    if (r.ok) record({ t: s.world.timeS, kind: "haul", o });
+    return r.ok;
+  },
   startSail: (baseId) => {
     if (!get().build && warLocked(get())) { set(lockedNotice()); return; }
     const b = get().deployment.bases[baseId];
@@ -746,10 +795,20 @@ export const useUi = create<UiState>()((set, get) => ({
     }
     set({ tool: "sail", sailingUnitId: unitId, sailingBaseId: null, notice: { kind: "ok", text: `Click a point at sea to sail ${u.name} there on its own. Esc cancels.`, n: Date.now() } });
   },
-  startBuild: (country) =>
+  startBuild: (country, kind = null) => {
+    if (country && !get().build && warLocked(get())) { set(lockedNotice()); return; }
     set(country
-      ? { tool: "build", builder: country, notice: { kind: "ok", text: "Click on land in your own or an allied country to build a forward air base there. Esc cancels.", n: Date.now() } }
-      : { tool: "select", builder: null }),
+      ? { tool: "build", builder: country, buildKind: kind, movingUnitId: null, sailingBaseId: null, sailingUnitId: null, ...(kind ? { notice: { kind: "ok" as const, text: `Click on ${kind === "naval" ? "a coast" : "land"} in your own or an allied country to build the ${BUILD_NAME[kind]} there. Esc cancels.`, n: Date.now() } } : {}) }
+      : { tool: "select", builder: null, buildKind: null });
+  },
+  stopBuild: (baseId) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    const o = { t: s.world.timeS, kind: "stopBuild" as const, base: baseId };
+    const r = applyOrder(s.world, o, sidesOf(s.setup));
+    apply(set, r, r.ok ? { selectedBaseId: null, ...(s.specBase === baseId ? { specBase: null } : {}) } : {});
+    if (r.ok) record(o);
+  },
   advanceTime: (seconds) => {
     const s = get();
     if (warLocked(s)) { set(lockedNotice()); return; }
@@ -879,10 +938,11 @@ export const useUi = create<UiState>()((set, get) => ({
   askCancel: (order, where = "card") => {
     const s = get();
     if (warLocked(s)) { set(lockedNotice()); return; }
-    const m = "mission" in order ? s.world.missions[order.mission] : Object.values(s.world.missions).find((x) => x.op === order.op);
-    const u = m ? s.deployment.units[m.unit] : undefined;
-    if (!u || !isControlled(s.setup, u.mapId)) {
-      set({ notice: { kind: "refused", text: "Only your own missions can be cancelled.", n: Date.now() } });
+    const haul = "haul" in order ? s.world.hauls?.find((x) => x.id === order.haul) : undefined;
+    const m = "mission" in order ? s.world.missions[order.mission] : "op" in order ? Object.values(s.world.missions).find((x) => x.op === order.op) : undefined;
+    const whose = "unit" in order ? s.deployment.units[order.unit]?.mapId : haul ? s.deployment.countries[haul.country]?.mapId : m && s.deployment.units[m.unit]?.mapId;
+    if (!whose || !isControlled(s.setup, whose)) {
+      set({ notice: { kind: "refused", text: "unit" in order || "haul" in order ? "Only the moves of your own forces can be cancelled." : "Only your own missions can be cancelled.", n: Date.now() } });
       return;
     }
     set({ cancelAsk: { order, where, resume: s.cancelAsk ? s.cancelAsk.resume : s.playing }, playing: false, steppedAt: performance.now(), ...(where === "ops" ? { opsOpen: true } : {}) });
@@ -892,12 +952,13 @@ export const useUi = create<UiState>()((set, get) => ({
     const a = s.cancelAsk;
     if (!a) return;
     const o = a.order;
-    const r = orderCancel(s.world, o);
+    const r = "unit" in o ? orderMoveBack(s.world, o.unit, sidesOf(s.setup)) : "haul" in o ? orderHaulBack(s.world, o.haul) : orderCancel(s.world, o);
     if (!r.ok) {
       set({ cancelAsk: null, playing: a.resume, steppedAt: performance.now(), notice: { kind: "refused", text: r.reason, n: Date.now() } });
       return;
     }
-    record({ t: s.world.timeS, kind: "cancel", o });
+    const t = s.world.timeS;
+    record("unit" in o ? { t, kind: "moveBack", unit: o.unit } : "haul" in o ? { t, kind: "haulBack", id: o.haul } : { t, kind: "cancel", o });
     set({ ...withWorld(r.value), cancelAsk: null, playing: a.resume, steppedAt: performance.now(), notice: { kind: "ok", text: r.why, n: Date.now() } });
   },
   keepMission: () => {
@@ -962,6 +1023,9 @@ export const useUi = create<UiState>()((set, get) => ({
   close3d: () => set({ view3d: null }),
   open3dModel: () => set({ model3d: true }),
   close3dModel: () => set({ model3d: false }),
+  open3dWar: () => set({ war3d: true, model3d: false, view3d: null, resultsOpen: false }),
+  close3dWar: () => set({ war3d: false }),
+  setAuto3d: (auto3d) => set({ auto3d }),
   toggleSupplies: () => set((s) => ({ suppliesOpen: !s.suppliesOpen, resultsOpen: false, rightOpen: true })),
   repairFirst: (country, base) => {
     const s = get();
@@ -988,7 +1052,7 @@ export const useUi = create<UiState>()((set, get) => ({
     const sides = (m: string) => sideOf(c.setup, m);
     set({
       ...withWorld(start), setup: c.setup, turns, intelView: choice.player, welcome: false, build: null, scenariosOpen: false, card: null, rightOpen: true, brush: "inspect", playing: false, speed: c.speed, draft: null, strike: null, photoDraft: null, raidDraft: null,
-      selectedId: null, selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specId: null, specContact: null, specBase: null, cancelAsk: null, resultsOpen: false, view3d: null, model3d: false, suppliesOpen: false, reconOpen: false, notice: null, tool: "select",
+      selectedId: null, selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specId: null, specContact: null, specBase: null, cancelAsk: null, resultsOpen: false, view3d: null, model3d: false, war3d: false, suppliesOpen: false, reconOpen: false, notice: null, tool: "select",
       war: { campaign: c, choice, startAi: start.ai, startS: start.timeS, orders: [], phase: "briefing", status: warStatus(start, c, sides, start.timeS), snaps: [start], final: null, replayT: start.timeS, shared: false, ...(draftId ? { draftId } : {}) },
       flyTo: c.made ? flyToWar(c.setup, start) : flyToRegion(regionOf(c)),
     });
@@ -1404,9 +1468,10 @@ function buildClick(s: UiState, b: Building, point: LatLon, countryId: string | 
     if (s.changeScenario((x) => withPlace(x, ref, point))) useUi.setState({ tool: "select", sailingBaseId: null });
   } else if (s.tool === "build" && s.builder) {
     const iso = s.builder;
-    if (s.changeScenario((x) => withBase(x, s.world, iso, point))) {
+    const kind = s.buildKind ?? "air";
+    if (s.changeScenario((x) => withBase(x, s.world, iso, point, kind))) {
       const last = useUi.getState().build!.scenario.changes[iso]?.bases?.at(-1);
-      useUi.setState({ tool: "select", builder: null, selectedBaseId: last ? `${iso}:${last.id}` : null });
+      useUi.setState({ tool: "select", builder: null, buildKind: null, selectedBaseId: last ? `${iso}:${last.id}` : null });
       s.setBuild({ tab: "forces", country: iso });
     }
   } else if (s.tool === "move") {
@@ -1535,8 +1600,8 @@ export function startWorld(c: Campaign, ai: readonly string[] = aiCountriesOf({ 
 /** Nothing half-planned or selected: for the moment the computer changes hands. */
 function clean(): Partial<UiState> {
   return {
-    playing: false, draft: null, strike: null, photoDraft: null, raidDraft: null, cancelAsk: null, roomConfirm: null, notice: null, tool: "select", movingUnitId: null, sailingBaseId: null, sailingUnitId: null, builder: null,
-    selectedId: null, selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specId: null, specUnit: null, specMission: null, specContact: null, specBase: null, resultsOpen: false, view3d: null, model3d: false, suppliesOpen: false, reconOpen: false, sheetId: null,
+    playing: false, draft: null, strike: null, photoDraft: null, raidDraft: null, cancelAsk: null, roomConfirm: null, notice: null, tool: "select", movingUnitId: null, sailingBaseId: null, sailingUnitId: null, builder: null, buildKind: null,
+    selectedId: null, selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specId: null, specUnit: null, specMission: null, specContact: null, specBase: null, resultsOpen: false, view3d: null, model3d: false, war3d: false, suppliesOpen: false, reconOpen: false, sheetId: null,
   };
 }
 
@@ -1704,6 +1769,18 @@ function lossNotice(s: UiState, next: World): Partial<UiState> {
   if (boats) return say("alert", boats);
   const delivered = Object.values(next.missions).filter((m) => yours(m) && m.cargo && m.result && !s.world.missions[m.id]?.result);
   if (delivered.length) return say("ok", delivered.map((m) => m.result).join(" "));
+  const own = (iso: string) => isControlled(s.setup, next.deployment.countries[iso]?.mapId ?? "");
+  if (next.depots !== s.world.depots) {
+    // A base of yours that just ran low on missiles of its batteries or launchers. One that has only just come there with few is no news.
+    const sides = sidesOf(s.setup), key = (r: { base: string; weapon: string; country: string }) => `${r.base}|${r.country}|${r.weapon}`;
+    const before = new Set(lowMagazines(s.world, side, sides).map(key));
+    const low = lowMagazines(next, side, sides).find((r) => own(r.country) && !before.has(key(r)) && depotAt(s.world, r.base, r.country, r.weapon) > (r.left ?? 0));
+    if (low) return say("alert", `${next.deployment.bases[low.base]!.name} is running low on ${isPodMissile(low.weapon) ? "rocket launcher" : "air defence"} missiles: ${low.left} ${EQUIPMENT_BY_ID.get(low.weapon)?.name} left. Open the base and press Bring missiles here.`);
+  }
+  const ready = Object.values(next.deployment.bases).filter((b) => b.built && b.readyAtS > s.world.timeS && b.readyAtS <= next.timeS && own(b.country));
+  if (ready.length) return say("ok", `${ready.map((b) => b.name.replace(/ \(.*\)$/, "")).join(" and ")} ${ready.length > 1 ? "are" : "is"} ready. Click ${ready.length > 1 ? "one" : "it"} on the map and press Bring forces here.`);
+  const trucks = (s.world.hauls ?? []).filter((h) => own(h.country) && !next.hauls?.some((x) => x.id === h.id));
+  if (trucks.length) return say("ok", trucks.map((h) => `Trucks ${h.back ? "brought back" : "delivered"} ${h.amount} ${EQUIPMENT_BY_ID.get(h.weapon)?.name} missiles to ${next.deployment.bases[h.to]?.name}.`).join(" "));
   const landed = Object.values(next.missions).filter((m) => m.result && !m.cargo && !m.parent && !s.world.missions[m.id]?.result && (yours(m) || ownTarget(next, m, side, sidesOf(s.setup))));
   if (landed.length) {
     const ours = landed.filter((m) => m.side === side).length;

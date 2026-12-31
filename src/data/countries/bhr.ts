@@ -1,11 +1,12 @@
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { NE, OA, TODAY, W, WAF, MADE, SUPPLY_READ } from "./sources";
+import { HIMARS_READ, NE, OA, TODAY, W, WAF, MADE, SUPPLY_READ } from "./sources";
 
 /**
  * Bahrain on 20 Dec 2026, ten months into the Iran war (until 18 Dec 2026 this file described
  * 27 Feb 2026). Interceptor stocks after the war's use are our estimates and marked as such.
  */
+const ROCKETS = "https://defensemirror.com/news/23445/US_Approves_Sale_of_ATACMS__GMLRS_to_Bahrain_for__300_Million";
 const RBAF = W("Royal_Bahraini_Air_Force");
 
 export const BHR: CountryForces = {
@@ -27,8 +28,11 @@ export const BHR: CountryForces = {
     { id: "f16c", name: "F-16C/D squadron", equipment: "f-16", base: "isa", count: n(20, RBAF, { note: WAF }) },
     { id: "hawk", name: "I-Hawk battery", equipment: "hawk", base: "manama-ad", count: r(1, 2, W("MIM-23_Hawk"), { estimate: true }) },
     { id: "patriot", name: "Patriot battery", equipment: "patriot-pac3", base: "manama-ad", count: r(0, 1, W("MIM-104_Patriot"), { estimate: true, note: "bought in 2019; delivery status not public" }) },
+    { id: "m270", name: "M270 battery", equipment: "m270", base: "isa", count: n(9, W("M270_Multiple_Launch_Rocket_System"), { date: HIMARS_READ, note: "Where they are is not published: a game choice" }) },
   ],
   stocks: [
+    { equipment: "atacms", count: r(30, 120, ROCKETS, { estimate: true, date: HIMARS_READ, note: "Game estimate: 30 older ones, and 110 more approved in 2018; how many came and were used is not published" }) },
+    { equipment: "gmlrs", count: r(200, 720, ROCKETS, { estimate: true, date: HIMARS_READ, note: "Game estimate: 120 pods of six approved in 2018; how many came and were used is not published" }) },
     { equipment: "hawk", count: r(20, 60, W("MIM-23_Hawk"), { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply" }) },
     { equipment: "patriot-pac3", count: r(0, 15, W("MIM-104_Patriot"), { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply; up to 87% used by Mar 2026" }) },
   ],
@@ -55,6 +59,7 @@ export const BHR: CountryForces = {
   sources: [
     { title: "2026 Iran war (Wikipedia, what happened from 28 Feb to Dec 2026)", url: W("2026_Iran_war"), date: TODAY },
     { title: "Royal Bahraini Air Force (Wikipedia, inventory from FlightGlobal 2026)", url: RBAF, date: "2026-12-16" },
+    { title: "GMLRS and ATACMS for Bahrain (DefenseMirror, 2018)", url: ROCKETS, date: HIMARS_READ },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/BH/", date: "2026-12-16" },
   ],
   /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and approved again on 23 Dec 2026. */

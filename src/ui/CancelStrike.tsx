@@ -1,36 +1,55 @@
-import { isTorpedo, missionAt, opTargetOf, planCancel, strikesOnTheWay, type CancelOrder, type Mission, type World } from "../sim";
+import { useEffect, useRef } from "react";
+import { isTorpedo, missionAt, opTargetOf, planCancel, planHaulBack, planMoveBack, strikesOnTheWay, type Mission, type Outcome, type SideOf, type World } from "../sim";
 import { formatClock, formatDuration } from "./deployView";
 import { usePanel } from "./panel";
-import { intelSideOf } from "./store";
+import { intelSideOf, sidesOf, type AskOrder, type AskWhere } from "./store";
+
+/** What calling something off would do now: what it is and what happens, or why it is not possible. */
+function planAsk(w: World, o: AskOrder, sideOf: SideOf): Outcome<{ what: string; lines: string[] }> {
+  return "unit" in o ? planMoveBack(w, o.unit, sideOf) : "haul" in o ? planHaulBack(w, o.haul) : planCancel(w, o);
+}
 
 /**
- * Cancelling a strike on a target, or one mission. The button first shows what would happen (flights turn for home,
+ * Cancelling a strike on a target, one mission, the move of a unit or trucks with missiles. The button first shows what would happen (flights turn for home,
  * weapons go back to the store, missiles already in the air still arrive) with the clock paused;
  * "Yes, cancel it" gives the order.
  */
-export function CancelButton({ order, mini }: { order: CancelOrder; mini?: boolean }) {
-  const { world, cancelAsk, askCancel } = usePanel();
-  if (cancelAsk?.where === "card" && sameOrder(cancelAsk.order, order)) return <CancelConfirm />;
-  const plan = planCancel(world, order);
+export function CancelButton({ order, mini, where = "card" }: { order: AskOrder; mini?: boolean; where?: AskWhere }) {
+  const { world, setup, cancelAsk, askCancel } = usePanel();
+  if (cancelAsk?.where === where && sameOrder(cancelAsk.order, order)) return <CancelConfirm />;
+  const plan = planAsk(world, order, sidesOf(setup));
   if (!plan.ok) return null;
   return (
-    <button className={`danger${mini ? " mini" : ""}`} onClick={() => askCancel(order)} title="Call this off: see what happens first">
-      {mini ? "Cancel…" : "mission" in order ? "Cancel this mission…" : `Cancel the strike on ${plan.value.targetName}…`}
+    <button className={`danger${mini ? " mini" : ""}`} onClick={() => askCancel(order, where)} title="Call this off: see what happens first">
+      {mini ? "Cancel…" : "mission" in order ? "Cancel this mission…" : "op" in order ? `Cancel ${plan.value.what.replace(/^.*?'s strike/, "the strike")}…` : "Cancel this move…"}
     </button>
   );
 }
 
-const sameOrder = (a: CancelOrder, b: CancelOrder) =>
-  "mission" in a ? "mission" in b && a.mission === b.mission : !("mission" in b) && a.op === b.op && a.target === b.target;
+/** At the end of a row in a list: the Cancel button, and under the row the question once it is pressed. */
+export function RowCancelButton({ order }: { order: AskOrder }) {
+  const { cancelAsk } = usePanel();
+  const asked = cancelAsk?.where === "card" && sameOrder(cancelAsk.order, order);
+  return asked ? <CancelConfirm /> : <span className="acts"><CancelButton order={order} mini /></span>;
+}
 
-/** The question before a strike or a mission is cancelled, with what would happen. */
+function sameOrder(a: AskOrder, b: AskOrder): boolean {
+  if ("op" in a) return "op" in b && a.op === b.op && a.target === b.target;
+  if ("mission" in a) return "mission" in b && a.mission === b.mission;
+  return "unit" in a ? "unit" in b && a.unit === b.unit : "haul" in b && a.haul === b.haul;
+}
+
+/** The question before something is cancelled, with what would happen. */
 export function CancelConfirm() {
-  const { world, cancelAsk, confirmCancel, keepMission } = usePanel();
+  const { world, setup, cancelAsk, confirmCancel, keepMission } = usePanel();
+  // Low in a long panel the answer buttons would be below the edge of the screen.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { box.current?.scrollIntoView({ block: "nearest" }); }, []);
   if (!cancelAsk) return null;
-  const plan = planCancel(world, cancelAsk.order);
-  const single = "mission" in cancelAsk.order;
+  const plan = planAsk(world, cancelAsk.order, sidesOf(setup));
+  const thing = "mission" in cancelAsk.order ? "mission" : "op" in cancelAsk.order ? "strike" : "move";
   return (
-    <div className="cancel-ask" role="alertdialog" aria-label={single ? "Cancel the mission?" : "Cancel the strike?"}>
+    <div ref={box} className="cancel-ask" role="alertdialog" aria-label={`Cancel the ${thing}?`}>
       {plan.ok ? (
         <>
           <b>Cancel {plan.value.what}?</b>
@@ -38,7 +57,7 @@ export function CancelConfirm() {
           <p className="hint">The clock is paused while you decide.</p>
           <div className="row">
             <button className="danger solid" onClick={confirmCancel}>Yes, cancel it</button>
-            <button onClick={keepMission}>{single ? "Keep the mission" : "Keep the strike"}</button>
+            <button onClick={keepMission}>{thing === "move" ? "Keep going" : `Keep the ${thing}`}</button>
           </div>
         </>
       ) : (
@@ -51,8 +70,9 @@ export function CancelConfirm() {
   );
 }
 
-/** The order that cancels a mission: the strike it belongs to, or the mission itself. */
-function cancelOrderFor(m: Mission): CancelOrder {
+/** The order that cancels a mission: the strike it belongs to, the move of the aircraft it flies with, or the mission itself. */
+function cancelOrderFor(m: Mission): AskOrder {
+  if (m.kind === "tanker" && m.oneWay) return { unit: m.unit };
   const target = opTargetOf(m);
   return m.op && target ? { op: m.op, target } : { mission: m.id };
 }
@@ -68,7 +88,7 @@ export function StrikesOnTheWay({ target }: { target: string }) {
   const s = usePanel();
   if (s.war && (s.war.phase === "ended" || s.war.phase === "replay")) return null;
   const list = strikesOnTheWay(s.world, intelSideOf(s), target);
-  const ask = s.cancelAsk?.where === "card" && !("mission" in s.cancelAsk.order) && s.cancelAsk.order.target === target ? s.cancelAsk.order : null;
+  const ask = s.cancelAsk?.where === "card" && "op" in s.cancelAsk.order && s.cancelAsk.order.target === target ? s.cancelAsk.order : null;
   if (list.length === 0 && !ask) return null;
   const t = s.world.timeS;
   return (
@@ -90,7 +110,7 @@ export function StrikesOnTheWay({ target }: { target: string }) {
 }
 
 /** What a row of the Operations list offers: the order that cancels it, or in short why it cannot be cancelled now. */
-export type RowCancel = { order: CancelOrder; what: string } | { note: string; why: string };
+export type RowCancel = { order: AskOrder; what: string } | { note: string; why: string };
 
 /**
  * For the Operations list: what each mission row can cancel. A strike's rows all cancel the strike
@@ -105,11 +125,11 @@ export function cancelByMission(world: World, missions: readonly Mission[]): Map
   for (const m of [...missions].sort((a, b) => Number(a.kind === "tanker") - Number(b.kind === "tanker"))) {
     if (m.cancelled || out.has(m.id)) continue;
     const order = cancelOrderFor(m);
+    // Tankers that fly with aircraft to their new base: the move is cancelled for both.
+    if ("unit" in order) { out.set(m.id, { order, what: "the move" }); continue; }
+    if ("haul" in order) continue;
     const single = "mission" in order;
-    if (m.kind === "tanker" && single) {
-      if (m.oneWay) out.set(m.id, { note: "Moving base", why: "These tankers fly with aircraft that are moving to another base. A move cannot be cancelled." });
-      continue;
-    }
+    if (m.kind === "tanker" && single) continue;
     const key = single ? order.mission : `${order.op}|${order.target}`;
     if (!seen.has(key)) {
       seen.add(key);

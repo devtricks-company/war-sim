@@ -137,7 +137,7 @@ export function portFor(w: World, u: DUnit, sideOf: SideOf): { base: DBase; km: 
   const here = w.deployment.bases[u.base];
   if (!here) return null;
   const from = basePosition(here, w.timeS);
-  const ports = Object.values(w.deployment.bases).filter((b) => b.kind === "naval" && !b.atSea && !b.built && !accessProblem(w.deployment, u.country, b, sideOf) && closedFor(w, b.id, "ship", w.timeS) === null);
+  const ports = Object.values(w.deployment.bases).filter((b) => b.kind === "naval" && !b.atSea && b.readyAtS <= w.timeS && !accessProblem(w.deployment, u.country, b, sideOf) && closedFor(w, b.id, "ship", w.timeS) === null);
   const own = ports.filter((b) => b.country === u.country);
   let best: { base: DBase; km: number } | null = null;
   // The nearest few in a straight line: the way by sea to the others is longer still.

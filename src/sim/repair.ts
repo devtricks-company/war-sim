@@ -39,6 +39,7 @@ export const REPAIR_RULES = {
     "Hangars and workshops": { hours: 12, role: "turn" },
     Workshops: { hours: 12, role: "turn" },
     "Launch pads": { hours: 8, role: "turn" },
+    "Gun and launcher positions": { hours: 4, role: "turn" },
     "Command and operations": { hours: 8, role: "start" },
     Command: { hours: 8, role: "start" },
     // A command post (base kind "command"). While enough work is left here, the network it runs is cut (src/sim/network.ts).

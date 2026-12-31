@@ -21,8 +21,8 @@ npm run dev      # starts the game, open the address it prints (usually http://l
 - **Left panel**: in a war, "What to do next", your goals, supplies and repairs, your standing orders and the two sides; in free play, the war setup.
 - **Right panel**: whatever you clicked on the map (a base, ship, aircraft or country) and the
   planners. It only shows the parts that are in use.
-- **Map tools** at the top right of the map: Distance, Range ring, Build base, Clear marks, Map or
-  Satellite, and Clouds. Messages appear at the top left of the map.
+- **Map tools** at the top right of the map: Distance, Range ring, Build base, Clear marks, Map,
+  Satellite or 3D (the whole war in 3D, see "The war in 3D"), and Clouds. Messages appear at the top left of the map.
 - **Operations list** at the bottom of the map: every flight and missile of yours, with a
   **Cancel mission** (or **Cancel strike**) button on each one that can still be called off. **Hide ▾** folds it down to a
   thin bar, **Show ▴** brings it back; it stays the way you leave it.
@@ -45,7 +45,7 @@ npm run dev      # starts the game, open the address it prints (usually http://l
 | `npm run fetch-cities` | Rebuilds the city list in `src/data/cities.json` from Natural Earth (already included, rarely needed) |
 | `npm run fetch-imagery` | Downloads NASA satellite imagery again into `public/imagery/` (already included, rarely needed) |
 | `npm run new-photos` | Downloads every chosen photo that is not here yet, from Wikimedia (asks for your contact email) |
-| `npm run fetch-ground` | Makes the ground of the bases for the 3D view again (already included, needed only for new bases) |
+| `npm run fetch-ground -- --add` | Adds the ground of new bases to the 3D view. Without `-- --add` it makes all places again |
 | `npm run fetch-base-satellite` | Makes the satellite pictures of the bases again (already included, rarely needed) |
 
 ## Folders
@@ -53,7 +53,7 @@ npm run dev      # starts the game, open the address it prints (usually http://l
 | Folder | What lives there | May import |
 |---|---|---|
 | `src/sim` | The simulation engine. Runs in a Web Worker, in tests and later on a server | `shared`, `data`, `zod` |
-| `src/render` | The three.js globe and everything drawn on it. The close 3D view of a base is in `base3d/`, that of one aircraft, weapon or ship in `model3d/` | anything |
+| `src/render` | The three.js globe and everything drawn on it. The close 3D view of a base is in `base3d/`, that of one aircraft, weapon or ship in `model3d/`, their light and surfaces in `look/` | anything |
 | `src/audio` | Sound effects, music, radio voices and the volume settings | nothing from the others |
 | `src/ui` | React panels, Zustand interface state | anything |
 | `src/data` | Equipment catalogue (`equipment/`), country forces (`countries/`), regions, scenarios, map data and their Zod schemas | `shared`, `zod` |
@@ -234,7 +234,7 @@ What it added to the engine. Each is data that a file can switch on, and the oth
   The order is `sailShip` (`orderShipSail` in `src/sim/missions.ts`); a group whose last ship has
   left disappears from the map and from the enemy's target list.
 - Ships sail through water, never over land: they follow sea lanes through the real straits and canals (Hormuz, Bab el-Mandeb, Suez, Gibraltar, Panama, Malacca and others) and the trip time comes from that route. The route is drawn on the map and named in the move's description. Lanes are in `src/data/sealanes.ts` and the routing in `src/sim/searoute.ts`; a point the ships can't reach (the Caspian Sea) is refused.
-- **Build base** in the map tools (top right of the map): a forward air base on your own or an allied country's land, ready after 3 days.
+- **Build base** in the map tools (top right of the map): a new air, naval, ground forces, artillery or missile base, or an air defence site, on your own or an allied country's land. See "Building new bases".
 - The rules (room at bases, speeds, build time) are in `RULES` at the top of `src/sim/deployment.ts`. They are game rules, not real-world figures.
 
 ## Clock and missions
@@ -751,11 +751,40 @@ will happen, with the clock paused.
   empty. With the weapons on board they take them back to the pick-up base, unload, and fly home.
 - **Missiles and attack drones:** can be taken back until the clock passes their launch time. After
   that the row says "Already fired".
-- Flights on their way home have no button. Tankers flying with fighters to a new base cannot be
-  cancelled ("Moving base").
+- Flights on their way home have no button. The button on tankers that fly with fighters to a new base
+  cancels the move of both (see the next section).
 
 Code: `planMissionCancel` in `src/sim/cancel.ts`, `planCargoBack` in `src/sim/cargo.ts`; the order is
 the same kind `"cancel"` with `{ mission }`. Tests: `tests/cancel-mission.test.ts`.
+
+### Cancelling the move of a battery, another unit or missiles (engine 0.38.0)
+
+Jay asked on 29 Dec 2026 to be able to cancel the move of batteries and missiles. Every unit on its way to another
+base, and all trucks and cargo aircraft with missiles or bombs, now have a **Cancel** button:
+
+- in the panel of the base they go to and of the base they left (**On the way here**, **On the way from here**,
+  **Missiles on the way here**, **Missiles on the way from here**),
+- in the **Operations** list, where units on the move now have a row (**Cancel move**),
+- in the drawer that opens when you click the unit on the map. Clicking trucks opens the base they go to.
+
+The box first shows what will happen, with the clock paused. Then:
+
+- **Not left yet:** it stays. It is ready again after as long as it has been packing, or getting ready (at once when you
+  cancel at once). A battery packs for the 3 hours before it leaves; one that still waits for transport aircraft has
+  not packed.
+- **On its way:** it turns round and goes back the way it came. That takes as long as it has travelled, plus 3 hours to set
+  up again for units on the ground.
+- **Missiles** it took along go back into the store of its old base. Trucks bring theirs back too, and cargo aircraft
+  as described above.
+- **Fighters with tankers:** the tankers fly back with them and then to their own base.
+- A part of a unit that comes back is one unit with the rest again.
+- It cannot go back to a base that the enemy holds now, or to a group at sea that has sailed on: the box says so.
+
+A unit on the move is now drawn at its old base until it has packed up, and at the new one while it sets up
+(`UnitMove.leaveS` and `reachS`). Travel times are as before. The computer does not cancel moves.
+
+Code: `src/sim/moveback.ts` (`planMoveBack`, `orderMoveBack`), `planHaulBack` in `src/sim/magazines.ts`; order kinds
+`"moveBack"` and `"haulBack"`. Screen: `src/ui/Moves.tsx`, `src/ui/CancelStrike.tsx`. Tests: `tests/moveback.test.ts`.
 
 ### How hard a weapon hits (engine 0.17.0)
 
@@ -808,8 +837,8 @@ catalogue figures.
   (`alertMin`), then the fighters fly at their cruise speed. Iran has no radar plane, so its fighters do not
   stop cruise missiles. Fighters at a closed base stay down, and aircraft made only for attacking the ground
   (Su-24MK, Su-25, Tornado IDS: `groundAttackOnly`) never go up.
-- Each battery or ship has limited ready rounds, reloads after a while, uses up its country's stock,
-  and can only engage so many threats at once, so big salvos get more through.
+- Each battery or ship has limited ready rounds, reloads after a while, uses up the interceptors stored at its
+  own base (see "Interceptors at each base"), and can only engage so many threats at once, so big salvos get more through.
 - Strike aircraft can be shot down on the way; a jamming aircraft nearby halves the chance.
 - The computer answers strikes with waves of missiles and drones at military bases and ships, never
   at cities. How each country does it is in the next section.
@@ -870,6 +899,119 @@ shot down (it leaves the map there), a grey ring an interceptor that missed, a r
   farther out than they really would; zoom in and they meet them inside the system's real reach.
 - Attacks you skip over with **Skip ahead** are not played. The enemy's interceptors against your missiles are
   not shown during a war, because they would give away where its batteries hide; the truth replay shows both sides.
+
+## Interceptors at each base (engine 0.37.0)
+
+Jay asked on 28 Dec 2026 to move air defence, and to bring extra Patriot or THAAD missiles from one base to another
+(`src/sim/magazines.ts`, `MAGAZINE_RULES`; screen: `src/ui/AirDefenceStore.tsx`).
+
+- **Each base has its own missiles.** A country's interceptors are shared out over its batteries at the start, and a
+  battery fires only what is stored where it stands. Before, all batteries of a country drew from one stock, so a base
+  could not run out while another one had plenty. Ships still use their country's stock, except for systems that also
+  stand on land (Iron Dome on corvettes): those have a store on the ship. New deliveries go to the site that has the
+  fewest per battery.
+- **On the screen.** Click a base: **Air defence missiles here** lists each system with its batteries, what is left and
+  what is on the way. A base with less than 35% of what its batteries had at the start is marked *running low*, an alert
+  says so, and *Supplies and repairs* lists all of them.
+- **Bring a battery here…** moves a battery from another base. It takes its missiles along: its share of the store, at
+  most what its launchers hold. On the way it cannot fire. What stays behind can be sent on.
+- **Bring missiles here…** and **Send missiles away…** list the other bases, the soonest first, with how many they hold and
+  when the missiles are there. They must go to a base with a battery that fires them, or one on its way there.
+  An ally's battery of the same system may get them too: they are then the ally's.
+- **By truck** where a road leads: 3 h to load, 40 km/h, 2 h to unload. **By C-17 or C-5** where none does, or where that is
+  more than 6 hours quicker. A site without a runway uses the nearest air base, and trucks do the rest. The order can be
+  cancelled: trucks turn round, aircraft fly back (see "Cancelling the move of a battery").
+- **The way by road** (`src/sim/roadroute.ts`) goes round bays and only through countries of the own side: from Kuwait to
+  Qatar along the coast of Saudi Arabia, not across the Persian Gulf. Batteries drive such ways too when that is quicker than
+  an airlift. The map has no real roads: the line is over land, and times count it 1.3 times as long.
+- **A battery that cannot drive there is flown** (Jay asked on 29 Dec 2026, engine 0.39.0). The map, the Operations list and
+  the base show the cargo aircraft that carries it, for example a C-17A, until it has landed; after that the battery itself while
+  it sets up. The drawer names the aircraft, and "View in 3D" shows it flying. It is the big cargo aircraft (45 t or more,
+  `RULES.airliftPayloadKg`) of the country that stands nearest, or else a partner's (`airlifter` in `src/sim/deployment.ts`,
+  `UnitMove.byAir`). It flies round enemy countries, and the travel time counts that way. These aircraft are only shown:
+  they are not taken from the fleet, and nobody can shoot them down.
+- **Cargo aircraft fly round enemy countries** when a way over a friendly base keeps them out (`wayRound` in
+  `src/sim/airway.ts`). In a test a C-17 on its way home to the US was shot down over Iran before that.
+- **The computer** does the same: it sends its own trucks to a site that runs out, and cargo aircraft to an ally's.
+- **Hits on weapon stores** destroy only interceptors beyond what the launchers hold.
+
+**Not in the game:** how many trucks a country has, attacks on trucks, and separate launchers without their radar.
+
+**Balance.** Computer against computer, wins of the attacking side now and with engine 0.36.0. Three days, 16 wars each: Persian Gulf 10 (9),
+Taiwan Strait 8 (9), Baltic 9 (9), India and Pakistan 7 (7), Russia and Ukraine 9 (7). Seven days, 8 wars each: Persian Gulf 4 (7), Taiwan
+Strait 3 (5), Baltic 5 (5), India and Pakistan 5 (5), Russia and Ukraine 5 (3). No goal was changed for it.
+
+## HIMARS, M270 and their missiles (engine 0.40.0)
+
+Jay asked on 30 Dec 2026 for HIMARS with missiles like ATACMS, and to bring them from other bases to one base. Before, "ATACMS" and "PrSM"
+were launchers in the game that fired only themselves. Now the launchers are real (`src/data/equipment/launchers.ts`, kind `launcher`):
+
+| Launcher | Pods | One pod holds |
+| --- | --- | --- |
+| **M142 HIMARS**, a truck, fits in a C-130 | 1 | 6 GMLRS M31 (70 to 92 km), 6 ER GMLRS (150 km), 6 GLSDB (150 km), 1 ATACMS (300 km) or 2 PrSM (500 km) |
+| **M270 MLRS**, on tracks, needs a C-17 or C-5 | 2 | the same |
+
+- **One launcher, many missiles.** You choose the missile when you plan a strike. A salvo is whole pods of one type, and the
+  launcher then needs an hour before the next one (`MISSION_RULES.launcherReloadH`, as for all launchers).
+- **Missiles are kept at each base**, by the same rules as interceptors (`src/sim/magazines.ts`; `isSiteStore` means both). A launcher
+  fires only what lies at its own base. At the start a country's missiles are shared out over the pods of all its launchers.
+- **On the screen.** Click a base: **Rocket launcher missiles here** lists each type, what is left and what is on the way.
+  **Bring launchers here…** shows the HIMARS and M270 at your other bases, soonest first. They take at most one full pod load of each type along.
+  **Bring missiles here…** shows which bases hold ATACMS, PrSM, GMLRS and so on, and when they would arrive by truck or by C-17 or
+  C-5. **Send missiles away…** does it the other way round. Missiles may go ahead to a base where no launcher stands yet.
+- Launchers go to any air, naval, army or missile base of your side, by road or by air. A flight takes 12 h to arrange and set up, not a
+  battery's 30 h (`RULES.airliftSetupLauncherH`): a launcher rolls on and off by itself. Every order can be cancelled, as for batteries.
+- **The computer** follows the same rules: a strike uses the missiles of the launcher's own base, and its trucks and cargo aircraft fill up empty stores.
+- **Hits on a weapon store** destroy missiles beyond what is loaded in the launchers.
+
+**Who has them.** United States: Kuwait, South Korea, Okinawa, Germany, Poland, and at home Fort Bragg, Fort Sill and Lewis-McChord.
+Jordan, the UAE, Bahrain (M270), Poland, Estonia, Lithuania, Taiwan and Ukraine. Each figure has its source in the country file.
+
+**What is known and what is estimated.** How many launchers and missiles were bought is mostly public. How many missiles are left is not:
+nearly all US ATACMS and PrSM were fired in the war with Iran in 2026, so their stocks are small now (40 to 200 ATACMS, 10 to 60 PrSM), and GMLRS is
+the main missile. The range of ATACMS was 185 km in the game and is now 300 km: the M57 in use today reaches that far.
+
+**Not in the game:** launchers of other countries that buy them (Romania, Australia and others) or have M270 (Finland, Germany, Japan, South Korea and others), South Korean
+Chunmoo with American missiles, the training rockets, the anti-ship PrSM, and firing from a ship's deck. Supply trucks are not counted.
+
+**Balance.** Computer against computer, wins of the attacking side now and with engine 0.37.0. Three days, 16 wars each: Persian Gulf 10 (10),
+Taiwan Strait 8 (8), Baltic 10 (9), India and Pakistan 7 (7), Russia and Ukraine 8 (9). Seven days, 8 wars each: Persian Gulf 4 (4), Taiwan
+Strait 4 (3), Baltic 6 (5), India and Pakistan 5 (5), Russia and Ukraine 5 (5). No goal was changed for it.
+
+## Building new bases (engine 0.41.0)
+
+Jay asked on 30 December 2026 to build an artillery base, an air base, a naval base, a ground forces base "or etc". Before,
+**Build base** made only an air base. Now press it, choose the country that builds and the kind, and click on the map:
+
+| Kind | Ready after | What fits | From other bases |
+|---|---|---|---|
+| Air base | 2 days | 24 aircraft, 20 launchers, 4 air defence batteries | 30 km |
+| Naval base | 2 days | 6 ships, 20 launchers, 4 batteries | 20 km |
+| Ground forces base | 24 hours | any number of tanks, guns and infantry, 10 launchers, 4 batteries | 15 km |
+| Artillery base | 12 hours | any number of guns, 36 launchers (HIMARS, M270 and others), 2 batteries | 10 km |
+| Missile base | 24 hours | 40 launchers, 4 batteries | 15 km |
+| Air defence site | 12 hours | 8 batteries, and radars | 10 km |
+
+- **These are game values**, not real building times or sizes. An air base took 3 days before, as long as the short wars last.
+- The place must be land of your own side: your country, an ally's, or land behind a front line that the builder holds.
+  A naval base goes to the coast nearest to your click, at most 25 km away, and only where ships can reach the open sea.
+- One country can build 12 bases in a war. **Stop building** in the base panel gives up one that is not ready yet.
+- While it is being built nothing can be sent there. When it is ready a message says so: click the base and press
+  **Bring forces here**, **Bring launchers here** or **Bring missiles here**, as at any other base.
+- Ships take on new missiles at a naval base that you built, like in any port.
+- The enemy does not know a new base until it finds it. Then it can hit it, part by part, like any other base
+  (`BASE_PARTS` in `src/sim/strike.ts`; an artillery base has gun and launcher positions, ammunition stores, a vehicle
+  park and a command post). A computer opponent looks for artillery bases as much as for missile bases.
+- **Launchers fire from an artillery base; howitzers do not fire on their own.** Guns count in the fighting at a front
+  (see "The war on land"); at an artillery or ground forces base they wait in reserve.
+- In the scenario builder, **Add a base…** offers the same six kinds. There they are ready from the start.
+- In the 3D view a new base stands on plain ground, because there is no satellite picture of it. The coast comes from the
+  country outlines of the map, and a new naval base gets two piers.
+- **Left out:** the cost and the building troops of a base, making a base larger, and new bases built by the computer.
+
+Code: `RULES.build`, `orderBuildBase` and `orderStopBuilding` in `src/sim/deployment.ts`, `shoreNear` in
+`src/sim/searoute.ts`, orders `build` (with `base`, the kind; none means an air base) and `stopBuild`, the panel in
+`src/ui/BuildBase.tsx`. Tests: `tests/build-bases.test.ts`.
 
 ## The computer opponent, and who commands what
 
@@ -1130,8 +1272,7 @@ a day and is slower after that. Drones only need the two hours.
 - Ships carry a limited number of missiles against land and fill up only in a friendly port (24 h). In reality
   that takes far longer: US ships leave the area for about two weeks
   ([twz.com](https://www.twz.com/news-features/navy-warships-have-to-leave-the-red-sea-fight-for-weeks-to-reload-their-missiles-navy-secretary-says)).
-- Transport aircraft can take interceptors to an ally that uses the same system (`src/sim/cargo.ts`). They leave the
-  giver's stock when the flight is ordered and join the ally's when it lands.
+- Interceptors can go from base to base, and to an ally that uses the same system: see "Interceptors at each base".
 
 **Partners** (`src/sim/politics.ts`, `POLITICS_RULES`). Every country except the US, Israel and Iran has a level of support
 for the war (`politics` in its file, with the reason). Each hit on its soil lowers it, also on an ally's base it
@@ -1142,7 +1283,7 @@ these numbers are game values, not predictions about real countries. In the seve
 more than two partners leave.
 
 **The computer** (`src/sim/opponent-supply.ts`) follows the same rules: it repairs first what it needs most, moves its
-aircraft out of a country that left, sends interceptors to an ally that is running out, strikes a base it thinks is
+aircraft out of a country that left, sends interceptors to a site that is running out, its own or an ally's, strikes a base it thinks is
 closed less often, and likes to hit countries that waver.
 
 **On the screen.** *Supplies and repairs* in the left panel sums it up in three lines; click it for the full list:
@@ -1215,7 +1356,7 @@ war starts. Four parts, in any order:
 
 1. **Sides.** Choose a side and click countries on the map, or start from one of the game's wars. All 33 countries work.
 2. **Forces.** Every base of a country with its units: other numbers, another base at the start (Move, then click the
-   base, or drag the line), new units from the catalogue, extra air bases, groups at sea in another place, and the
+   base, or drag the line), new units from the catalogue, extra bases of six kinds, groups at sea in another place, and the
    stocks of missiles and bombs. "What you changed" lists it all, each with Undo.
 3. **Goals.** Who must reach them, in 1 to 10 days. Goals: launchers, a number of bases of a kind, bases chosen on the map,
    aircraft, warships, air defence. Limits: own bases hit, bases to protect, aircraft lost, partners that leave.
@@ -1265,7 +1406,8 @@ also for one that is still on its way. Esc or **Back to the map** returns.
 **What you see.** Drag to look around, scroll to come closer. While ▶ Play runs, take-offs, launches and attacks at that base
 are shown as they happen; the war's clock waits while an attack plays and goes on after it. An attack is a film of up to
 about a minute that cuts by itself between the base, the air defence, the interceptor, the missile and the impact, with
-slow motion, a time bar, and fixed cameras (Base, Missile, Air defence).
+slow motion, a time bar, and fixed cameras (Base, Missile, Air defence). Engagements elsewhere in the war appear over the
+base as they happen, and then the base comes back (see "The war in 3D").
 
 | Real | Made up |
 |---|---|
@@ -1289,9 +1431,13 @@ recording: the game plays it itself and it follows the war (quiet, calm, tension
 - `src/render/base3d/clip.ts` makes the timetable of an attack from the engine's report. Pure, tested, draws nothing.
   `stage.ts` turns it into paths, smoke and camera cuts; `view3d.ts` draws it; `place.ts` builds the base; `models.ts` makes solid
   shapes from the drawings in `icons.ts`; `land.ts`, `sky.ts` and `fx.ts` do ground, light and smoke.
+- What stands or flies close to the camera gets the detailed model of the 3D view of one item (`fine.ts`), made one type at a
+  time; what is further away keeps the simple shape (`crowd.ts` keeps where each one stands and when it is hit).
+  Ships burn where they are hit. The aircraft on a carrier are the ones the player knows to be there.
 - `src/audio/` makes the sounds (`effects.ts`, `music.ts`, `sound.ts`). `src/ui/soundCues.ts` decides what is heard and when.
 - `src/ui/placeView.ts` decides what the player may see; `src/ui/BaseView3D.tsx` has the buttons.
-- Slow computers get a smaller picture before they get fewer frames. The map stands still while the 3D view is open.
+- Slow computers get a smaller picture before they get fewer frames (see "Light and surfaces in 3D"). The map stands still
+  while the 3D view is open.
 
 **Data and licences**
 
@@ -1316,7 +1462,24 @@ itself until you touch it. The next item you click opens in 3D at once, until yo
 - **Colours** follow the country that has it: Israeli F-15s are sand and brown, Iranian F-14s too, Ukrainian ones grey and blue.
 - An enemy group that is not identified yet has no 3D view, because your side does not know what it is. What an enemy
   flight carries is not told either.
-- The view makes way when an order needs a click on the map ("Sail to…", "New target…"). The clock keeps running.
+- The view makes way when an order needs a click on the map ("Sail to…", "New target…").
+
+**In action.** The list at the right shows what the item does, not only how it looks. The view opens with the first of these
+that there is; **Look at it from all sides** goes back to the model alone.
+
+- **Now.** What it does at this moment: on the way to its target, giving fuel, jamming, on watch, ready to fire, at sea with
+  its group. It goes on while you watch, and the war clock keeps running.
+- **In this war.** Its engagements so far, newest first: strikes, missiles it shot down, hits it took, losses, refuelling,
+  fighting at the front. Each is a short film with the numbers of the war report: how many were fired, shot down, hit, missed
+  or failed. Only the exact spots and seconds are made up. The war clock waits while such a film plays.
+- **Elsewhere in the war.** The newest engagements of everything else. **All engagements in 3D** opens the whole war in 3D.
+- When something is decided while you watch, here or elsewhere, it plays by itself, and afterwards the view goes back to what
+  you were looking at (see "The war in 3D", also for how to switch that off).
+- **How it fights.** One to five demonstrations for each type, so that an item that has done nothing yet can be seen in action
+  too. They say that they are demonstrations and have nothing to do with your war.
+- Pause (also the space bar), slow motion, any moment of the film, watch again; drag and scroll move the camera.
+- Nothing is given away. Of an enemy group you see only your own strikes on it. An enemy flight is just in the air: where it
+  goes and what it carries is not told.
 
 **How real it is.** All shapes are drawn by hand for this game from published lengths, spans and photos: one for each of the 446
 types, some shared by versions of the same family. They are close, but they are not scans: small details, markings and paint can differ. Few photos of military satellites
@@ -1329,8 +1492,63 @@ exist, so those follow published drawings.
 - `catalog.ts` says which shape belongs to which equipment, the ways to show it, and where weapons hang. `coats.ts` has the
   colours of each country, `marks.ts` the marks on wings and tails, `paint.ts` the painted skin.
 - `scene.ts` makes the sky, sea, ground and space; `view.ts` the camera and the light. They load only when a 3D view is opened.
-- `src/ui/modelView.ts` decides what the player may see; `src/ui/ModelView3D.tsx` has the buttons.
+- `src/ui/modelView.ts` decides what the player may see; `src/ui/ModelView3D.tsx` has the buttons and the list.
+- **The films** are in `model3d/film/`. `src/ui/engagements.ts` reads from the war what an item did and does now, as an `Act`:
+  who, against what, and the numbers (`film/act.ts`). `film/films.ts` turns an act into cuts, `film/cuts.ts` has the cuts
+  (flying, releasing, launching, interception, impact, refuelling and so on), `film/props.ts` what stands around (shelters,
+  fuel tanks, runways), `film/demos.ts` the demonstrations, `film/player.ts` draws it. `src/ui/ModelFilm.tsx` has the film buttons.
+- `tests/engagements.test.ts` compares the films with the reports of a real war and checks that nothing leaks;
+  `tests/film.test.ts` plays the demonstrations of every type.
 - New equipment needs an entry here: `tests/model3d.test.ts` fails for a type or a weapon without a model.
+
+## Light and surfaces in 3D
+
+All 3D views (one item, engagements, a base) share the same light and surfaces, in `src/render/look/` and
+`src/render/model3d/paint.ts`.
+
+- **Light.** The sun is about five times as strong as the sky, as outdoors. Each picture is drawn with its real range of light;
+  fire, flashes and the sun spread a glow, and then it is developed for the screen (`lens.ts`).
+- **Shade.** For each item it is worked out once how much of the sky every spot of it sees (`shade.ts`). That gives soft shade
+  under wings, between wheels and on the ground below, and mirrors only what is open to the sky.
+- **Surfaces.** Paint has plates, rivets, streaks, dust, rust on ships and a wet band at the water. Metal, rubber and glass each
+  have their own. All of it is worked out on the graphics card from the place on the model.
+- **Ground, sea and sky.** Photos of earth, grass and rock at three sizes, stones and tufts, waves with the sky in them, and
+  clouds and smoke that were lit once from every side and then follow the sun of the moment.
+- **Speed.** When pictures take longer than 30 ms, the view goes down in five steps: fewer pixels first, then no glow
+  (`pace.ts`), and up again when there is time. Measured on 28 Dec 2026 on a GeForce GTX 1050 Ti in 1920 × 1080: 6 to 12 ms for
+  one item, 2 to 13 ms in engagements, 5 to 7 ms at a base. Opening takes 0.5 to 2 seconds.
+- **The pictures** are in `public/surface/` (14 files, 6.4 MB), made by `scripts/make-surfaces.py`. The photos in them are public
+  domain (CC0): Sandstone Cracks, Aerial Grass Rock, Rock 05 and Forrest Ground 03 of Poly Haven, and Metal 009, Metal 035 and
+  Plastic of ambientCG. Waves, clouds and smoke are worked out by the script.
+
+## The war in 3D
+
+Press **3D** beside Map and Satellite, then ▶ Play. The whole war is shown in 3D, and every engagement plays by itself as it
+happens: missiles against missiles, against aircraft, bases, launchers, ships and boats, and torpedoes. No engine change: this
+only shows what the war has already decided.
+
+- **When.** The war works out an attack at the five-minute step after the weapons arrive. At that very step the war's clock
+  stops, the engagement is shown from the launch or the approach to the last hit, its result stays for a moment, and the clock
+  goes on. Everything that one side fired at one place and that arrived in the same step is one engagement.
+- **Between engagements** you see what goes on now, each thing in turn: enemy weapons on their way, your missiles and flights,
+  fighting at the front, ships, batteries that are ready to fire.
+- **Several at once** are shown one after the other, in the order they happened. When more than four wait, the four greatest
+  are shown; the others are in the list, marked **New**.
+- **Skip ▸** goes on to the next one or back to the war. The switch **Show engagements by themselves as they happen** turns the
+  showing off: the clock then never waits, and new ones are only marked in the list.
+- **The list** at the right has what goes on now and the 40 newest engagements. Click one to watch it.
+- The same happens in the 3D view of one item and in the 3D view of a base, with the same switch.
+- An open window, such as Results, comes first: engagements wait until it is closed. An order that needs a click on the map
+  brings the map back. When the war ends, its last engagement is shown before the end screen.
+- Nothing is given away: you see what your side fired, what was fired at your side, and what your side saw shot down. Where
+  enemy weapons came from is not told, only which weapons they were.
+- Free play without two sides has no engagements, so the button is off there.
+
+**Where it is in the code.** `src/ui/warEngagements.ts` finds the engagements of the whole war and what goes on now;
+`src/ui/engagements.ts` does so for one item. `src/ui/live.ts` has the rules for the line of engagements that wait,
+`src/ui/useScenes.ts` decides what a 3D view plays and when the clock waits, `src/ui/WarView3D.tsx` is the view.
+`tests/war-engagements.test.ts` plays a real war and checks that every engagement is found once, at its own step, with the
+numbers of the report, and that nothing leaks.
 
 ## Satellite imagery
 
@@ -1462,15 +1680,15 @@ Bombs and air-launched missiles (the weapons in the strike loads: GBU-31, GBU-57
 AGM-88, Rampage, LORA, Storm Shadow) are kept at bases. An aircraft can only load what its own
 base holds, so moving fighters to a new base does not bring their bombs. At the start, each
 country's stock is shared over its air bases by the number of aircraft there that can carry each
-weapon (`initialDepots` in `src/sim/cargo.ts`). Ground- and ship-launched missiles and air defence
-interceptors stay in the country's stock as before.
+weapon (`initialDepots` in `src/sim/cargo.ts`). Interceptors are kept at bases too, see "Interceptors at
+each base", and so are the missiles of HIMARS and M270. Other ground- and ship-launched missiles stay in the country's stock as before.
 
-Open an air base on land to see **Weapons stored here** and what is on the way. **Bring weapons
-here…** picks a weapon and a base that holds it (nearest first); **Send weapons from here…** sends
+Open an air base on land to see **Aircraft weapons here** and what is on the way. **Bring aircraft weapons
+here…** picks a weapon and a base that holds it (nearest first); **Send aircraft weapons…** sends
 this base's weapons elsewhere. The planner suggests the C-17 or C-5 unit that delivers soonest and
 how many aircraft the weight needs (payload from the catalogue, `payloadKg`; weapon weights,
 `weightKg`). The flight leaves its home base, loads (3 h), flies to the destination, unloads (2 h)
-and flies home, with a 2 h fuel stop per long leg (`CARGO_RULES`). The weapons leave the store when
+and flies home, with a 2 h fuel stop per long leg (`CARGO_RULES`), round enemy countries where it can. The weapons leave the store when
 the flight is ordered and arrive when it lands; a flight shot down on the way loses its share.
 US C-17s and C-5s start at Charleston, McChord, Dover and Travis, so a first delivery to the Persian Gulf
 takes about a day.

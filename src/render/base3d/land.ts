@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import { GROUND_LAND, GROUND_PICTURE, GROUND_PLACES } from "../../data/ground-list";
+import { isLand } from "../../sim";
 import type { ImageryManifest } from "../imagery";
+import { noise3, picture } from "../look/pictures";
+import { PHOTO_GLSL, WAVES_GLSL } from "../look/surfaces";
 import { grainTexture } from "./grain";
 
 /**
@@ -45,6 +48,23 @@ export function unpackMask(runs: readonly number[], n: number): Uint8Array {
   const out = new Uint8Array(n * n);
   let at = 0, v = 0;
   for (const r of runs) { if (v) out.fill(1, at, at + r); at += r; v = 1 - v; }
+  return out;
+}
+
+/**
+ * Where the sea is around a place that has no file of its own (a base built during the war), from the country outlines
+ * of the map: `n` squares to a side, `m` metres across, 1 is water. Null where there is none.
+ */
+export function seaMask(lat: number, lon: number, n: number, m: number): Uint8Array | null {
+  // 65 looks to a side, as the outlines are no finer than that, and a smooth line between them.
+  const c = 65, S = n / (c - 1), k = 111_320 * Math.max(0.05, Math.cos((lat * Math.PI) / 180)), look = new Uint8Array(c * c), out = new Uint8Array(n * n);
+  let any = false;
+  for (let j = 0; j < c; j++) for (let i = 0; i < c; i++) if (!isLand({ lat: lat - ((j / (c - 1) - 0.5) * m) / 111_320, lon: lon + ((i / (c - 1) - 0.5) * m) / k })) any = !!(look[j * c + i] = 1);
+  if (!any) return null;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const a = Math.floor(i / S), b = Math.floor(j / S), u = (i + 0.5) / S - a, v = (j + 0.5) / S - b, at = (x: number, y: number) => look[y * c + x]!;
+    out[j * n + i] = (at(a, b) * (1 - u) + at(a + 1, b) * u) * (1 - v) + (at(a, b + 1) * (1 - u) + at(a + 1, b + 1) * u) * v > 0.5 ? 1 : 0;
+  }
   return out;
 }
 
@@ -113,7 +133,13 @@ export async function loadLand(lat: number, lon: number, atSea: boolean): Promis
     return ((at(i, j) * (1 - fu) + at(i + 1, j) * fu) * (1 - fv) + (at(i, j + 1) * (1 - fu) + at(i + 1, j + 1) * fu) * fv) * file.height.step + file.height.lo;
   };
   const here = raw(0, 0), flat = file?.runways.length ? 3300 : 1500;
-  const nearWet = file?.water ? unpackMask(file.water.near, G.near) : null, farWet = file?.water ? unpackMask(file.water.far, G.far) : null;
+  // Made from the outlines, the coast can be drawn finer than the files have it.
+  const farN = file ? G.far : 512;
+  let nearWet = file?.water ? unpackMask(file.water.near, G.near) : null, farWet = file?.water ? unpackMask(file.water.far, G.far) : null;
+  if (!file && !atSea) {
+    nearWet = seaMask(lat, lon, G.near, G.nearM); farWet = seaMask(lat, lon, farN, G.m);
+    if (nearWet || farWet) { nearWet ??= new Uint8Array(G.near * G.near); farWet ??= new Uint8Array(farN * farN); }
+  }
   const maskTexture = (m: Uint8Array, size: number) => {
     const d = new Uint8Array(size * size);
     m.forEach((v, i) => (d[i] = v * 255));
@@ -139,12 +165,12 @@ export async function loadLand(lat: number, lon: number, atSea: boolean): Promis
     wet: (x, z) => {
       if (atSea) return true;
       const at = (m: Uint8Array | null, size: number, w: number) => { const i = Math.floor((x / w + 0.5) * size), j = Math.floor((z / w + 0.5) * size); return !!m && i >= 0 && j >= 0 && i < size && j < size && m[j * size + i] === 1; };
-      return Math.max(Math.abs(x), Math.abs(z)) < G.nearM / 2 ? at(nearWet, G.near, G.nearM) : at(farWet, G.far, G.m);
+      return Math.max(Math.abs(x), Math.abs(z)) < G.nearM / 2 ? at(nearWet, G.near, G.nearM) : at(farWet, farN, G.m);
     },
     busy: (x, z) => { const i = Math.floor((x / picM + 0.5) * qn), j = Math.floor((z / picM + 0.5) * qn); return i < 0 || j < 0 || i >= qn || j >= qn ? 0 : uneven[j * qn + i]!; },
     near: near ? texture(near) : null,
     far: far ? texture(far) : null,
-    mask: nearWet && farWet ? { near: maskTexture(nearWet, G.near), far: maskTexture(farWet, G.far) } : null,
+    mask: nearWet && farWet ? { near: maskTexture(nearWet, G.near), far: maskTexture(farWet, farN) } : null,
     colour: tone ? new THREE.Color().setRGB(tone[0] / 255, tone[1] / 255, tone[2] / 255, THREE.SRGBColorSpace) : new THREE.Color(0x8a7f66),
   };
 }
@@ -165,18 +191,22 @@ export function buildGround(land: Land, atSea: boolean, look: GroundLook): THREE
   const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, color: 0xffffff });
   const one = new THREE.DataTexture(new Uint8Array([atSea ? 255 : 0]), 1, 1, THREE.RedFormat);
   one.needsUpdate = true;
+  const green = land.colour.g > land.colour.r * 0.96;
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
       uNear: { value: land.near }, uFar: { value: land.far }, uGrain: { value: grainTexture() }, uTone: { value: land.colour }, uHas: { value: new THREE.Vector2(land.near ? 1 : 0, land.far ? 1 : 0) },
       uMaskNear: { value: land.mask?.near ?? one }, uMaskFar: { value: land.mask?.far ?? one }, uSpan: { value: new THREE.Vector4(GROUND_PICTURE.m, GROUND_LAND.m, GROUND_LAND.nearM, 0) },
-      uTop: { value: look.sky.top }, uLow: { value: look.sky.low }, uSunDir: { value: look.sunDir }, uSunCol: { value: look.sun }, uTime: look.time, uFlow: { value: look.flow },
+      uTop: { value: look.sky.top }, uLow: { value: look.sky.low }, uSunDir: { value: look.sunDir }, uSunCol: { value: look.sun }, uTime: look.time, uFlow: { value: look.flow }, uTint: { value: green ? 0.3 : 0.85 }, uNoise: noise3(), uWaves: picture("waves"), uA: picture(green ? "grass" : "earth"), uAn: picture(green ? "grass-n" : "earth-n"),
     });
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vW;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvW = position;");
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", /* glsl */ `#include <common>
 varying vec3 vW;
-uniform sampler2D uNear, uFar, uGrain, uMaskNear, uMaskFar; uniform vec3 uTone, uTop, uLow, uSunDir, uSunCol; uniform vec2 uHas; uniform vec4 uSpan; uniform float uTime; uniform vec2 uFlow;
-float gWet;`)
+uniform sampler2D uNear, uFar, uGrain, uMaskNear, uMaskFar; uniform vec3 uTone, uTop, uLow, uSunDir, uSunCol; uniform vec2 uHas; uniform vec4 uSpan; uniform float uTime, uTint; uniform vec2 uFlow; uniform sampler3D uNoise; uniform sampler2D uWaves, uA, uAn;
+float gWet; vec2 gSlope;
+float big(vec2 p) { return texture(uNoise, vec3(p, 0.37)).r; }
+${PHOTO_GLSL}
+${WAVES_GLSL}`)
       .replace("#include <map_fragment>", /* glsl */ `
 vec2 w = vW.xz; float away = max(abs(w.x), abs(w.y)), dist = length(vW - cameraPosition);
 vec2 un = vec2(w.x / uSpan.x + 0.5, 0.5 - w.y / uSpan.x), uf = vec2(w.x / uSpan.y + 0.5, 0.5 - w.y / uSpan.y);
@@ -187,27 +217,26 @@ vec2 nu = clamp(un, 0.001, 0.999);
 float close = 1.0 - smoothstep(250.0, 1500.0, dist);
 vec3 c = mix(wideCol, mix(texture2D(uNear, nu).rgb, texture2D(uNear, nu, 3.5).rgb, close * 0.6), inner);
 c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.18);
-float big = texture2D(uGrain, w / 900.0).g, mid = texture2D(uGrain, w / 210.0).r, fine = texture2D(uGrain, w / 34.0).r, dirt = texture2D(uGrain, w / 5.0).r;
-float amount = mix(0.8, 0.62, inner), speck = texture2D(uGrain, w / 17.0 + 0.37).r, pebble = texture2D(uGrain, w / 1.7).r;
-c *= 1.0 + amount * ((mid - 0.5) * 0.7 * (1.0 - smoothstep(900.0, 5000.0, dist)) + (fine - 0.5) * 0.8 * (1.0 - smoothstep(150.0, 1100.0, dist)) + (dirt - 0.5) * 0.9 * (1.0 - smoothstep(20.0, 170.0, dist)) + (pebble - 0.5) * 0.8 * (1.0 - smoothstep(8.0, 60.0, dist)));
-c *= 1.0 - 0.34 * smoothstep(0.6, 0.72, speck) * (1.0 - smoothstep(120.0, 700.0, dist));
-c *= 1.0 + (big - 0.5) * mix(0.35, 0.0, inner);
+// Real ground close by: a photo at three sizes takes over from the satellite picture.
+float wide_ = texture2D(uGrain, w / 900.0).g, mid = texture2D(uGrain, w / 210.0).r, fine = texture2D(uGrain, w / 34.0).r, here = 1.0 - smoothstep(700.0, 4200.0, dist);
+vec3 rel = photo(uA, uAn, w, 4.6, smoothstep(24.0, 260.0, dist), gSlope); rel = mix(vec3(dot(rel, vec3(0.3, 0.59, 0.11))), rel, uTint); gSlope *= 0.95 * here * (1.0 - smoothstep(300.0, 2500.0, dist));
+c *= mix(vec3(1.0), rel, 0.92 * here) * (1.0 + (mid - 0.5) * 0.5 * (1.0 - smoothstep(900.0, 5000.0, dist)) + (fine - 0.5) * 0.35 * here); c *= 1.0 + (wide_ - 0.5) * mix(0.35, 0.0, inner);
 vec2 mn = vec2(w.x / uSpan.z + 0.5, w.y / uSpan.z + 0.5), mf = vec2(w.x / uSpan.y + 0.5, w.y / uSpan.y + 0.5);
 float m = mix(texture2D(uMaskFar, clamp(mf, 0.0, 1.0)).r, texture2D(uMaskNear, clamp(mn, 0.0, 1.0)).r, 1.0 - step(uSpan.z * 0.495, away));
 gWet = smoothstep(0.42, 0.58, m + (fine - 0.5) * 0.1);
 vec3 sea = mix(vec3(0.012, 0.05, 0.075), wideCol * 0.25, 0.25);
-diffuseColor.rgb = mix(c, sea, gWet);`)
+diffuseColor.rgb = mix(c * vec3(0.93, 0.9, 0.85), sea, gWet);`)
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (gWet < 0.5) normal = normalize(normal + (viewMatrix * vec4(gSlope.x, 0.0, gSlope.y, 0.0)).xyz);")
       .replace("#include <opaque_fragment>", /* glsl */ `
 if (gWet > 0.01) {
-  float far = 1.0 - smoothstep(200.0, 6000.0, dist);
-  vec2 f = w - uFlow * uTime; vec2 n1 = texture2D(uGrain, f / 140.0 + uTime * vec2(0.006, 0.004)).ba + texture2D(uGrain, f / 47.0 - uTime * vec2(0.012, -0.009)).ba + texture2D(uGrain, f / 13.0 + uTime * vec2(-0.03, 0.04)).ba - 1.5;
-  vec3 nn = normalize(vec3(n1.x * (0.1 + 0.32 * far), 1.0, n1.y * (0.1 + 0.32 * far)));
+  float high; vec2 sl = waves(w - uFlow * uTime, uTime, dist, high) * 0.85;
+  vec3 nn = normalize(vec3(-sl.x, 1.0, -sl.y));
   vec3 view = normalize(cameraPosition - vW); float up = max(0.02, dot(nn, view));
   vec3 re = reflect(-view, nn); re.y = abs(re.y);
   vec3 sky = mix(uLow, uTop, pow(clamp(re.y, 0.0, 1.0), 0.5));
   float fres = 0.03 + 0.97 * pow(1.0 - up, 5.0);
-  float glint = pow(max(0.0, dot(re, uSunDir)), 260.0) * 9.0 + pow(max(0.0, dot(re, uSunDir)), 30.0) * 0.18;
-  outgoingLight = mix(outgoingLight, outgoingLight * (1.0 - fres) + sky * min(fres, 0.75) + uSunCol * glint * 0.16, gWet);
+  float glint = pow(max(0.0, dot(re, uSunDir)), 420.0) * 34.0 + pow(max(0.0, dot(re, uSunDir)), 30.0) * 0.18;
+  outgoingLight = mix(outgoingLight, outgoingLight * (1.0 - fres) + sky * min(fres, 0.75) + uSunCol * glint * 0.2, gWet);
 }
 #include <opaque_fragment>`);
   };

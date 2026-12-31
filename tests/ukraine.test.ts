@@ -81,7 +81,7 @@ describe("land held behind a front line", () => {
     expect(refused(orderBuildBase(w.deployment, "UKR", near, sides, held))).toMatch(/Russia holds this part of Ukraine/);
     const r = orderBuildBase(w.deployment, "RUS", near, sides, held);
     if (!r.ok) throw new Error(r.reason);
-    expect(r.value.bases["RUS:built-1"]).toMatchObject({ occupied: true, hostMapId: "804", name: "Russia forward base 1 (occupied Ukraine)" });
+    expect(r.value.bases["RUS:built-1"]).toMatchObject({ occupied: true, hostMapId: "804", name: "Russia air base 1 (occupied Ukraine)" });
     expect(refused(orderBuildBase(w.deployment, "RUS", { lat: 49.4, lon: 32.0 }, sides, held))).toMatch(/not on your side/); // Cherkasy
     expect(refused(orderBuildBase(w.deployment, "UKR", { lat: 49.4, lon: 32.0 }, sides, held))).toBe("");
     // The order goes the same way.

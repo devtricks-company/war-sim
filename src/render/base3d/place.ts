@@ -1,9 +1,14 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { EQUIPMENT_BY_ID } from "../../data";
+import { noise3 } from "../look/pictures";
+import { noShade, SHADE_GLSL, type Shade } from "../look/shade";
+import { Crowd, NEVER, noScorch, SCORCH_GLSL, SCORCHES, type CrowdKind, type Scorch, type Stand } from "./crowd";
+import { landCoat } from "../model3d/coats";
 import { grainTexture } from "./grain";
 import type { Land } from "./land";
-import { deckHeight, extraModel, isShipModel, modelFor, type Model, type Paint } from "./models";
+import { deckSpots, deckTop } from "./decks";
+import { extraModel, isShipModel, modelFor, type Model, type Paint } from "./models";
 import { seeded, type Puff, type Rnd, fire } from "./fx";
 import { box, loft, merge, tube, type V3 } from "./shapes";
 
@@ -20,6 +25,8 @@ export interface PlaceSpec {
   atSea: boolean;
   /** Colour of vehicles and launchers, and of aircraft. */
   coat: Paint; air: Paint;
+  /** Whose it is, for the colours and marks of the detailed models. */
+  country?: string;
   /** What stands there, as far as the player knows. Aircraft that are flying are not in it. */
   units: readonly { equipment: string; count: number }[];
   seed: number;
@@ -34,6 +41,10 @@ export interface Place {
   batteries: Battery[];
   /** Ships by type: middle and heading. */
   ships: { equipment: string; at: Spot; turn: number }[];
+  /** Aircraft, launchers, vehicles and ships by type, with the soft shade each type still has to get (../look/shade.ts) and the height of the ground on its shape. */
+  crowds: readonly { crowd: Crowd; shade: Shade; floor: number }[];
+  /** Where ships are burnt. */
+  scorch: Scorch;
   /** Middle and direction of the longest runway, if it has one. */
   runway: { x: number; z: number; turn: number; length: number } | null;
   /** What always smokes or burns there (the flame of an oil plant). */
@@ -50,7 +61,7 @@ export interface Place {
   dispose(): void;
 }
 
-const NEVER = 1e9, HALF = 2600, CELL = 20, N = (HALF * 2) / CELL;
+const HALF = 2600, CELL = 20, N = (HALF * 2) / CELL;
 type P2 = readonly [number, number];
 
 /** Which ground is still free, in squares of 20 m. */
@@ -118,36 +129,77 @@ class Flat {
 }
 
 // ------------------------------------------------------------------ things that can burn
-/** Turns what is hit black at the moment it is hit, and lets buildings fall in. With `windows`, boxes get rows of windows, some of them lit at night. */
-function burnable(mat: THREE.MeshStandardMaterial, time: { value: number }, night: boolean, windows = false): THREE.MeshStandardMaterial {
+/**
+ * Turns what is hit black at the moment it is hit, and lets buildings fall in. With `windows`, boxes get plaster, a
+ * flat roof with a rim, and rows of windows that mirror the sky, some of them lit at night. With `shade`, an item
+ * gets the soft shade that was worked out for its type. Everything is a little dirty, most of all near the ground.
+ */
+function burnable(mat: THREE.MeshStandardMaterial, time: { value: number }, night: boolean, windows = false, shade?: Shade, ship?: Scorch): THREE.MeshStandardMaterial {
   mat.onBeforeCompile = (s) => {
-    s.uniforms["uT"] = time;
+    s.uniforms["uT"] = time; s.uniforms["uNoise"] = noise3(); if (shade) Object.assign(s.uniforms, shade); if (ship) s.uniforms["uScorch"] = ship;
+    const pass = `varying float vBurn, vLow; varying vec3 vPos, vNor, vOwn;${windows ? " varying vec3 vBox, vSize; varying float vId;" : ""}`;
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", `#include <common>\nattribute float aHit; attribute float aSoft; uniform float uT; varying float vBurn;${windows ? " varying vec3 vBox; varying vec3 vFace; varying float vId;" : ""}`)
+      .replace("#include <common>", `#include <common>\nattribute float aHit; attribute float aSoft; uniform float uT; ${pass} ${ship ? SCORCH_GLSL : ""}`)
       .replace("#include <begin_vertex>", /* glsl */ `#include <begin_vertex>
-vBurn = smoothstep(aHit, aHit + 0.5, uT);
+vBurn = smoothstep(aHit, aHit + 0.5, uT); vNor = normal; vOwn = position;
 float fallen = smoothstep(aHit + 0.1, aHit + 1.7, uT) * aSoft;
 transformed.y *= 1.0 - fallen * (0.62 + 0.25 * sin(position.x * 3.7 + position.z * 5.1));
-${windows ? "vec3 sz = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vBox = position * sz; vFace = normal; vId = fract(instanceMatrix[3].x * 0.137 + instanceMatrix[3].z * 0.071);" : ""}`);
+${windows ? "vSize = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vBox = position * vSize; vId = fract(instanceMatrix[3].x * 0.137 + instanceMatrix[3].z * 0.071);" : ""}
+vPos = transformed;
+#ifdef USE_INSTANCING
+vPos = (instanceMatrix * vec4(transformed, 1.0)).xyz;
+#endif
+${ship ? "vBurn = max(vBurn, scorched(vPos, uT));" : ""}
+vLow = ${windows ? "vBox.y" : "vPos.y"};`);
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying float vBurn;${windows ? " varying vec3 vBox; varying vec3 vFace; varying float vId;" : ""}`)
+      .replace("#include <common>", `#include <common>\n${pass} uniform sampler3D uNoise; float gRough; ${shade ? SHADE_GLSL : ""}`)
       .replace("#include <color_fragment>", /* glsl */ `#include <color_fragment>
-${windows ? `float lit = 0.0;
-if (abs(vFace.y) < 0.5) {
-  float along = abs(vFace.x) > 0.5 ? vBox.z : vBox.x; vec2 g = vec2(along / 4.2, vBox.y / 3.4), f = fract(g), id = floor(g);
-  float soft = fwidth(g.x) + fwidth(g.y), win = step(0.28, f.x) * step(f.x, 0.72) * step(0.35, f.y) * step(f.y, 0.78) * (1.0 - smoothstep(0.25, 1.1, soft)) * step(0.3, vBox.y);
-  float r = fract(sin(dot(id + vId * 91.0, vec2(12.9898, 78.233))) * 43758.5453);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.13, 0.16), win * 0.8 * (1.0 - vBurn));
+gRough = roughness; float seen_ = fwidth(vPos.x) + fwidth(vPos.y) + fwidth(vPos.z), dirt = texture(uNoise, vPos / 13.0).r, grit = texture(uNoise, vPos / 1.9).b, near_ = 1.0 - smoothstep(0.15, 0.9, seen_);
+diffuseColor.rgb *= 0.86 + 0.28 * dirt + (grit - 0.5) * 0.16 * near_; gRough = clamp(gRough + (dirt - 0.5) * 0.3, 0.05, 1.0);
+${windows ? /* glsl */ `float lit = 0.0;
+if (abs(vNor.y) < 0.5) {
+  float along = abs(vNor.x) > 0.5 ? vBox.z : vBox.x; vec2 g = vec2(along / 4.2, vBox.y / 3.4), f = fract(g), id = floor(g);
+  float soft = fwidth(g.x) + fwidth(g.y), clear_ = (1.0 - smoothstep(0.25, 1.1, soft)) * step(0.3, vBox.y) * step(vBox.y, vSize.y - 0.7), win = step(0.28, f.x) * step(f.x, 0.72) * step(0.35, f.y) * step(f.y, 0.78) * clear_, frame = step(0.255, f.x) * step(f.x, 0.745) * step(0.315, f.y) * step(f.y, 0.81) * clear_ - win;
+  float r = fract(sin(dot(id + vId * 91.0, vec2(12.9898, 78.233))) * 43758.5453), run = texture(uNoise, vec3(vPos.x / 5.0, vPos.y / 40.0, vPos.z / 5.0)).g;
+  diffuseColor.rgb *= 1.0 - 0.24 * smoothstep(0.5, 0.7, run); // rain has run down the walls
+  diffuseColor.rgb *= 1.0 - 0.28 * exp(-vBox.y / 0.7) - 0.25 * smoothstep(0.34, 0.2, f.y) * step(0.28, f.x) * step(f.x, 0.72) * clear_ * smoothstep(0.3, 0.7, dirt);
+  diffuseColor.rgb *= 1.0 - 0.3 * smoothstep(0.55, 0.35, vSize.y - vBox.y) * step(0.25, vSize.y - vBox.y); // the edge of the roof stands out
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.41, 0.39), frame * 0.6 * (1.0 - vBurn)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.022, 0.028, 0.034), win * 0.93 * (1.0 - vBurn)); gRough = mix(gRough, 0.07, win * (1.0 - vBurn));
   lit = win * step(0.8, r) * (1.0 - vBurn);
-} else diffuseColor.rgb *= 1.06;` : ""}
+} else if (vNor.y > 0.5) { vec2 e = vSize.xz * 0.5 - abs(vBox.xz); float rim = min(e.x, e.y); diffuseColor.rgb = mix(diffuseColor.rgb * 0.72 * (0.8 + 0.4 * dirt), diffuseColor.rgb * 1.08, step(rim, 0.4)); diffuseColor.rgb *= 1.0 - 0.4 * smoothstep(1.6, 0.4, rim) * step(0.4, rim); }` : ""}
 diffuseColor.rgb *= mix(vec3(1.0), vec3(0.075, 0.068, 0.062), vBurn);`)
-      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n${windows && night ? "totalEmissiveRadiance += vec3(1.0, 0.72, 0.38) * lit * 1.1;" : ""}`);
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(gRough, 0.95, vBurn);")
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n${windows && night ? "totalEmissiveRadiance += vec3(1.0, 0.66, 0.32) * lit * 2.6;" : ""}`)
+      .replace("#include <aomap_fragment>", `#include <aomap_fragment>\n${shade ? "{ vec3 n_ = normalize(vNor) * (gl_FrontFacing ? 1.0 : -1.0); float op = mix(sees(seenAt(vOwn, n_), n_), 1.0, vBurn); reflectedLight.indirectDiffuse *= op; reflectedLight.indirectSpecular *= op; reflectedLight.directDiffuse *= smoothstep(-0.05, 0.16, op); }" : "{ float op = 0.6 + 0.4 * smoothstep(0.0, 1.8, vLow); reflectedLight.indirectDiffuse *= op; reflectedLight.indirectSpecular *= op; }"}`);
   };
-  mat.customProgramCacheKey = () => `burn${windows ? 1 : 0}${night ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `burn${windows ? 1 : 0}${night ? 1 : 0}${shade ? 1 : 0}${ship ? 1 : 0}`;
   return mat;
 }
+/** Soft shade on the ground around the feet of buildings. */
+function feet(walls: THREE.InstancedMesh): THREE.InstancedMesh {
+  const g = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), m = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12,
+    vertexShader: "varying vec2 vP, vH; void main() { vec2 s = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz)); vH = s * 0.5; vP = position.xz * (vH + 7.0); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(vP.x / s.x, 0.0, vP.y / s.y, 1.0); gl_Position.z -= 0.00002 * gl_Position.w; }",
+    fragmentShader: "varying vec2 vP, vH; void main() { float d = length(max(abs(vP) - vH, 0.0)); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.42 * exp(-d / 1.7) * (1.0 - smoothstep(4.5, 7.0, d))); }",
+  }), walls.count);
+  const M = new THREE.Matrix4(); for (let i = 0; i < walls.count; i++) { walls.getMatrixAt(i, M); M.elements[13]! += 0.2; m.setMatrixAt(i, M); }
+  m.frustumCulled = false; m.renderOrder = 2;
+  return m;
+}
+/** Air conditioners and hatches on flat roofs. */
+function roofs(real: readonly { x: number; z: number; w: number; d: number; a: number; h: number }[], land: Land, r: () => number): THREE.InstancedMesh | null {
+  const list: THREE.Matrix4[] = [], up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
+  for (const b of real) {
+    const n = Math.min(5, Math.floor((b.w * b.d) / 170)), y = land.height(b.x, b.z) + b.h;
+    for (let i = 0; i < n; i++) { const u = (r() - 0.5) * (b.w - 5), v = (r() - 0.5) * (b.d - 5), s = 0.9 + r() * 1.5; if (b.w < 7 || b.d < 7) continue; list.push(new THREE.Matrix4().compose(new THREE.Vector3(b.x + Math.cos(b.a) * u + Math.sin(b.a) * v, y, b.z - Math.sin(b.a) * u + Math.cos(b.a) * v), q.setFromAxisAngle(up, b.a), new THREE.Vector3(s * 1.4, 0.7 + r() * 0.9, s))); }
+  }
+  if (!list.length) return null;
+  const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0xa9aba8, roughness: 0.6, metalness: 0.2 }), list.length);
+  list.forEach((x, i) => m.setMatrixAt(i, x)); m.castShadow = m.receiveShadow = true;
+  return m;
+}
 
-interface Thing { g: THREE.BufferGeometry; at: Spot; soft: number; /** So big that a hit blackens only the part around it (ships). */ big?: true }
+interface Thing { g: THREE.BufferGeometry; at: Spot; soft: number }
 
 const CONCRETE = 0xa9a49a, DARKER = 0x7d7a73, WHITE = 0xd8d9d6, EARTH_K = 0.78;
 
@@ -159,7 +211,7 @@ export function buildPlace(spec: PlaceSpec, land: Land, night: boolean): Place {
   const flat = new Flat(), marks = new Flat();
   const tan = land.colour.clone().multiplyScalar(EARTH_K), concrete = new THREE.Color(0x8f8c85).lerp(land.colour, 0.14), asphalt = new THREE.Color(0x4a4b4c).lerp(land.colour, 0.12);
   const kindOf = (id: string) => EQUIPMENT_BY_ID.get(id)?.kind;
-  const coat = spec.coat;
+  const coat = spec.coat, own = new THREE.Color(spec.country ? landCoat(spec.country).main : coat === "sand" ? 0xb7a88a : 0x5c674e), cab = own.clone().multiplyScalar(0.8);
 
   /** A thing made of pieces around its own middle, turned and put down. */
   const put = (pieces: THREE.BufferGeometry[], x: number, z: number, turn = 0, radius = 12, soft = 0.8, y = 0): Spot => {
@@ -218,7 +270,7 @@ export function buildPlace(spec: PlaceSpec, land: Land, night: boolean): Place {
       free.disc(s.x, s.z, 44);
     }
   }
-  let walls: THREE.InstancedMesh | null = null;
+  let walls: THREE.InstancedMesh | null = null, top: THREE.InstancedMesh | null = null;
   if (real.length) {
     const g = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     walls = new THREE.InstancedMesh(g, burnable(new THREE.MeshStandardMaterial({ roughness: 0.9 }), time, night, true), real.length);
@@ -230,7 +282,8 @@ export function buildPlace(spec: PlaceSpec, land: Land, night: boolean): Place {
     g.setAttribute("aHit", new THREE.InstancedBufferAttribute(new Float32Array(real.length).fill(NEVER), 1));
     g.setAttribute("aSoft", new THREE.InstancedBufferAttribute(new Float32Array(real.length).fill(0.75), 1));
     walls.castShadow = walls.receiveShadow = true;
-    group.add(walls);
+    group.add(walls, feet(walls));
+    top = roofs(real, land, seeded(spec.seed + 5)); if (top) group.add(top);
   }
   const spot = (b: (typeof real)[number]): Spot => ({ x: b.x, y: 0, z: b.z, r: Math.max(b.w, b.d) / 2 });
   const near = real.filter((b) => Math.hypot(b.x, b.z) < 2000);
@@ -262,9 +315,20 @@ export function buildPlace(spec: PlaceSpec, land: Land, night: boolean): Place {
   ];
   const tank = (R: number, h: number, color = 0xcfd0cb): THREE.BufferGeometry[] => [tube(R, h, [0, h / 2, 0], color, "y", 0, R, 28), tube(R * 1.01, h * 0.1, [0, h, 0], 0xb9bab5, "y", 0, R * 0.2, 28)];
   const mast = (h: number): THREE.BufferGeometry[] => [tube(0.6, h, [0, h / 2, 0], 0x9a3b30, "y", 0, 0.25, 6), box([4, 1.4, 0.6], [0, h * 0.8, 0], 0xd0d0cc), tube(3.4, 0.8, [0, h * 0.45, 1.2], 0xe2e2de, "z", 20, 3.4, 16)];
-  const berm = (R: number): THREE.BufferGeometry[] => Array.from({ length: 11 }, (_, i) => { const a = 0.5 + (i / 10) * 5.28; return box([R * 0.62, 2.6, 4.5], [Math.sin(a) * R, -0.3, Math.cos(a) * R], tan, 0, (a * 180) / Math.PI); });
-  const truck = (long = 8): THREE.BufferGeometry[] => [box([2.5, 0.5, long], [0, 0.9, 0], 0x2a2c2d), box([2.5, 1.9, 2.1], [0, 1.2, long / 2 - 1.1], coat === "sand" ? 0xa08f6e : 0x4f5943), box([2.5, 2, long - 2.8], [0, 1.4, -1.3], coat === "sand" ? 0xb7a88a : 0x5c674e), box([2.7, 1, 1.1], [0, 0, long / 2 - 1.3], 0x1b1c1d), box([2.7, 1, 2.2], [0, 0, -long / 2 + 1.8], 0x1b1c1d)];
-  const tent = (): THREE.BufferGeometry[] => [loft([{ z: -6, w: 3, h: 3 }, { z: 6, w: 3, h: 3 }], coat === "sand" ? 0xb5a482 : 0x68704f, 6)];
+  /** A wall of heaped earth around a launcher or a radar, open at the back. */
+  const berm = (R: number): THREE.BufferGeometry[] => {
+    const n = 44, pos: number[] = [], bump = Array.from({ length: n + 1 }, () => r()), row = (i: number): V3[] => {
+      const a = 0.42 + (i / n) * 5.44, end = Math.min(1, Math.min(i, n - i) / 3), h = (2.1 + 0.5 * bump[i]!) * Math.sqrt(end), o = (bump[(i * 7) % n]! - 0.5) * 0.5, p = (d: number, y: number): V3 => [Math.sin(a) * (R + d), y, Math.cos(a) * (R + d)];
+      return [p(-2.5, -0.2), p(-1.5 + o, h * 0.55), p(-0.55 + o, h * 0.96), p(0.5 + o, h), p(1.7 + o, h * 0.5), p(3.1, -0.2)];
+    };
+    for (let i = 0; i < n; i++) { const A = row(i), B = row(i + 1); for (let k = 0; k + 1 < A.length; k++) pos.push(...A[k]!, ...A[k + 1]!, ...B[k]!, ...B[k]!, ...A[k + 1]!, ...B[k + 1]!); }
+    let g: THREE.BufferGeometry = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g = mergeVertices(g); g.computeVertexNormals(); g = g.toNonIndexed();
+    const c = new Float32Array(pos.length), dark = tan.clone().multiplyScalar(0.86); for (let i = 0; i < pos.length; i += 3) c.set([dark.r, dark.g, dark.b], i); g.setAttribute("color", new THREE.BufferAttribute(c, 3));
+    return [g];
+  };
+  const trucks_: Stand[] = [];
+  const truck = (long = 8): THREE.BufferGeometry[] => [box([2.5, 0.5, long], [0, 0.9, 0], 0x2a2c2d), box([2.5, 1.9, 2.1], [0, 1.2, long / 2 - 1.1], cab), box([2.5, 2, long - 2.8], [0, 1.4, -1.3], own), box([2.7, 1, 1.1], [0, 0, long / 2 - 1.3], 0x1b1c1d), box([2.7, 1, 2.2], [0, 0, -long / 2 + 1.8], 0x1b1c1d)];
+  const tent = (): THREE.BufferGeometry[] => [loft([{ z: -6, w: 3, h: 3 }, { z: 6, w: 3, h: 3 }], own, 6)];
   const face = (x: number, z: number) => Math.atan2(heart[0] - x, heart[1] - z);
 
   const stores = (name: string, count: number, from: number) => { const at = nearHeart(24 + count * 16, from); if (!at) return; for (let i = 0; i < count; i++) { const a = (i / count) * 6.283, R = count > 1 ? 14 + count * 11 : 0, x = at[0] + Math.sin(a) * R, z = at[1] + Math.cos(a) * R; add(name, put(mound(17, 6.5, 26), x, z, a, 14, 0.5)); flat.strip([x, z], [at[0], at[1]], 7, 0.1, concrete); } };
@@ -281,7 +345,7 @@ export function buildPlace(spec: PlaceSpec, land: Land, night: boolean): Place {
 
   // ---------------------------------------------------------------- the base, by its kind
   const aircraft = spec.units.filter((u) => ["aircraft", "drone"].includes(kindOf(u.equipment) ?? ""));
-  const K = spec.kind;
+  const K = spec.kind, posts: Stand[] = [];
   if (!spec.atSea) {
     if (K === "air") {
       stores("Weapons store", 4, 700);
@@ -299,6 +363,17 @@ export function buildPlace(spec: PlaceSpec, land: Land, night: boolean): Place {
       for (let i = 0; i < 5; i++) { const p = nearHeart(40, 260); if (p) { add("Tunnels and missile stores", put(mound(34, 13, 52), p[0], p[1], face(p[0], p[1]), 22, 0.4)); flat.strip(p, heart, 7, 0.07, tan); } }
       if (!useReal("Workshops", (b) => b.w * b.d > 500, 4)) sheds("Workshops", 2, 30, 10, 34);
       if (!useReal("Command", (b) => b.w * b.d > 150 && b.w * b.d <= 500, 2)) offices("Command", 1, 30, 7, 16);
+    } else if (K === "artillery") {
+      // Gun and launcher positions: levelled ground behind a wall of earth, open to the middle, with a track to it.
+      for (let i = 0; i < 9; i++) {
+        const p = nearHeart(30, 130); if (!p) continue;
+        const [x, z] = p, a = face(x, z), out = a + Math.PI;
+        flat.poly(Array.from({ length: 20 }, (_, k) => [x + Math.sin((k / 20) * 6.283) * 14, z + Math.cos((k / 20) * 6.283) * 14] as P2), 0.09, tan.clone().multiplyScalar(1.12)); flat.strip(p, heart, 6, 0.06, tan);
+        put(berm(15), x, z, a, 10, 0.3); posts.push({ x, y: 0, z, turn: out });
+        add("Gun and launcher positions", { x: p[0], y: 0, z: p[1], r: 14 });
+      }
+      stores("Ammunition stores", 3, 320);
+      if (!useReal("Command", (b) => b.w * b.d > 150 && b.w * b.d <= 500, 2)) offices("Command", 1, 24, 7, 12);
     } else if (K === "command") {
       if (!useReal("Command buildings", (b) => b.w * b.d > 500, 5)) offices("Command buildings", 3, 56, 20, 24);
       mastAt("Communications", 2);
@@ -324,7 +399,7 @@ export function buildPlace(spec: PlaceSpec, land: Land, night: boolean): Place {
       if (K === "air-defence") offices("Command", 1, 24, 5, 12);
     } else if (K === "front") {
       for (let i = 0; i < 3; i++) { const p = nearHeart(26, 120); if (p) { for (let j = 0; j < 4; j++) put([box([5, 2.2, 5], [0, 0, 0], 0x5f6347), box([4, 1.6, 4], [0.4, 2.2, 0], 0x70684c)], p[0] + (j % 2) * 9 - 4, p[1] + Math.floor(j / 2) * 9 - 4, r(), 4); add("Supply dumps", { x: p[0], y: 0, z: p[1], r: 12 }); } }
-      for (let i = 0; i < 2; i++) { const p = nearHeart(24, 200); if (p) { put(tent(), p[0], p[1], r() * 3, 7); put(tent(), p[0] + 12, p[1] + 3, r() * 3, 7); put(truck(), p[0] - 11, p[1] + 5, r() * 3, 5); add("Field command posts", { x: p[0], y: 0, z: p[1], r: 10 }); } }
+      for (let i = 0; i < 2; i++) { const p = nearHeart(24, 200); if (p) { put(tent(), p[0], p[1], r() * 3, 7); put(tent(), p[0] + 12, p[1] + 3, r() * 3, 7); trucks_.push({ x: p[0] - 11, y: 0, z: p[1] + 5, turn: r() * 3 }); add("Field command posts", { x: p[0], y: 0, z: p[1], r: 10 }); } }
       // Trenches: two broken lines across the front of the position.
       const a = r() * 6.283, dir: P2 = [Math.sin(a), Math.cos(a)];
       for (const o of [330, 520]) for (let i = -14; i < 14; i++) { const p = (k: number): P2 => [dir[0] * (o + (k % 2 ? 9 : -9)) - dir[1] * k * 42, dir[1] * (o + (k % 2 ? 9 : -9)) + dir[0] * k * 42]; const A = p(i), B = p(i + 1); flat.strip(A, B, 9, 0.1, tan.clone().multiplyScalar(1.25)); flat.strip(A, B, 2.4, 0.2, 0x1f1a14); free.line(A, B, 20); }
@@ -334,25 +409,23 @@ export function buildPlace(spec: PlaceSpec, land: Land, night: boolean): Place {
       if (!useReal("Command", (b) => b.w * b.d > 150 && b.w * b.d <= 300, 2)) offices("Command", 1, 34, 11, 18);
     }
     const trucks = K === "army" ? 14 : K === "group" ? 5 : 8, park = K === "field" ? null : nearHeart(30, 90);
-    if (park) { for (let i = 0; i < trucks; i++) put(truck(7 + r() * 2), park[0] - 22 + (i % 7) * 7, park[1] + (i < 7 ? -8 : 8), 0, 4, 0.3); flat.strip([park[0] - 30, park[1]], [park[0] + 30, park[1]], 34, 0.08, concrete); add("Vehicle parks", { x: park[0], y: 0, z: park[1], r: 24 }); }
+    if (park) { for (let i = 0; i < trucks; i++) trucks_.push({ x: park[0] - 22 + (i % 7) * 7, y: 0.08, z: park[1] + (i < 7 ? -8 : 8), turn: (r() - 0.5) * 0.06 }); flat.strip([park[0] - 30, park[1]], [park[0] + 30, park[1]], 34, 0.08, concrete); add("Vehicle parks", { x: park[0], y: 0, z: park[1], r: 24 }); }
   }
 
   // ---------------------------------------------------------------- what the player knows to be there
-  /** One drawing for all of one type. */
-  const many = (m: Model, at: { x: number; y: number; z: number; turn: number }[], id: string) => {
+  const crowds: { crowd: Crowd; shade: Shade; floor: number }[] = [], scorch = noScorch(), high: { x: number; z: number; r: number; h: number }[] = [];
+  /** All of one type, wherever they stand: `y` is the height of the ground there. */
+  const many = (m: Model, at: readonly Stand[], id: string, kind: CrowdKind, raised = true) => {
     if (!at.length) return;
-    const g = m.geometry.clone(), mesh = new THREE.InstancedMesh(g, skin, at.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
-    at.forEach((p, i) => mesh.setMatrixAt(i, M.compose(new THREE.Vector3(p.x, p.y, p.z), q.setFromAxisAngle(up, p.turn), one)));
-    g.setAttribute("aHit", new THREE.InstancedBufferAttribute(new Float32Array(at.length).fill(NEVER), 1));
-    g.setAttribute("aSoft", new THREE.InstancedBufferAttribute(new Float32Array(at.length).fill(0.35), 1));
+    const shade = noShade(), ship = kind === "ship", mat = burnable(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.08, side: THREE.DoubleSide }), time, night, false, shade, ship ? scorch : undefined);
+    const mesh = new THREE.InstancedMesh(m.geometry.clone(), mat, at.length), floor = -m.sits;
     mesh.castShadow = mesh.receiveShadow = true;
-    mesh.name = id;
-    mesh.userData["at"] = at.map((p) => ({ x: p.x, y: p.y, z: p.z, r: Math.min(m.length, m.span) / 2 }));
-    crowds.push(mesh);
+    mesh.name = id; mesh.userData["half"] = Math.min(m.length, m.span) / 2;
+    crowds.push({ crowd: new Crowd(id, kind, at, mesh, Math.max(m.length, m.span), m.sits, raised), shade, floor });
+    if (kind !== "aircraft") { m.geometry.computeBoundingBox(); const h = m.geometry.boundingBox!.max.y; if (h > 3) for (const p of at) high.push({ x: p.x, z: p.z, r: ship ? Math.max(m.span, m.length * 0.18) : 6, h: p.y + h }); }
     group.add(mesh);
   };
-  const crowds: THREE.InstancedMesh[] = [];
-  const skin = burnable(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.1, side: THREE.DoubleSide }), time, night);
+  const reach = (c: Crowd) => (c.kind === "launcher" ? 6 : (c.simple.userData["half"] as number));
 
   if (!spec.atSea && aircraft.length) {
     // Aircraft stand in rows on the real aprons. No more are drawn than fit and can be told apart.
@@ -367,7 +440,7 @@ export function buildPlace(spec: PlaceSpec, land: Land, night: boolean): Place {
     const clear = (x: number, z: number, R: number) => used.every((u) => Math.hypot(u.x - x, u.z - z) > (u.r + R) * 0.94);
     let left = 80;
     for (const u of [...aircraft].sort((a, b) => modelFor(b.equipment, spec.air).length - modelFor(a.equipment, spec.air).length)) {
-      const m = modelFor(u.equipment, spec.air), want = Math.min(24, u.count, left), put: { x: number; y: number; z: number; turn: number }[] = [];
+      const m = modelFor(u.equipment, spec.air), want = Math.min(24, u.count, left), put: Stand[] = [];
       const R = Math.max(m.length, m.span) / 2 + 2;
       for (const p of pads) {
         if (put.length >= want) break;
@@ -380,11 +453,11 @@ export function buildPlace(spec: PlaceSpec, land: Land, night: boolean): Place {
         for (let row = 0; row < 8 && put.length < want; row++) for (let s = stepX / 2 + 4; s < best - stepX / 2 && put.length < want; s += stepX) {
           const o = m.length / 2 + 8 + row * stepZ, x = a[0] + ux * s + nx * o, z = a[1] + uz * s + nz * o;
           const fits = [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]].every(([i, j]) => inside(p, x + ux * i! * m.span + nx * j! * m.length, z + uz * i! * m.span + nz * j! * m.length));
-          if (fits && clear(x, z, R * 0.8)) { put.push({ x, y: m.sits + 0.15, z, turn }); used.push({ x, y: 0, z, r: R * 0.8 }); }
+          if (fits && clear(x, z, R * 0.8)) { put.push({ x, y: 0.15, z, turn }); used.push({ x, y: 0, z, r: R * 0.8 }); }
         }
       }
       left -= put.length;
-      many(m, put, u.equipment);
+      many(m, put, u.equipment, "aircraft");
       for (const s of put) for (const name of ["Aircraft shelters and parking", "Aircraft parking"]) add(name, { x: s.x, y: 0, z: s.z, r: R * 0.7 });
     }
   }
@@ -399,17 +472,18 @@ export function buildPlace(spec: PlaceSpec, land: Land, night: boolean): Place {
   const batteryAt = (id: string, from: number) => {
     const p = nearHeart(75, from);
     if (!p) return;
-    const m = modelFor(id, coat), turn0 = r() * 6.283, launchers: Launcher[] = [];
+    const m = modelFor(id, coat), turn0 = r() * 6.283, launchers: Launcher[] = [], stand: Stand[] = [];
     const big = m.length > 6, n = 5;
     for (let i = 0; i < n; i++) {
       const a = turn0 + (i / n) * 5.2 + 0.4, x = p[0] + Math.sin(a) * 52, z = p[1] + Math.cos(a) * 52, turn = a + (r() - 0.5) * 0.3;
-      put([m.geometry.clone()], x, z, turn, 6, 0.3);
+      stand.push({ x, y: 0, z, turn });
       put(berm(big ? 11 : 8), x, z, turn + Math.PI, 5, 0);
       launchers.push({ x, y: Math.max(2.5, m.length * 0.32), z, lift: 60, turn });
       for (const name of ["Launcher positions"]) add(name, { x, y: 0, z, r: 8 });
     }
-    const radar = put([...truck(9), box([3.4, 0.4, 3.4], [0, 3.4, -1.4], 0x4b4f50), box([4.6, 4.4, 0.7], [0, 3.8, -1.4], coat === "sand" ? 0x9d8e6d : 0x59634d, 18)], p[0], p[1], turn0, 8, 0.5);
-    put(truck(8), p[0] + 14, p[1] + 6, turn0, 5, 0.3); put(truck(8), p[0] - 13, p[1] + 9, turn0 + 1, 5, 0.3);
+    many(m, stand, id, "launcher");
+    const radar = put([...truck(9), box([3.4, 0.4, 3.4], [0, 3.4, -1.4], 0x4b4f50), box([4.6, 4.4, 0.7], [0, 3.8, -1.4], cab, 18)], p[0], p[1], turn0, 8, 0.5);
+    trucks_.push({ x: p[0] + 14, y: 0, z: p[1] + 6, turn: turn0 }, { x: p[0] - 13, y: 0, z: p[1] + 9, turn: turn0 + 1 });
     add("Radar positions", radar); add("Radars", radar);
     batteries.push({ equipment: id, at: { x: p[0], y: 0, z: p[1], r: 60 }, launchers });
   };
@@ -418,18 +492,18 @@ export function buildPlace(spec: PlaceSpec, land: Land, night: boolean): Place {
     ad.forEach((u) => { for (let i = 0; i < Math.min(ad.length > 3 ? 1 : 2, u.count); i++) batteryAt(u.equipment, K === "group" || K === "air-defence" ? 40 : 420); });
     for (const u of spec.units.filter((x) => kindOf(x.equipment) === "radar")) for (let i = 0; i < Math.min(2, u.count); i++) {
       const p = nearHeart(26, 320), m = modelFor(u.equipment, coat);
-      if (p) { const s = put([m.geometry.clone(), ...berm(16)], p[0], p[1], r() * 6.283, 10, 0.5); add("Radars", s); add("Radar positions", s); }
+      if (p) { const turn = r() * 6.283, s = put(berm(16), p[0], p[1], turn, 10, 0); many(m, [{ x: p[0], y: 0, z: p[1], turn }], u.equipment, "vehicle"); add("Radars", s); add("Radar positions", s); }
     }
     // Launchers of missiles: in the open some stand raised, ready to fire.
     let shown = 0;
-    for (const u of spec.units.filter((x) => kindOf(x.equipment) === "missile")) for (let i = 0; i < Math.min(6, u.count) && shown < 18; i++, shown++) {
-      const pad = parts.get("Launch pads")?.[shown], p: P2 | null = pad ? [pad.x, pad.z] : nearHeart(16, 60 + shown * 12);
+    for (const u of spec.units.filter((x) => kindOf(x.equipment) === "missile" || kindOf(x.equipment) === "launcher")) { const stand: Stand[] = []; for (let i = 0; i < Math.min(6, u.count) && shown < 18; i++, shown++) {
+      const post = posts.pop(), pad = post ?? parts.get("Launch pads")?.[shown], p: P2 | null = pad ? [pad.x, pad.z] : nearHeart(16, 60 + shown * 12);
       if (!p) break;
-      const turn = r() * 6.283, up = i % 3 === 0;
-      const s = put([extraModel("tel_up", coat).geometry.clone()], p[0], p[1], turn, 8, 0.3);
+      const turn = post ? post.turn : r() * 6.283, up = i % 3 === 0;
+      const s: Spot = { x: p[0], y: 0, z: p[1], r: 8 }; stand.push({ x: p[0], y: 0, z: p[1], turn });
       if (!pad) add("Launch pads", s);
       batteries.push({ equipment: u.equipment, at: s, launchers: [{ x: p[0], y: 6, z: p[1], lift: up ? 85 : 70, turn }] });
-    }
+    } many(extraModel("tel_up", coat), stand, u.equipment, "vehicle"); }
     // Tanks, guns and other vehicles of the army.
     let rows = 0;
     for (const u of spec.units.filter((x) => kindOf(x.equipment) === "ground")) {
@@ -437,25 +511,24 @@ export function buildPlace(spec: PlaceSpec, land: Land, night: boolean): Place {
       if (!p) continue;
       const guns = /howitzer|artillery|gun|rocket/i.test(EQUIPMENT_BY_ID.get(u.equipment)?.name ?? "");
       const dir = r() * 6.283;
-      many(m, Array.from({ length: n }, (_, i) => ({ x: p[0] + ((i % 5) - 2) * (K === "front" ? 26 : 11) + r() * 6, y: 0, z: p[1] + (Math.floor(i / 5) - 1) * (K === "front" ? 34 : 15) + r() * 6, turn: dir + (K === "front" ? r() * 0.5 : 0) })), u.equipment);
+      many(m, Array.from({ length: n }, (_, i) => (guns && posts.length ? posts.pop()! : { x: p[0] + ((i % 5) - 2) * (K === "front" ? 26 : 11) + r() * 6, y: 0, z: p[1] + (Math.floor(i / 5) - 1) * (K === "front" ? 34 : 15) + r() * 6, turn: dir + (K === "front" ? r() * 0.5 : 0) })), u.equipment, "vehicle");
       add(guns ? "Artillery positions" : "Tanks and vehicles", { x: p[0], y: 0, z: p[1], r: 50 });
     }
-    if (K === "front" && !rows) for (let i = 0; i < 2; i++) { const p = nearHeart(60, 120); if (p) { for (let j = 0; j < 6; j++) put(truck(7), p[0] + (j % 3) * 24 - 24, p[1] + (j < 3 ? -14 : 14), r() * 6, 5, 0.3); add(i ? "Artillery positions" : "Tanks and vehicles", { x: p[0], y: 0, z: p[1], r: 45 }); } }
+    if (K === "front" && !rows) for (let i = 0; i < 2; i++) { const p = nearHeart(60, 120); if (p) { for (let j = 0; j < 6; j++) trucks_.push({ x: p[0] + (j % 3) * 24 - 24, y: 0, z: p[1] + (j < 3 ? -14 : 14), turn: r() * 6 }); add(i ? "Artillery positions" : "Tanks and vehicles", { x: p[0], y: 0, z: p[1], r: 45 }); } }
   }
 
   // ---------------------------------------------------------------- piers and ships
   const fleet = spec.units.filter((u) => kindOf(u.equipment) === "ship" || isShipModel(u.equipment)).flatMap((u) => Array.from({ length: Math.min(8, u.count) }, () => u.equipment)).sort((a, b) => modelFor(b).length - modelFor(a).length).slice(0, 24);
   const wakes: THREE.BufferGeometry[] = [];
+  const docked = new Map<string, Stand[]>(), onDeck = new Map<string, Stand[]>(), into = (l: Map<string, Stand[]>, id: string, p: Stand) => { const x = l.get(id); if (x) x.push(p); else l.set(id, [p]); };
+  const left = new Map(aircraft.map((u) => [u.equipment, u.count]));
   const sail = (id: string, x: number, z: number, turn: number, moving: boolean) => {
-    const m = modelFor(id, "navy"), at: Spot = { x, y: 0, z, r: Math.max(m.span, m.length * 0.18) };
-    things.push({ g: m.geometry.clone().rotateY(turn).translate(x, 0, z), at, soft: 0, big: true });
+    const m = modelFor(id, "navy"), at: Spot = { x, y: 0, z, r: Math.max(m.span, m.length * 0.18) }, top = deckTop(id);
+    into(docked, id, { x, y: 0, z, turn });
     ships.push({ equipment: id, at, turn });
-    for (const name of ["Ships", "Piers and ships in port"]) for (const k of [0, 0.22, -0.2]) add(name, { x: x + Math.sin(turn) * k * m.length, y: deckHeight(id) * 0.7, z: z + Math.cos(turn) * k * m.length, r: m.span * 0.4 });
-    if (m.length > 200) {
-      // Its own aircraft on the deck.
-      const deck = aircraft.slice(0, 3), y = deckHeight(id);
-      deck.forEach((u, k) => { const a = modelFor(u.equipment, "grey"), n = Math.min(m.length > 250 ? 7 : 3, u.count); for (let i = 0; i < n; i++) { const s = (k === 0 ? -0.36 : 0.02) * m.length + i * (a.span * 0.72 + 1.5), side = (k === 1 ? -1 : 1) * m.span * 0.33, X = Math.cos(turn) * side + Math.sin(turn) * s, Z = -Math.sin(turn) * side + Math.cos(turn) * s; if (Math.abs(s) < m.length * 0.44) things.push({ g: a.geometry.clone().rotateY(turn + (k === 1 ? 1.2 : -1.2)).translate(x + X, y + a.sits, z + Z), at: { x: x + X, y, z: z + Z, r: a.span / 2 }, soft: 0.2 }); } });
-    }
+    for (const name of ["Ships", "Piers and ships in port"]) for (const k of [0, 0.22, -0.2]) add(name, { x: x + Math.sin(turn) * k * m.length, y: top * 0.7, z: z + Math.cos(turn) * k * m.length, r: m.span * 0.4 });
+    // Its own aircraft on the deck, as many as the player knows of: each place takes the type that belongs there, or else another one.
+    for (const s of deckSpots(id)) { const has = (e: string) => (left.get(e) ?? 0) > 0, e = has(s.id) ? s.id : aircraft.find((u) => has(u.equipment) && modelFor(u.equipment, "grey").span < modelFor(s.id, "grey").span * 1.25)?.equipment; if (!e) continue; left.set(e, left.get(e)! - 1); into(onDeck, e, { x: x + Math.cos(turn) * s.x + Math.sin(turn) * s.z, y: top, z: z - Math.sin(turn) * s.x + Math.cos(turn) * s.z, turn: turn + s.turn }); }
     if (moving) {
       const L = m.length, w = m.span;
       wakes.push(wake(x, z, turn, L, w));
@@ -481,6 +554,17 @@ export function buildPlace(spec: PlaceSpec, land: Land, night: boolean): Place {
       }
       add("Piers and ships in port", { x: edge[0]?.[0] ?? 0, y: 1, z: edge[0]?.[1] ?? 0, r: 20 });
     }
+    // A naval base built during the war has no piers on the map: two go out into the nearest water.
+    if (K === "naval" && !f) quays: for (let d = 60; d < 3000; d += 30) for (let k = 0; k < 48; k++) {
+      const turn = k * 0.1309, ux = Math.sin(turn), uz = Math.cos(turn), at = (s: number, side: number): P2 => [ux * s + uz * side, uz * s - ux * side];
+      if (![0, 120, 240, 360].every((s) => [-140, 0, 140].every((side) => land.wet(...at(d + s, side))))) continue;
+      for (const side of [-75, 75]) {
+        flat.strip(at(d - 90, side), at(d + 330, side), 18, 1.7, concrete);
+        for (const o of [-1, 1]) { const [x, z] = at(d + 170, side + o * 9); berths.push({ x, z, turn, room: 300, side: [uz * o, -ux * o] }); }
+        const [x, z] = at(d + 160, side); add("Piers and ships in port", { x, y: 1, z, r: 20 });
+      }
+      break quays;
+    }
     const taken: Spot[] = [];
     const seaRoom = (x: number, z: number, turn: number, L: number, w: number) => [-0.5, -0.25, 0, 0.25, 0.5].every((k) => land.wet(x + Math.sin(turn) * k * L, z + Math.cos(turn) * k * L)) && taken.every((t) => Math.hypot(t.x - x, t.z - z) > t.r + Math.max(w, L * 0.42));
     fleet.forEach((id) => {
@@ -492,14 +576,18 @@ export function buildPlace(spec: PlaceSpec, land: Land, night: boolean): Place {
     });
   }
 
+  many({ geometry: merge(truck(7.4)), length: 7.4, span: 2.5, sits: 0, nozzles: [] }, trucks_, "@truck", "vehicle");
+  for (const [id, l] of docked) many(modelFor(id, "navy"), l, id, "ship");
+  for (const [id, l] of onDeck) many(modelFor(id, "grey"), l, id, "aircraft");
+
   // ---------------------------------------------------------------- into the scene
   const bank = burnable(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.02, side: THREE.DoubleSide }), time, night);
   let solid: THREE.Mesh | null = null;
-  const ranges: { from: number; to: number; at: Spot; big: boolean }[] = [];
+  const ranges: { from: number; to: number; at: Spot }[] = [];
   if (things.length) {
     let n = 0;
     const soft: number[] = [];
-    for (const t of things) { const c = t.g.getAttribute("position").count; ranges.push({ from: n, to: n + c, at: t.at, big: !!t.big }); for (let i = 0; i < c; i++) soft.push(t.soft); n += c; }
+    for (const t of things) { const c = t.g.getAttribute("position").count; ranges.push({ from: n, to: n + c, at: t.at }); for (let i = 0; i < c; i++) soft.push(t.soft); n += c; }
     const g = merge(things.map((t) => t.g));
     g.setAttribute("aHit", new THREE.BufferAttribute(new Float32Array(n).fill(NEVER), 1));
     g.setAttribute("aSoft", new THREE.Float32BufferAttribute(soft, 1));
@@ -524,12 +612,14 @@ export function buildPlace(spec: PlaceSpec, land: Land, night: boolean): Place {
   /** Anything within the blast, and always the thing that stands where it lands. */
   const hitAt = (s: Spot, hits: readonly Hit[]) => { let t = NEVER; for (const h of hits) if (h.t < t && Math.hypot(h.x - s.x, h.z - s.z) < h.size * 0.75 + s.r * 0.7) t = h.t; return t; };
   return {
-    group, parts, batteries, ships, runway, always, time, flow, heart,
-    tall: [...real.map((b) => ({ x: b.x, z: b.z, r: Math.hypot(b.w, b.d) / 2, h: b.h })), ...things.map((t) => { t.g.computeBoundingBox(); return { x: t.at.x, z: t.at.z, r: t.at.r, h: t.g.boundingBox?.max.y ?? 0 }; }).filter((t) => t.h > 3)],
+    group, parts, batteries, ships, runway, always, time, flow, heart, crowds, scorch,
+    tall: [...real.map((b) => ({ x: b.x, z: b.z, r: Math.hypot(b.w, b.d) / 2, h: b.h })), ...things.map((t) => { t.g.computeBoundingBox(); return { x: t.at.x, z: t.at.z, r: t.at.r, h: t.g.boundingBox?.max.y ?? 0 }; }).filter((t) => t.h > 3), ...high],
     setHits(hits) {
       if (walls) { const a = walls.geometry.getAttribute("aHit") as THREE.InstancedBufferAttribute; real.forEach((b, i) => a.setX(i, hitAt(spot(b), hits))); a.needsUpdate = true; }
-      for (const m of crowds) { const a = m.geometry.getAttribute("aHit") as THREE.InstancedBufferAttribute; (m.userData["at"] as Spot[]).forEach((s, i) => a.setX(i, hitAt(s, hits))); a.needsUpdate = true; }
-      if (solid) { const a = solid.geometry.getAttribute("aHit") as THREE.BufferAttribute; const v = solid.geometry.getAttribute("position"); for (const q of ranges) { const t = q.big ? 0 : hitAt(q.at, hits); for (let i = q.from; i < q.to; i++) a.setX(i, q.big ? hitAt({ x: v.getX(i), y: 0, z: v.getZ(i), r: 0 }, hits) : t); } a.needsUpdate = true; }
+      for (const { crowd: c } of crowds) { if (c.kind !== "ship") c.at.forEach((p, i) => { c.hit[i] = hitAt({ x: p.x, y: 0, z: p.z, r: reach(c) }, hits); }); c.version++; }
+      const near = hits.filter((h) => ships.some((s) => Math.hypot(s.at.x - h.x, s.at.z - h.z) < modelFor(s.equipment, "navy").length * 0.6 + h.size)).sort((a, b) => a.t - b.t);
+      scorch.value.forEach((v, i) => { const h = near[i]; if (h && i < SCORCHES) v.set(h.x, h.z, h.size * 0.8, h.t); else v.set(0, 0, 0, NEVER); });
+      if (solid) { const a = solid.geometry.getAttribute("aHit") as THREE.BufferAttribute; for (const q of ranges) { const t = hitAt(q.at, hits); for (let i = q.from; i < q.to; i++) a.setX(i, t); } a.needsUpdate = true; }
       burns.set(hits.filter((h) => !land.wet(h.x, h.z)));
     },
     dispose() { group.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) { o.geometry.dispose(); (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: THREE.Material) => m.dispose()); } }); },
@@ -551,25 +641,29 @@ function foam(list: THREE.BufferGeometry[], time: { value: number }, night: bool
   float s = vUv.y, x = abs(vUv.x), n = texture2D(uGrain, vec2(vUv.x * 0.21, s * 0.55 - uT * 0.012)).r * 0.6 + texture2D(uGrain, vec2(vUv.x * 0.6, s * 1.9 - uT * 0.04)).r * 0.4;
   float mid = smoothstep(0.62 + s * 0.12, 0.3, x) * smoothstep(0.86, 1.0, s) * (1.0 - smoothstep(1.2, 3.5, s));
   float arm = 0.45 + s * 0.8, arms = smoothstep(0.34, 0.0, abs(x - arm)) * smoothstep(0.0, 0.12, s) * (1.0 - smoothstep(0.7, 2.8, s)) * 0.75;
-  float a = (mid * 0.85 + arms) * smoothstep(0.32, 0.72, n + mid * 0.18) * uK; if (a < 0.01) discard; gl_FragColor = vec4(vec3(0.93, 0.96, 0.97), a);
+  float a = (mid * 0.85 + arms) * smoothstep(0.32, 0.72, n + mid * 0.18) * uK; if (a < 0.01) discard; gl_FragColor = vec4(vec3(0.8, 0.85, 0.87), a);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
 }`,
   }));
   m.renderOrder = 2;
   return m;
 }
 
-/** Concrete and asphalt: slabs with joints between them, and stains. */
+/** Concrete and asphalt: slabs with joints between them, cracks, stains and patches. */
 function paving(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
   mat.onBeforeCompile = (s) => {
-    s.uniforms["uGrain"] = { value: grainTexture() };
+    Object.assign(s.uniforms, { uGrain: { value: grainTexture() }, uNoise: noise3() });
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vW;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvW = position;");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vW; uniform sampler2D uGrain;").replace("#include <color_fragment>", /* glsl */ `#include <color_fragment>
-float dist = length(vW - cameraPosition);
-vec2 slab = abs(fract(vW.xz / 7.6) - 0.5) * 7.6; float joint = smoothstep(3.6, 3.76, max(slab.x, slab.y)) * (1.0 - smoothstep(60.0, 380.0, dist));
-vec2 id = floor(vW.xz / 7.6); float tint = fract(sin(dot(id, vec2(12.98, 78.23))) * 43758.5);
-diffuseColor.rgb *= (0.93 + 0.12 * tint * (1.0 - smoothstep(200.0, 1400.0, dist))) * (1.0 - 0.28 * joint);
-diffuseColor.rgb *= 0.78 + 0.44 * mix(texture2D(uGrain, vW.xz / 260.0).r, texture2D(uGrain, vW.xz / 37.0).r, 0.4);
-diffuseColor.rgb *= 1.0 - 0.2 * smoothstep(0.62, 0.74, texture2D(uGrain, vW.xz / 21.0 + 0.2).r) * (1.0 - smoothstep(150.0, 900.0, dist));`);
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vW; uniform sampler2D uGrain; uniform sampler3D uNoise; float gRough;").replace("#include <color_fragment>", /* glsl */ `#include <color_fragment>
+float dist = length(vW - cameraPosition); vec2 p = vW.xz, px = fwidth(p) + 1e-5;
+vec2 slab = (0.5 - abs(fract(p / 7.6) - 0.5)) * 7.6, l = (1.0 - smoothstep(vec2(0.02), vec2(0.02) + px, slab)) * min(vec2(1.0), 0.04 / px); float joint = max(l.x, l.y);
+vec2 id = floor(p / 7.6); float tint = fract(sin(dot(id, vec2(12.98, 78.23))) * 43758.5), grain = texture(uNoise, vec3(p / 1.7, 0.2)).b, fleck = texture(uNoise, vec3(p / 0.4, 0.6)).b, spot = texture(uNoise, vec3(p / 47.0, 0.4)).r, blot = texture(uNoise, vec3(p / 330.0, 0.8)).g;
+diffuseColor.rgb *= 0.9 + 0.18 * tint * (1.0 - smoothstep(300.0, 1600.0, dist)); diffuseColor.rgb *= (0.72 + 0.56 * blot) * (0.85 + 0.3 * mix(0.5, grain, 1.0 - smoothstep(20.0, 160.0, dist))) * (0.94 + 0.12 * mix(0.5, fleck, 1.0 - smoothstep(6.0, 45.0, dist)));
+float wide = (1.0 - smoothstep(0.0, 0.5, min(slab.x, slab.y))) * (1.0 - smoothstep(80.0, 500.0, dist)), stain = smoothstep(0.54, 0.74, spot), crack = (1.0 - smoothstep(0.0, 0.006 + px.x * 0.1, abs(texture(uNoise, vec3(p / 14.0 + tint, 0.1)).g - 0.5))) * step(0.76, tint) * (1.0 - smoothstep(0.05, 0.2, px.x));
+diffuseColor.rgb *= 1.0 - 0.2 * stain; diffuseColor.rgb *= 1.0 - 0.14 * wide; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05), max(joint * 0.75, crack * 0.5)); gRough = 0.93 - 0.25 * stain;
+diffuseColor.rgb *= 0.88 + 0.24 * texture2D(uGrain, p / 260.0).r;`)
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = gRough;");
   };
   mat.customProgramCacheKey = () => "paving";
   return mat;
@@ -583,7 +677,10 @@ function decals(time: { value: number }): { mesh: THREE.InstancedMesh; set(h: re
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -20,
     uniforms: { uT: time },
     vertexShader: `attribute float aWhen; uniform float uT; varying vec2 vUv; varying float vA; void main() { vUv = uv * 2.0 - 1.0; vA = smoothstep(aWhen, aWhen + 0.4, uT); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `varying vec2 vUv; varying float vA; void main() { float a = atan(vUv.y, vUv.x), d = length(vUv) * (1.0 + 0.16 * sin(a * 5.0 + 1.0) + 0.1 * sin(a * 11.0)); float k = smoothstep(1.0, 0.25, d) * 0.82; vec3 c = mix(vec3(0.02, 0.017, 0.014), vec3(0.10, 0.075, 0.05), smoothstep(0.16, 0.26, d) * (1.0 - smoothstep(0.3, 0.5, d))); if (vA < 0.01) discard; gl_FragColor = vec4(c, k * vA); }`,
+    fragmentShader: `varying vec2 vUv; varying float vA; void main() { float a = atan(vUv.y, vUv.x), d = length(vUv) * (1.0 + 0.16 * sin(a * 5.0 + 1.0) + 0.1 * sin(a * 11.0)); float k = smoothstep(1.0, 0.25, d) * 0.82; vec3 c = mix(vec3(0.02, 0.017, 0.014), vec3(0.10, 0.075, 0.05), smoothstep(0.16, 0.26, d) * (1.0 - smoothstep(0.3, 0.5, d))); if (vA < 0.01) discard; gl_FragColor = vec4(c * 0.6, k * vA);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+ }`,
   });
   const mesh = new THREE.InstancedMesh(g, mat, MAX), M = new THREE.Matrix4();
   mesh.count = 0; mesh.frustumCulled = false; mesh.renderOrder = 3;

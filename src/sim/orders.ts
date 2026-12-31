@@ -5,8 +5,8 @@
  * deterministic (same seed, same orders, same result), a war can be replayed exactly from its seed
  * and its orders: for the truth replay after the war and for sharing a war as a link.
  */
-import { regionOf } from "../data";
-import { orderBuildBase, type LatLon, type Outcome, type Side, type SideOf } from "./deployment";
+import { regionOf, type BuildKind } from "../data";
+import { orderBuildBase, orderStopBuilding, type LatLon, type Outcome, type Side, type SideOf } from "./deployment";
 import {
   orderFlight, orderLaunch, orderRetarget, orderSail, orderShipSail, orderUnitMove, step,
   type FlightOrder, type LaunchOrder, type RetargetOrder, type World,
@@ -15,6 +15,8 @@ import { requestPhoto } from "./recon";
 import { leaveWatch, orderChecks, orderUnwatch, orderWatch, type WatchOrder } from "./isr";
 import { orderPackage, type Package } from "./strike";
 import { orderCargo, type CargoOrder } from "./cargo";
+import { orderHaul, orderHaulBack, type HaulOrder } from "./magazines";
+import { orderMoveBack } from "./moveback";
 import { orderCancel, type CancelOrder } from "./cancel";
 import { orderFireMode, orderHide, type FireModeOrder, type HideOrder } from "./cover";
 import { orderControl, type ControlOrder } from "./opponent";
@@ -33,10 +35,15 @@ export type Order =
   | { t: number; kind: "photo"; unit: string; point: LatLon }
   | { t: number; kind: "package"; side: Side; pkg: Package }
   | { t: number; kind: "move"; unit: string; base: string; count?: number; overRoom?: boolean }
+  | { t: number; kind: "moveBack"; unit: string }
   | { t: number; kind: "sail"; base: string; to: LatLon }
   | { t: number; kind: "sailShip"; unit: string; to: LatLon }
-  | { t: number; kind: "build"; country: string; at: LatLon }
+  /** `base`: the kind of base. An air base in wars from before engine 0.41.0. */
+  | { t: number; kind: "build"; country: string; at: LatLon; base?: BuildKind }
+  | { t: number; kind: "stopBuild"; base: string }
   | { t: number; kind: "cargo"; o: CargoOrder }
+  | { t: number; kind: "haul"; o: HaulOrder }
+  | { t: number; kind: "haulBack"; id: string }
   | { t: number; kind: "cancel"; o: CancelOrder }
   | { t: number; kind: "hide"; o: HideOrder }
   | { t: number; kind: "fire"; o: FireModeOrder }
@@ -65,9 +72,12 @@ export function applyOrder(w: World, o: Order, sidesAtStart: SideOf): Outcome<Wo
     case "photo": return requestPhoto(w, o.unit, o.point, sideOf);
     case "package": return orderPackage(w, o.side, o.pkg, sideOf);
     case "move": return orderUnitMove(w, o.unit, o.base, sideOf, o.count, o.overRoom ?? false);
+    case "moveBack": return orderMoveBack(w, o.unit, sideOf);
     case "sail": return orderSail(w, o.base, o.to, sideOf);
     case "sailShip": return orderShipSail(w, o.unit, o.to, sideOf);
     case "cargo": return orderCargo(w, o.o, sideOf);
+    case "haul": return orderHaul(w, o.o, sideOf);
+    case "haulBack": return orderHaulBack(w, o.id);
     case "cancel": return orderCancel(w, o.o);
     case "hide": return orderHide(w, o.o, sideOf);
     case "fire": return orderFireMode(w, o.o);
@@ -83,8 +93,16 @@ export function applyOrder(w: World, o: Order, sidesAtStart: SideOf): Outcome<Wo
     case "coast": return orderCoast(w, o.o, sideOf);
     case "front": return orderFront(w, o.o, sideOf);
     case "build": {
-      const r = orderBuildBase({ ...w.deployment, timeS: w.timeS }, o.country, o.at, sideOf, regionOf(w).held);
+      const r = orderBuildBase({ ...w.deployment, timeS: w.timeS }, o.country, o.at, sideOf, regionOf(w).held, o.base);
       return r.ok ? { ok: true, why: r.why, value: { ...w, deployment: r.value } } : r;
+    }
+    case "stopBuild": {
+      if ((w.damage[o.base] ?? 0) > 0) return { ok: false, reason: `${w.deployment.bases[o.base]?.name ?? "This base"} was hit by the enemy. It can no longer be given up.` };
+      const r = orderStopBuilding({ ...w.deployment, timeS: w.timeS }, o.base);
+      if (!r.ok) return r;
+      // Nobody knows of it any more: another base may get its number later.
+      const forget = (side: Side) => { const { [`base:${o.base}`]: _seen, ...contacts } = w.intel[side].contacts; return { ...w.intel[side], contacts }; };
+      return { ok: true, why: r.why, value: { ...w, deployment: r.value, intel: { ...w.intel, A: forget("A"), B: forget("B") } } };
     }
   }
 }

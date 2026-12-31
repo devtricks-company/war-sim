@@ -2,7 +2,7 @@ import { USA_GUESTS } from "../armies/baltic";
 import { n, r } from "../sourced";
 import type { CheckedForces } from "./schema";
 import { CountrySchema } from "./schema";
-import { NE, OA, TODAY, W } from "./sources";
+import { HIMARS_READ, NE, OA, TODAY, W } from "./sources";
 import { USA } from "./usa";
 
 /**
@@ -17,6 +17,10 @@ const HIMARS = "https://www.army.mil/article/282155/rotational_himars_unit_enhan
 const REDZIKOWO = "https://ac.nato.int/archive/2024/nato-assumes-command-of-aegis-ashore-site-in-poland";
 const BALTIC_SKY = "https://defence-industry.eu/nato-upgrades-baltic-air-defence-into-integrated-shield-against-drones-aircraft-and-missiles/";
 const est = (lo: number, hi: number, source: string, note: string) => r(lo, hi, source, { estimate: true, date: READ, note });
+
+/** Missiles for HIMARS and M270 that are left here. */
+const FIRES_LEFT: Record<string, [number, number]> = { atacms: [10, 50], prsm: [4, 20], "er-gmlrs": [6, 40] };
+const fires = (lo: number, hi: number, source: string, note: string) => r(lo, hi, source, { estimate: true, date: HIMARS_READ, note });
 
 /** From the full US file: Europe, the bomber bases, the satellites. */
 const BASES = ["sigonella", "home", "whiteman", "barksdale", "dyess", "ellsworth", "lakenheath", "mildenhall", "spangdahlem", "aviano", "rota"];
@@ -44,16 +48,18 @@ export const USA_EUROPE: CheckedForces = CountrySchema.parse({
     { id: "c17-ramstein", name: "C-17A transports (Ramstein)", equipment: "c-17a", base: "ramstein", count: est(4, 8, W("Ramstein_Air_Base"), "Game estimate: they pass through; none is based here for good") },
     { id: "patriot-ramstein", name: "Patriot battery, Ramstein", equipment: "patriot-pac3", base: "ramstein", count: est(1, 2, AIR_DEFENDERS, "5th Battalion, 7th Air Defense Artillery; the split of its batteries is a game estimate") },
     { id: "patriot-redzikowo", name: "Patriot battery, Redzikowo", equipment: "patriot-pac3", base: "redzikowo", count: est(1, 1, AIR_DEFENDERS, "Game estimate: one battery of the 5th Battalion, 7th Air Defense Artillery guards the site") },
-    { id: "himars-poland", name: "HIMARS batteries, 41st Field Artillery Brigade", equipment: "atacms", base: "bemowo", count: est(6, 10, HIMARS, "The brigade is at Grafenwöhr and sends launchers to Poland and the Baltic states in turns") },
-    { id: "mlrs-graf", name: "M270 launchers, 41st Field Artillery Brigade", equipment: "atacms", base: "grafenwohr", count: est(16, 32, FIRES, "two battalions; out of reach from here, they must move first") },
+    { id: "himars-poland", name: "HIMARS batteries, 41st Field Artillery Brigade", equipment: "himars", base: "bemowo", count: est(6, 10, HIMARS, "The brigade is at Grafenwöhr and sends launchers to Poland and the Baltic states in turns") },
+    { id: "mlrs-graf", name: "M270 launchers, 41st Field Artillery Brigade", equipment: "m270", base: "grafenwohr", count: est(16, 32, FIRES, "two battalions; out of reach from here, they must move first or send their missiles ahead") },
     { id: "aegis-ashore", name: "SPY-1 radar, Redzikowo", equipment: "aegis-ashore", base: "redzikowo", count: n(1, REDZIKOWO, { date: READ }) },
     ...USA_GUESTS,
   ],
   stocks: USA.stocks.filter((s) => s.equipment !== "thaad").map((s) =>
     s.equipment === "patriot-pac3" ? { ...s, count: est(100, 250, AIR_DEFENDERS, "Game estimate: what is left for Europe of 600 to 1,100 in the whole army") }
-    : s.equipment === "atacms" ? { ...s, count: est(60, 200, W("MGM-140_ATACMS"), "Game estimate: what is in Europe") }
-    : s.equipment === "prsm" ? { ...s, count: est(20, 80, W("Precision_Strike_Missile"), "Game estimate: what is in Europe") } : s),
-  supply: (USA.supply ?? []).filter((s) => s.equipment !== "thaad"),
+    : s.equipment in FIRES_LEFT ? { ...s, count: fires(...FIRES_LEFT[s.equipment]!, s.count.source, "Game estimate: what is in Europe of a stock that the war with Iran nearly emptied") }
+    : s.equipment === "gmlrs" ? { ...s, count: fires(1000, 4000, s.count.source, "Game estimate: what is in Europe") } : s),
+  supply: (USA.supply ?? []).filter((s) => s.equipment !== "thaad").map((s) =>
+    s.equipment === "gmlrs" ? { ...s, perDay: fires(3, 8, s.perDay.source, "Game estimate: the part that goes to Europe") }
+    : s.equipment === "prsm" ? { ...s, perDay: fires(0.1, 0.3, s.perDay.source, "Game estimate: the part that goes to Europe") } : s),
   strengths: [
     "Stealth aircraft (B-2 at home, F-35A in England) that can fly over S-400 batteries.",
     "Thousands of cruise missiles: JASSM-ER from bombers and F-15Es, Tomahawks from the destroyers at Rota.",

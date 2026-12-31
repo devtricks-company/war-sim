@@ -10,7 +10,7 @@ import { TRIAL_WARS, trialKey, useUi } from "./store";
 const other = (s: Side): Side => (s === "A" ? "B" : "A");
 type GoalBase = Extract<ScenarioGoal, { kind: "bases" }>["baseKinds"][number];
 const KINDS: { id: GoalBase; label: string }[] = [
-  { id: "missile", label: "missile" }, { id: "air", label: "air" }, { id: "naval", label: "naval" }, { id: "air-defence", label: "air defence" }, { id: "army", label: "army" }, { id: "command", label: "command" },
+  { id: "missile", label: "missile" }, { id: "air", label: "air" }, { id: "naval", label: "naval" }, { id: "air-defence", label: "air defence" }, { id: "army", label: "army" }, { id: "artillery", label: "artillery" }, { id: "command", label: "command" },
 ];
 const STANCES: Record<Stance, string> = { usual: "In its usual way", attack: "Attack from the start", defend: "Only defend" };
 

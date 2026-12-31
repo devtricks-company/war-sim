@@ -44,6 +44,8 @@ export function GlobeCanvas() {
         if (m) useUi.getState().openSpec(m.equipment, shownSides(useUi.getState()).has(m.side) ? m.unit : undefined, id);
       },
       onUnitClick: (id) => {
+        // Trucks with missiles: open the base they are going to.
+        if (id.startsWith("haul:")) { const h = useUi.getState().world.hauls?.find((x) => x.id === id.slice(5)); if (h) useUi.getState().selectBase(h.to); return; }
         const u = useUi.getState().deployment.units[id];
         if (u) useUi.getState().openSpec(u.equipment, id);
       },
@@ -108,7 +110,7 @@ export function GlobeCanvas() {
       if (!last || s.setup !== last.setup || s.world.region !== last.world.region || s.world.land !== last.world.land) view.setFront(frontAreas(s.world, s.setup, sidesOf(s.setup)));
       if (!last || s.measure !== last.measure || s.rings !== last.rings) view.setOverlays({ measure: s.measure, rings: s.rings });
       // The map rests while a 3D view covers it.
-      const covered = !!s.view3d || (s.model3d && modelOf(s) !== null);
+      const covered = !!s.view3d || s.war3d || (s.model3d && modelOf(s) !== null);
       if (covered !== resting) view.rest((resting = covered));
       if (s.flyTo && s.flyTo !== last?.flyTo) view.flyTo(s.flyTo.target, s.flyTo.altitude);
       if (!last || s.mapStyle !== last.mapStyle) view.setStyle(s.mapStyle);
@@ -131,7 +133,7 @@ export function GlobeCanvas() {
         view.setClouds(s.showClouds && box ? cloudCells(s.world, s.world.timeS, box) : [], 1);
       }
       if (!last || s.deployment !== last.deployment || s.setup !== last.setup || s.specUnit !== last.specUnit) {
-        view.setMovements(movementMarkers(s.deployment, s.setup, s.specUnit));
+        view.setMovements(movementMarkers(s.deployment, s.setup, s.specUnit, s.world.hauls));
       }
       if (!last || s.world.missions !== last.world.missions || s.draft !== last.draft || s.strike !== last.strike || s.selectedMissionId !== last.selectedMissionId || s.setup !== last.setup
         || Math.floor(s.world.timeS / 60) !== Math.floor(last.world.timeS / 60)) {

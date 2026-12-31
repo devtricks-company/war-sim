@@ -4,12 +4,13 @@ import type { CountryForces } from "./schema";
 import { NE, OA, TODAY, W } from "./sources";
 
 /** Lithuania on 20 Dec 2026, with the Italian and Belgian fighters that guard the Baltic states from Šiauliai. */
-const READ = "2026-12-25";
+const READ = "2026-12-25", HIMARS_READ = "2026-12-30";
 const LAF = W("Lithuanian_Armed_Forces");
 const HIMARS = "https://militarnyi.com/en/news/lithuania-receives-himars-missile-systems";
 const NASAMS = "https://www.lrt.lt/en/news-in-english/19/2897255/lithuania-s-military-begins-receiving-new-nasams-systems";
 const ITALY = "https://www.lrt.lt/en/news-in-english/19/3007205/italian-troops-take-over-nato-baltic-air-policing-mission";
 const BELGIUM = "https://defence-industry.eu/belgium-deploys-f-16-fighters-to-lithuania-for-natos-enhanced-air-defence-mission-in-the-baltics/";
+const GMLRS = "https://www.globalsecurity.org/military/library/news/2022/11/mil-221109-dsca01.htm";
 const est = (lo: number, hi: number, source: string, note: string) => r(lo, hi, source, { estimate: true, date: READ, note });
 
 export const LTU: CountryForces = {
@@ -32,11 +33,12 @@ export const LTU: CountryForces = {
     { id: "typhoon-ita", name: "Italian Eurofighters (air policing)", equipment: "typhoon", base: "siauliai", count: n(4, ITALY, { date: READ, note: "flown by Italy for NATO since Aug 2026" }) },
     { id: "f16-bel", name: "Belgian F-16s (air policing)", equipment: "f-16", base: "siauliai", count: n(6, BELGIUM, { estimate: true, date: READ, note: "flown by Belgium for NATO since Oct 2026" }) },
     { id: "nasams", name: "NASAMS batteries", equipment: "nasams", base: "kaunas", count: est(2, 4, NASAMS, "two since 2020, more arriving since April 2026") },
-    { id: "himars", name: "HIMARS battery", equipment: "atacms", base: "pabrade", count: est(2, 8, HIMARS, "first ones handed over in May 2026, of eight ordered") },
+    { id: "himars", name: "HIMARS battery", equipment: "himars", base: "pabrade", count: est(2, 8, HIMARS, "first ones handed over in May 2026, of eight ordered") },
     ...LTU_ARMY.units,
   ],
   stocks: [
     { equipment: "atacms", count: est(6, 18, HIMARS, "18 were in the order of 2022; how many have come is not published") },
+    { equipment: "gmlrs", count: r(40, 200, GMLRS, { estimate: true, date: HIMARS_READ, note: "Game estimate: 72 pods of six were in the order of 2022; how many have come is not published" }) },
     { equipment: "nasams", count: est(60, 160, NASAMS, "Game estimate: one to two loads") },
     { equipment: "gbu-38", count: est(20, 60, BELGIUM, "Game estimate: a few bombs for the Belgian F-16s") },
   ],

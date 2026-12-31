@@ -32,6 +32,7 @@ export function groupOf(e: Equipment): SheetGroup {
   switch (e.kind) {
     case "aircraft": return ["fighter", "strike", "bomber"].includes(e.role) ? "air" : "support";
     case "drone": return "drones";
+    case "launcher":
     case "missile": return "strike";
     case "air-defence": return "defence";
     case "torpedo":

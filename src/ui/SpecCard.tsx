@@ -1,6 +1,6 @@
 import { useEffect } from "react";
-import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, forcesOf, regionOf, ISO3_TO_NUMERIC, PHOTOS, isControlled, loadsFor, type CheckedForces, type Equipment, type Sourced, type WarSetup } from "../data";
-import { DECOY_RULES, EW_RULES, MISSION_RULES, WEASEL_RULES, airPicture, carriesAircraft, gameChanceNote, harmsLeft, isFlotilla, isSubmarine, isTorpedo, missionAt, raidOf, retargetable, seaState, unitsAt, type Contact, type DUnit, type Mission } from "../sim";
+import { COUNTRY_BY_ID, EQUIPMENT, EQUIPMENT_BY_ID, forcesOf, regionOf, ISO3_TO_NUMERIC, PHOTOS, isControlled, loadsFor, type CheckedForces, type Equipment, type Sourced, type WarSetup } from "../data";
+import { DECOY_RULES, EW_RULES, MISSION_RULES, WEASEL_RULES, airPicture, carriesAircraft, gameChanceNote, harmsLeft, isFlotilla, isSubmarine, isTorpedo, missionAt, raidOf, retargetable, seaState, storeOf, unitsAt, type Contact, type DUnit, type Mission } from "../sim";
 import { shipSail } from "./BasePanel";
 import { formatClock, formatDuration } from "./deployView";
 import { equipmentIcon } from "../render";
@@ -11,6 +11,7 @@ import { shownSides } from "./missionView";
 import { usePanel } from "./panel";
 import { intelSideOf, ownTarget, sidesOf } from "./store";
 import { MissionCancel } from "./CancelStrike";
+import { MoveLine } from "./Moves";
 import { photoFromBase } from "./baseView";
 import { PhotoCredit } from "./PhotoCredit";
 import { HighFlightRows, HighFlightSpecs } from "./HighFlight";
@@ -65,7 +66,7 @@ const FIELDS: [string, string][] = [
   ["maxSpeedKn", "Top speed, knots"], ["speedKn", "Speed, knots"], ["size", "Size"], ["combatRadiusKm", "Combat radius, km"], ["ferryRangeKm", "Longest flight on its own fuel, km"], ["rangeKm", "Range, km"],
   ["enduranceH", "Endurance, hours"], ["airRefuel", "Refuels in the air"], ["fuelOffloadKg", "Fuel it can give, kg"], ["payloadKg", "Cargo it carries, kg"],
   ["sensorRangeKm", "Sees out to, km"], ["movingTargetRadar", "Follows moving vehicles"], ["radarRangeKm", "Radar range, km"], ["maxAltitudeKm", "Highest intercept, km"],
-  ["gunMm", "Main gun, mm"], ["weightT", "Weight, t"], ["roadKmh", "Speed on roads, km/h"], ["crew", "Crew"], ["class", "Class in the game"], ["classWhy", "Why that class"],
+  ["gunMm", "Main gun, mm"], ["weightT", "Weight, t"], ["roadKmh", "Speed on roads, km/h"], ["roadRangeKm", "Drives on one tank, km"], ["lengthM", "Length, m"], ["pods", "Missile pods"], ["crew", "Crew"], ["class", "Class in the game"], ["classWhy", "Why that class"],
   ["warheadKg", "Warhead, kg"], ["weightKg", "Weight, kg"], ["cepM", "Accuracy (half land within), m"], ["guidance", "Guidance"],
   ["jammable", "Can be jammed"], ["manoeuvring", "Manoeuvres to dodge"], ["inFlightUpdate", "New target in flight"],
   ["launchersPerBattery", "Launchers per battery"], ["interceptorsPerLauncher", "Interceptors per launcher"],
@@ -76,7 +77,7 @@ const FIELDS: [string, string][] = [
 ];
 
 const KIND: Record<Equipment["kind"], string> = {
-  aircraft: "Aircraft", drone: "Drone", missile: "Missile or bomb", torpedo: "Torpedo", "air-defence": "Air defence system", ship: "Ship", satellite: "Satellite", "warning-satellite": "Missile-warning satellite", radar: "Radar", ground: "Ground forces",
+  aircraft: "Aircraft", drone: "Drone", missile: "Missile or bomb", launcher: "Rocket launcher", torpedo: "Torpedo", "air-defence": "Air defence system", ship: "Ship", satellite: "Satellite", "warning-satellite": "Missile-warning satellite", radar: "Radar", ground: "Ground forces",
 };
 
 const isSourced = (v: unknown): v is Sourced => typeof v === "object" && v !== null && "value" in v && "source" in v;
@@ -164,7 +165,8 @@ export function SpecCard() {
         {unit && !mission && (
           <div className="spec-block">
             <h3 className="sub-h">This unit</h3>
-            <p>{unit.name}: {unit.count} at {deployment.bases[unit.move?.to ?? unit.base]?.name === unit.name ? "sea" : deployment.bases[unit.move?.to ?? unit.base]?.name}{unit.move ? ` (on the way, arrives ${formatClock(unit.move.arriveS)})` : ""}.</p>
+            <p>{unit.name}: {unit.count} at {deployment.bases[unit.move?.to ?? unit.base]?.name === unit.name ? "sea" : deployment.bases[unit.move?.to ?? unit.base]?.name}{unit.move ? ` (on the way${unit.move.back ? " back" : ""}, ready there ${formatClock(unit.move.arriveS)})` : ""}.</p>
+            <MoveLine u={unit} />
             <HelicopterLine u={unit} />
             {antiSub && <p>Against submarines: {antiSub}.</p>}
             <ShipOrders u={unit} />
@@ -254,6 +256,8 @@ export function SpecCard() {
         {(e.kind === "drone" || e.kind === "aircraft") && <SeaPatrolSpecs e={e} />}
         {e.kind === "ship" && <><ShipSpecs e={e} /><SubmarineSpecs e={e} /><ShipSeaSpecs e={e} /></>}
         {e.kind === "torpedo" && <TorpedoSpecs e={e} />}
+        {e.kind === "launcher" && <LauncherSpecs e={e} unit={unit} />}
+        {e.kind === "missile" && <FiredFrom id={e.id} />}
         {defences.length > 0 && <p className="hint">Air defence on board: {defences.map((d) => EQUIPMENT_BY_ID.get(d)?.name ?? d).join(", ")}.</p>}
         {loads.length > 0 && (
           <>
@@ -411,6 +415,39 @@ const STATUS: Record<string, string> = {
 };
 
 /** Countries in the game that have this equipment, from the published figures (not where it is now). */
+/** What a rocket launcher fires, how far each type reaches and, for a unit, how many its base has; then its other equipment. */
+function LauncherSpecs({ e, unit }: { e: Extract<Equipment, { kind: "launcher" }>; unit: DUnit | undefined }) {
+  const { world, setup } = usePanel();
+  const here = unit && isControlled(setup, unit.mapId) ? world.depots[unit.move ? storeOf(unit.id) : unit.base]?.[unit.country] ?? {} : null;
+  return (
+    <>
+      <h3 className="sub-h">What it fires</h3>
+      <table className="spec-table">
+        <thead><tr><td>Missile</td><td>Range, km</td><td>One launcher holds</td>{here && <td>{unit!.move ? "On board" : "At its base"}</td>}</tr></thead>
+        <tbody>
+          {e.loads.map((l) => {
+            const m = EQUIPMENT_BY_ID.get(l.weapon);
+            return m?.kind === "missile" ? <tr key={l.weapon}><td>{m.name}</td><td><Num s={m.rangeKm} /></td><td>{l.perPod.value * e.pods.value}</td>{here && <td>{(here[l.weapon] ?? 0).toLocaleString("en-GB")}</td>}</tr> : null;
+          })}
+        </tbody>
+      </table>
+      <p className="hint">All missiles in one pod are of the same type. A launcher fires only what its own base has in store: bring launchers or missiles from another base in the panel of the base. After a salvo it needs {MISSION_RULES.launcherReloadH} hour in the game to load the next pod and reach another firing place.</p>
+      {e.kit.length > 0 && (
+        <>
+          <h3 className="sub-h">What it comes with</h3>
+          <table className="spec-table weasel-kit"><tbody>{e.kit.map((k) => <tr key={k.name}><td><a href={k.source} target="_blank" rel="noreferrer">{k.name}</a></td><td>{k.does}</td></tr>)}</tbody></table>
+        </>
+      )}
+    </>
+  );
+}
+
+/** For a missile in pods: the launchers that fire it. */
+function FiredFrom({ id }: { id: string }) {
+  const by = EQUIPMENT.flatMap((e) => (e.kind === "launcher" ? e.loads.filter((l) => l.weapon === id).map((l) => `${e.name} (${l.perPod.value * e.pods.value} at a time)`) : []));
+  return by.length ? <p className="hint">Fired from {by.join(" and ")}. It is kept at the bases where those launchers are.</p> : null;
+}
+
 function operators(id: string, forces: readonly CheckedForces[]): { country: string; name: string; count: number; estimate: boolean }[] {
   const out: { country: string; name: string; count: number; estimate: boolean }[] = [];
   for (const c of forces) {

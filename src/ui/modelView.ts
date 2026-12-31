@@ -28,7 +28,7 @@ export function modelOf(s: Pick<State, "specId" | "specUnit" | "specMission" | "
   const country = contact?.country ?? mission?.country ?? (s.specUnit ? s.deployment.units[s.specUnit]?.country : undefined) ?? ownerOf(s, id);
   // What an enemy flight carries does not show on radar.
   const weapon = mission && shownSides(s).has(mission.side) ? mission.aim?.weapon ?? null : null;
-  const all = loadsFor(id).map((l) => l.weapon), stocks = forcesOf(s.world).find((c) => c.id === country)?.stocks ?? [], own = all.filter((w) => stocks.some((x) => x.equipment === w));
+  const all = [...loadsFor(id).map((l) => l.weapon), ...((e) => (e.kind === "launcher" ? e.loads.map((l) => l.weapon) : []))(EQUIPMENT_BY_ID.get(id)!)], stocks = forcesOf(s.world).find((c) => c.id === country)?.stocks ?? [], own = all.filter((w) => stocks.some((x) => x.equipment === w));
   return { id, country, arms: own.length ? own : all, weapon, missile: mission?.kind === "missile" };
 }
 
@@ -38,7 +38,7 @@ function ownerOf(s: Pick<State, "world">, id: string): string {
   return users.includes(made) ? made : users[0] ?? made;
 }
 
-/** Changes when the player turns to the map or to another window: the 3D view covers those, so it makes way. Pure. */
+/** Changes when the player turns to the map or to another window: the 3D view covers those, so it makes way. The end of the war is not in it: its last fight is shown first. Pure. */
 export function elsewhere(s: Pick<State, "tool" | "draft" | "strike" | "photoDraft" | "raidDraft" | "reconOpen" | "opsOpen" | "suppliesOpen" | "movingUnitId" | "sailingBaseId" | "sailingUnitId" | "flyTo" | "sheetId" | "build" | "scenariosOpen" | "leftOpen" | "rightOpen" | "war">): string {
-  return [s.tool, s.draft?.mode, !!s.strike, !!s.photoDraft, !!s.raidDraft, s.reconOpen, s.opsOpen, s.suppliesOpen, s.movingUnitId, s.sailingBaseId, s.sailingUnitId, s.flyTo?.n, s.sheetId, !!s.build, s.scenariosOpen, s.leftOpen, s.rightOpen, s.war?.phase].join("|");
+  return [s.tool, s.draft?.mode, !!s.strike, !!s.photoDraft, !!s.raidDraft, s.reconOpen, s.opsOpen, s.suppliesOpen, s.movingUnitId, s.sailingBaseId, s.sailingUnitId, s.flyTo?.n, s.sheetId, !!s.build, s.scenariosOpen, s.leftOpen, s.rightOpen, s.war?.phase === "ended" ? "playing" : s.war?.phase].join("|");
 }

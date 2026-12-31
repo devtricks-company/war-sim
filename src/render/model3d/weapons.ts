@@ -59,7 +59,7 @@ export function makeShot(o: Shot, s: State): Kit {
     k.turned("metal", [[L - 0.01, e * 0.66], [L + e * 0.35, e * 0.74]], { color: 0x4c4844, sides: 24 }).turned("plain", [[L + e * 0.3, e * 0.68], [L + 0.004, e * 0.4], [L + 0.004, 0]], { color: 0x120f0d, sides: 24 });
     // Rockets have a flame; jet engines (those with an intake) only a dull glow.
     if (s.flying && (o.inlet === "belly" || o.inlet === "top")) k.turned("light", [[L + e * 0.05, e * 0.45], [L + e * 0.05, 0]], { color: 0xb4532a, sides: 18 });
-    else if (s.flying) k.turned("light", [[L + e * 0.2, e * 0.55], [L + e * 1.6, e * 0.5], [L + e * 4.5, e * 0.24], [L + e * 7, 0]], { color: 0xffc27a, sides: 18, soft: true });
+    else if (s.flying) k.turned("flame", [[L + e * 0.2, e * 0.55], [L + e * 1.6, e * 0.5], [L + e * 4.5, e * 0.24], [L + e * 7, 0]], { color: 0xffc27a, sides: 18, soft: true });
   }
   o.more?.(k);
   return k;
@@ -94,6 +94,8 @@ export const SHOTS: Readonly<Record<string, Shot>> = {
   "fattah-1": ballistic(12, 0.4, { nose: ["c", 3.8, 0x23262a], color: 0x9a9ea0, fins: [[10.9, 11.8, 0.4, 4], [3.3, 3.8, 0.26, 4, 0.4, 0.5]] }),
   atacms: ballistic(3.98, 0.305, { color: OLIVE, nose: ["o", 1.1], fins: [[3.6, 3.95, 0.36, 4, 0.7, 0.3]] }), prsm: ballistic(4.0, 0.215, { color: OLIVE, nose: ["o", 1.1, 0x4a4f3c], fins: [[3.7, 3.97, 0.26, 4, 0.7, 0.3]] }), "ctm-290": ballistic(5.4, 0.3, { color: OLIVE, nose: ["o", 1.4] }),
   "iskander-m": ballistic(7.3, 0.46, { color: DGREEN, nose: ["c", 3.0, 0x3b4437], fins: [[6.5, 7.2, 0.4, 4, 0.5, 0.45]] }), "kn-23": ballistic(8.7, 0.475, { color: 0x8b9379, nose: ["c", 3.4, 0x33382f], fins: [[7.8, 8.6, 0.4, 4, 0.5, 0.45]] }), sapsan: ballistic(7.6, 0.45, { color: DGREEN, nose: ["c", 2.9] }), "fp-7": ballistic(7.3, 0.265, { color: 0xb9beb8, nose: ["o", 1.8, 0xd8d8cf] }),
+  // GMLRS and its longer-range version (fins at the back instead of near the nose), and the small gliding bomb on a rocket motor
+  gmlrs: ballistic(3.94, 0.1135, { color: OLIVE, nose: ["o", 0.75, 0x6d7560], fins: [[0.62, 0.8, 0.13, 4, 0.5, 0.4], [3.68, 3.92, 0.17, 4, 0.8, 0.2]] }), "er-gmlrs": ballistic(3.94, 0.125, { color: OLIVE, nose: ["o", 0.8, 0x4a4f3c], fins: [[3.62, 3.92, 0.2, 4, 0.7, 0.3]] }), glsdb: ballistic(3.9, 0.113, { color: OLIVE, nose: ["o", 0.45, 0x5b6064], bands: [[0.5, 0xd9b13b, 0.04], [1.8, 0x9aa1a4, 0.12]], fins: [[1.55, 1.7, 0.1, 4], [3.66, 3.88, 0.16, 4, 0.8, 0.2]] }),
   polonez: ballistic(7.3, 0.15, { color: DGREEN, nose: ["o", 1.2], fins: [[6.9, 7.25, 0.18, 4], [0.9, 1.2, 0.14, 4]] }), "phl-16": ballistic(8, 0.185, { color: 0x6c7550, nose: ["o", 1.4], fins: [[7.5, 7.95, 0.2, 4], [1.0, 1.3, 0.16, 4]] }),
   "df-11a": ballistic(8.5, 0.4, { color: OLIVE, nose: ["c", 2.8, 0xd3d2c6] }), "df-15b": ballistic(9.1, 0.5, { color: OLIVE, nose: ["b", 3.2, 0xd3d2c6], fins: [[8.2, 9.0, 0.5, 4], [2.6, 3.0, 0.2, 4]] }), "df-16": ballistic(10.6, 0.6, { color: OLIVE, nose: ["b", 3.4, 0xd3d2c6] }), "df-21d": ballistic(10.7, 0.7, { color: OLIVE, nose: ["c", 3.0, 0xd3d2c6] }), "df-26": ballistic(14, 0.7, { color: OLIVE, nose: ["c", 3.4, 0xd3d2c6], bands: [[7.6, 0x2c3026, 0.3]] }), "fatah-2": ballistic(7.4, 0.3, { color: OLIVE, nose: ["o", 2.0, 0xd3d2c6] }),
   "df-17": ballistic(11, 0.65, { color: OLIVE, nose: ["c", 0.02], more: (k) => { k.hull("plain", [[-3.4, 0.04, 0.03, 0.03, 2], [-1.8, 0.4, 0.26, 0.14, 2.4], [-0.2, 0.78, 0.42, 0.2, 2.6], [0.1, 0.7, 0.44, 0.24, 2.6]], { color: 0x2a2d30 }); k.blade("plain", [[0.4, -0.05, -1.4, 0.0, 0.06], [0.98, -0.05, -0.4, 0.0, 0.03]], { both: true, color: 0x2a2d30 }); } }),

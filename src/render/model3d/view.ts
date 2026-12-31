@@ -1,11 +1,12 @@
 import * as THREE from "three";
-import { modelFor } from "../base3d/models";
+import { Lens } from "../look/lens";
+import { Pace } from "../look/pace";
+import { Shader3 } from "../look/shade";
+import { bodyOf, drop, meshes, solidOf } from "./body";
 import { lookOf, type Look, type Wish } from "./catalog";
-import { Kit, type Built, type Mat } from "./kit";
-import { markOf } from "./marks";
-import { paintMaterial } from "./paint";
+import { Kit } from "./kit";
 import { soldier } from "./parts";
-import { SUN, surround, type Surroundings } from "./scene";
+import { mirrorOf, SUN, surround, toneOf, type Surroundings } from "./scene";
 
 /**
  * The 3D view of one aircraft, weapon, vehicle, ship or satellite. The player turns it and comes closer; it turns
@@ -38,11 +39,13 @@ export class ModelView {
   /** Where the camera is and where it goes: around, up, and how far (1: it just fits). */
   private now = { a: FROM.start[0], e: FROM.start[1], d: 1.15 }; private to = { a: FROM.start[0], e: FROM.start[1], d: 1.0 };
   private id = "";
-  private raf = 0; private last = 0; private t = 0; private slow = 0; private frames = 0; private scale = 1;
+  private raf = 0; private last = 0; private t = 0; private resting = false;
+  private pace = new Pace(); private lens: Lens; private shade: Shader3;
   private size: ResizeObserver; private off: (() => void)[] = []; private gone = false;
 
   constructor(private host: HTMLElement, private onTouch: () => void = () => {}) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    this.lens = new Lens(this.renderer); this.shade = new Shader3(this.renderer);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -61,17 +64,16 @@ export class ModelView {
     const look = lookOf(id, wish);
     this.clear();
     this.look = look;
-    const g = (this.body = new THREE.Group());
-    g.add(...meshes(look.built, look, wish.country));
+    const g = (this.body = bodyOf(look, wish.country));
     if (look.scene === "space") g.rotation.x = Math.PI / 2 - 0.35; // looks down at the Earth
-    for (const p of look.parked) { const m = modelFor(p.id, "grey"), o = new THREE.Mesh(m.geometry, DECK); o.position.set(p.x, p.z + m.sits, look.len / 2 - p.y); o.rotation.y = (p.turn * Math.PI) / 180; o.castShadow = o.receiveShadow = true; g.add(o); }
     this.scene.add(g);
+    const solid = solidOf(g); this.shade.put(solid.key, solid.shapes, solid.shade, solid.floor, look.scene === "sea" ? 0.16 : undefined);
     this.measure(g, look);
     this.surround(look);
     if (id !== this.id) { this.id = id; this.view("start", true); }
     this.person(this.wants);
     this.limit(); this.fit(); this.aim();
-    if (!this.raf) this.raf = requestAnimationFrame(this.tick);
+    if (!this.raf && !this.resting) this.raf = requestAnimationFrame(this.tick);
     return look;
   }
   /** Where the middle of the item is, how large it is and which points stand out. Flames, and what is under the sea, do not count. */
@@ -98,7 +100,8 @@ export class ModelView {
   private surround(look: Look) {
     const p = (this.place = surround(look, this.R)), R = this.R;
     this.scene.add(p.group);
-    this.scene.fog = p.fog ? new THREE.Fog(p.fog, R * (look.scene === "deep" ? 3 : 9), R * (look.scene === "deep" ? 14 : 46)) : null;
+    if (look.scene === "apron" || look.scene === "field" || look.scene === "sea") { const u = this.shade.under(solidOf(this.body!).shade, look.floor); if (look.scene === "sea") mirrorOf(u, toneOf(look), p.time, 3.2); p.group.add(u); }
+    this.scene.fog = p.fog ? new THREE.Fog(p.fog, R * (look.scene === "deep" ? 3 : look.scene === "sea" ? 8 : 20), R * (look.scene === "deep" ? 14 : 140)) : null;
     this.renderer.toneMappingExposure = p.air.exposure;
     this.sun.color.set(p.air.sun); this.sun.intensity = p.air.sunPower;
     this.fill.color.set(p.air.sky); this.fill.groundColor.set(p.air.ground); this.fill.intensity = p.air.fill;
@@ -136,17 +139,24 @@ export class ModelView {
     this.limit();
   }
   turn(on: boolean): void { this.turning = on; }
+  /** Draws nothing while a film covers it. */
+  rest(on: boolean): void {
+    if (on === this.resting) return;
+    this.resting = on; this.last = 0;
+    cancelAnimationFrame(this.raf); this.raf = 0;
+    if (!on && this.look) this.raf = requestAnimationFrame(this.tick);
+  }
   /** Keeps the item above the buttons: they take this many pixels at the bottom. */
   room(pad: number): void { if (pad !== this.pad) { this.pad = pad; this.fit(); } }
 
   private clear() {
-    if (this.body) { this.scene.remove(this.body); drop(this.body); }
+    if (this.body) { this.scene.remove(this.body); drop(this.body); this.shade.drop(); }
     if (this.place) { this.scene.remove(this.place.group); this.place.dispose(); }
     this.body = null; this.place = null;
   }
   private fit() {
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * this.scale);
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * this.pace.scale);
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     if (this.pad) this.camera.setViewOffset(w, h, 0, this.pad / 2, w, h); else this.camera.clearViewOffset();
@@ -169,7 +179,7 @@ export class ModelView {
     const d = this.away() * this.now.d, { a, e } = this.now, l = this.look!;
     this.camera.position.set(this.at.x + Math.sin(a) * Math.cos(e) * d, this.at.y + Math.sin(e) * d, this.at.z + Math.cos(a) * Math.cos(e) * d);
     if (l.scene !== "sky" && l.scene !== "space" && l.scene !== "deep") this.camera.position.y = Math.max(this.camera.position.y, l.floor + Math.min(1.2, this.R * 0.12));
-    this.camera.near = Math.max(0.01, d * 0.02); this.camera.far = Math.max(d * 4, this.R * 80); this.camera.updateProjectionMatrix();
+    this.camera.near = Math.max(0.01, d * 0.02); this.camera.far = Math.max(d * 4, this.R * 210); this.camera.updateProjectionMatrix();
     this.camera.lookAt(this.at);
   }
   private tick = (now: number): void => {
@@ -178,8 +188,7 @@ export class ModelView {
     const dt = Math.min(0.1, (now - this.last) / 1000 || 0.016);
     this.last = now;
     this.step(dt);
-    // On a slow computer: fewer pixels rather than jumps.
-    if (++this.frames > 20 && this.scale > 0.5) { this.slow = this.slow * 0.95 + dt * 0.05; if (this.slow > 0.045) { this.scale = Math.max(0.5, this.scale - 0.2); this.slow = 0.02; this.frames = 0; this.fit(); } }
+    if (this.pace.took(dt)) this.fit();
   };
   /** One picture, `dt` seconds later. */
   step(dt: number): void {
@@ -193,7 +202,7 @@ export class ModelView {
     if (s === "sky") { b.position.y = Math.sin(this.t * 0.7) * this.R * 0.012; b.rotation.z = Math.sin(this.t * 0.45) * 0.018; }
     if (s === "sea") { b.rotation.x = Math.sin(this.t * 0.6) * Math.min(0.02, 0.6 / this.look.len); b.rotation.z = Math.sin(this.t * 0.47) * Math.min(0.03, 0.12 / this.look.span); if (this.man) this.man.rotation.copy(b.rotation); }
     this.aim();
-    this.renderer.render(this.scene, this.camera);
+    this.lens.full = this.pace.full; this.lens.render(this.scene, this.camera);
   }
 
   private input() {
@@ -222,7 +231,7 @@ export class ModelView {
     this.size.disconnect();
     this.off.forEach((f) => f());
     this.clear(); this.person(false);
-    this.env?.dispose(); this.pmrem.dispose(); this.sun.shadow.map?.dispose();
+    this.env?.dispose(); this.pmrem.dispose(); this.lens.dispose(); this.shade.dispose(); this.sun.shadow.map?.dispose();
     this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
   }
 }
@@ -230,23 +239,3 @@ export class ModelView {
 const OUT = new THREE.Vector3(), RIGHT = new THREE.Vector3(), UP = new THREE.Vector3();
 /** 98 directions, evenly over a ball. */
 const DIRS = Array.from({ length: 98 }, (_, i) => { const y = 1 - (2 * (i + 0.5)) / 98, a = i * 2.39996, r = Math.sqrt(1 - y * y); return new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r); });
-const DECK = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15, side: THREE.DoubleSide });
-/** Parked aircraft share their shapes with the view of a base, so those stay. */
-function drop(g: THREE.Group) { g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.material !== DECK) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); }
-
-const PLAIN: Partial<Record<Mat, () => THREE.Material>> = {
-  glass: () => new THREE.MeshPhysicalMaterial({ color: 0x5b6a70, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.42, vertexColors: true, side: THREE.DoubleSide, envMapIntensity: 1.6 }),
-  light: () => new THREE.MeshBasicMaterial({ vertexColors: true }),
-  blur: () => new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }),
-  metal: () => new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.35, metalness: 0.85 }),
-  rubber: () => new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9, metalness: 0.02 }),
-  plain: () => new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.05 }),
-};
-function meshes(b: Built, l: Look, country: string): THREE.Mesh[] {
-  const mark = l.marks.length ? markOf(country) : null;
-  return [...b].map(([mat, geo]) => {
-    const m = new THREE.Mesh(geo, mat === "paint" ? paintMaterial(l.coat, { panel: l.panel, lines: l.lines, marks: mark ? l.marks.map((x) => ({ ...x, texture: mark })) : [] }) : PLAIN[mat]!());
-    m.castShadow = mat !== "glass" && mat !== "blur" && mat !== "light"; m.receiveShadow = mat !== "light" && mat !== "blur"; m.userData["soft"] = mat === "light";
-    return m;
-  });
-}

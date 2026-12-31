@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { CAMPAIGNS, EMPTY_SETUP, FORCES, FORCES_BY_ISO, GULF_CAMPAIGN, GULF_EXAMPLE, GULF_WEEK, isControlled, sideOf } from "../src/data";
 import {
-  POLITICS_RULES, UPKEEP_RULES, afterHits, alliesWith, canLeave, orderFlight, createGame, hostProblem, isTransport, leftOf, moodOf, orderCargo, orderPackage, politicsTick, replay, sidesNow, singleAttack,
-  startStock, step, supportOf, targetFromBase, upkeepTick, warStatus, type SideOf, type World,
+  POLITICS_RULES, UPKEEP_RULES, afterHits, canLeave, orderFlight, createGame, hostProblem, isTransport, leftOf, moodOf, orderCargo, orderPackage, politicsTick, replay, sidesNow, singleAttack,
+  deliveredS, depotAt, orderHaul, startStock, step, supportOf, targetFromBase, upkeepTick, warStatus, type SideOf, type World,
 } from "../src/sim";
 import { closedBases } from "../src/ui/Repairs";
 import { decodeWar, intelSideOf, sidesOf, useUi } from "../src/ui/store";
@@ -95,39 +95,61 @@ describe("how long a country stays in the war", () => {
 });
 
 describe("interceptors for an ally", () => {
+  /** US C-17s take Patriot missiles from Fort Bliss to the Kuwaiti batteries, which stand away from a runway. */
+  const toKuwait = (w: World) => {
+    const cargo = Object.values(w.deployment.units).find((u) => u.country === "USA" && isTransport(u) && u.count > 0)!;
+    return { unit: cargo.id, count: 1, from: "USA:fort-bliss", to: "KWT:kuwait-ad", weapon: "patriot-pac3", amount: 20 };
+  };
+
   it("go to a country with the same system, on a cargo flight, and change hands when they arrive", () => {
     const w = game();
-    const cargo = Object.values(w.deployment.units).find((u) => u.country === "USA" && isTransport(u) && u.count > 0)!;
-    expect(alliesWith(w, "USA", "patriot-pac3", sides)).toContain("KWT");
-    expect(alliesWith(w, "USA", "patriot-pac3", sides)).not.toContain("IRN");
-    const o = { unit: cargo.id, count: 1, from: cargo.base, to: "KWT:ali-al-salem", weapon: "patriot-pac3", amount: 20 };
-    const sent = ok(orderCargo(w, o, sides));
+    const sent = ok(orderCargo(w, toKuwait(w), sides));
     expect(sent.stocks["USA"]!["patriot-pac3"]).toBe(w.stocks["USA"]!["patriot-pac3"]! - 20);
+    expect(depotAt(sent, "USA:fort-bliss", "USA", "patriot-pac3")).toBe(depotAt(w, "USA:fort-bliss", "USA", "patriot-pac3") - 20);
     expect(sent.stocks["KWT"]!["patriot-pac3"]).toBe(w.stocks["KWT"]!["patriot-pac3"]);
     const m = Object.values(sent.missions)[0]!;
+    expect(m.cargo).toMatchObject({ gift: "KWT", to: "KWT:kuwait-ad" });
     const near = (x: World, iso: string) => x.stocks[iso]!["patriot-pac3"]!;
-    const after = step(sent, m.arriveS[m.targetIndex]! + 600, sides);
+    const landed = m.arriveS[m.targetIndex]! + 600;
+    const there = deliveredS(m) + 600;
+    expect(there).toBeGreaterThan(landed); // trucks do the last part
     // Deliveries of new ones come on top.
-    const plain = step(w, m.arriveS[m.targetIndex]! + 600, sides);
+    expect(near(step(sent, landed, sides), "KWT") - near(step(w, landed, sides), "KWT")).toBe(0);
+    const after = step(sent, there, sides), plain = step(w, there, sides);
     expect(near(after, "KWT") - near(plain, "KWT")).toBe(20);
+    expect(depotAt(after, "KWT:kuwait-ad", "KWT", "patriot-pac3") - depotAt(plain, "KWT:kuwait-ad", "KWT", "patriot-pac3")).toBe(20);
     expect(near(after, "USA") - near(plain, "USA")).toBe(-20);
   });
 
   it("a flight on its way to a country that leaves turns back with them", () => {
     const w = game();
-    const cargo = Object.values(w.deployment.units).find((u) => u.country === "USA" && isTransport(u) && u.count > 0)!;
-    let sent = ok(orderCargo(w, { unit: cargo.id, count: 1, from: cargo.base, to: "KWT:ali-al-salem", weapon: "patriot-pac3", amount: 20 }, sides));
+    let sent = ok(orderCargo(w, toKuwait(w), sides));
     const m = Object.values(sent.missions)[0]!;
-    sent = step(sent, m.arriveS[m.targetIndex]! / 2, sides);
+    // Loaded and on the way.
+    sent = step(sent, (m.leaveS[m.cargo!.loadIndex ?? m.targetIndex - 1]! + m.arriveS[m.targetIndex]!) / 2, sides);
     const gone = hitKuwait(sent, LEAVES + 5);
     expect(gone.missions[m.id]?.cancelled).toBeTruthy();
-    const end = step(gone, 72 * H, sides), plain = step(w, 72 * H + sent.timeS, sides);
+    const end = step(gone, 96 * H, sides), plain = step(w, 96 * H + sent.timeS, sides);
     expect(end.stocks["USA"]!["patriot-pac3"]).toBe(plain.stocks["USA"]!["patriot-pac3"]);
+    // They are back at Fort Bliss, not in the air or on a truck. (New ones go where they are needed most, so one more or less may be there.)
+    expect(Math.abs(depotAt(end, "USA:fort-bliss", "USA", "patriot-pac3") - depotAt(plain, "USA:fort-bliss", "USA", "patriot-pac3"))).toBeLessThan(5);
+    expect(end.hauls ?? []).toHaveLength(0);
+  });
+
+  it("trucks on their way to a country that leaves turn back too", () => {
+    const w = game();
+    const truck = { country: "USA", from: "USA:al-udeid", to: "KWT:kuwait-ad", weapon: "patriot-pac3", amount: 20 };
+    const sent = step(ok(orderHaul(w, truck, sides)), 10 * H, sides);
+    const gone = hitKuwait(sent, LEAVES + 5);
+    expect(gone.hauls![0]).toMatchObject({ back: true, to: truck.from, gift: "USA" });
+    const end = step(gone, 24 * H, sides), plain = step(w, 34 * H, sides);
+    expect(end.hauls).toHaveLength(0);
+    expect(end.stocks.USA!["patriot-pac3"]).toBe(plain.stocks.USA!["patriot-pac3"]);
   });
 
   it("the computer sends some to an ally that runs out, leaves a country that left, and repairs what it needs most", () => {
     const w = game();
-    const low: World = { ...w, stocks: { ...w.stocks, KWT: { ...w.stocks["KWT"], "patriot-pac3": 5 } } };
+    const low: World = { ...w, stocks: { ...w.stocks, KWT: { ...w.stocks["KWT"], "patriot-pac3": 5 } }, depots: { ...w.depots, "KWT:kuwait-ad": { KWT: { "patriot-pac3": 5 } } } };
     const helped = upkeepTick(low, "USA", "A", sides, 0);
     const gift = Object.values(helped.missions).find((m) => m.cargo?.gift);
     expect(gift?.cargo).toMatchObject({ gift: "KWT", weapon: "patriot-pac3" });

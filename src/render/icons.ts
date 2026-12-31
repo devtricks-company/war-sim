@@ -1,4 +1,4 @@
-import { EQUIPMENT_BY_ID } from "../data";
+import { EQUIPMENT_BY_ID, isPodMissile } from "../data";
 
 /**
  * Top-down drawings of the equipment for the map and the lists, drawn for this game (not copied from
@@ -622,6 +622,24 @@ const D: Record<string, Design> = {
     box(-1.3, 3.2, 1.3, 8.3, "fill"),
     ...grid(-0.9, 4.0, 0.6, 0.72, 4, 6, 0.2),
   ] },
+  // HIMARS: a truck with a high cab and one pod of six tubes. M270: the same pod twice, on tracks.
+  himars: { len: 7.0, span: 2.6, xs: 1.7, parts: [
+    ...wheels(1.05, 0.4, [1.35, 4.6, 5.95], 1.05),
+    box(-1.15, 0, 1.15, 2.1, "fill"), box(-0.95, 0.2, 0.95, 0.75, "glass"), line([[-1.0, 1.35], [1.0, 1.35]]),
+    box(-1.1, 2.3, 1.1, 7.0, "fill"), box(-1.1, 2.3, 1.1, 7.0, "shade"),
+    box(-0.8, 2.6, 0.8, 6.85, "fill"), box(-0.66, 2.75, 0.66, 3.15, "dark"),
+    line([[-0.27, 3.3], [-0.27, 6.7]]), line([[0.27, 3.3], [0.27, 6.7]]), line([[-0.8, 5.0], [0.8, 5.0]], false, false, 0.9),
+  ] },
+  m270: { len: 6.97, span: 3.0, xs: 1.45, parts: [
+    box(0.95, 0.3, 1.5, 6.8, "tyre", true),
+    ...[1.1, 1.9, 2.7, 3.5, 4.3, 5.1, 5.9].map((y) => line([[1.1, y], [1.5, y]], true, false, 0.4)),
+    half("fill", [0, 0], [0.9, 0], [1.2, 0.5], [1.2, 6.97], [0, 6.97]),
+    box(-1.0, 0.35, 1.0, 0.85, "glass"), line([[-1.1, 1.9], [1.1, 1.9]]),
+    box(-1.3, 2.2, 1.3, 6.8, "fill"), box(-1.3, 2.2, 1.3, 6.8, "shade"),
+    box(-1.2, 2.4, -0.08, 6.65, "fill"), box(0.08, 2.4, 1.2, 6.65, "fill"),
+    box(-1.08, 2.55, -0.2, 2.95, "dark"), box(0.2, 2.55, 1.08, 2.95, "dark"),
+    line([[0.45, 3.1], [0.45, 6.5]], true), line([[0.82, 3.1], [0.82, 6.5]], true),
+  ] },
   sam: { len: 15.5, span: 3.4, xs: 1.8, parts: [
     ...wheels(1.15, 0.45, [1.1, 3.2, 4.3, 12.4, 13.6], 0.95),
     box(-1.25, 0, 1.25, 4.9, "fill"),
@@ -768,7 +786,7 @@ const BY_ID: Readonly<Record<string, string>> = {
   // Taiwan Strait (step 12): existing drawings of aircraft and ships of about the same shape and size.
   "j-20a": "j20", "j-16": "flanker", "j-16d": "flanker", "j-11b": "flanker", "j-15": "flanker", "su-30mkk": "flanker", "j-10c": "typhoon", "jh-7a": "tornado", "h-6k": "h6", "kj-500": "e3", "yy-20a": "c17", "y-20a": "c17", "y-9jz": "rc135",
   "f-16v": "f16", "f-ck-1": "f18", "mirage-2000-5": "mirage", "e-2k": "e2", "f-15j": "f15", "f-2a": "f16", "e-767": "e3", "kc-767j": "kc46", "e-7a": "globaleye", "fa-50ph": "f16",
-  "wz-7": "rq4", "bzk-005": "twinboom", "tb-001": "twinboom", "phl-16": "mlrs",
+  "wz-7": "rq4", "bzk-005": "twinboom", "tb-001": "twinboom", "phl-16": "mlrs", himars: "himars", m270: "m270",
   fujian: "ford", shandong: "carrier", "type-071": "lpd", "type-022": "missileboat", "kuang-hua-6": "missileboat", "hhq-9": "interceptor", "hhq-16": "interceptor",
   "hq-9b": "sam_tubes", "hq-22": "sam_tubes", "hq-16": "sam_tubes", "sky-bow-3": "sam_tubes", "hq-17": "sam_turret",
   "cj-20": "jassm", "kd-88": "jassm", "wan-chien": "jassm", lrasm: "jassm", "ls-6": "bomb", "yj-91": "arm",
@@ -806,8 +824,10 @@ function keyFor(id: string): string {
   switch (e.kind) {
     case "aircraft": return e.role === "bomber" ? "b52" : e.role === "transport" ? "c17" : e.role === "tanker" || e.role === "awacs" || e.role === "sigint" || e.role === "maritime" || e.role === "isr" ? "kc135" : "f16";
     case "drone": return e.role === "one-way-attack" ? "shahed" : "mq9";
+    case "launcher": return "mlrs";
     case "missile":
-      if (e.launch !== "ground") return e.threat === "cruise" ? "cruise" : e.threat === "rocket" ? "rocket" : "ballistic";
+      // Missiles in pods are drawn as themselves: their launcher is a unit of its own.
+      if (e.launch !== "ground" || isPodMissile(id)) return e.threat === "cruise" ? "cruise" : e.threat === "rocket" ? "rocket" : "ballistic";
       return e.threat === "rocket" ? "mlrs" : e.threat === "cruise" ? "tel_box" : "tel";
     case "torpedo": return "torpedo";
     case "air-defence": return "sam";

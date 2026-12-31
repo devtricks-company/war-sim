@@ -87,7 +87,7 @@ describe("air defence against missiles and drones", () => {
     const second = salvo(r1.world, "IRN:srbm-south", "zolfaghar", 20, "BHR:isa");
     const r2 = defend(second.w, second.m, arrive(first.m) + 600, sides, new Map());
     expect(r2.through).toBeGreaterThan(r1.through);
-    expect(r2.lines.some((l) => /Out of ready rounds or stock/.test(l))).toBe(true);
+    expect(r2.lines.some((l) => /No interceptors left in the store: Patriot PAC-3 MSE near Air defence sites, Manama/.test(l))).toBe(true);
   });
 
   it("gets through untouched where nothing covers the target", () => {

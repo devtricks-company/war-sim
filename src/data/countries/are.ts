@@ -1,6 +1,6 @@
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { NE, OA, TODAY, W, WAF, MADE, SUPPLY_READ } from "./sources";
+import { HIMARS_READ, NE, OA, TODAY, W, WAF, MADE, SUPPLY_READ } from "./sources";
 
 /**
  * United Arab Emirates on 20 Dec 2026, ten months into the Iran war (until 18 Dec 2026 this file described
@@ -39,8 +39,11 @@ export const ARE: CountryForces = {
     { id: "patriot", name: "Patriot batteries", equipment: "patriot-pac3", base: "dubai-ad", count: r(8, 12, PATRIOT, { estimate: true, note: "based on interceptor purchases" }) },
     { id: "km-sam", name: "KM-SAM (Cheongung II) batteries", equipment: "km-sam", base: "abu-dhabi-ad", count: r(0, 4, W("KM-SAM"), { note: "12 ordered in 2022; deliveries began 2024-25", estimate: true }) },
     { id: "pantsir", name: "Pantsir-S1 vehicles", equipment: "pantsir-s1", base: "al-dhafra", count: n(42, W("Pantsir_missile_system")) },
+    { id: "himars", name: "HIMARS batteries", equipment: "himars", base: "al-dhafra", count: r(12, 32, W("M142_HIMARS"), { estimate: true, date: HIMARS_READ, note: "One list has 32, another 12. Where they are is not published: a game choice" }) },
   ],
   stocks: [
+    { equipment: "atacms", count: r(50, 100, W("MGM-140_ATACMS"), { estimate: true, date: HIMARS_READ, note: "100 ordered in 2014; what is left is not published" }) },
+    { equipment: "gmlrs", count: r(200, 600, W("M142_HIMARS"), { estimate: true, date: HIMARS_READ, note: "Game estimate: not published" }) },
     { equipment: "thaad", count: r(30, 90, W("Terminal_High_Altitude_Area_Defense"), { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply" }) },
     { equipment: "patriot-pac3", count: r(150, 300, PATRIOT, { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply; about 75% of 740 used by Mar 2026" }) },
     { equipment: "patriot-pac2", count: r(40, 100, PATRIOT, { estimate: true, date: "2026-12-20", note: "Game estimate after ten months of war: what was there before, less what was used, plus resupply" }) },
@@ -81,6 +84,7 @@ export const ARE: CountryForces = {
     { title: "United Arab Emirates Air Force (Wikipedia, inventory from FlightGlobal 2026)", url: UAEAF, date: "2026-12-16" },
     { title: "MIM-104 Patriot (Wikipedia): operator purchases", url: PATRIOT, date: "2026-12-16" },
     { title: "THAAD (Wikipedia): operators", url: W("Terminal_High_Altitude_Area_Defense"), date: "2026-12-16" },
+    { title: "M142 HIMARS (Wikipedia): operators", url: W("M142_HIMARS"), date: HIMARS_READ },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/countries/AE/", date: "2026-12-16" },
   ],
   /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and approved again on 23 Dec 2026. */

@@ -1,8 +1,10 @@
 import * as THREE from "three";
+import { noise3, picture } from "../look/pictures";
 
 /**
  * Light and sky for a time and a place: where the sun stands, how blue or dark it is, the clouds of the
- * game's weather, and stars at night. At night the moon gives enough light to see what happens.
+ * game's weather, and stars at night. At night the moon gives enough light to see what happens. By day the sun gives
+ * several times as much light as the sky, so shadows are deep.
  */
 export interface Weather { /** Local sun time, 0 to 24. */ hour: number; lat: number; /** Day of the year. */ day: number; cloudy: boolean }
 export interface Light {
@@ -15,6 +17,8 @@ export interface Light {
   ambient: THREE.Color; groundLight: THREE.Color; ambientPower: number;
   top: THREE.Color; low: THREE.Color; fog: THREE.Color; fogK: number;
   exposure: number;
+  /** Strength of the light that the sky throws from all sides. */
+  env: number;
 }
 
 /** Where the sun is: height above the horizon and direction (0 north, 90 east), in degrees. */
@@ -28,10 +32,10 @@ type Stop = [alt: number, top: number, low: number, sun: number, sunPower: numbe
 const STOPS: Stop[] = [
   [-14, 0x0a1122, 0x182338, 0x9fb6e0, 0.75, 0x4a5f88, 0.55],
   [-7, 0x0f1b3c, 0x303a5a, 0x9fb0d8, 0.6, 0x55658c, 0.7],
-  [-1, 0x1d2f58, 0xc4714a, 0xff9a5a, 0.7, 0x7d86a8, 0.9],
-  [5, 0x355a90, 0xe2a873, 0xffb877, 2.4, 0x9aa6c0, 1.4],
-  [16, 0x3d74b8, 0xc3d3de, 0xffe6c4, 3.5, 0xb8cbe2, 1.75],
-  [40, 0x2f6cb8, 0xb9d2e6, 0xfff4e2, 3.9, 0xc4d8ee, 1.8],
+  [-1, 0x1d2f58, 0xc4714a, 0xff9a5a, 0.8, 0x7d86a8, 0.8],
+  [5, 0x355a90, 0xe2a873, 0xffb877, 3.6, 0x9aa6c0, 0.9],
+  [16, 0x3d74b8, 0xc3d3de, 0xffe6c4, 5.4, 0xb8cbe2, 0.75],
+  [40, 0x2f6cb8, 0xb9d2e6, 0xfff4e2, 6.0, 0xc4d8ee, 0.7],
 ];
 export function lightAt(w: Weather): Light {
   const { alt, az } = sunAt(w), night = alt < -4;
@@ -47,42 +51,43 @@ export function lightAt(w: Weather): Light {
   const fog = low.clone().lerp(top, 0.12);
   return {
     sunAlt: alt, night, dir, sun, sunPower: num(4) * (w.cloudy ? 0.4 : 1), ambient: col(5), groundLight: new THREE.Color(night ? 0x20242c : 0x9b8a6c), ambientPower: num(6) * (w.cloudy ? 1.25 : 1),
-    top, low, fog, fogK: w.cloudy ? 0.00008 : 0.00006, exposure: night ? 1.5 : 1.12,
+    top, low, fog, fogK: w.cloudy ? 0.00008 : 0.00006, exposure: night ? 1.6 : 1.15 - 0.4 * Math.min(1, Math.max(0, (alt + 2) / 26)), env: night ? 0.6 : 0.85,
   };
 }
 
-/** A dome around everything, drawn behind it all. */
-export function buildSky(l: Light, cloudy: boolean, time: { value: number }): THREE.Mesh {
+/** Which way the sun shines in the picture of the clouds (scripts/make-surfaces.py), around the horizon. */
+const BAKED = Math.atan2(0.52, 0.46);
+/** A dome around everything, drawn behind it all. `ground`: for the light on things: without the disc of the sun, and with ground of this colour below. */
+export function buildSky(l: Light, cloudy: boolean, time: { value: number }, ground?: THREE.Color): THREE.Mesh {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: false,
-    uniforms: { uTop: { value: l.top }, uLow: { value: l.low }, uSun: { value: l.sun }, uDir: { value: l.dir }, uNight: { value: l.night ? 1 : 0 }, uCloud: { value: cloudy ? 1 : 0.18 }, uPower: { value: l.sunPower }, uTime: time },
+    uniforms: { uTop: { value: l.top }, uLow: { value: l.low }, uSun: { value: l.sun }, uDir: { value: l.dir }, uNight: { value: l.night ? 1 : 0 }, uCloud: { value: cloudy ? 1 : 0.18 }, uPower: { value: l.sunPower }, uTime: time, uNoise: noise3(), uClouds: picture("clouds"), uTurn: { value: (BAKED - Math.atan2(l.dir.x, l.dir.z)) / (2 * Math.PI) }, uDisc: { value: ground ? 0 : 1 }, uGround: { value: ground ?? l.low } },
     vertexShader: /* glsl */ `varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }`,
     fragmentShader: /* glsl */ `
-varying vec3 vD; uniform vec3 uTop, uLow, uSun, uDir; uniform float uNight, uCloud, uPower, uTime;
+varying vec3 vD; uniform vec3 uTop, uLow, uSun, uDir; uniform float uNight, uCloud, uPower, uTime, uTurn, uDisc; uniform vec3 uGround; uniform sampler3D uNoise; uniform sampler2D uClouds;
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
-float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
 void main() {
   vec3 d = normalize(vD); float h = max(0.0, d.y);
   vec3 c = mix(uLow, uTop, pow(h, 0.42));
   float s = max(0.0, dot(d, uDir));
   c += uSun * (pow(s, 7.0) * 0.16 * (1.0 - uNight * 0.7) + pow(s, 90.0) * 0.35 * (1.0 - uNight * 0.6)) * (1.0 - 0.7 * step(0.5, uCloud));
-  c += uSun * smoothstep(uNight > 0.5 ? 0.99985 : 0.99965, 0.99996, s) * (uNight > 0.5 ? 2.5 : 24.0) * (1.0 - 0.9 * step(0.5, uCloud));
+  c += uDisc * uSun * smoothstep(uNight > 0.5 ? 0.99985 : 0.99965, 0.99996, s) * (uNight > 0.5 ? 4.0 : 60.0) * (1.0 - 0.9 * step(0.5, uCloud));
   if (uNight > 0.5 && d.y > 0.0) {
     vec2 g = vec2(atan(d.z, d.x) * 160.0, asin(d.y) * 160.0), id = floor(g); float r = hash(id), sharp = clamp(fwidth(g.y) * 1.3, 0.02, 0.4);
     float star = step(0.985, r) * smoothstep(sharp, 0.0, length((fract(g) - 0.5) * vec2(cos(asin(d.y)), 1.0))) * (0.35 + 0.65 * hash(id + 7.0));
     c += vec3(0.85, 0.9, 1.0) * star * smoothstep(0.02, 0.35, d.y) * (1.0 - 0.9 * step(0.5, uCloud));
   }
-  if (d.y > 0.015) {
-    vec2 p = d.xz / (d.y + 0.09) * 0.9 + uTime * 0.0016;
-    float n = fbm(p * 1.3), edge = mix(0.66, 0.34, uCloud), a = smoothstep(edge, edge + 0.26, n) * smoothstep(0.015, 0.22, d.y) * mix(0.55, 0.93, uCloud);
-    float thick = smoothstep(edge, edge + 0.5, n);
-    vec3 white = mix(uSun * (0.24 * uPower), uLow, 0.35) * (uNight > 0.5 ? 0.35 : 1.0), dark = mix(uTop, uLow, 0.5) * 0.62;
-    c = mix(c, mix(white, dark, thick * mix(0.45, 0.8, uCloud)) + uSun * pow(s, 12.0) * 0.12, a);
+  if (d.y > 0.0) {
+    // Heaps of clouds from a picture, lit by the same sun; frayed, because the picture is coarse next to the screen. Bad weather: one grey cover instead.
+    vec4 t = textureLod(uClouds, vec2(atan(d.x, d.z) / 6.283185 + uTurn + uTime * 0.00002, pow(asin(min(d.y, 1.0)) / 1.570796, 0.588)), 0.0);
+    float n = texture(uNoise, d * 2.6).r * 0.6 + texture(uNoise, d * 9.0).b * 0.4, a = clamp(t.b + (n - 0.5) * 2.6 * t.b * (1.0 - t.b), 0.0, 1.0); vec3 lit = uSun * uPower * 0.235, shade = mix(uTop, uLow, 0.6) * 0.75;
+    vec3 heap = lit * t.r * 1.05 + t.g * shade; vec2 p = d.xz / (d.y + 0.09) * 0.32 + uTime * 0.0004; float m = texture(uNoise, vec3(p, 0.3)).r * 0.6 + texture(uNoise, vec3(p * 2.3, 0.6)).g * 0.4;
+    vec3 cover = mix(uLow * 1.02, uTop * 0.55 + uLow * 0.2, smoothstep(0.36, 0.64, m)) + lit * 0.1 * smoothstep(0.55, 0.4, m);
+    c = mix(c, heap, a * (1.0 - 0.75 * uNight)); c = mix(c, cover, step(0.5, uCloud) * smoothstep(0.0, 0.12, d.y) * 0.96);
   }
   c = mix(c, uLow, smoothstep(0.06, 0.0, abs(d.y)) * 0.6);
-  if (d.y < 0.0) c = uLow;
-  gl_FragColor = vec4(c, 1.0);
+  if (d.y < 0.0) c = mix(uGround, uLow, exp(d.y * (uDisc > 0.5 ? 200.0 : 30.0)) * step(0.0, uDisc));
+  gl_FragColor = vec4(mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))), uDisc > 0.5 ? 0.0 : 0.45), 1.0); // as light on things a little greyer, or shadows turn blue
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,

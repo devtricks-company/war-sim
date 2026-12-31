@@ -17,13 +17,14 @@ import { COUNTRY_BY_ID, EQUIPMENT_BY_ID, countryAt, isAirWeapon, loadsFor, type 
 import { distanceM, intermediate } from "./detmath";
 import { carriesAircraft, isFlotilla, shipsAt, type DUnit, type LatLon, type Outcome, type Side, type SideOf } from "./deployment";
 import {
-  busyCount, launch, planFlight, planLaunch, weaponsFor,
+  busyCount, launch, perLauncher, planFlight, planLaunch, weaponsFor,
   type Aim, type DamageReport, type DamageWhat, type Mission, type Plan, type StrikeRole, type World,
 } from "./missions";
 import { RECON_RULES, addNote, clockText, enemyTargets, knownDanger, stillThere, type Contact, type GroupClass } from "./recon";
 import { roll } from "./random";
 import { defend } from "./defence";
-import { changeDepot, weaponStock } from "./cargo";
+import { changeDepot, fromBase, isSiteStore, weaponStock } from "./cargo";
+import { batteriesAt, batteryLoad } from "./magazines";
 import { callHome } from "./cancel";
 import { REPAIR_RULES, addRepair, baseState, closedFor, repairSize } from "./repair";
 import { afterHits, ownerThatLeft } from "./politics";
@@ -37,7 +38,7 @@ import { DECOY_RULES, JOINT_RULES, decoyEndS, decoyFlightS, decoyRelease, isDeco
 
 export const STRIKE_RULES = {
   /** Weapons needed to cover a base, by kind: runways and shelters, piers, launch pads, buildings. */
-  aimPoints: { air: 8, naval: 6, missile: 6, "air-defence": 4, army: 6, command: 4, nuclear: 8, oil: 6, front: 6 } as Record<string, number>,
+  aimPoints: { air: 8, naval: 6, missile: 6, "air-defence": 4, army: 6, artillery: 4, command: 4, nuclear: 8, oil: 6, front: 6 } as Record<string, number>,
   /** A point on the map with nothing known there. */
   pointAimPoints: 4,
   /** Weapons per air defence battery (radar and launchers). */
@@ -328,7 +329,7 @@ export interface AttackOption {
   weapon: string;
   /** Weapons per aircraft, or per ship or launcher in one salvo. */
   per: number;
-  /** Weapons left where the unit takes them from (its base's store for aircraft, the country's stock otherwise). */
+  /** Weapons left where the unit takes them from (its base's store for aircraft and rocket launchers, the country's stock otherwise). */
   stock: number;
   /** Aircraft, ships or launchers ready now. */
   free: number;
@@ -341,8 +342,8 @@ const ATTACK_ORDER: Record<AttackKind, number> = { aircraft: 0, ship: 1, launche
 /**
  * Every weapon a unit can use against a target, best first: what the player may choose from. Aircraft
  * use the weapons of their load that their base has in store (anti-radar missiles only against air
- * defence, anti-ship missiles only against ships at sea); ships and launchers fire missiles or one-way drones from their country's stock (anti-ship
- * missiles only against ships at sea).
+ * defence, anti-ship missiles only against ships at sea); ships and launchers fire missiles or one-way drones from their country's stock, rocket
+ * launchers the missiles in pods of their base (anti-ship missiles only against ships at sea).
  */
 export function weaponChoices(w: World, u: DUnit, t: StrikeTarget): { id: string; per: number; stock: number }[] {
   const e = EQUIPMENT_BY_ID.get(u.equipment);
@@ -357,11 +358,10 @@ export function weaponChoices(w: World, u: DUnit, t: StrikeTarget): { id: string
       .map((l) => ({ id: l.weapon, per: l.perAircraft.value, stock: weaponStock(w, u, l.weapon) }));
   }
   if (e.kind !== "ship" && u.cls !== "launcher") return [];
-  const per = e.kind === "ship" ? cellsLeft(w, u) : 1;
-  if (per < 1) return [];
+  if (e.kind === "ship" && cellsLeft(w, u) < 1) return [];
   return weaponsFor(w, u.id)
     .filter((m) => m.kind === "drone" || (m.kind === "missile" && (m.target === "land" || m.target === "bunker" || (m.target === "ship" && type === "ship") || (m.target === "radar" && type === "radar"))))
-    .map((m) => ({ id: m.id, per, stock: w.stocks[u.country]?.[m.id] ?? 0 }));
+    .map((m) => ({ id: m.id, per: e.kind === "ship" ? cellsLeft(w, u) : perLauncher(u, m.id), stock: weaponStock(w, u, m.id) }));
 }
 
 /**
@@ -445,8 +445,8 @@ export function suggestPackage(w: World, side: Side, sideOf: SideOf, canUse: Uni
   const take = (u: DUnit, n: number) => used.set(u.id, (used.get(u.id) ?? 0) + n);
   // Weapons already given to earlier elements of this package, by country and weapon.
   const spent = new Map<string, number>();
-  // Aircraft share their base's store; ships and launchers share the country's stock.
-  const pool = (u: DUnit, weapon: string) => EQUIPMENT_BY_ID.get(u.equipment)?.kind === "aircraft" && isAirWeapon(weapon) ? `${u.country}:${u.base}:${weapon}` : `${u.country}:${weapon}`;
+  // Aircraft and rocket launchers share their base's store; ships and other launchers share the country's stock.
+  const pool = (u: DUnit, weapon: string) => fromBase(EQUIPMENT_BY_ID.get(u.equipment), weapon) ? `${u.country}:${u.base}:${weapon}` : `${u.country}:${weapon}`;
   const stockLeft = (u: DUnit, weapon: string) => weaponStock(w, u, weapon) - (spent.get(pool(u, weapon)) ?? 0);
   const spend = (u: DUnit, weapon: string | null, n: number) => { if (weapon) spent.set(pool(u, weapon), (spent.get(pool(u, weapon)) ?? 0) + n); };
   let k = 0;
@@ -498,10 +498,10 @@ export function suggestPackage(w: World, side: Side, sideOf: SideOf, canUse: Uni
         if (want <= 0) break;
         if ((o.kind !== "launcher" && o.kind !== "drone") || tried.has(o.unit.id) || (atSea && e?.kind === "missile" && e.target !== "ship")) continue;
         tried.add(o.unit.id);
-        const n = Math.min(left(o.unit), stockLeft(o.unit, o.weapon), want);
+        const n = Math.min(left(o.unit) * o.per, stockLeft(o.unit, o.weapon), want);
         if (n < 1) continue;
         elements.push({ id: id(), target: ti, role: "standoff", unit: o.unit.id, count: n, weapon: o.weapon, site: null });
-        take(o.unit, n);
+        take(o.unit, Math.ceil(n / o.per));
         spend(o.unit, o.weapon, n);
         want -= n;
       }
@@ -918,6 +918,7 @@ export const BASE_PARTS: Readonly<Record<string, readonly (readonly [string, num
   missile: [["Launch pads", 2, null], ["Tunnels and missile stores", 2, null], ["Workshops", 1, null], ["Command", 1, null]],
   "air-defence": [["Radar positions", 2, "radars"], ["Launcher positions", 1, null], ["Command", 1, null]],
   army: [["Barracks", 2, null], ["Vehicle parks", 2, null], ["Stores", 1, null], ["Command", 1, null]],
+  artillery: [["Gun and launcher positions", 3, "guns"], ["Ammunition stores", 1, "store"], ["Vehicle parks", 1, null], ["Command", 1, null]],
   command: [["Command buildings", 2, null], ["Communications", 1, null], ["Bunker", 1, null]],
   nuclear: [["Underground halls", 4, null], ["Entrances and tunnels", 2, null], ["Power and support buildings", 2, null]],
   front: [["Tanks and vehicles", 5, "vehicles"], ["Artillery positions", 3, "guns"], ["Supply dumps", 2, null], ["Field command posts", 1, null]],
@@ -1118,10 +1119,11 @@ function resolve(w: World, m: Mission, at: number, sideOf: SideOf, weapons: numb
             if (n > 0) { units = { ...units, [u.id]: { ...cur, count: cur.count - n } }; destroy(u, n, "vehicle"); }
           }
         } else if (part.effect === "store") {
-          // A share of every weapon kept in the base's store (bombs and air-launched missiles).
+          // A share of every weapon kept in the base's store. What is loaded in the launchers stands elsewhere.
           for (const [country, byWeapon] of Object.entries(depots[target.baseId] ?? {}).sort(([x], [y]) => x.localeCompare(y))) {
             for (const [wpn, n] of Object.entries(byWeapon).sort(([x], [y]) => x.localeCompare(y))) {
-              const lost = Math.min(n, Math.ceil(n * STRIKE_RULES.storeShare));
+              const inStore = isSiteStore(wpn) ? Math.max(0, n - batteriesAt(w.deployment, target.baseId, wpn, country) * batteryLoad(wpn)) : n;
+              const lost = Math.min(inStore, Math.ceil(inStore * STRIKE_RULES.storeShare));
               if (lost < 1) continue;
               depots = changeDepot(depots, target.baseId, country, wpn, -lost);
               stocks = { ...stocks, [country]: { ...stocks[country], [wpn]: Math.max(0, (stocks[country]?.[wpn] ?? 0) - lost) } };

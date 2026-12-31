@@ -1,9 +1,10 @@
 import * as THREE from "three";
-import { EQUIPMENT_BY_ID } from "../../data";
+import { EQUIPMENT_BY_ID, podsFor } from "../../data";
 import { threatOffset, type Clip, type ClipThreat } from "./clip";
 import { airBlast, fire, groundBlast, seeded, type Puff, type Rnd, type Trail } from "./fx";
 import type { Land } from "./land";
-import { deckHeight, modelFor, type Paint } from "./models";
+import { deckTop } from "./decks";
+import { modelFor, type Paint } from "./models";
 import type { Hit, Place, Spot } from "./place";
 
 /**
@@ -24,6 +25,8 @@ export interface Actor {
   length: number;
   /** Turns level and not along its path (aircraft on the runway). */
   level?: boolean;
+  /** How high its middle is above its wheels, for one that stands on them. */
+  sits?: number;
 }
 export interface Cut { from: number; to: number; name: string; at(t: number): { eye: XYZ; look: XYZ; fov: number } }
 export type SoundKind = "blast" | "airblast" | "launch" | "gun" | "laser" | "jet" | "missile" | "drone" | "siren" | "splash" | "prop";
@@ -111,7 +114,7 @@ export function stageClip(clip: Clip, place: Place, land: Land, atSea: boolean, 
   const turnOf = new Map<string, number>(), watch: { launch: number; meet: number; at: (t: number) => XYZ; from: XYZ; hit: boolean; here: boolean }[] = [];
   const own = new Map<string, { x: number; y: number; z: number; turn: number; lift: number }[]>();
   for (const b of place.batteries) own.set(b.equipment, [...(own.get(b.equipment) ?? []), ...b.launchers]);
-  const decks = place.ships.map((s) => ({ x: s.at.x, y: deckHeight(s.equipment), z: s.at.z, turn: s.turn, lift: 88 }));
+  const decks = place.ships.map((s) => ({ x: s.at.x, y: deckTop(s.equipment), z: s.at.z, turn: s.turn, lift: 88 }));
   clip.shots.forEach((s) => {
     const goal = paths[s.threat]!, meet = goal(s.meet), key = s.equipment, n = turnOf.get(key) ?? 0;
     turnOf.set(key, n + 1);
@@ -204,7 +207,7 @@ function direct(clip: Clip, place: Place, land: Land, aims: XYZ[], paths: ((t: n
   const L = shown[0];
   if (L && L.launch < impactAt - 3.4) {
     upTo(Math.max(1.6, L.launch - 1), opening);
-    const side = Math.atan2(L.at(L.launch + 1)[0] - L.from[0], L.at(L.launch + 1)[2] - L.from[2]) + 2.2, eye = clearView(place, land, L.from, 58, 7, side);
+    const side = Math.atan2(L.at(L.launch + 1)[0] - L.from[0], L.at(L.launch + 1)[2] - L.from[2]) + 2.2, ship = place.ships.find((x) => Math.hypot(x.at.x - L.from[0], x.at.z - L.from[2]) < 60), long = ship ? modelFor(ship.equipment, "navy").length : 0, eye = clearView(place, land, L.from, ship ? long * 0.62 + 40 : 58, ship ? 9 + long * 0.05 : 7, side);
     upTo(Math.min(L.meet + 1.2, impactAt - 2.6, L.launch + 2.3), (a, b) => ({ from: a, to: b, name: "Battery", at: (x) => { const p = follow(L.at, x, L.launch); return { eye, look: x < L.launch ? [L.from[0], L.from[1] + 6, L.from[2]] : [p[0], p[1] + 2, p[2]], fov: 58 }; } }));
   } else upTo(Math.min(impactAt - 6.5, end - 9), clip.shots.length ? sky : opening);
   // Closer looks at some that are shot down, and the whole sky in between.
@@ -242,19 +245,21 @@ function direct(clip: Clip, place: Place, land: Land, aims: XYZ[], paths: ((t: n
 // ------------------------------------------------------------------ aircraft taking off, missiles leaving
 /** Aircraft of one flight take off from the runway, or from the deck of a carrier. */
 export function stageTakeoff(place: Place, land: Land, equipment: string, count: number, coat: Paint, seed: number): Stage | null {
-  const n = Math.min(4, Math.max(1, count)), r = seeded(seed), m = modelFor(equipment, coat, true), ship = place.ships.find((s) => modelFor(s.equipment, "navy").length > 200);
+  const n = Math.min(4, Math.max(1, count)), r = seeded(seed), m = modelFor(equipment, coat, true), sits = modelFor(equipment, coat).sits, ship = place.ships.find((s) => modelFor(s.equipment, "navy").length > 200);
   const e = EQUIPMENT_BY_ID.get(equipment), jet = e?.kind === "aircraft" && m.length < 24, slow = e?.kind === "drone";
   if (!place.runway && !ship) return null;
   const gap = 6.5, S = empty(0), deck = !place.runway && ship ? ship : null;
   const turn = deck ? deck.turn : place.runway!.turn, d: XYZ = [Math.sin(turn), 0, Math.cos(turn)], a = deck ? 26 : slow ? 3 : jet ? 6.4 : 4.6, vr = slow ? 42 : deck ? 72 : 78, roll = (vr * vr) / (2 * a), tr = vr / a;
-  const L = deck ? modelFor(deck.equipment, "navy").length : 0, start: XYZ = deck ? [deck.at.x + d[0] * -L * 0.05, deckHeight(deck.equipment) + m.sits, deck.at.z + d[2] * -L * 0.05] : [place.runway!.x - d[0] * Math.min(place.runway!.length * 0.42, 1500), m.sits + 0.35, place.runway!.z - d[2] * Math.min(place.runway!.length * 0.42, 1500)];
+  const L = deck ? modelFor(deck.equipment, "navy").length : 0, start: XYZ = deck ? [deck.at.x + d[0] * -L * 0.05, deckTop(deck.equipment) + sits, deck.at.z + d[2] * -L * 0.05] : [place.runway!.x - d[0] * Math.min(place.runway!.length * 0.42, 1500), sits + 0.35, place.runway!.z - d[2] * Math.min(place.runway!.length * 0.42, 1500)];
   S.length = tr + 9 + gap * (n - 1) + 2;
   for (let i = 0; i < n; i++) {
     const t0 = 1.5 + i * gap, at = (t: number): XYZ => {
+      // The others wait in a row behind the first and roll up, one place each time one leaves.
+      if (t < t0) { const back = (Math.max(0, t0 - t - 1) / gap) * m.length * 1.7; return [start[0] - d[0] * back, start[1], start[2] - d[2] * back]; }
       const x = Math.max(0, t - t0), s = x < tr ? 0.5 * a * x * x : roll + vr * (x - tr) + 2.2 * (x - tr) ** 2, up = x < tr ? 0 : Math.min(1, (x - tr) / 3) * (x - tr) * vr * 0.17;
       return [start[0] + d[0] * s, start[1] + up, start[2] + d[2] * s];
     };
-    S.actors.push({ id: equipment, side: "plane", geometry: m.geometry, from: 0, to: S.length, at, flame: jet && !slow ? S.length : 0, length: m.length, level: true });
+    S.actors.push({ id: equipment, side: "plane", geometry: m.geometry, from: 0, to: S.length, at, flame: jet && !slow ? S.length : 0, length: m.length, level: true, sits });
     S.sounds.push({ t: t0, kind: slow ? "prop" : "jet", at: start, size: jet ? 16 : 12 });
     if (!slow) for (let k = 0; k < 14; k++) S.puffs.push({ kind: "smoke", t: t0 + k * 0.12, life: 2.5, at: [start[0] - d[0] * m.length * 0.6, 1.5, start[2] - d[2] * m.length * 0.6], v: [-d[0] * 22 + (r() - 0.5) * 6, 1, -d[2] * 22 + (r() - 0.5) * 6], size: [2, 9], shade: 0.6, dust: 0.5, opacity: 0.16, drag: 0.8 });
   }
@@ -269,8 +274,8 @@ export function stageTakeoff(place: Place, land: Land, equipment: string, count:
 /** Missiles or one-way drones leave their launchers. `bearing`: where they fly to. */
 export function stageLaunch(place: Place, land: Land, equipment: string, count: number, coat: Paint, bearing: number, seed: number): Stage | null {
   const n = Math.min(8, Math.max(1, count)), r = seeded(seed), S = empty(0), e = EQUIPMENT_BY_ID.get(equipment), m = modelFor(equipment, coat === "sand" ? "sand" : "grey", true);
-  const mine = place.batteries.filter((b) => b.equipment === equipment), all = (mine.length ? mine : place.batteries.filter((b) => EQUIPMENT_BY_ID.get(b.equipment)?.kind === "missile")).flatMap((b) => b.launchers);
-  const from = all.length ? all.map((l) => [l.x, l.y, l.z] as XYZ) : place.ships.length ? place.ships.map((s) => [s.at.x, deckHeight(s.equipment) + 2, s.at.z] as XYZ) : (place.parts.get("Launch pads") ?? []).map((s) => [s.x, 3, s.z] as XYZ);
+  const mine = place.batteries.filter((b) => b.equipment === equipment || podsFor(b.equipment, equipment) > 0), all = (mine.length ? mine : place.batteries.filter((b) => EQUIPMENT_BY_ID.get(b.equipment)?.kind === "missile")).flatMap((b) => b.launchers);
+  const from = all.length ? all.map((l) => [l.x, l.y, l.z] as XYZ) : place.ships.length ? place.ships.map((s) => [s.at.x, deckTop(s.equipment) + 2, s.at.z] as XYZ) : (place.parts.get("Launch pads") ?? []).map((s) => [s.x, 3, s.z] as XYZ);
   if (!from.length) return null;
   const drone = e?.kind === "drone", low = drone || (e?.kind === "missile" && e.threat === "cruise"), gap = 1.7, b = (bearing * Math.PI) / 180, h: XYZ = [Math.sin(b), 0, -Math.cos(b)];
   S.length = 12 + gap * (n - 1);
@@ -288,7 +293,7 @@ export function stageLaunch(place: Place, land: Land, equipment: string, count: 
     S.sounds.push({ t: t0, kind: drone ? "drone" : "launch", at: p0, size: drone ? 1 : Math.max(9, m.length * 1.6) });
     S.flashes.push({ t: t0, at: [p0[0], p0[1] + 5, p0[2]], power: 0.4 });
   }
-  const f = S.actors[0]!, p0 = from[0]!, eye = clearView(place, land, p0, 95, 6, b + 2.4), view = clearView(place, land, p0, 330, 26, b + 2);
+  const f = S.actors[0]!, p0 = from[0]!, wide = mine.length || !place.ships.length ? 0 : Math.max(...place.ships.map((s) => modelFor(s.equipment, "navy").length)) * 0.62, eye = clearView(place, land, p0, Math.max(95, wide), wide ? 6 + wide * 0.08 : 6, b + 2.4), view = clearView(place, land, p0, Math.max(330, wide), 26, b + 2);
   S.cuts.push({ from: 0, to: 6, name: "Launcher", at: (t) => { const p = f.at(t); return { eye, look: [p[0], p[1] + 5, p[2]], fov: 56 }; } });
   S.cuts.push({ from: 6, to: S.length, name: "Base", at: (t) => { const p = f.at(Math.min(t, 9)); return { eye: view, look: mix(p0, [p[0], Math.min(p[1], 260), p[2]], 0.6), fov: 60 }; } });
   return S;

@@ -10,7 +10,7 @@ import { PhotoCredit } from "./PhotoCredit";
 
 
 export const BASE_KIND: Record<string, string> = {
-  air: "Air base", naval: "Naval base", missile: "Missile base", "air-defence": "Air defence site", army: "Army base",
+  air: "Air base", naval: "Naval base", missile: "Missile base", "air-defence": "Air defence site", army: "Army base", artillery: "Artillery base",
   command: "Command centre", nuclear: "Nuclear site", oil: "Oil and gas site", front: "Army group at the front",
 };
 

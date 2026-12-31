@@ -19,7 +19,7 @@
  *   the flight takes them back to that base, then flies home.
  * - A tanker is cancelled with the flight it refuels.
  */
-import { EQUIPMENT_BY_ID, isAirWeapon } from "../data";
+import { EQUIPMENT_BY_ID, isAirWeapon, isPodMissile } from "../data";
 import type { Outcome, Side } from "./deployment";
 import { missionAt, planHome, type Mission, type World } from "./missions";
 import { clockText, missionEndS } from "./recon";
@@ -87,6 +87,9 @@ export function planCancel(w: World, o: CancelOrder): Outcome<CancelPlan> {
   return "mission" in o ? planMissionCancel(w, o.mission) : planStrikeCancel(w, o);
 }
 
+/** The base whose store a missile was taken from; null when it came from the country's stock. */
+const storeFor = (w: World, m: Mission): string | null => (isPodMissile(m.equipment) ? w.deployment.units[m.unit]?.base ?? null : null);
+
 /** Puts missiles that have not been fired back in stock: the launchers are free again now. */
 function notFiredNow(m: Mission, t: number, why: string): Mission {
   const at = m.waypoints[0]!, name = m.labels[0]!;
@@ -118,7 +121,7 @@ function planMissionCancel(w: World, id: string, note?: string): Outcome<CancelP
   if (m.lost && m.lost.s <= t) return { ok: false, reason: `${m.name} was shot down.` };
   if (t >= missionEndS(m)) return { ok: false, reason: `${m.name} is already over.` };
   if (m.kind === "tanker") {
-    if (m.oneWay) return { ok: false, reason: "These tankers fly with aircraft that are moving to another base. A move cannot be cancelled." };
+    if (m.oneWay) return { ok: false, reason: "These tankers fly with aircraft that are moving to another base. Cancel the move of those aircraft: the tankers then go home too." };
     const served = Object.values(w.missions).find((x) => x.tanker === m.id && !x.cancelled);
     return served ? planMissionCancel(w, served.id, note) : { ok: false, reason: `${m.name} is already on its way home.` };
   }
@@ -135,20 +138,19 @@ function planMissionCancel(w: World, id: string, note?: string): Outcome<CancelP
     if (t > m.leaveS[0]!) return { ok: false, reason: `Too late to cancel: ${weaponsText([m])} already in the air. A missile cannot be called back.` };
     return done({
       missions: [notFiredNow(m, t, `${head} Not fired: the ${weaponsText([m])} stay in stock.`)],
-      back: [{ country: m.country, base: null, weapon: m.equipment, count: m.count }], notFired: [m],
+      back: [{ country: m.country, base: storeFor(w, m), weapon: m.equipment, count: m.count }], notFired: [m],
       lines: [`${weaponsText([m])} not fired: ${m.count === 1 ? "it stays" : "they stay"} in stock.`],
     });
   }
-  if (m.oneWay) return { ok: false, reason: "This flight is moving to another base. A move cannot be cancelled." };
+  if (m.oneWay) return { ok: false, reason: "This flight only goes one way and cannot be called back." };
 
   const ground = missionAt(m, t).status === "preparing";
   const cargoText = m.cargo ? `${m.cargo.amount} ${eqName(m.cargo.weapon)}` : "";
   const fromName = m.cargo ? w.deployment.bases[m.cargo.from]?.name ?? m.cargo.from : "";
-  // Weapons a cargo flight has not picked up yet go back into the pick-up base's store at once.
-  // (interceptors for an ally: into its own country's stock).
-  const cargoBack: CancelPlan["back"] = !m.cargo ? [] : m.cargo.gift
-    ? [{ country: m.country, base: null, weapon: m.cargo.weapon, count: m.cargo.amount }]
-    : [{ country: m.country, base: m.cargo.from, weapon: m.cargo.weapon, count: m.cargo.amount, inStock: true }];
+  // Weapons a cargo flight has not picked up yet go back into the pick-up base's store at once
+  // (interceptors for an ally: also into its own country's stock).
+  const cargoBack: CancelPlan["back"] = !m.cargo ? []
+    : [{ country: m.country, base: m.cargo.from, weapon: m.cargo.weapon, count: m.cargo.amount, ...(m.cargo.gift ? {} : { inStock: true }) }];
   const n = plural(m.count, "aircraft", "aircraft");
   const it = m.count === 1;
   const stamp = (x: Mission): Mission => ({ ...x, cancelled: { s: t, why: x.why, back: false } });
@@ -218,7 +220,7 @@ function callOff(w: World, all: readonly Mission[], what: string, targetName: st
       if (t <= m.leaveS[0]!) {
         // Not fired yet (also at the very moment of launch, until the clock moves on).
         changed.set(m.id, notFiredNow(m, t, `${head} Not fired: the ${m.count} ${eqName(m.equipment)} stay in stock.`));
-        back.push({ country: m.country, base: null, weapon: m.equipment, count: m.count });
+        back.push({ country: m.country, base: storeFor(w, m), weapon: m.equipment, count: m.count });
         notFired.push(m);
       } else if (t < m.arriveS[m.arriveS.length - 1]!) tooLate.push(m);
       continue;

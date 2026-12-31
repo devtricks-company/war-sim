@@ -54,7 +54,7 @@ export function Planner() {
   const tasks = hunter ? (["recon", "patrol", "strike"] as const) : subs ? (["recon", "patrol"] as const) : ew ? (["recon", "strike"] as const) : weasel ? (["recon", "strike", "patrol"] as const) : sensor && (e?.kind === "aircraft" || (e?.kind === "drone" && e.role === "isr")) ? (["recon"] as const) : (["strike", "patrol", "recon"] as const);
   const danger = main && (draft.task === "recon" || armed) ? knownDanger(world, intelSideOf({ setup, intelView }), main) : null;
   const what = draft.mode === "launch" ? (weapon?.kind === "drone" ? "Drones" : "Missiles") : e?.kind === "drone" ? "Drones" : "Aircraft";
-  const most = draft.mode === "launch" ? Math.min(choices.find((c) => c.id === draft.weapon)?.stock ?? 0, free * (choices[0]?.per ?? 1)) : free;
+  const most = draft.mode === "launch" ? Math.min(choices.find((c) => c.id === draft.weapon)?.stock ?? 0, free * (choices.find((c) => c.id === draft.weapon)?.per ?? 1)) : free;
 
   return (
     <div className="card planner">

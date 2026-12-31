@@ -32,7 +32,7 @@ function cradle(k: Kit, t: Truck, from: number): void {
 }
 /** A ballistic missile on a heavy vehicle: lying along it, or standing on its launch table. */
 const tel = (id: string, t: Truck, o: { lift?: number; up?: number; tail?: number } = {}): Make => (s) => {
-  const k = new Kit(t.len), b = truck(k, t), d = t.deck ?? 1.7, up = s.raised ? o.up ?? 89 : 0, r = onRail(id, { lift: 0.1 }), py = t.len + (o.tail ?? 0);
+  const k = new Kit(t.len), b = truck(k, t), d = t.deck ?? 1.7, up = s.raised ? o.up ?? 89 : 0, r = onRail(id, { lift: 0.1, empty: s.empty }), py = t.len + (o.tail ?? 0);
   if (t.plain) cradle(k, t, b);
   raise(k, r.built, r.len, 0, py, s.raised ? Math.max(0.75, d - 0.6) : d + (o.lift ?? 0), up);
   if (s.raised) { const h = r.len * 0.42; k.bar("metal", [0.5, t.len * 0.66, d], [0.32, py - 0.12, d + h], 0.11, { both: true, color: 0xa4a9ab }).bar("paint", [0.5, t.len * 0.66, d], [0.42, (t.len * 0.66 + py) / 2, d + h / 2], 0.16, { both: true }); }
@@ -142,13 +142,51 @@ const fm90: Make = (s) => {
 const ironDome: Make = (s) => { const L = 5.2, k = new Kit(L); trailer(k, L, 1.2, 1.1, [2.2, 3.4], 0.48); generator(k, 0.75, 1.1, 1.0, 1.1, 0.9); const b = tubes({ n: 5, rows: 4, r: 0.17, len: 3.25, gap: 0.42, row: 0.42, square: true, rings: 2, lid: 0x5b5e52 }); raise(k, b, 3.25, 0, 4.9, 1.45, s.raised ? 72 : 12); k.bar("metal", [0.8, 2.3, 1.1], [0.8, 4.2, 2.2], 0.09, { both: true, color: 0xa4a9ab }); legs(k, 1.35, [0.4, 4.8], 0.95, !!s.raised); return done(k, L); };
 const tower = (n: number, rows: number, r: number, len: number, square: boolean, L = 11): Make => (s) => { const k = new Kit(L); trailer(k, L, 1.25, 1.35, [L - 3.6, L - 2.3, L - 1.0], 0.52); generator(k, 1.2, 1.35, 1.1, 1.8, 1.3); raise(k, tubes({ n, rows, r, len, square, rings: 5 }), len, 0, L + 0.1, 1.7, s.raised ? 86 : 0); if (s.raised) k.bar("metal", [0.7, L * 0.55, 1.4], [0.7, L - 0.2, 1.7 + len * 0.45], 0.1, { both: true, color: 0xa4a9ab }); legs(k, 1.4, [2.6, L - 0.3], 1.1, !!s.raised); return done(k, L); };
 
+/** One pod with six tubes for HIMARS and M270. Pods with ATACMS or PrSM look much the same from outside. */
+const POD: Tubes = { n: 3, rows: 2, r: 0.15, len: 4.1, gap: 0.33, row: 0.4, rings: 2, frame: true, color: 0xe6e6e6 };
+/** The box of a HIMARS or M270 launcher: armour plates beside the pods, and a roof. It turns with the pods, but nothing leaves through it. */
+function shell(k: Kit, plates: readonly number[], w: number, y: number, z: number, up: number): void {
+  const a = (up * Math.PI) / 180, turn = (x: number) => at(x, y - Math.cos(a) * 2.1, z + Math.sin(a) * 2.1, k.len, up), side = new Kit(4.2), roof = new Kit(4.2);
+  side.box("paint", [0.09, 4.2, 0.92], [0, 2.1, -0.04], { edge: 0.02 });
+  roof.box("paint", [w, 4.2, 0.07], [0, 2.1, 0.88], { edge: 0.02 }).box("paint", [w, 0.12, 0.1], [0, 0.1, -0.1], { edge: 0.02 }).box("paint", [w, 0.12, 0.1], [0, 4.1, -0.1], { edge: 0.02 });
+  const plate = side.build();
+  for (const x of plates) k.put(plate, turn(x));
+  k.put(roof.build(), turn(0));
+}
+/** One pod in an armoured box that turns, on a truck with an armoured cab. It fires without legs on the ground. */
+const himars: Make = (s) => {
+  const t: Truck = { ...FMTV, len: 7.0 }, k = new Kit(t.len), up = s.raised ? 48 : 0, z = 1.84, y = 6.85;
+  truck(k, t);
+  k.bar("paint", [0, 5.5, 1.42], [0, 5.5, z - 0.16], 0.85).box("paint", [1.6, 2.2, 0.16], [0, 5.6, z - 0.2], { edge: 0.03 });
+  raise(k, tubes(POD), 4.1, 0, y, z, up);
+  shell(k, [0.6, -0.6], 1.3, y, z, up);
+  // Spare wheel and boxes between the cab and the pod.
+  k.box("paint", [1.9, 0.5, 0.75], [0, 2.35, 1.42], { edge: 0.04 });
+  if (up) k.bar("metal", [0.4, 5.0, z - 0.1], [0.4, 5.5, z + 1.3], 0.08, { both: true, color: 0xa4a9ab });
+  return done(k, t.len);
+};
+/** Two pods side by side in an armoured box that turns, on the tracks of an infantry fighting vehicle, with a cab for three in front. */
+const m270: Make = (s) => {
+  const L = 6.97, k = new Kit(L), up = s.raised ? 48 : 0, z = 1.78;
+  carrier(k, L, 1.48, 1.3, 6, 0.31, { nose: 0.75 });
+  k.block("paint", 1.22, 0.3, 2.1, 1.3, 2.52, { in: [0.08, 0.28, 0.1], cut: 0.08 });
+  for (const x of [-0.72, 0, 0.72]) k.box("metal", [0.56, 0.04, 0.42], [x, 0.4, 1.86], { color: GLASS, up: 16 }).box("paint", [0.62, 0.1, 0.05], [x, 0.38, 2.3], { edge: 0.01 });
+  k.box("paint", [0.5, 0.06, 0.8], [1.2, 1.25, 1.5], { both: true, edge: 0.02 });
+  k.bar("paint", [0, 5.0, 1.3], [0, 5.0, z - 0.06], 1.0).box("paint", [2.6, 2.6, 0.16], [0, 5.3, z - 0.16], { edge: 0.03 });
+  const pod = tubes(POD);
+  for (const x of [0.6, -0.6]) raise(k, pod, 4.1, x, 6.85, z, up);
+  shell(k, [1.24, 0, -1.24], 2.56, 6.85, z, up);
+  if (up) k.bar("metal", [0.35, 5.0, z - 0.1], [0.35, 5.5, z + 1.3], 0.09, { both: true, color: 0xa4a9ab });
+  return done(k, L, 2.97);
+};
+
 export const LAUNCHERS: Readonly<Record<string, Make>> = {
   // Iran, Yemen: ordinary-looking trucks carry the short missiles, heavy ones and trailers the long ones.
   "fateh-110": tel("fateh-110", { ...CIVIL, len: 9.9 }, { up: 55, lift: 0.2 }), zolfaghar: tel("zolfaghar", { ...CIVIL, len: 11.2, axles: [1.45, 7.9, 9.25] }, { up: 55, lift: 0.2 }), dezful: tel("dezful", { ...CIVIL, len: 11.2, axles: [1.45, 7.9, 9.25] }, { up: 55, lift: 0.2 }), "fattah-1": tel("fattah-1", { ...CIVIL, len: 12.6, axles: [1.45, 7.9, 9.25, 10.6] }, { up: 60, lift: 0.2 }), "kheibar-shekan": tel("kheibar-shekan", { ...CIVIL, len: 11.6, axles: [1.45, 8.3, 9.65] }, { up: 60, lift: 0.2 }), "palestine-2": tel("palestine-2", { ...CIVIL, len: 11.8, axles: [1.45, 8.3, 9.65] }, { up: 60, lift: 0.2 }),
   "qiam-1": tel("qiam-1", { ...CIVIL, len: 12.4, axles: [1.45, 8.6, 9.95, 11.3] }), "burkan-3": tel("burkan-3", { ...CIVIL, len: 12.6, axles: [1.45, 8.6, 9.95, 11.3] }), ...Object.fromEntries(["shahab-3", "ghadr", "emad", "toufan", "sejjil", "khorramshahr"].map((id) => { const l = shotOf(id)!.len; return [id, tel(id, { ...CIVIL, len: l + 2.4, w: 1.28, axles: [1.45, 5.0, 6.3, l - 0.9, l + 0.45, l + 1.8] }, { lift: 0.1 })]; })),
   hoveyzeh: cruiseTruck({ ...CIVIL, len: 10.4, axles: [1.45, 6.6, 7.95] }, 1, 0.5, 7.6, 35, { square: true }), paveh: cruiseTruck({ ...CIVIL, len: 10.4, axles: [1.45, 6.6, 7.95] }, 3, 0.36, 7.2, 35, { square: true }), "quds-4": cruiseTruck({ ...CIVIL, len: 10.2, axles: [1.45, 6.6, 7.95] }, 1, 0.5, 7.0, 35, { square: true }), "abu-mahdi": cruiseTruck({ ...CIVIL, len: 10.4, axles: [1.45, 6.6, 7.95] }, 2, 0.42, 7.3, 35, { square: true }), noor: sea(T6C, "noor", 3, 1),
   "fajr-5": rockets({ ...CIVIL, len: 10.2, axles: [1.45, 6.6, 7.95] }, { n: 2, rows: 2, r: 0.2, len: 6.6, gap: 0.5, row: 0.48 }), grad: rockets(URAL, { n: 10, rows: 4, r: 0.067, len: 3.0, gap: 0.165, row: 0.165 }, 45), smerch: rockets({ ...MAZ543, len: 12.1 }, { n: 4, rows: 3, r: 0.17, len: 7.8, gap: 0.42, row: 0.42 }, 45), pinaka: rockets({ ...T8, len: 9.6 }, { n: 2, rows: 3, r: 0.13, len: 5.0, gap: 0.34, row: 0.32 }, 45, 0.62), "fatah-1": rockets({ ...T8, len: 10.6 }, { n: 2, rows: 2, r: 0.19, len: 7.0, gap: 0.45, row: 0.45 }, 45, 0.55), "a-100": rockets(WS, { n: 5, rows: 2, r: 0.18, len: 7.5, gap: 0.45, row: 0.45 }, 45), "phl-16": boxed(WS, { n: 2, rows: 2, r: 0.27, len: 8.2, gap: 0.58, row: 0.58, rings: 5 }, { up: 50, y: 11.8, z: 0.35, two: 0.66, swivel: true }), polonez: boxed(MZKT, { n: 2, rows: 2, r: 0.25, len: 7.6, gap: 0.56, row: 0.56, square: true, rings: 4 }, { up: 50, y: 12.3, z: 0.35, two: 0.62, swivel: true }),
-  atacms: boxed({ ...FMTV, len: 7.0 }, { n: 3, rows: 2, r: 0.15, len: 4.1, gap: 0.33, row: 0.4, rings: 2, frame: true, color: 0xe6e6e6 }, { up: 50, y: 6.9, z: 0.4, swivel: true }), prsm: boxed({ ...FMTV, len: 7.0 }, { n: 2, rows: 1, r: 0.4, len: 4.1, gap: 0.85, square: true, rings: 3 }, { up: 50, y: 6.9, z: 0.4, swivel: true }), "ctm-290": boxed({ ...T8, len: 9.8 }, { n: 1, rows: 1, r: 0.5, len: 5.6, square: true, rings: 4 }, { up: 50, y: 9.6, z: 0.35, two: 0.62, swivel: true }), "fatah-2": boxed({ ...T8, len: 10.8 }, { n: 1, rows: 1, r: 0.45, len: 7.8, square: true, rings: 5 }, { up: 60, y: 10.8, z: 0.25, two: 0.6 }), "fp-7": tel("fp-7", { ...T6, len: 9.6 }, { up: 60, lift: 0.25 }), sapsan: tel("sapsan", { ...ASTROLOG, cab: "tall" }, { lift: 0.1 }),
+  himars, m270, "ctm-290": boxed({ ...T8, len: 9.8 }, { n: 1, rows: 1, r: 0.5, len: 5.6, square: true, rings: 4 }, { up: 50, y: 9.6, z: 0.35, two: 0.62, swivel: true }), "fatah-2": boxed({ ...T8, len: 10.8 }, { n: 1, rows: 1, r: 0.45, len: 7.8, square: true, rings: 5 }, { up: 60, y: 10.8, z: 0.25, two: 0.6 }), "fp-7": tel("fp-7", { ...T6, len: 9.6 }, { up: 60, lift: 0.25 }), sapsan: tel("sapsan", { ...ASTROLOG, cab: "tall" }, { lift: 0.1 }),
   "iskander-m": tel("iskander-m", ASTROLOG, { lift: 0.0 }), "iskander-k": boxed(ASTROLOG, { n: 1, rows: 1, r: 0.36, len: 7.2, rings: 6 }, { up: 90, y: 11.9, z: 0.1, two: 0.5 }), "kn-23": tel("kn-23", { ...ASTROLOG, len: 12.6 }, { lift: 0.0 }), "df-11a": tel("df-11a", WS), "df-15b": tel("df-15b", WS), "df-16": tel("df-16", { ...WS10, len: 13.6 }), "df-17": tel("df-17", { ...WS10, len: 15 }), "df-21d": one("df-21d", { ...WS10, len: 14.8 }), "df-26": tel("df-26", WS12),
   "cj-10": cruiseTruck(WS, 3, 0.4, 8.0, 40), oniks: cruiseTruck(MZKT, 2, 0.48, 8.9, 88), "kh-35": boxed(MZKT, { n: 4, rows: 2, r: 0.3, len: 5.0, gap: 0.68, row: 0.68 }, { up: 32, y: 12.2, z: 0.3, swivel: true }), nsm: sea({ ...T6, cab: "tall" }, "nsm", 2, 2, 30, true), "rbs-15-coast": sea({ ...T8, len: 9.6 }, "rbs-15", 2, 2, 25, true), "blue-spear": sea(T8, "blue-spear", 2, 2, 25, true), "yj-12b": cruiseTruck(WS, 3, 0.46, 7.6, 32, { square: true }), "hsiung-feng-2e": cruiseTruck({ ...T8, len: 11 }, 4, 0.33, 6.6, 35, { square: true }), "hsiung-feng-3": cruiseTruck({ ...T8, len: 11 }, 2, 0.45, 7.0, 25, { square: true }), "type-12": boxed(T8, { n: 3, rows: 2, r: 0.27, len: 5.3, gap: 0.62, row: 0.6, square: true }, { up: 40, z: 0.3, swivel: true }), brahmos: cruiseTruck({ ...T8, len: 11.5, axles: [1.45, 3.2, 8.2, 9.6] }, 3, 0.4, 8.9, 88), "brahmos-land": cruiseTruck({ ...T8, len: 11.5, axles: [1.45, 3.2, 8.2, 9.6] }, 3, 0.4, 8.9, 88), typhon: boxed({ ...HEMTT, len: 13, axles: [1.35, 2.85, 9.6, 11.0] }, { n: 2, rows: 2, r: 0.36, len: 7.0, gap: 0.78, row: 0.78, square: true, rings: 4 }, { up: 88, y: 13, z: 0.25 }), "fatah-4": cruiseTruck(T8, 3, 0.36, 7.4, 40, { square: true }), zarb: sea(T8, "zarb", 3, 1, 25, true), neptune: sea({ ...T8, len: 9.8 }, "neptune", 2, 2, 20, true), "neptune-long": sea({ ...T8, len: 10.4 }, "neptune-long", 2, 2, 20, true), "harpoon-coast": sea({ ...T6 }, "harpoon-coast", 2, 1, 35, true), "p-15m": cruiseTruck({ ...T8, len: 9.8 }, 1, 0.8, 7.0, 15, { square: true }),
   flamingo: rail(13.5, 6, (k, s) => { trailer(k, 13.2, 1.1, 0.95, [9.6, 10.9], 0.42); const m = onRail("flamingo", { beam: 0.7, lift: 0.3 }); raise(k, m.built, m.len, 0, 12.9, 1.3, s.raised ? 13 : 2); if (s.raised) k.bar("metal", [0.5, 5.0, 0.95], [0.5, 5.2, 2.9], 0.08, { both: true, color: 0xa4a9ab }); legs(k, 1.2, [0.8, 12.6], 0.75, true); }),

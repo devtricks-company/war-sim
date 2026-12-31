@@ -15,7 +15,7 @@
  * knows: public bases, contacts, launches seen on radar, and what its own strikes did. Its targets are
  * military bases and ships only, never cities.
  */
-import { EQUIPMENT_BY_ID, forceOf, type Playbook } from "../data";
+import { EQUIPMENT_BY_ID, forceOf, wantKind, type Playbook } from "../data";
 import { orderFireMode, orderHide, fireModeOf, startStock, COVER_RULES } from "./cover";
 import type { DBase, LatLon, Outcome, Side, SideOf } from "./deployment";
 import type { World } from "./missions";
@@ -180,7 +180,7 @@ export function wantedBases(w: World, iso: string, side: Side, p: Playbook, side
   for (const b of Object.values(w.deployment.bases)) {
     const c = w.deployment.countries[b.country];
     if (!c || sideOf(c.mapId) !== other(side)) continue;
-    const want = p.wants[(b.atSea ? "ships" : b.kind) as keyof Playbook["wants"]] ?? 0;
+    const want = p.wants[b.atSea ? "ships" : wantKind(b.kind)] ?? 0;
     if (want <= 0) continue;
     const contact = w.intel[side].contacts[`base:${b.id}`];
     // Fast boats are gone before a strike arrives: helicopters, patrols and guns deal with them (boats.ts).

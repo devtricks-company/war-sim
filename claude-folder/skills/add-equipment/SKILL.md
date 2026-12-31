@@ -32,7 +32,8 @@ Equipment is data, not code. One entry per type, in `src/data/equipment/`, check
 6. **Same rules for every side.** Do not round one country's systems up and another's down.
 7. **Give it a 3D model.** Every type and every weapon in a loadout needs a shape in `src/render/model3d/`: often a line in
    `FRAME` (`catalog.ts`) that uses the drawing of its family is enough. `tests/model3d.test.ts` fails without one. Look at it
-   in the game (View in 3D in its drawer).
+   in the game (View in 3D in its drawer), also in action: its demonstrations come from `film/demos.ts` by kind and role, and
+   `tests/film.test.ts` plays them.
 8. **Test.** Run `npx vitest run` (the schema test loads every file). Add a test when the entry
    is used by a combat result, for example a chance-to-hit check.
 9. **Report to Jay** in plain words: what was added, the key numbers, and the sources with dates.

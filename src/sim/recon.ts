@@ -255,7 +255,7 @@ export type GroupClass = "launcher" | "air-defence";
 function groupClassOf(u: DUnit): GroupClass | null {
   const e = EQUIPMENT_BY_ID.get(u.equipment);
   if (!e) return null;
-  if (u.cls === "launcher" && (e.kind === "missile" || e.kind === "drone")) return "launcher";
+  if (u.cls === "launcher" && (e.kind === "missile" || e.kind === "drone" || e.kind === "launcher")) return "launcher";
   if (u.cls === "air-defence" && e.kind === "air-defence" && e.platform === "ground") return "air-defence";
   return null;
 }

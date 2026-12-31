@@ -94,6 +94,9 @@ export const PlaybookSchema = z.object({
 export type PlaybookInput = z.input<typeof PlaybookSchema>;
 export type Playbook = z.output<typeof PlaybookSchema>;
 
+/** Under which kind of base a playbook looks: artillery bases hold launchers, so a country wants them as much as missile bases. */
+export const wantKind = (kind: string): keyof Playbook["wants"] => (kind === "artillery" ? "missile" : kind) as keyof Playbook["wants"];
+
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const KIND_WORDS: Record<string, string> = {
   air: "air bases", naval: "ports", missile: "missile bases", "air-defence": "air defence sites", army: "army bases", front: "army groups at the front",

@@ -7,13 +7,14 @@ import { StrikePlanner } from "./StrikePlanner";
 import { ResultsDialog } from "./Results";
 import { BaseView3D } from "./BaseView3D";
 import { ModelView3D } from "./ModelView3D";
+import { WarView3D } from "./WarView3D";
 import { SoundButton } from "./SoundButton";
 import { followSounds } from "./soundCues";
 import { sound } from "../audio/sound";
 import { RoomConfirm } from "./RoomConfirm";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatClock } from "./deployView";
-import { COUNTRY_BY_ID, forceOnMap, forcesOf, heldAt, isControlled, regionOf } from "../data";
+import { COUNTRY_BY_ID, forceOnMap, forcesOf, heldAt, regionOf } from "../data";
 import type { Deployment } from "../sim";
 import { CapabilitySheets } from "./CapabilitySheet";
 import { DetailsPanel, fmtLL } from "./DetailsPanel";
@@ -22,6 +23,7 @@ import { SIDE_COLORS } from "./colors";
 import { SetupPanel } from "./SetupPanel";
 import { Builder, BuilderBar } from "./Builder";
 import { Operations } from "./Operations";
+import { BuildControl, BuildPanel } from "./BuildBase";
 import { WarScreens } from "./War";
 import { TurnScreens } from "./Turns";
 import { usePanel, usePick } from "./panel";
@@ -112,6 +114,7 @@ export function App() {
 
       {s.rightOpen && !s.build && <aside className="panel right"><DetailsPanel /></aside>}
       <PlanDrawer />
+      <WarView3D />
       <ModelView3D />
       <BaseView3D />
       <ResultsDialog />
@@ -291,6 +294,7 @@ function MapTools() {
         {!s.build && <BuildControl />}
         {(s.measure || s.rings.length > 0) && <button onClick={s.clearMarks} title="Remove distances and range rings">✕ Clear marks</button>}
       </div>
+      <BuildPanel />
       {s.tool === "ring" && (
         <label className="radius">
           Radius
@@ -308,6 +312,7 @@ function MapTools() {
               {m === "map" ? "Map" : "Satellite"}
             </button>
           ))}
+          {!s.build && <button role="radio" aria-checked={s.war3d} onClick={s.open3dWar} disabled={!s.setup.A.countries.length || !s.setup.B.countries.length} title="The war in 3D: every engagement is shown by itself as it happens">3D</button>}
         </div>
         <label className="clouds-toggle" title="Clouds on the map. Optical satellites cannot see through them.">
           <input type="checkbox" checked={s.showClouds} onChange={s.toggleClouds} /> Clouds
@@ -325,24 +330,6 @@ function nextArrival(d: Deployment): number | null {
     if (b.readyAtS > d.timeS && (t === null || b.readyAtS < t)) t = b.readyAtS;
   }
   return t;
-}
-
-/** Build base: pick which of your countries builds, then click on land. */
-function BuildControl() {
-  const { setup, deployment, tool, builder, startBuild } = usePanel();
-  const mine = Object.entries(deployment.countries).filter(([, c]) => isControlled(setup, c.mapId));
-  if (mine.length === 0) return null;
-  if (tool !== "build") {
-    return <button onClick={() => startBuild(mine[0]![0])} title="Build a forward air base: pick the country, then click on land">🏗 Build base</button>;
-  }
-  return (
-    <span className="build-ctl">
-      <select value={builder ?? ""} onChange={(e) => startBuild(e.target.value)} aria-label="Country that builds">
-        {mine.map(([iso, c]) => <option key={iso} value={iso}>{c.name}</option>)}
-      </select>
-      <button aria-pressed onClick={() => startBuild(null)}>Cancel</button>
-    </span>
-  );
 }
 
 function Notice() {

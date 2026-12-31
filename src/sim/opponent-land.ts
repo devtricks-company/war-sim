@@ -44,7 +44,7 @@ export function groundOrders(w0: World, iso: string, side: Side, p: Playbook, si
 
   // 2. One unit of the reserve at a time, to where it is needed most.
   const need = [...front].sort((a, b) => b.threat - a.threat || a.mine.id.localeCompare(b.mine.id));
-  const reserve = Object.values(w.deployment.units).filter((u) => u.country === iso && u.cls === "ground" && !u.move && u.count > 0 && w.deployment.bases[u.base]?.kind === "army").sort((a, b) => a.id.localeCompare(b.id))[0];
+  const reserve = Object.values(w.deployment.units).filter((u) => u.country === iso && u.cls === "ground" && !u.move && u.count > 0 && ["army", "artillery"].includes(w.deployment.bases[u.base]?.kind ?? "")).sort((a, b) => a.id.localeCompare(b.id))[0];
   if (reserve) {
     const own = (x: Outlook) => x.mine.country === iso, danger = need.filter((x) => x.threat >= GROUND_ORDERS_RULES.danger);
     const best = book.most > 0 ? [...mine].sort((a, b) => b.attack - a.attack || a.mine.id.localeCompare(b.mine.id)).slice(0, 1) : [];

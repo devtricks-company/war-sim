@@ -36,7 +36,8 @@ function roleName(el: Element, u: DUnit | undefined): string {
 /** How many to add at first: a flight of up to four aircraft, or a salvo of up to eight missiles. */
 function firstCount(o: AttackOption): number {
   return o.kind === "aircraft" ? Math.max(1, Math.min(STRIKE_RULES.maxPerFlight, o.free, Math.floor(o.stock / o.per)))
-    : Math.max(1, Math.min(STRIKE_RULES.maxShipSalvo, o.free * o.per, o.stock));
+    // Whole launchers: six rockets from one HIMARS rather than eight from two.
+    : Math.max(1, Math.min(STRIKE_RULES.maxShipSalvo - (o.kind === "launcher" && o.per <= STRIKE_RULES.maxShipSalvo ? STRIKE_RULES.maxShipSalvo % o.per : 0), o.free * o.per, o.stock));
 }
 
 /** The strike planner: targets, the suggested package, one time on target, warnings, launch. */

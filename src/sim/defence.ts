@@ -4,8 +4,8 @@
  * When missiles or one-way drones reach their target, the defending side's air defence that covers
  * the target fires at them, layer by layer: fighters first (against slow threats, if the missile was
  * seen early enough for them to take off and fly there), then long-range systems, then medium and short range, then point defence. Each
- * system has a limited number of ready rounds per battery, reloads after a while, uses up its
- * country's stock, and can only engage so many threats at once.
+ * system has a limited number of ready rounds per battery, reloads after a while, uses up the
+ * interceptors stored at its base (on ships: its country's stock), and can only engage so many threats at once.
  *
  * Each system fires with its own figures from the catalogue: its chance per interceptor against each
  * kind of threat, its reach, its rounds, its reload time and (where published) how many threats it
@@ -19,6 +19,8 @@ import type { Mission, World } from "./missions";
 import { basePosition, clockText, enemyTargets, isCloudy } from "./recon";
 import { roll } from "./random";
 import { EW_RULES, jammerOver } from "./ew";
+import { changeDepot, isInterceptor } from "./cargo";
+import { storeOf } from "./magazines";
 import { selfJamOf } from "./weasel";
 import { COVER_RULES, fireModeOf, startStock } from "./cover";
 import { closedFor } from "./repair";
@@ -80,6 +82,8 @@ interface Defender {
   country: string;
   /** Catalogue id of the interceptor (for stock), or null for fighters. */
   stockId: string | null;
+  /** The store its interceptors come from (World.depots), or null when they come straight from the country's stock. */
+  store: string | null;
   rounds: number;
   channels: number;
   resetS: number;
@@ -164,7 +168,7 @@ function picture(w: World, p: LatLon, at: number, low: boolean, jammed: boolean)
 function defendersAt(w: World, defSide: Side, sideOf: SideOf, p: LatLon, threat: ThreatClass, fighters: Defender[], at: number, pic: Picture): Defender[] {
   const out: Defender[] = [...fighters];
   const cloudy = isCloudy(w, p.lat, p.lon, at);
-  const add = (key: string, e: Equipment, batteries: number, country: string, pos: LatLon, where: string) => {
+  const add = (key: string, e: Equipment, batteries: number, country: string, pos: LatLon, where: string, store: string) => {
     if (e.kind !== "air-defence" || batteries < 1) return;
     const env = e.envelopes.find((v) => v.threat === threat);
     const km = distanceM(pos, p) / KM;
@@ -191,7 +195,7 @@ function defendersAt(w: World, defSide: Side, sideOf: SideOf, p: LatLon, threat:
     // A fixed chance is per threat: each of its shots gets the chance that makes all of them together reach it.
     if (fixed !== undefined && shots > 1) chance = 1 - (1 - chance) ** (1 / shots);
     out.push({
-      key, name: e.name, where, layer: e.layer, country, stockId: e.id,
+      key, name: e.name, where, layer: e.layer, country, stockId: e.id, store: isInterceptor(e.id) ? store : null,
       rounds: Math.round(batteries * e.launchersPerBattery.value * e.interceptorsPerLauncher.value),
       channels: Math.max(1, Math.round(batteries * (e.targetsAtOnce?.value ?? DEFENCE_RULES.channelsPerBattery) * (link.alone ? NETWORK_RULES.aloneChannels : 1))), resetS: e.reloadMin.value * 60,
       chance, shots, note: notes.join(" ").replace(" ;", ";"),
@@ -204,7 +208,7 @@ function defendersAt(w: World, defSide: Side, sideOf: SideOf, p: LatLon, threat:
     // A battery that switched its radar off to escape anti-radar missiles does not fire.
     if (g.kind !== "group" || g.cls !== "air-defence" || !g.equipment || !g.unitId || !g.emits) continue;
     const e = EQUIPMENT_BY_ID.get(g.equipment);
-    if (e) add(`${g.id}`, e, g.count, g.country, g.pos, `near ${w.deployment.bases[g.baseId]?.name ?? g.baseId}`);
+    if (e) add(`${g.id}`, e, g.count, g.country, g.pos, `near ${w.deployment.bases[g.baseId]?.name ?? g.baseId}`, g.baseId);
   }
   // Ships carry their own systems.
   for (const u of Object.values(w.deployment.units)) {
@@ -214,7 +218,7 @@ function defendersAt(w: World, defSide: Side, sideOf: SideOf, p: LatLon, threat:
     if (e?.kind !== "ship" || !b) continue;
     for (const id of e.airDefence) {
       const ad = EQUIPMENT_BY_ID.get(id);
-      if (ad) add(`${u.id}:${id}`, ad, u.count, u.country, basePosition(b, at), `on ${u.name}`);
+      if (ad) add(`${u.id}:${id}`, ad, u.count, u.country, basePosition(b, at), `on ${u.name}`, storeOf(u.id));
     }
   }
   const order = (l: Layer) => DEFENCE_RULES.layers.indexOf(l);
@@ -261,7 +265,7 @@ function scramble(w: World, defSide: Side, sideOf: SideOf, p: LatLon, e: Equipme
     const warnS = Math.min(flightS, seenKm / speed * 3600);
     if (DEFENCE_RULES.alertMin * 60 + km / f.cruiseSpeedKmh.value * 3600 > warnS) { late ??= { seenKm, warnS, by }; continue; }
     fighters.push({
-      key: `fighter:${u.id}`, name: `${n} × ${f.name}`, where: `from ${b.name}`, layer: "fighter", country: u.country, stockId: null,
+      key: `fighter:${u.id}`, name: `${n} × ${f.name}`, where: `from ${b.name}`, layer: "fighter", country: u.country, stockId: null, store: null,
       rounds: n * DEFENCE_RULES.fighterShots, channels: n * DEFENCE_RULES.fighterShots, resetS: DEFENCE_RULES.fighterResetH * 3600,
       chance: fc, shots: 1, note: `${pct(fc)} game chance per shot; ${pct(DEFENCE_RULES.fighterAlertShare)} of the unit on alert`,
       equipment: u.equipment, pos, reachKm,
@@ -316,11 +320,16 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
   }
   const use: Record<string, DefenceUse> = { ...w.defence };
   const stocks: Record<string, Record<string, number>> = { ...w.stocks };
+  // Interceptors fired from each store so far: written back once at the end.
+  const taken = new Map<string, { d: Defender; n: number }>();
+  const storeKey = (d: Defender) => `${d.store}|${d.country}|${d.stockId}`;
   const ready = (d: Defender) => {
     const u = use[d.key];
     const used = u && at - u.sinceS < d.resetS ? u.used : 0;
     const stock = d.stockId ? stocks[d.country]?.[d.stockId] : undefined;
-    return Math.max(0, Math.min(d.rounds - used, stock ?? Infinity));
+    // A country without a figure for a system never runs out of it.
+    const here = stock !== undefined && d.store ? (w.depots[d.store]?.[d.country]?.[d.stockId!] ?? 0) - (taken.get(storeKey(d))?.n ?? 0) : Infinity;
+    return Math.max(0, Math.min(d.rounds - used, stock ?? Infinity, here));
   };
   const fire = (d: Defender, k: number) => {
     const u = use[d.key];
@@ -328,6 +337,7 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
     use[d.key] = { used: (fresh ? 0 : u!.used) + k, sinceS: fresh ? at : u!.sinceS };
     if (d.stockId && stocks[d.country]?.[d.stockId] !== undefined) {
       stocks[d.country] = { ...stocks[d.country], [d.stockId]: stocks[d.country]![d.stockId]! - k };
+      if (d.store) taken.set(storeKey(d), { d, n: (taken.get(storeKey(d))?.n ?? 0) + k });
     }
     busy.set(d.key, (busy.get(d.key) ?? 0) + 1);
   };
@@ -409,7 +419,10 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
     lines.push(why === "cheap" ? `${name} held fire to save interceptors: shorter-range systems or fighters could take these.` : `${name} held fire: its last interceptors are kept for missiles aimed at the bases its country protects first.`);
   }
   const empty = defenders.filter((d) => !tally.has(d.key) && ready(d) < 1);
-  if (empty.length) lines.push(`Out of ready rounds or stock: ${[...new Set(empty.map((d) => d.name))].join(", ")}.`);
+  const none = empty.filter((d) => d.store && stocks[d.country]?.[d.stockId!] !== undefined && (w.depots[d.store]?.[d.country]?.[d.stockId!] ?? 0) - (taken.get(storeKey(d))?.n ?? 0) < 1);
+  if (none.length) lines.push(`No interceptors left in the store: ${[...new Set(none.map((d) => `${d.name} ${d.where}`))].join("; ")}.`);
+  const loading = empty.filter((d) => !none.includes(d));
+  if (loading.length) lines.push(`Out of ready rounds or stock: ${[...new Set(loading.map((d) => d.name))].join(", ")}.`);
   if (jam) {
     const km = Math.round(distanceM(jam.pos, m.aim.pos) / KM);
     lines.push(`${jam.name} (${jam.mission.id}) jammed the air defence here from ${km} km: radars at ${pct(EW_RULES.vsMissiles)} of their chance, data links cut so each battery handled ${pct(EW_RULES.cutOffChannels)} as many threats at once${wasted ? `, ${wasted} interceptor${wasted === 1 ? "" : "s"} wasted on false targets` : ""}.`);
@@ -417,15 +430,17 @@ export function defend(w: World, m: Mission, at: number, sideOf: SideOf, busy: M
   }
   if (saturated) lines.push(`${saturated} got past because systems were already engaging as many threats as they can at once (each system's own limit per battery or ship; ${DEFENCE_RULES.channelsPerBattery} where none is published).`);
   const killed = n - failed - through;
+  let depots = w.depots;
+  for (const x of taken.values()) depots = changeDepot(depots, x.d.store!, x.d.country, x.d.stockId!, -x.n);
   if (lure) {
     const shots = [...tally.values()].reduce((k, v) => k + v.fired, 0);
     lines.push(`${shots} interceptor${shots === 1 ? "" : "s"} fired at the decoys${shots ? ": those rounds, and the targets each battery can engage at once, were used up for the weapons arriving in the same minutes" : ""}. ${through} of ${n} still flying.`);
     const summary = `${shots} interceptor${shots === 1 ? "" : "s"} fired at them, ${failed ? `${failed} failed, ` : ""}${killed} shot down, ${through} still flying`;
-    return { world: { ...w, defence: use, stocks }, through, lines, summary, intercepts };
+    return { world: { ...w, defence: use, stocks, depots }, through, lines, summary, intercepts };
   }
   lines.push(`${through} of ${n} got through.`);
   const summary = `${n} fired: ${failed ? `${failed} failed, ` : ""}${killed} shot down, ${through} got through`;
-  return { world: { ...w, defence: use, stocks }, through, lines, summary, intercepts };
+  return { world: { ...w, defence: use, stocks, depots }, through, lines, summary, intercepts };
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;

@@ -1,6 +1,6 @@
 import { n, r } from "../sourced";
 import type { CountryForces } from "./schema";
-import { NE, OA, TODAY, W, MADE, SUPPLY_READ } from "./sources";
+import { HIMARS_READ, NE, OA, TODAY, W, MADE, SUPPLY_READ } from "./sources";
 
 /**
  * United States forces as they stand on 20 Dec 2026, ten months into the 2026 Iran war, with the US
@@ -51,6 +51,12 @@ const SUBRON15 = W("Submarine_Squadron_15");
 const HARPOON_NEW = "https://www.navy.mil/Press-Office/News-Stories/display-news/Article/4582449/navy-completes-final-deliveries-of-300-harpoon-missiles/";
 /** The day the pages about radar and missile-warning satellites were read. */
 const ISR_READ = "2026-12-25";
+/** HIMARS and M270 launchers and their missiles (added 30 Dec 2026, Jay asked). */
+const KUWAIT_FIRES = "https://fox11online.com/news/local/second-group-of-wisconsin-soldiers-return-home-after-middle-east-duty-mobilization-appleton-1st-battalion-army-national-guard-centcom-deployment-home-military-family-fox-valley-greenville";
+const SPENT = "https://www.militarytimes.com/industry/techwatch/2026/08/04/us-used-virtually-all-long-range-precision-missiles-during-iran-war-sources-say/";
+const CSIS_NOV = "https://www.csis.org/index.php/analysis/munition-inventories-update-amid-renewed-war-risk";
+const ER_GMLRS = "https://news.lockheedmartin.com/2026-10-19-ER-GMLRS-Advances-Toward-Operational-Fielding-and-Expanded-Production";
+const fires = (lo: number, hi: number, src: string, note: string) => r(lo, hi, src, { estimate: true, note, date: HIMARS_READ });
 /** Today's split of a reported total between bases. */
 const LAND = "Game estimate: 253 US combat aircraft on land around Iran (OSINT count, 15 Dec 2026), split between bases";
 const WARUSE = "Game estimate after ten months of war: stock before the war, less what was used, plus new production";
@@ -100,6 +106,8 @@ export const USA: CountryForces = {
     { id: "elmendorf", name: "Joint Base Elmendorf-Richardson, Alaska (F-22)", lat: 61.251, lon: -149.806, kind: "air", source: OA("PAED") },
     { id: "eielson", name: "Eielson Air Force Base, Alaska (F-35A)", lat: 64.666, lon: -147.101, kind: "air", source: OA("PAEI") },
     { id: "fort-bliss", name: "Fort Bliss (Army air defence)", lat: 31.813, lon: -106.422, kind: "army", source: W("Fort_Bliss") },
+    { id: "fort-bragg", name: "Fort Bragg (HIMARS, 18th Field Artillery Brigade)", lat: 35.139, lon: -78.999, kind: "army", source: W("Fort_Bragg") },
+    { id: "fort-sill", name: "Fort Sill (M270 and HIMARS, 75th Field Artillery Brigade)", lat: 34.671, lon: -98.39, kind: "army", source: W("Fort_Sill") },
     { id: "mayport", name: "Naval Station Mayport (home of the Tritons)", lat: 30.392, lon: -81.424, kind: "air", source: OA("KNRB") },
     { id: "jacksonville", name: "Naval Air Station Jacksonville (P-8A)", lat: 30.236, lon: -81.681, kind: "air", source: OA("KNIP") },
     { id: "whidbey-island", name: "Naval Air Station Whidbey Island (P-8A)", lat: 48.352, lon: -122.656, kind: "air", source: OA("KNUW") },
@@ -124,7 +132,7 @@ export const USA: CountryForces = {
     { id: "iwakuni", name: "Marine Corps Air Station Iwakuni (F-35B)", lat: 34.144, lon: 132.236, kind: "air", host: "JPN", source: OA("RJOI") },
     // Airlift: cargo planes.
     { id: "charleston", name: "Joint Base Charleston (C-17)", lat: 32.899, lon: -80.04, kind: "air", source: OA("KCHS") },
-    { id: "mcchord", name: "Joint Base Lewis-McChord (C-17)", lat: 47.138, lon: -122.476, kind: "air", source: OA("KTCM") },
+    { id: "mcchord", name: "Joint Base Lewis-McChord (C-17 and HIMARS)", lat: 47.138, lon: -122.476, kind: "air", source: OA("KTCM") },
     { id: "dover", name: "Dover Air Force Base (C-5 and C-17)", lat: 39.13, lon: -75.466, kind: "air", source: OA("KDOV") },
     { id: "travis", name: "Travis Air Force Base (C-5 and C-17)", lat: 38.263, lon: -121.927, kind: "air", source: OA("KSUU") },
     // Europe
@@ -158,6 +166,7 @@ export const USA: CountryForces = {
     { id: "osan", name: "Osan Air Base (F-16)", lat: 37.091, lon: 127.03, kind: "air", host: "KOR", source: OA("RKSO") },
     { id: "kunsan", name: "Kunsan Air Base (F-16)", lat: 35.904, lon: 126.616, kind: "air", host: "KOR", source: OA("RKJK") },
     { id: "humphreys", name: "Camp Humphreys (Army air defence)", lat: 36.963, lon: 127.031, kind: "army", host: "KOR", source: W("Camp_Humphreys") },
+    { id: "camp-casey", name: "Camp Casey (M270, 210th Field Artillery Brigade)", lat: 37.922, lon: 127.071, kind: "army", host: "KOR", source: W("Camp_Casey,_South_Korea") },
     { id: "seongju", name: "THAAD site, Seongju", lat: 35.95, lon: 128.12, kind: "air-defence", host: "KOR", source: W("Terminal_High_Altitude_Area_Defense"), note: "Approximate position." },
   ],
   units: [
@@ -309,6 +318,13 @@ export const USA: CountryForces = {
     { id: "f16-kunsan", name: "F-16 wing (Kunsan)", equipment: "f-16", base: "kunsan", count: est(36, 44, W("Kunsan_Air_Base")) },
     { id: "patriot-kor", name: "Patriot batteries (Korea)", equipment: "patriot-pac3", base: "humphreys", count: est(4, 8, W("Camp_Humphreys")) },
     { id: "thaad-kor", name: "THAAD battery (Korea)", equipment: "thaad", base: "seongju", count: n(1, W("Terminal_High_Altitude_Area_Defense"), { date: NOW }) },
+    // Rocket artillery: HIMARS on wheels and M270 on tracks.
+    { id: "himars-kwt", name: "HIMARS batteries, Kuwait", equipment: "himars", base: "arifjan", count: fires(8, 18, KUWAIT_FIRES, "Game estimate: a battalion of the Wisconsin National Guard fired ATACMS at Iran from Kuwait and went home by 6 October 2026; which unit took over, and how many launchers it has, is not published") },
+    { id: "himars-bragg", name: "18th Field Artillery Brigade, HIMARS", equipment: "himars", base: "fort-bragg", count: fires(36, 54, W("18th_Field_Artillery_Brigade"), "Two battalions of three batteries with nine launchers each; some may be away") },
+    { id: "himars-sill", name: "75th Field Artillery Brigade, HIMARS", equipment: "himars", base: "fort-sill", count: fires(16, 27, W("75th_Field_Artillery_Brigade"), "Game estimate: one battalion") },
+    { id: "m270-sill", name: "75th Field Artillery Brigade, M270", equipment: "m270", base: "fort-sill", count: fires(48, 72, W("75th_Field_Artillery_Brigade"), "Game estimate: four battalions, some of them away in turns") },
+    { id: "himars-lewis", name: "17th Field Artillery Brigade, HIMARS", equipment: "himars", base: "mcchord", count: fires(32, 54, W("17th_Field_Artillery_Brigade"), "Game estimate: two battalions") },
+    { id: "m270-kor", name: "210th Field Artillery Brigade, M270 (Korea)", equipment: "m270", base: "camp-casey", count: fires(32, 48, W("210th_Field_Artillery_Brigade"), "Game estimate: two battalions, and a third from home in turns") },
   ],
   stocks: [
     { equipment: "patriot-pac3", count: r(600, 1100, WAR, { estimate: true, date: DEC, note: `${WARUSE}. CSIS: 2,330 before the war, about 65% used by Jul 2026` }) },
@@ -326,11 +342,15 @@ export const USA: CountryForces = {
     { equipment: "gbu-39", count: r(4000, 10000, W("GBU-39_Small_Diameter_Bomb"), { estimate: true, date: WEASEL_READ, note: `${WARUSE}; more than 17,000 built for all buyers` }) },
     { equipment: "gbu-38", count: r(10000, 30000, W("Joint_Direct_Attack_Munition"), { estimate: true, date: WEASEL_READ, note: "Game estimate: 550,000 JDAM kits of all sizes built by Jan 2024" }) },
     { equipment: "mald", count: r(1000, 3000, W("ADM-160_MALD"), { estimate: true, date: "2026-12-24", note: `${WARUSE}; the 1,000th MALD-J was delivered in May 2014 and production went on; MALD wreckage was found in Iran in Sep 2026` }) },
-    { equipment: "prsm", count: r(50, 200, W("Precision_Strike_Missile"), { estimate: true }) },
-    { equipment: "atacms", count: r(500, 1500, W("MGM-140_ATACMS"), { estimate: true }) },
+    { equipment: "prsm", count: fires(10, 60, SPENT, "Game estimate: nearly all were fired at Iran by August 2026; a few new ones came since. Until 30 Dec 2026 the game had 50 to 200") },
+    { equipment: "atacms", count: fires(40, 200, SPENT, "Game estimate: nearly all were fired at Iran by August 2026, and the US Army no longer buys new ones. Until 30 Dec 2026 the game had 500 to 1,500") },
+    { equipment: "gmlrs", count: fires(5000, 15000, MADE.gmlrs, "Game estimate: the stock is not published. The factory can build 14,000 a year for all buyers") },
+    { equipment: "er-gmlrs", count: fires(20, 100, ER_GMLRS, "Game estimate: the first ones from the factory; they were approved for production in October 2026") },
   ],
   /** What comes in each day (step 11). */
   supply: [
+    { equipment: "gmlrs", perDay: fires(10, 25, MADE.gmlrs, "Game estimate: the US part of the 14,000 a year (38 a day) that the factory can build for all buyers") },
+    { equipment: "prsm", perDay: fires(0.3, 1, CSIS_NOV, "Game estimate: 964 are on order from the budgets of 2024 to 2026; how many come each day is not published") },
     { equipment: "patriot-pac3", perDay: n(0.6, MADE.pac3, { estimate: true, date: SUPPLY_READ, note: "Game estimate: this country's part of the 620 built in 2025 for all buyers (about 1.7 a day)" }) },
     { equipment: "thaad", perDay: r(0.1, 0.26, MADE.thaad, { estimate: true, date: SUPPLY_READ, note: "96 a year are built, for the US and other buyers; 400 a year are planned" }) },
     { equipment: "sm-6", perDay: r(0.34, 0.68, MADE.rtx, { estimate: true, date: SUPPLY_READ, note: "Worked out from the plan: more than 500 a year, two to four times what is built now" }) },
@@ -388,6 +408,9 @@ export const USA: CountryForces = {
     { title: "Stars and Stripes, 15 Mar 2026: Nimitz kept in service to 2027", url: NIMITZ_EXT, date: DEC },
     { title: "Stars and Stripes, 6 Jun 2026: Iwo Jima home after 10 months", url: IWO_HOME, date: DEC },
     { title: "USNI News, 18 Dec 2026: the Navy's blockade of Iran", url: NAVY_DEC, date: DEC },
+    { title: "Military Times, 4 Aug 2026: nearly all ATACMS and PrSM missiles used in the war", url: SPENT, date: HIMARS_READ },
+    { title: "Defence Industry Europe, 18 Nov 2026: 14,000 GMLRS rockets a year", url: MADE.gmlrs, date: HIMARS_READ },
+    { title: "18th Field Artillery Brigade (Wikipedia): HIMARS battalions", url: W("18th_Field_Artillery_Brigade"), date: HIMARS_READ },
     { title: "Global Military, 2026 Iran war losses tracker (to 4 Dec 2026)", url: LOSSES, date: DEC },
     { title: "2026 Iran war (Wikipedia): CSIS interceptor figures", url: WAR, date: "2026-12-16" },
     { title: "THAAD (Wikipedia)", url: W("Terminal_High_Altitude_Area_Defense"), date: "2026-12-16" },

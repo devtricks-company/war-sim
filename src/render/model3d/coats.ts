@@ -6,10 +6,10 @@ const GREY = s(0x8b949a, { belly: 0xa3abaf });
 /** Iran's and Israel's desert patches, and other well-known coats. */
 const PERSIA = s(0xbca57e, { second: [0x7c6548, 0.42], third: [0x66704f, 0.3], belly: 0xaeb9bd, patch: 3.4, soft: 0.05 });
 const NEGEV = s(0xb7a47e, { second: [0x8d7452, 0.4], third: [0x7c8660, 0.34], belly: 0xa9bac3, patch: 3.6, soft: 0.05 });
-const DIGITAL = s(0x9daab0, { second: [0x6d7f8b, 0.5], third: [0x4a5d6c, 0.32], belly: 0xb2c0c7, patch: 1.7, soft: 0 });
+const DIGITAL = s(0x9daab0, { second: [0x6d7f8b, 0.5], third: [0x4a5d6c, 0.32], belly: 0xb2c0c7, patch: 1.7, soft: 0, pixel: 0.16 });
 
 const AIR: Record<string, Scheme> = {
-  f35: s(0x6d757b, { rough: 0.6, metal: 0.22 }), f22: s(0x727b82, { second: [0x5c656c, 0.42], patch: 4.5, soft: 0.5, rough: 0.42, metal: 0.45 }), b2: s(0x474d53, { rough: 0.62 }), b1: s(0x4a5055), b52: s(0x565b5d), f15e: s(0x484e53), u2: s(0x1d1f21, { rough: 0.7 }), rq4: s(0x9ba3a7, { belly: 0xb9bfc1 }), f14: PERSIA,
+  f35: s(0x6d757b, { rough: 0.6, metal: 0.22 }), f22: s(0x727b82, { second: [0x5c656c, 0.42], patch: 4.5, soft: 0.5, rough: 0.42, metal: 0.45 }), b2: s(0x474d53, { rough: 0.62 }), b1: s(0x5a5f63), b52: s(0x565b5d), f15e: s(0x5c6166), u2: s(0x1d1f21, { rough: 0.7 }), rq4: s(0x9ba3a7, { belly: 0xb9bfc1 }), f14: PERSIA,
   c17: s(0x8d969b), c5: s(0x8d969b), c130: s(0x858d91), kc135: s(0x8b9499), kc46: s(0x949da2), e3: s(0xa6adb0), rc135: s(0xd3d6d6, { belly: 0xb2b8ba }), e2: s(0xaab1b4), p8: s(0x949c9f), a330: s(0xb4babc), e7: s(0xa6adb0), p3: s(0x9aa1a4), globaleye: s(0xadb4b7), g550: s(0xb7bdbf), erj145: s(0xa7afb3), saab2000: s(0xb0b7ba), saab340: s(0xa7aeb1),
   su57: s(0x98a2a8, { second: [0x59636b, 0.46], belly: 0x8fa2ae, patch: 5, soft: 0 }), su34: s(0x5f7f90, { second: [0x3c5767, 0.42], belly: 0x93b6c8, patch: 5, soft: 0.2 }), flanker: s(0x5a6970, { second: [0x46545c, 0.4], belly: 0x8aa3b0, patch: 5, soft: 0.3 }), mig31: s(0x7d8689, { belly: 0x8b9497 }), su24: s(0x7a868b, { belly: 0xc9cdcb }), su25: s(0x6c7049, { second: [0x7f6b4a, 0.42], third: [0x4b5539, 0.28], belly: 0x8eadbd, patch: 3, soft: 0.05 }), mig29: s(0x8c969a, { second: [0x6e7d80, 0.42], belly: 0xa5b0b4, patch: 3.6, soft: 0.2 }),
   tu22m: s(0x858f95, { belly: 0xd8dbd9 }), tu160: s(0xdadddc, { rough: 0.45 }), tu95: s(0xa3a9ab, { metal: 0.4, rough: 0.42 }), il76: s(0xa2aaad, { belly: 0xb6bcbd }), il78: s(0xa2aaad, { belly: 0xb6bcbd }), a50: s(0xa8b0b3, { belly: 0xb6bcbd }), il18: s(0xaeb4b6), an26: s(0x8f999d), an12: s(0x8c9698),

@@ -20,6 +20,7 @@ import { EQUIPMENT_BY_ID, regionOf, sectorLine, type FrontSector, type Ground } 
 import { pointInPolygon } from "../shared/polygon";
 import { DEG, dcos, dsin, distanceM } from "./detmath";
 import { accessProblem, planMove, stationProblem, type DBase, type DUnit, type Deployment, type LatLon, type Outcome, type Side, type SideOf } from "./deployment";
+import { loadUp } from "./magazines";
 import type { World } from "./missions";
 import { Book, addNote, enemyTargets, see, type Target } from "./recon";
 import { roll } from "./random";
@@ -420,6 +421,7 @@ function leave(w: World, baseId: string, side: Side, t: number, sideOf: SideOf):
       }
     }
     world = { ...world, deployment: { ...world.deployment, units: { ...world.deployment.units, [u.id]: unit ?? { ...u, count: 0 } } } };
+    if (unit) world = loadUp(world, u.id);
     world = addNote(world, side, t, unit ? text : `${u.name} could not get away and is lost.`);
   }
   return world;

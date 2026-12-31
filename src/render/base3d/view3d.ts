@@ -1,5 +1,9 @@
 import * as THREE from "three";
+import { Lens } from "../look/lens";
+import { Pace } from "../look/pace";
+import { Shader3 } from "../look/shade";
 import type { Clip } from "./clip";
+import { Fine, type Near } from "./fine";
 import { Puffs, Trails, type Air } from "./fx";
 import { buildGround, loadLand, type Land } from "./land";
 import { buildPlace, type Place, type PlaceSpec } from "./place";
@@ -19,7 +23,7 @@ export interface ViewHooks {
   /** Zoomed out as far as it goes, and further: back to the map. */
   onLeave(): void;
 }
-interface Playing { stage: Stage; puffs: Puffs; trails: Trails; bodies: { a: Actor; mesh: THREE.Mesh }[]; beams: THREE.Mesh[]; heard: number; clip: Clip | null; ended: boolean }
+interface Playing { stage: Stage; puffs: Puffs; trails: Trails; bodies: { a: Actor; mesh: THREE.Mesh; near: { rolling?: Near; air?: Near } }[]; beams: THREE.Mesh[]; heard: number; clip: Clip | null; ended: boolean }
 
 const V = () => new THREE.Vector3();
 const MARK = { threat: new THREE.Color(1, 0.28, 0.2), ours: new THREE.Color(0.35, 0.9, 1), plane: new THREE.Color(0.75, 0.9, 1) };
@@ -53,7 +57,8 @@ export class BaseView {
   private eye = V(); private look = V(); private fov = 50;
   /** Free camera: turn, height angle and distance around a point. */
   private hand = { a: 0.6, e: 0.32, d: 900, at: V() };
-  private raf = 0; private last = 0; private slow = 0; private scale = 1; private frames = 0;
+  private raf = 0; private last = 0;
+  private pace = new Pace(); private lens: Lens; private shade: Shader3; private env: THREE.WebGLRenderTarget | null = null; private fine: Fine | null = null;
   private size: ResizeObserver;
   private gone = false;
   private leaving = 0;
@@ -64,12 +69,13 @@ export class BaseView {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.lens = new Lens(this.renderer); this.shade = new Shader3(this.renderer, 90_000);
     host.appendChild(this.renderer.domElement);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.6;
+    this.sun.shadow.bias = -0.0003;
     this.scene.add(this.sun, this.sun.target, this.sky, ...this.lamps);
-    this.motors = dots(160, `float d = length(gl_PointCoord - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - d), 2.2); gl_FragColor = vec4(mix(vCol, vec3(1.0), smoothstep(0.5, 0.0, d)) * a * 1.5, a);`, true);
+    this.motors = dots(160, `float d = length(gl_PointCoord - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - d), 2.2); gl_FragColor = vec4(mix(vCol, vec3(1.0), smoothstep(0.5, 0.0, d)) * a * 5.0, a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n`, true);
     this.marks = dots(160, `vec2 p = abs(gl_PointCoord - 0.5) * 2.0; float m = max(p.x, p.y), n = min(p.x, p.y); if (m < 0.82 || m > 0.98 || n < 0.42) discard; gl_FragColor = vec4(vCol, 0.75);`, false);
     this.scene.add(this.motors, this.marks);
     this.size = new ResizeObserver(() => this.fit());
@@ -91,15 +97,28 @@ export class BaseView {
     const place = (this.place = buildPlace(spec, land, l.night));
     const ground = buildGround(land, spec.atSea, { sky: l, sunDir: l.dir, sun: l.sun, time: this.clock, flow: place.flow });
     this.scene.add(buildSky(l, weather.cloudy, this.clock), ground, place.group);
-    this.air = { sun: l.sun.clone().multiplyScalar(l.sunPower * 0.3), ambient: l.ambient.clone().multiplyScalar(l.ambientPower * (l.night ? 0.3 : 0.4)), dust: (spec.atSea ? new THREE.Color(0xb8c4c8) : land.colour.clone()).multiplyScalar(l.night ? 0.5 : 0.9), fog: l.fog, fogK: l.fogK * 0.5, wind: new THREE.Vector3(3.2, 0, 1.6), glow: l.night ? 1.6 : 1 };
+    // What stands there gets its own soft shade, and one on the ground below it.
+    for (const { crowd: c, shade, floor } of place.crowds) {
+      this.shade.put(c.simple, [c.simple.geometry], shade, floor);
+      if (c.kind !== "ship") { const u = this.shade.under(shade, floor + (c.kind === "aircraft" ? 0.15 : 0.25), c.simple); c.simple.userData["under"] = u; place.group.add(u); }
+    }
+    this.fine = new Fine({ crowds: place.crowds.map((c) => c.crowd), group: place.group, country: spec.country ?? "", time: place.time, scorch: place.scorch, shade: this.shade, lens: this.lens, scene: this.scene });
+    this.shine(l, weather.cloudy, land.colour);
+    this.air = { dir: l.dir, sun: l.sun.clone().multiplyScalar(l.sunPower * 0.25), ambient: l.ambient.clone().multiplyScalar(l.night ? 0.22 : 0.45), dust: (spec.atSea ? new THREE.Color(0xb8c4c8) : land.colour.clone()).multiplyScalar(l.night ? 0.5 : 0.9), fog: l.fog, fogK: l.fogK * 0.5, wind: new THREE.Vector3(3.2, 0, 1.6), glow: l.night ? 1.6 : 1 };
     if (place.always.length) { this.always = new Puffs(place.always, this.air, 24); this.scene.add(this.always.mesh); }
     if (damage > 0) this.smoulder(damage);
     const h = this.hand;
     h.at.set(place.heart[0], 0, place.heart[1]);
     if (spec.atSea) { h.at.set(0, 12, 0); h.d = 620; h.e = 0.22; }
     this.clock.value = 1;
-    this.frames = 0;
     if (!this.raf) this.raf = requestAnimationFrame(this.tick);
+  }
+  /** The light that the sky and the bright ground throw on everything. */
+  private shine(l: Light, cloudy: boolean, ground: THREE.Color): void {
+    const s = new THREE.Scene(), d = buildSky(l, cloudy, this.clock, ground.clone().multiply(l.sun).multiplyScalar((l.sunPower * Math.max(0.15, l.dir.y)) / Math.PI + 0.25 * l.ambientPower)), p = new THREE.PMREMGenerator(this.renderer);
+    s.add(d); this.env?.dispose(); this.env = p.fromScene(s, 0.02, 0.1, 10); p.dispose(); d.geometry.dispose(); (d.material as THREE.Material).dispose();
+    this.scene.environment = this.env.texture; this.scene.environmentIntensity = l.env;
+    this.lens.glow = l.night ? 0.1 : 0.055;
   }
   /** Old damage: smoke still stands over the base after recent hits. */
   private smoulder(share: number) {
@@ -125,7 +144,7 @@ export class BaseView {
 
   private start(stage: Stage, clip: Clip | null) {
     this.stop();
-    const bodies = stage.actors.map((a) => { const mesh = new THREE.Mesh(a.geometry, this.metal); mesh.visible = false; mesh.castShadow = a.level === true; mesh.frustumCulled = false; this.scene.add(mesh); return { a, mesh }; });
+    const bodies = stage.actors.map((a) => { const mesh = new THREE.Mesh(a.geometry, this.metal); mesh.visible = false; mesh.castShadow = a.level === true; mesh.frustumCulled = false; this.scene.add(mesh); return { a, mesh, near: {} }; });
     const beams = stage.beams.map((b) => { const p = new THREE.Vector3(...b.from), q = new THREE.Vector3(...b.to), len = p.distanceTo(q), g = new THREE.CylinderGeometry(0.35, 0.35, len, 6).rotateX(Math.PI / 2), m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xff5a3a, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })); m.position.copy(p).add(q).multiplyScalar(0.5); m.lookAt(q); m.visible = false; m.frustumCulled = false; this.scene.add(m); return m; });
     const puffs = new Puffs(stage.puffs, this.air!);
     const trails = new Trails(stage.trails, this.air!);
@@ -138,7 +157,7 @@ export class BaseView {
   stop(): void {
     const p = this.play_;
     if (!p) return;
-    p.bodies.forEach((b) => this.scene.remove(b.mesh));
+    p.bodies.forEach((b) => { this.scene.remove(b.mesh); for (const n of [b.near.rolling, b.near.air]) if (n) this.scene.remove(n.group); });
     p.beams.forEach((b) => { this.scene.remove(b); b.geometry.dispose(); (b.material as THREE.Material).dispose(); });
     this.scene.remove(p.puffs.mesh, p.trails.mesh); p.puffs.dispose(); p.trails.dispose();
     this.play_ = null;
@@ -151,14 +170,19 @@ export class BaseView {
 
   private metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15, side: THREE.DoubleSide });
 
+  /** Draws nothing while something else covers it. */
+  rest(on: boolean): void {
+    if (this.gone) return;
+    if (on) { cancelAnimationFrame(this.raf); this.raf = 0; } else if (!this.raf && this.place) { this.last = 0; this.raf = requestAnimationFrame(this.tick); }
+  }
+
   // ---------------------------------------------------------------- one frame
   private tick = (now: number): void => {
     if (this.gone) return;
     this.raf = requestAnimationFrame(this.tick);
     const dt = Math.min(0.1, (now - this.last) / 1000 || 0.016);
     this.last = now;
-    // Slower machines get a smaller picture before they get fewer frames.
-    if (++this.frames > 20) { this.slow = this.slow * 0.95 + dt * 0.05; if (this.frames % 60 === 0) { if (this.slow > 0.034 && this.scale > 0.55) { this.scale *= 0.85; this.fit(); } else if (this.slow < 0.018 && this.scale < 1) { this.scale = Math.min(1, this.scale * 1.1); this.fit(); } } }
+    if (this.pace.took(dt)) this.fit();
     this.step(dt);
   };
   /** Moves on by `dt` real seconds and draws. */
@@ -176,10 +200,11 @@ export class BaseView {
       if (this.time >= p.stage.length && !p.ended) { p.ended = true; this.hooks.onEnd(); }
     } else { this.place.time.value = 0; this.aim(dt); }
     this.bodies();
+    this.fine?.tick(this.camera, this.host.clientHeight / (2 * Math.tan((this.camera.fov * Math.PI) / 360)), this.pace.scale);
     const px = (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / Math.max(1, this.host.clientHeight);
     p?.puffs.at(this.time, px); p?.trails.at(this.time, px);
     this.always?.at(this.clock.value, px); this.fires?.at(this.clock.value, px);
-    this.renderer.render(this.scene, this.camera);
+    this.lens.full = this.pace.full; this.lens.render(this.scene, this.camera);
   }
   private hear(s: StageSound): Heard {
     const d = new THREE.Vector3(...s.at).sub(this.camera.position), away = d.length(), right = V().setFromMatrixColumn(this.camera.matrixWorld, 0);
@@ -191,8 +216,8 @@ export class BaseView {
     const kpos = kp.getAttribute("position") as THREE.BufferAttribute, kcol = kp.getAttribute("aCol") as THREE.BufferAttribute, ksiz = kp.getAttribute("aSize") as THREE.BufferAttribute;
     let n = 0, k = 0;
     const h = this.host.clientHeight / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
-    for (const { a, mesh } of p?.bodies ?? []) {
-      mesh.visible = t >= a.from && t < a.to;
+    for (const { a, mesh, near } of p?.bodies ?? []) {
+      mesh.visible = t >= a.from && t < a.to; if (near.rolling) near.rolling.group.visible = false; if (near.air) near.air.group.visible = false;
       if (!mesh.visible) continue;
       const at = a.at(t), next = a.at(t + 0.03), d = V().set(next[0] - at[0], next[1] - at[1], next[2] - at[2]);
       mesh.position.set(...at);
@@ -202,9 +227,11 @@ export class BaseView {
       if (a.level) { const lift = Math.min(0.22, Math.max(0, d.y / Math.max(1e-6, Math.hypot(d.x, d.z)))); d.y = Math.hypot(d.x, d.z) * (lift + (lift > 0.01 ? 0.07 : 0)); }
       mesh.lookAt(at[0] + d.x, at[1] + d.y, at[2] + d.z);
       const away = mesh.position.distanceTo(this.camera.position);
+      if ((a.length * h) / away > 24) this.closer(a, mesh, near, t);
+      const fine = !mesh.visible; // the detailed model has a flame of its own: less glare around it
       if (a.flame > t && n < 160) {
         d.normalize();
-        const threat = a.side === "threat", w = a.side === "plane" ? 1.1 : threat ? 1.4 : 2.6;
+        const threat = a.side === "threat", w = (a.side === "plane" ? 1.1 : threat ? 1.4 : 2.6) * (fine ? (a.level ? 0.3 : 0.5) : 1);
         pos.setXYZ(n, at[0] - d.x * a.length * 0.52, at[1] - d.y * a.length * 0.52, at[2] - d.z * a.length * 0.52);
         col.setXYZ(n, 1, threat ? 0.55 : 0.72, threat ? 0.25 : 0.42); siz.setX(n++, Math.max(a.side === "plane" ? 0 : (threat ? 6 : 8) * (this.light!.night ? 2 : 1), Math.min(90, (w * a.length * 0.55 * h) / away)) * (0.88 + 0.24 * Math.random()));
       }
@@ -218,6 +245,17 @@ export class BaseView {
     // The two newest explosions light up what is around them.
     const lit = (p?.stage.flashes ?? []).filter((f) => t >= f.t && t < f.t + 1.6).slice(-2);
     this.lamps.forEach((l, i) => { const f = lit[i]; l.intensity = f ? f.power * (this.light!.night ? 60_000 : 26_000) * Math.exp(-(t - f.t) * 3.4) : 0; if (f) l.position.set(...f.at); });
+  }
+
+  /** What flies close to the camera gets its detailed model. */
+  private closer(a: Actor, mesh: THREE.Mesh, near: { rolling?: Near; air?: Near }, t: number) {
+    const rolling = a.level === true && a.at(t)[1] - a.at(a.from)[1] < 9, k = rolling ? "rolling" : "air";
+    const n = near[k] ?? this.fine?.flyer(a.id, a.side === "plane", rolling, a.flame > 0, a.level ? this.spec?.country ?? "" : "", this.camera);
+    if (!n) return;
+    if (!near[k]) { near[k] = n; this.scene.add(n.group); }
+    n.group.visible = true; mesh.visible = false; n.group.position.copy(mesh.position); n.group.quaternion.copy(mesh.quaternion);
+    if (rolling) n.group.position.y += n.stands - (a.sits ?? 0);
+    for (const f of n.flames) f.visible = t < a.flame;
   }
 
   // ---------------------------------------------------------------- the camera
@@ -257,10 +295,10 @@ export class BaseView {
     c.updateProjectionMatrix();
     c.updateMatrixWorld();
     // The shadow follows what is looked at.
-    const l = this.light!, S = Math.min(900, Math.max(140, this.eye.distanceTo(this.look) * 0.85)), at = this.look.y > 300 ? this.eye.clone().setY(0) : this.look.clone().setY(0), snap = (S * 2) / 2048;
+    const l = this.light!, up = this.look.y > 300, S = up ? Math.min(900, Math.max(150, this.eye.y * 14)) : Math.min(900, Math.max(110, this.eye.distanceTo(this.look) * 0.85)), at = up ? this.look.clone().sub(this.eye).setY(0).normalize().multiplyScalar(S * 0.6).add(this.eye).setY(0) : this.look.clone().setY(0), snap = (S * 2) / 2048;
     at.set(Math.round(at.x / snap) * snap, 0, Math.round(at.z / snap) * snap);
     const cam = this.sun.shadow.camera;
-    if (Math.abs(cam.right - S) > S * 0.12) { cam.left = cam.bottom = -S; cam.right = cam.top = S; cam.near = 10; cam.far = 5000; cam.updateProjectionMatrix(); }
+    if (Math.abs(cam.right - S) > S * 0.12) { cam.left = cam.bottom = -S; cam.right = cam.top = S; cam.near = 10; cam.far = 5000; cam.updateProjectionMatrix(); this.sun.shadow.normalBias = Math.max(0.12, snap * 1.2); }
     this.sun.target.position.copy(at);
     this.sun.position.copy(at).addScaledVector(l.dir, 2500);
   }
@@ -298,7 +336,7 @@ export class BaseView {
   }
   private fit() {
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75) * this.scale);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75) * this.pace.scale);
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -309,10 +347,10 @@ export class BaseView {
     this.stop();
     this.size.disconnect();
     this.off.forEach((f) => f());
-    this.place?.dispose(); this.always?.dispose(); this.fires?.dispose();
+    this.fine?.dispose(); this.place?.dispose(); this.always?.dispose(); this.fires?.dispose();
     this.land?.near?.dispose(); this.land?.far?.dispose(); this.land?.mask?.near.dispose(); this.land?.mask?.far.dispose();
     this.scene.traverse((o) => { if (o.name === "ground" || o.name === "sky") { const m = o as THREE.Mesh; m.geometry.dispose(); (m.material as THREE.Material).dispose(); } });
-    this.metal.dispose();
+    this.metal.dispose(); this.lens.dispose(); this.shade.dispose(); this.env?.dispose(); this.sun.shadow.map?.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();

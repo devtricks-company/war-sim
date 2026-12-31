@@ -3,7 +3,7 @@ import { AUS } from "../countries/aus";
 import { CHN } from "../countries/chn";
 import { JPN } from "../countries/jpn";
 import { PHL } from "../countries/phl";
-import { MADE, NE, OA, W } from "../countries/sources";
+import { HIMARS_READ, MADE, NE, OA, W } from "../countries/sources";
 import { TWN } from "../countries/twn";
 import { USA } from "../countries/usa";
 import type { CountryForces, Unit } from "../countries/schema";
@@ -32,6 +32,10 @@ const KADENA = W("Kadena_Air_Base");
 const est = (lo: number, hi: number, src: string, note: string) => r(lo, hi, src, { estimate: true, date: D, note });
 /** What the war with Iran left, less what must stay in the Middle East and at home. */
 const LEFT = "Game estimate: this war's part of what is left after the war with Iran, which used up two-thirds of the Patriot missiles, half of the THAAD ones and a third of the Tomahawks and JASSMs (CSIS, Nov 2026)";
+
+const ER_GMLRS = "https://news.lockheedmartin.com/2026-10-19-ER-GMLRS-Advances-Toward-Operational-Fielding-and-Expanded-Production";
+const FIRES_LEFT = "Game estimate: this war's part of a stock that the war with Iran nearly emptied";
+const fires = (lo: number, hi: number, src: string, note: string) => r(lo, hi, src, { estimate: true, date: HIMARS_READ, note });
 
 /** US bases in and around the Pacific, and the bombers and cargo planes at home. Korea is left out: it is neutral here. */
 const US_BASES = [
@@ -77,6 +81,7 @@ const usPacific: CountryForces = {
     { id: "ssn-taiwan-east", name: "Attack submarine east of Taiwan", equipment: "virginia", base: "ssn-taiwan-east", count: n(1, SUBRON15, { date: D, estimate: true, note: "Game estimate: several US submarines are in the western Pacific at any time" }) },
     { id: "ssgn-philsea", name: "USS Ohio", equipment: "ohio-ssgn", base: "ssgn-philsea", count: n(1, SSGN, { date: D, estimate: true, note: "Game estimate: one of three left in service; that it is here is a game choice" }) },
     { id: "nmesis", name: "12th Marine Littoral Regiment, NMESIS launchers", equipment: "nsm", base: "hansen", count: est(12, 18, NMESIS, "One battery of 18 launchers, on Okinawa since 16 June 2026; the Marines do not say how many have arrived") },
+    { id: "himars-okinawa", name: "HIMARS batteries, 12th Marines (Okinawa)", equipment: "himars", base: "hansen", count: fires(6, 12, W("3rd_Battalion,_12th_Marines"), "Game estimate: batteries from home take turns here. From Okinawa they reach nothing: they must first go to an island nearer to Taiwan") },
     { id: "typhon", name: "Typhon battery", equipment: "typhon", base: "typhon-luzon", count: n(4, TYPHON, { date: D, note: "Four launchers in a battery" }) },
   ],
   stocks: [
@@ -87,6 +92,10 @@ const usPacific: CountryForces = {
     { equipment: "sm-2", count: est(400, 900, CSIS_NOV, LEFT) },
     { equipment: "tomahawk", count: est(700, 1400, CSIS_NOV, LEFT) },
     { equipment: "typhon", count: est(16, 48, TYPHON, "Game estimate: one to three loads for the four launchers") },
+    { equipment: "gmlrs", count: fires(1000, 4000, MADE.gmlrs, "Game estimate: this war's part of the US stock") },
+    { equipment: "er-gmlrs", count: fires(6, 40, ER_GMLRS, "Game estimate: the first ones from the factory") },
+    { equipment: "atacms", count: fires(10, 50, CSIS_NOV, FIRES_LEFT) },
+    { equipment: "prsm", count: fires(4, 20, CSIS_NOV, FIRES_LEFT) },
     { equipment: "nsm", count: est(36, 100, NMESIS, "Game estimate: two missiles on each launcher, and one or two loads more") },
     { equipment: "jassm-er", count: est(700, 1400, CSIS_NOV, LEFT) },
     { equipment: "lrasm", count: est(250, 450, LRASM, "Game estimate: the 500th was built in December 2026; some were used up or sold") },
@@ -101,6 +110,8 @@ const usPacific: CountryForces = {
   ],
   supply: [
     { equipment: "patriot-pac3", perDay: n(0.4, MADE.pac3, { date: D, estimate: true, note: "Game estimate: this war's part of the 620 built in 2025 for all buyers" }) },
+    { equipment: "gmlrs", perDay: fires(3, 8, MADE.gmlrs, "Game estimate: this war's part of the 38 a day that the factory can build for all buyers") },
+    { equipment: "prsm", perDay: fires(0.1, 0.3, CSIS_NOV, "Game estimate: 964 are on order from the budgets of 2024 to 2026; how many come each day is not published") },
     { equipment: "sm-6", perDay: r(0.34, 0.68, MADE.rtx, { date: D, estimate: true, note: "Worked out from the plan: more than 500 a year, two to four times what is built now" }) },
     { equipment: "tomahawk", perDay: r(0.7, 1.4, MADE.rtx, { date: D, estimate: true, note: "Worked out from the plan: more than 1,000 a year, two to four times what is built now" }) },
     { equipment: "lrasm", perDay: r(0.3, 0.8, "https://news.usni.org/2026/07/17/u-s-air-force-increases-stealthy-cruise-anti-ship-missile-production", { date: D, estimate: true, note: "Game estimate: production is being raised, the rate of today is not published" }) },

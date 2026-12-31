@@ -1,8 +1,8 @@
 import {
   assign, COUNTRY_BY_ID, equipmentName, EQUIPMENT_BY_ID, forceOf, forceOnMap, REGION_BY_ID, WORLD, countryAt, SCENARIO_LIMITS,
-  type Base, type CheckedForces, type ForceChanges, type Scenario, type ScenarioGoal, type Side,
+  type Base, type BuildKind, type CheckedForces, type ForceChanges, type Scenario, type ScenarioGoal, type Side,
 } from "../data";
-import { carriesAircraft, classOf, orderBuildBase, placeProblem, scenarioFiles, seaRoute, type LatLon, type Outcome, type World } from "../sim";
+import { BUILD_NAME, carriesAircraft, classOf, orderBuildBase, placeProblem, scenarioFiles, seaRoute, type LatLon, type Outcome, type World } from "../sim";
 
 /**
  * Changes to a scenario in the builder (step 13), as plain functions from one scenario to the next. A change back to
@@ -84,19 +84,21 @@ export function withPlace(s: Scenario, ref: string, at: LatLon | null): Outcome<
   };
 }
 
-/** An extra air base, under the same rules as one built during a war. */
-export function withBase(s: Scenario, w: World, iso: string, at: LatLon): Outcome<Scenario> {
+/** An extra base of a kind, under the same rules as one built during a war. */
+export function withBase(s: Scenario, w: World, iso: string, at: LatLon, kind: BuildKind = "air"): Outcome<Scenario> {
   const mine = s.changes[iso]?.bases ?? [];
   if (mine.length >= LIMIT.bases) return { ok: false, reason: `A country can have at most ${LIMIT.bases} extra bases.` };
   const sides = (id: string): Side | undefined => (s.A.countries.includes(id) ? "A" : s.B.countries.includes(id) ? "B" : undefined);
-  const r = orderBuildBase(w.deployment, iso, at, sides, REGION_BY_ID.get(s.region)?.held);
+  const r = orderBuildBase(w.deployment, iso, at, sides, REGION_BY_ID.get(s.region)?.held, kind);
   if (!r.ok) return r;
+  // A naval base goes to the shore, not to the point itself.
+  const spot = Object.values(r.value.bases).find((b) => !w.deployment.bases[b.id])!;
   let k = 1;
   while (mine.some((b) => b.id === `n${k}`)) k++;
-  const name = `${w.deployment.countries[iso]?.name ?? iso} extra base ${k}`;
+  const name = `${w.deployment.countries[iso]?.name ?? iso} extra ${BUILD_NAME[kind]} ${k}`;
   return {
     ok: true, why: `${name} is ready from the start. Add units to it, or move them there.`,
-    value: patch(s, iso, (c) => ({ ...c, bases: [...mine, { id: `n${k}`, name, lat: Math.round(at.lat * 1000) / 1000, lon: Math.round(at.lon * 1000) / 1000 }] })),
+    value: patch(s, iso, (c) => ({ ...c, bases: [...mine, { id: `n${k}`, name, lat: Math.round(spot.lat * 10000) / 10000, lon: Math.round(spot.lon * 10000) / 10000, ...(kind === "air" ? {} : { kind }) }] })),
   };
 }
 /** Takes an extra base away. Units that start there go back to their own base; units added there go too. */

@@ -9,7 +9,7 @@
  * Speeds, ranges and fuel come from the equipment catalogue. Preparation times, the fuel reserve
  * and how many fighters one tanker serves are game rules in MISSION_RULES.
  */
-import { DECK_MISSILES, EQUIPMENT_BY_ID, isAirWeapon, type CheckedForces, type Equipment, type SwapSensorId } from "../data";
+import { DECK_MISSILES, EQUIPMENT_BY_ID, isAirWeapon, isPodMissile, type CheckedForces, type Equipment, type SwapSensorId } from "../data";
 import { distanceM, intermediate } from "./detmath";
 import {
   RULES as DEPLOY_RULES, advance, carriesAircraft, ferryNeed, initialDeployment, overRoomText, roomUsed, orderGroupMove as deployGroupMove, orderMove as deployMove,
@@ -25,14 +25,17 @@ import { isrTick, type IsrState } from "./isr";
 import { weaselTick } from "./weasel";
 import type { DefenceUse, Intercepts } from "./defence";
 import { opponentTick } from "./opponent";
-import { cargoTick, changeDepot, initialDepots, type Cargo, type Depots } from "./cargo";
+import { cargoTick, changeDepot, initialDepots, isSiteStore, weaponStock, type Cargo, type Depots } from "./cargo";
+import { haulTick, loadText, loadUp, storeOf, unloadTick, type Haul } from "./magazines";
+import { comingHome, rejoin } from "./moveback";
 import { cancelTick } from "./cancel";
 import { COVER_RULES, earliestFireS, type Cover, type FireMode } from "./cover";
 import type { Mind } from "./opponent";
 import { REPAIR_RULES, baseState, closedReason, repairTick, type OutOfAction, type Repairs } from "./repair";
 import { landingTick } from "./sorties";
 import { HIGH_RULES, fittedSensor, highFlightOf, pilotProblem, sensorWarning, teamFollows, teamReadyS, tooLongForPilot, type FilmFrame, type Landing } from "./highflight";
-import { SEA_RULES, lowUntil, seaPatrolOf, watchLimitH, wayRound, type LowSpell } from "./seapatrol";
+import { SEA_RULES, lowUntil, seaPatrolOf, watchLimitH, type LowSpell } from "./seapatrol";
+import { wayRound } from "./airway";
 import { boatsTick, raidOf, raidOfGroup, type BoatsState } from "./boats";
 import { cellsLeft, shipCells, supplyTick } from "./supply";
 import { orderSub, subsTick } from "./submarines";
@@ -216,8 +219,10 @@ export interface World {
   readonly missions: Readonly<Record<string, Mission>>;
   /** Missiles, drones and interceptors left, by country (ISO3) and equipment id. */
   readonly stocks: Readonly<Record<string, Readonly<Record<string, number>>>>;
-  /** Bombs and air-launched missiles kept at each base: aircraft load from their own base. */
+  /** Bombs, air-launched missiles and interceptors kept at each base: aircraft and batteries use what is where they are. */
   readonly depots: Depots;
+  /** Trucks with interceptors on their way from base to base (magazines.ts). */
+  readonly hauls?: readonly Haul[];
   readonly nextId: number;
   /** What each side has found out about the other (step 6). */
   readonly intel: Readonly<Record<Side, SideIntel>>;
@@ -294,6 +299,13 @@ export function widen(w: World, countries: readonly CheckedForces[], region: str
   const d = w.deployment, more = all.deployment;
   const added = new Set(Object.keys(more.bases).filter((id) => !d.bases[id]));
   const pick = <T>(from: Readonly<Record<string, T>>, keep: (id: string, x: T) => boolean) => Object.fromEntries(Object.entries(from).filter(([id, x]) => keep(id, x)));
+  const newStores = pick(all.depots, (id) => added.has(id) || (id.startsWith("unit:") && !d.units[id.slice(5)] && added.has(more.units[id.slice(5)]?.base ?? "")));
+  const depots = { ...w.depots, ...newStores };
+  const stocks: Record<string, Record<string, number>> = Object.fromEntries(Object.entries(all.stocks).map(([iso, s]) => [iso, { ...s, ...w.stocks[iso] }]));
+  // The interceptors and missiles in pods at the bases that are new come on top of what the war left.
+  for (const by of Object.values(newStores)) for (const [iso, ws] of Object.entries(by)) for (const [id, n] of Object.entries(ws)) {
+    if (isSiteStore(id) && w.stocks[iso]?.[id] !== undefined) stocks[iso]![id]! += n;
+  }
   return {
     ...w, region,
     deployment: {
@@ -302,8 +314,8 @@ export function widen(w: World, countries: readonly CheckedForces[], region: str
       bases: { ...d.bases, ...pick(more.bases, (id) => added.has(id)) },
       units: { ...d.units, ...pick(more.units, (id, u) => added.has(u.base) && !d.units[id]) },
     },
-    stocks: Object.fromEntries(Object.entries(all.stocks).map(([iso, s]) => [iso, { ...s, ...w.stocks[iso] }])),
-    depots: { ...w.depots, ...pick(all.depots, (id) => added.has(id)) },
+    stocks,
+    depots,
     ...(w.files ? { files: { ...Object.fromEntries(countries.map((c) => [c.id, c])), ...w.files } } : {}),
   };
 }
@@ -321,7 +333,12 @@ export function step(w: World, seconds: number, sideOf: SideOf = NO_SIDES): Worl
   const tick = RECON_RULES.tickS;
   let world = w;
   for (let t = Math.floor(w.timeS / tick) * tick + tick; t <= end; t += tick) {
+    const home = comingHome(world.deployment, t);
     world = { ...world, timeS: t, deployment: advance(world.deployment, t - world.deployment.timeS) };
+    // Batteries and trucks that have arrived put their interceptors into the store of the base.
+    world = haulTick(unloadTick(world), t);
+    // Part of a unit whose move was cancelled is one unit with the rest again.
+    for (const id of home) world = rejoin(world, id);
     // A country that left the war is neutral from then on.
     const sides = sidesNow(world, sideOf);
     world = repairTick(world, t, sides);
@@ -643,13 +660,20 @@ export interface LaunchOrder {
   tot?: number;
 }
 
-/** Weapons a unit can fire from its country's stock. */
+/** Missiles one launcher of a unit fires in a salvo of this type: a rocket launcher empties all its pods, others fire one each. */
+export function perLauncher(u: Pick<DUnit, "equipment">, weapon: string): number {
+  const e = EQUIPMENT_BY_ID.get(u.equipment), load = e?.kind === "launcher" ? e.loads.find((l) => l.weapon === weapon) : undefined;
+  return load && e?.kind === "launcher" ? e.pods.value * load.perPod.value : 1;
+}
+
+/** Weapons a unit can fire: from its country's stock, or for rocket launchers from the store of their base. */
 export function weaponsFor(w: World, unitId: string): Equipment[] {
   const u = w.deployment.units[unitId];
   if (!u) return [];
   const own = EQUIPMENT_BY_ID.get(u.equipment);
   const stock = w.stocks[u.country] ?? {};
   const out: Equipment[] = [];
+  if (own?.kind === "launcher") return own.loads.flatMap((l) => (weaponStock(w, u, l.weapon) > 0 ? EQUIPMENT_BY_ID.get(l.weapon) ?? [] : []));
   for (const id of Object.keys(stock).sort()) {
     const e = EQUIPMENT_BY_ID.get(id);
     if (!e || (stock[id] ?? 0) <= 0) continue;
@@ -673,16 +697,16 @@ export function planLaunch(w: World, o: LaunchOrder, sideOf: SideOf): Outcome<Pl
     return { ok: false, reason: `${u.name} cannot fire ${weapon?.name ?? o.weapon}, or none are left.` };
   }
   if (weapon.kind !== "missile" && weapon.kind !== "drone") return { ok: false, reason: "Not a missile." };
-  const left = w.stocks[u.country]?.[o.weapon] ?? 0;
-  if (o.count > left) return { ok: false, reason: `Only ${left} ${weapon.name} left.` };
   const own = EQUIPMENT_BY_ID.get(u.equipment)!;
+  const left = weaponStock(w, u, o.weapon);
+  if (o.count > left) return { ok: false, reason: own.kind === "launcher" ? `Only ${left} ${weapon.name} left at ${unitBase(w, u)?.name}. Bring more from another base.` : `Only ${left} ${weapon.name} left.` };
   const ship = own.kind === "ship";
-  const perLauncher = ship ? shipCells(u) : 1;
-  const free = ship ? cellsLeft(w, u) : u.count - busyCount(w, u.id);
+  const each = ship ? shipCells(u) : perLauncher(u, o.weapon);
+  const free = ship ? cellsLeft(w, u) : (u.count - busyCount(w, u.id)) * each;
   if (o.count > free) {
     return { ok: false, reason: ship
-      ? `${u.name} has ${free} of ${perLauncher} missiles for land and ship targets left. It takes on more only in a friendly port.`
-      : `${u.name} can fire ${free} now (one per launcher); the rest are reloading.` };
+      ? `${u.name} has ${free} of ${each} missiles for land and ship targets left. It takes on more only in a friendly port.`
+      : `${u.name} can fire ${free} now (${each === 1 ? "one" : each} per launcher); the rest are reloading.` };
   }
   const base = unitBase(w, u)!;
   const from = { lat: base.lat, lon: base.lon };
@@ -695,7 +719,7 @@ export function planLaunch(w: World, o: LaunchOrder, sideOf: SideOf): Outcome<Pl
   const state = ship ? null : baseState(w, base.id);
   const ready = earliestFireS(w, u.id) + (state?.slowStart ? REPAIR_RULES.slowStartH * H : 0);
   const t0 = Math.max(ready, o.tot !== undefined ? o.tot - flight : -Infinity);
-  const launchers = Math.ceil(o.count / perLauncher);
+  const launchers = Math.ceil(o.count / each);
   const m = makeMission(w, {
     kind: "missile", task: "launch", side, u, count: o.count, equipment: o.weapon,
     wp: [from, o.target], arrive: [t0, t0 + flight], leave: [t0, t0 + flight],
@@ -744,7 +768,9 @@ export function launch(w: World, plan: Plan): World {
     nextId = Math.max(nextId, Number(m.id.slice(1)) + 1);
     if (m.kind === "missile" && !m.parent) {
       stocks[m.country] = { ...stocks[m.country], [m.equipment]: (stocks[m.country]?.[m.equipment] ?? 0) - m.count };
-      if (w.deployment.units[m.unit]?.cls === "ship" && !m.firedBy) cellsUsed = { ...cellsUsed, [m.unit]: (cellsUsed?.[m.unit] ?? 0) + m.count };
+      const by = w.deployment.units[m.unit];
+      if (by && isPodMissile(m.equipment)) depots = changeDepot(depots, by.base, m.country, m.equipment, -m.count);
+      if (by?.cls === "ship" && !m.firedBy) cellsUsed = { ...cellsUsed, [m.unit]: (cellsUsed?.[m.unit] ?? 0) + m.count };
     }
     else if (m.aim && m.aim.weapon && !m.parent) {
       stocks[m.country] = { ...stocks[m.country], [m.aim.weapon]: (stocks[m.country]?.[m.aim.weapon] ?? 0) - m.aim.weapons };
@@ -1147,8 +1173,10 @@ export function orderUnitMove(w: World, unitId: string, toBaseId: string, sideOf
     if (!t.ok) return t;
     if (t.value) { out = t.value.world; why = t.value.why; }
     const team = teamFollows(out, moved.equipment, toBaseId, out.deployment.units[moved.id]!.move!.arriveS);
-    out = team.world;
+    out = loadUp(team.world, moved.id);
     why += team.note;
+    const along = Object.entries(out.depots[storeOf(moved.id)]?.[moved.country] ?? {}).flatMap(([weapon, n]) => (n > 0 ? [{ weapon, n }] : []));
+    if (along.length) why += ` It takes ${loadText(along)} along.`;
   }
   const over = roomWarning(w, out, toBaseId);
   if (over && !overRoom) return { ok: false, reason: `${over} Confirm to send them anyway.` };
@@ -1214,7 +1242,7 @@ export function ferryTankers(w: World, u: DUnit, sideOf: SideOf): Outcome<{ worl
   const fromName = w.deployment.bases[mv.from]?.name ?? "the start";
   const move: UnitMove = {
     // They take off together: the fighters stay on the ground until the tankers have joined them.
-    ...mv, departS: depart, arriveS: arriveDest,
+    ...mv, departS: depart, arriveS: arriveDest, leaveS: depart, reachS: arriveDest,
     why: `${mv.why.replace(/\.$/, "").replace(/^Takes [^:]+:/, `Takes ${hm(arriveDest - w.timeS)}:`)}. ${f.tankers} × ${tkE.name} from ${base.name} fly with it${wait > 60 ? `; it waits ${hm(wait)} for them to get there` : ""}, and stay at ${toName}.`,
   };
   // The tankers that go: a detachment of the tanker unit, which moves to the new base for good.
@@ -1237,7 +1265,7 @@ export function ferryTankers(w: World, u: DUnit, sideOf: SideOf): Outcome<{ worl
   });
   mission.name = `Tanker ${mission.id}: ${f.tankers} × ${tkE.name} with ${u.name}`;
   const tkMove: UnitMove = {
-    from: tkUnit.base, to: mv.to, fromPos: home, toPos: mv.toPos, departS: w.timeS, arriveS: Math.round(arriveDest),
+    from: tkUnit.base, to: mv.to, fromPos: home, toPos: mv.toPos, departS: w.timeS, arriveS: Math.round(arriveDest), leaveS: leave[0]!, reachS: Math.round(arriveDest),
     why: mission.why, withMission: mission.id,
   };
   const deployment = { ...d0, units: { ...d0.units, [u.id]: { ...u, move }, [tkUnit.id]: { ...tkUnit, move: tkMove } } };

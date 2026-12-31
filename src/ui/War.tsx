@@ -83,7 +83,7 @@ const HOW_TO: Record<"attack" | "hold" | "two", [string, string][]> = {
     ["Strike", "Press 2 Strike, click what you found (red icons) or an enemy base. The game suggests aircraft and weapons. Press Launch operation."],
     ["Run the clock", "Press ▶ Play at the top right, or Skip ahead. Planning pauses the clock."],
     ["Watch out", "The enemy hides its launchers, sets out dummies and answers your strikes with missiles and drones at your bases. 3 Results shows what happened and why."],
-    ["Keep going", "Supplies and repairs, on the left, shows which bases are damaged, which stocks run low and how firm your partners are. Choose there what is repaired first."],
+    ["Keep going", "Supplies and repairs, on the left, shows which bases are damaged, which stocks run low and how firm your partners are. Choose there what is repaired first. Each base fires only its own air defence missiles: click a base that runs low to bring it more from another base."],
   ],
   hold: [
     ["Hide", "Under Standing orders on the left, press Hide next to Launchers. They hide between launches: much harder to find, and they move after they fire. They need an hour to come out."],

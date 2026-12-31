@@ -9,9 +9,11 @@
 import { EQUIPMENT_BY_ID, forceOf, type Equipment, type Playbook } from "../data";
 import { startStock } from "./cover";
 import { distanceM } from "./detmath";
-import type { Side, SideOf } from "./deployment";
+import type { DUnit, Side, SideOf } from "./deployment";
 import { threatOf } from "./defence";
-import { busyCount, launch, planLaunch, weaponsFor, type Mission, type World } from "./missions";
+import { fromBase, weaponStock } from "./cargo";
+import { sharesOf, startPerBattery } from "./magazines";
+import { busyCount, launch, perLauncher, planLaunch, weaponsFor, type Mission, type World } from "./missions";
 import { mindOf, other, remember, wantedBases, type Wanted } from "./opponent";
 import { RECON_RULES, clockText } from "./recon";
 import { STRIKE_RULES } from "./strike";
@@ -60,13 +62,16 @@ export function fireWave(w0: World, iso: string, sideOf: SideOf, t: number): Wor
     .map((u) => ({ u, free: u.count - busyCount(w, u.id, t) })).filter((x) => x.free > 0)
     .sort((a, b) => b.free - a.free || a.u.id.localeCompare(b.u.id));
   const used: Record<string, number> = {};
-  const spare = (e: Equipment) => Math.floor((w.stocks[iso]?.[e.id] ?? 0) - (used[e.id] ?? 0) - startStock(w, iso, e.id) * p.waves!.reserve);
+  // Rocket launchers fire what is stored at their base; all others share the stock of the country.
+  const pool = (u: DUnit, e: Equipment) => (fromBase(EQUIPMENT_BY_ID.get(u.equipment), e.id) ? `${u.base}|${e.id}` : e.id);
+  const spare = (u: DUnit, e: Equipment) => Math.floor(weaponStock(w, u, e.id) - (used[pool(u, e)] ?? 0)
+    - (fromBase(EQUIPMENT_BY_ID.get(u.equipment), e.id) ? startPerBattery(w, iso, e.id) * u.count * sharesOf(u.equipment, e.id) : startStock(w, iso, e.id)) * p.waves!.reserve);
   const chosen: { target: Wanted; need: number }[] = [];
   const orders: { unit: string; weapon: Equipment; count: number; target: Wanted }[] = [];
   for (const { u, free } of units) {
     const from = w.deployment.bases[u.base];
     if (!from) continue;
-    const arms = weaponsFor(w, u.id).filter((e) => spare(e) > 0);
+    const arms = weaponsFor(w, u.id).filter((e) => spare(u, e) > 0);
     /** The shortest-ranged weapon that reaches: the long-ranged ones are kept for far targets. */
     const weaponFor = (x: Wanted) => arms
       .filter((e) => (e.kind === "drone" || (e.kind === "missile" && (x.base.atSea ? e.target === "ship" : e.target === "land" || e.target === "bunker"))) && distanceM(from, x.pos) <= e.rangeKm.value * KM)
@@ -83,8 +88,8 @@ export function fireWave(w0: World, iso: string, sideOf: SideOf, t: number): Wor
     pick ??= chosen.find((c) => weaponFor(c.target));
     if (!pick) continue;
     const weapon = weaponFor(pick.target)!;
-    const count = Math.min(spare(weapon), Math.max(1, Math.floor(free * p.waves.share)));
-    used[weapon.id] = (used[weapon.id] ?? 0) + count;
+    const count = Math.min(spare(u, weapon), Math.max(1, Math.floor(free * p.waves.share)) * perLauncher(u, weapon.id));
+    used[pool(u, weapon)] = (used[pool(u, weapon)] ?? 0) + count;
     pick.need -= count;
     orders.push({ unit: u.id, weapon, count, target: pick.target });
   }

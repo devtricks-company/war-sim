@@ -3,7 +3,7 @@ export const GROUND_CREDIT = "Contains modified Copernicus Sentinel data 2026 ·
 /** Pictures: pixels a side, metres a side, and how many are across one file. */
 export const GROUND_PICTURE = { px: 400, m: 6400, across: 7 } as const;
 /** Heights: points a side and metres a side. Water: squares a side of the near and the far mask, and metres a side of the near one. */
-export const GROUND_LAND = { grid: 49, m: 36000, near: 256, nearM: 7000, far: 128, perFile: 126 } as const;
+export const GROUND_LAND = { grid: 49, m: 36000, near: 256, nearM: 7000, far: 128, perFile: 127 } as const;
 /** [latitude, longitude, 1 when there is a picture]. */
 export const GROUND_PLACES: readonly (readonly [number, number, 0 | 1])[] = [
   [21.355, -157.95, 1],
@@ -507,4 +507,8 @@ export const GROUND_PLACES: readonly (readonly [number, number, 0 | 1])[] = [
   [13.584, 144.93, 1],
   [-32.796, 151.835, 1],
   [-27.635, 152.711, 1],
+  [34.671, -98.39, 1],
+  [35.139, -78.999, 1],
+  [32.07, 36.09, 1],
+  [37.922, 127.071, 1],
 ];

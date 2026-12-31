@@ -239,7 +239,7 @@ export const MissileSchema = z.object({
   /** Speed near the target, km/h (ballistic: re-entry speed). */
   speedKmh: SourcedSchema,
   warheadKg: SourcedSchema,
-  /** Weight of one round, for air-delivered weapons that cargo planes carry between bases. */
+  /** Weight of one round, for the weapons that trucks and cargo planes carry between bases. */
   weightKg: SourcedSchema.optional(),
   /** Circular error probable: half of the shots land within this distance, m. */
   cepM: SourcedSchema.optional(),
@@ -262,6 +262,31 @@ export const MissileSchema = z.object({
    */
   decoy: z.object({ looksLike: z.literal("aircraft"), enduranceMin: SourcedSchema }).optional(),
 });
+
+/**
+ * A truck or tracked vehicle that fires several types of guided rockets and missiles, each from a pod made for it
+ * (HIMARS, M270). The missiles are entries of their own. They are kept at bases, like interceptors, and a launcher
+ * fires only what is stored where it stands (src/sim/magazines.ts).
+ */
+export const LauncherSchema = z.object({
+  ...base,
+  kind: z.literal("launcher"),
+  /** Pods on one launcher. All pods on it hold the same type. */
+  pods: SourcedSchema,
+  /** What it fires, by catalogue id, and how many are in one pod. */
+  loads: z.array(z.object({ weapon: z.string().min(1), perPod: SourcedSchema })).min(1),
+  crew: SourcedSchema,
+  weightT: SourcedSchema,
+  lengthM: SourcedSchema,
+  roadKmh: SourcedSchema,
+  /** How far it drives on one tank, km. */
+  roadRangeKm: SourcedSchema,
+  /** Minutes to take off empty pods and lift new ones on. The game adds the drive away from the firing place: MISSION_RULES.launcherReloadH. */
+  reloadMin: SourcedSchema,
+  /** How its crews fight and move, line by line. */
+  kit: z.array(KitLineSchema).min(1),
+});
+export type Launcher = z.infer<typeof LauncherSchema>;
 
 /**
  * A torpedo. It runs under water, so no air defence can stop it. Heavy ones are fired by submarines at
@@ -443,6 +468,7 @@ export const EquipmentSchema = z.discriminatedUnion("kind", [
   AircraftSchema,
   DroneSchema,
   MissileSchema,
+  LauncherSchema,
   TorpedoSchema,
   AirDefenceSchema,
   ShipSchema,

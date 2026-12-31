@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CoalitionSchema, SideSchema } from "./scenario";
 import { EQUIPMENT_BY_ID } from "./equipment";
+import { BUILD_KINDS } from "./countries/schema";
 
 /**
  * A war somebody made in the scenario builder, as data (step 13). It is small enough to fit in a link:
@@ -31,19 +32,19 @@ export const ForceChangesSchema = z.object({
   stocks: z.record(EquipmentIdSchema, z.number().int().min(0).max(SCENARIO_LIMITS.stock)).optional(),
   /** Groups at sea that start somewhere else, ready to sail. */
   places: z.record(RefSchema, z.object({ lat: LatSchema, lon: LonSchema })).optional(),
-  /** Extra air bases, ready from the start. */
-  bases: z.array(z.object({ id: z.string().regex(/^n\d{1,2}$/), name: z.string().trim().min(1).max(60), lat: LatSchema, lon: LonSchema })).max(SCENARIO_LIMITS.bases).optional(),
+  /** Extra bases, ready from the start: air bases, unless `kind` says otherwise. */
+  bases: z.array(z.object({ id: z.string().regex(/^n\d{1,2}$/), name: z.string().trim().min(1).max(60), lat: LatSchema, lon: LonSchema, kind: z.enum(BUILD_KINDS).optional() })).max(SCENARIO_LIMITS.bases).optional(),
 });
 export type ForceChanges = z.infer<typeof ForceChangesSchema>;
 
 const GoalCount = z.number().int().min(1).max(2000);
 const Share = z.number().min(0.05).max(1);
-const BaseKind = z.enum(["air", "naval", "missile", "air-defence", "army", "command", "nuclear", "oil"]);
+const BaseKind = z.enum(["air", "naval", "missile", "air-defence", "army", "artillery", "command", "nuclear", "oil"]);
 
 /** The goals of a war (campaigns.ts says what each one means). One number counts for everybody: whoever plays, person or computer. */
 export const GoalSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("launchers"), count: GoalCount }),
-  z.object({ kind: z.literal("bases"), baseKinds: z.array(BaseKind).min(1).max(8), count: GoalCount, share: Share }),
+  z.object({ kind: z.literal("bases"), baseKinds: z.array(BaseKind).min(1).max(9), count: GoalCount, share: Share }),
   z.object({ kind: z.literal("named"), bases: z.array(RefSchema).min(1).max(12), share: Share }),
   z.object({ kind: z.literal("destroy"), what: z.enum(["aircraft", "air-defence", "ship"]), count: GoalCount }),
   z.object({ kind: z.literal("defend"), count: z.number().int().min(0).max(200), share: Share }),

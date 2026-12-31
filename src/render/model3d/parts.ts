@@ -15,9 +15,20 @@ export function side(k: Kit, mat: Mat, pts: Side, x0: number, x1: number, o: { c
 }
 /** Another small model turned around its rear end, or around a point farther forward (share of its length): tubes and rails that lie flat or point up. */
 export function raise(k: Kit, sub: Built, len: number, x: number, y: number, z: number, up: number, share = 0): Kit {
-  const a = (up * Math.PI) / 180, l = len * (0.5 - share);
-  return k.put(sub, at(x, y - Math.cos(a) * l, z + Math.sin(a) * l, k.len, up));
+  const a = (up * Math.PI) / 180, l = len * (0.5 - share), m = at(x, y - Math.cos(a) * l, z + Math.sin(a) * l, k.len, up);
+  k.opens("missile", m, (CELLS.get(sub) ?? middle(sub)).map(([cx, cz]) => [cx, cz, len / 2] as const));
+  return k.put(sub, m);
 }
+
+/** The middle of every tube of a bundle: across and up. */
+const CELLS = new WeakMap<Built, (readonly [number, number])[]>();
+function middle(b: Built): (readonly [number, number])[] {
+  const box = new THREE.Box3();
+  for (const g of b.values()) { g.computeBoundingBox(); box.union(g.boundingBox!); }
+  return [[(box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2]];
+}
+/** Tubes put on something without being raised. */
+export function putTubes(k: Kit, b: Built, len: number, m: THREE.Matrix4): Kit { k.opens("missile", m, (CELLS.get(b) ?? middle(b)).map(([x, z]) => [x, z, len / 2] as const)); return k.put(b, m); }
 
 // -------------------------------------------------------------------- trucks
 export interface Cab {
@@ -107,12 +118,14 @@ export function tubes(t: Tubes): Built {
     }
   }
   if (t.frame !== false) { const w = (t.n - 1) * gap * 0.5 + t.r, h = (t.rows - 1) * row + t.r * 2; for (const y of [t.len * 0.22, t.len * 0.78]) k.box("paint", [w * 2 + 0.1, 0.1, 0.08], [0, y, -0.07], { edge: 0.01 }).box("paint", [0.05, 0.1, h + 0.1], [w + 0.035, y, -0.05], { both: true, edge: 0.01 }).box("paint", [w * 2 + 0.1, 0.1, 0.05], [0, y, h], { edge: 0.01 }); k.box("paint", [0.12, t.len * 0.8, 0.12], [w * 0.6, t.len / 2, -0.16], { both: true, edge: 0.01 }); }
-  return k.build();
+  const b = k.build();
+  CELLS.set(b, Array.from({ length: t.rows * t.n }, (_, i) => [((i % t.n) - (t.n - 1) / 2) * gap, t.r + Math.floor(i / t.n) * row] as const));
+  return b;
 }
 /** A bare missile on its launch beam. */
-export function onRail(id: string, o: { beam?: number; lift?: number } = {}): { built: Built; len: number } {
+export function onRail(id: string, o: { beam?: number; lift?: number; /** The missile has left. */ empty?: boolean | undefined } = {}): { built: Built; len: number } {
   const s = shotOf(id) ?? shotOf("__ballistic")!, k = new Kit(s.len), z = s.r + (o.lift ?? 0.12), l = s.len * (o.beam ?? 0.86);
-  k.put(shotBuilt(s, { flying: false }), at(0, s.len / 2, z, s.len));
+  if (!o.empty) k.put(shotBuilt(s, { flying: false }), at(0, s.len / 2, z, s.len));
   k.box("paint", [Math.min(0.5, s.r * 1.3), l, 0.16], [0, s.len - l / 2, -0.12], { edge: 0.02 });
   for (const y of [s.len - l * 0.9, s.len - l * 0.5, s.len - l * 0.12]) { k.box("paint", [s.r * 2.3, 0.12, z - s.r * 0.55], [0, y, -0.04], { edge: 0.02 }); }
   return { built: k.build(), len: s.len };
@@ -144,6 +157,7 @@ export function gun(k: Kit, x: number, y0: number, z: number, len: number, r: nu
   if (o.sleeve) for (let i = 1; i <= o.sleeve; i++) k.bar("paint", P((len * i) / (o.sleeve + 1)), P((len * i) / (o.sleeve + 1) + 0.06), r * 1.25, { color: 0xc8c8c8, sides: 18 });
   if (o.brake) for (const [d, l] of [[len - 0.05, 0.12], [len + 0.16, 0.12]] as const) k.bar("paint", P(d), P(d + l), r * 1.7, { color: 0xd8d8d8, sides: 14 });
   if (o.brake) k.bar("plain", P(len), P(len + 0.18), r * 0.95, { color: 0x303234, sides: 12 });
+  const tip = P(len + (o.brake ? 0.3 : 0.02)); k.opens("gun", new THREE.Matrix4(), [[tip[0], tip[2], k.Z(tip[1])]], new THREE.Vector3(0, Math.sin(a), Math.cos(a)));
   const e = P(len + (o.brake ? 0.282 : 0.002)), g = P(len + (o.brake ? 0.286 : 0.006)); k.bar("plain", e, g, r * 0.6, { color: 0x0b0c0c, sides: 14 });
 }
 

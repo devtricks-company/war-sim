@@ -155,13 +155,13 @@ describe("groups at sea", () => {
 });
 
 describe("building bases", () => {
-  it("builds on own or allied land, takes three days, and then takes units", () => {
+  it("builds on own or allied land, takes two days, and then takes units", () => {
     let d = start();
     d = ok(orderBuildBase(d, "USA", { lat: 27.5, lon: 41.7 }, sides)); // northern Saudi Arabia
     const id = "USA:built-1";
     expect(d.bases[id]!.hostMapId).toBe("682");
     expect(refused(orderMove(d, "USA:f16-psab", id, sides))).toMatch(/still being built/);
-    d = advance(d, 72 * 3600);
+    d = advance(d, 48 * 3600);
     expect(refused(orderMove(d, "USA:f15e-salti", id, sides))).toMatch(/has room for 24 aircraft/);
     expect(refused(orderMove(d, "USA:mq9", id, sides))).toBe("");
   });
