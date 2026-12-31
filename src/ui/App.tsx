@@ -14,6 +14,7 @@ import { AccountButton, AccountForm } from "./AccountScreens";
 import { keepSaving, whoPlays } from "./account";
 import { sound } from "../audio/sound";
 import { RoomConfirm } from "./RoomConfirm";
+import { BringWindow } from "./BringWindow";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { COUNTRY_BY_ID, forceOnMap, forcesOf, heldAt, isControlled, regionOf, type WarSetup } from "../data";
 import { beforeWar, type Deployment } from "../sim";
@@ -56,9 +57,9 @@ export function App() {
         if (st.tool === "strike") { st.setTool("select"); return; } // first Esc stops picking, the package stays
         if (st.draft) st.cancelDraft(); if (st.photoDraft) st.cancelPhoto(); if (st.raidDraft) st.cancelRaid(); st.setTool("select"); st.clearMarks();
       }
-      if (e.key === " " && !st.draft && !st.photoDraft && !st.raidDraft && !st.strike) { e.preventDefault(); st.setPlaying(!st.playing); return; }
+      if (e.key === " " && !st.draft && !st.photoDraft && !st.raidDraft && !st.strike && !st.bringTo) { e.preventDefault(); st.setPlaying(!st.playing); return; }
       if (e.key === "Escape" && st.build?.picking != null) st.setBuild({ picking: null });
-      if (st.resultsOpen) return; // the Results window covers the map
+      if (st.resultsOpen || st.bringTo) return; // the window covers the map
       const t = TOOLS.find((t) => t.key.toLowerCase() === e.key.toLowerCase());
       if (t) st.setTool(t.id);
     };
@@ -124,6 +125,7 @@ export function App() {
       <ModelView3D />
       <BaseView3D />
       <ResultsDialog />
+      <BringWindow />
       <AccountForm />
     </div>
   );
@@ -202,6 +204,7 @@ function MainActions() {
   const incoming = incomingAt(s.world, side, sidesOf(s.setup)).length;
   // The Results window covers the rest: another button closes it and shows its own panel, also one that was open underneath.
   const show = (open: boolean, toggle: () => void) => () => {
+    s.closeBring();
     if (s.resultsOpen) s.toggleResults();
     if (!s.resultsOpen || !open) toggle();
   };
@@ -234,7 +237,7 @@ function TimeControls() {
   const next = nextArrival(s.deployment);
   const prep = beforeWar(s.world);
   const coming = prep ? lastArrival(s.deployment, s.setup) : null;
-  const busy = !!s.draft || !!s.photoDraft || !!s.strike;
+  const busy = !!s.draft || !!s.photoDraft || !!s.strike || !!s.bringTo;
   if (s.turns) {
     // Two players: the clock runs only after both have planned.
     const last = s.turns.who !== (s.war?.choice.player ?? "A");

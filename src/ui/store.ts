@@ -4,7 +4,7 @@ import { isPodMissile,
   forcesOf, EMPTY_SCENARIO, ScenarioSchema, type BuildKind, type Campaign, type Control, type Region, type Scenario, type Side, type SwapSensorId, type WarSetup,
 } from "../data";
 import {
-  applyOrder, BUILD_NAME, createGame, widen, orderBuildBase, weaponsFor, orderFlight, orderLaunch, orderPackage, orderSail, orderShipSail, orderUnitMove, orderCargo, orderHaul, orderHaulBack, orderMoveBack, quickestWay, lowMagazines, moveRoomWarning, planFlight, planLaunch, planPackage, bestSensor, fittedSensor,
+  applyOrder, BUILD_NAME, createGame, widen, orderBuildBase, weaponsFor, orderFlight, orderLaunch, orderPackage, orderSail, orderShipSail, orderUnitMove, orderCargo, orderHaul, orderHaulBack, orderMoveBack, bringWay, storeName, quickestWay, lowMagazines, moveRoomWarning, planUnitMoves, planFlight, planLaunch, planPackage, bestSensor, fittedSensor,
   orderCancel, orderRetarget, planRetarget, retargetable, requestPhoto, seaPatrolOf, sensorOf, singleAttack, weaponChoices, step, suggestPackage, targetFromBase, targetFromContact, targetFromPoint,
   type Deployment, type DUnit, type Element, type Outcome, type Package, type PackagePlan, type PackageStyle, type Plan, type SideOf, type StrikeRole,
   type StrikeTarget, type Task, type World, type FlightOrder, type CancelOrder, type CargoOrder, type HaulOrder, type RaidPlan,
@@ -15,7 +15,8 @@ import {
 import { EQUIPMENT_BY_ID } from "../data";
 import type { LatLon } from "../shared";
 import type { MapStyle } from "../render";
-import { baseSide, seenLeadShip, visibleSides } from "./deployView";
+import { baseSide, formatDuration, seenLeadShip, visibleSides } from "./deployView";
+import type { BringGroup } from "./bringView";
 import type { SavedGame } from "./savegame";
 import { isFriendlyBase } from "./baseView";
 import { saveScenario } from "./saved";
@@ -32,8 +33,12 @@ export type ReconTab = "intelligence" | "surveillance" | "reconnaissance";
 /** A strike package being put together (step 7). */
 /** The two kinds of missiles that a base keeps for its ground units: for air defence batteries, and for rocket launchers (HIMARS, M270). */
 export type StoreKind = "air-defence" | "rockets";
-/** The open list to bring missiles to a base, or to send some away from it. */
-export interface MissilePlan { base: string; mode: "to" | "from"; kind: StoreKind }
+/** The open list to send missiles away from a base. */
+export interface MissilePlan { base: string; kind: StoreKind }
+/** What a player sends to a base in one order: units of one type from several bases, or one type of missiles or bombs. */
+export type BringPick = { unit: string; count: number } | { country: string; from: string; weapon: string; amount: number };
+/** The window to bring equipment to a base: what it shows first, whether the clock ran before, and what the last order said. */
+export interface BringTo { base: string; group: BringGroup | "all" | "coming"; pick: string | null; resume: boolean; said: { ok: boolean; text: string } | null }
 
 export interface StrikeDraft {
   pkg: Package;
@@ -272,7 +277,9 @@ export interface UiState {
   /** Result of the last order: why it was refused, or how long it takes. */
   notice: { kind: "ok" | "refused" | "alert"; text: string; n: number } | null;
   /** A move that would put a base over its room, waiting for the player to confirm. */
-  roomConfirm: { unitId: string; baseId: string; count?: number; text: string } | null;
+  roomConfirm: { moves: { unit: string; count?: number }[]; baseId: string; text: string } | null;
+  /** The window to bring equipment to a base, if it is open. */
+  bringTo: BringTo | null;
   /** Map id of the country whose capability sheet is open, or null. */
   sheetId: string | null;
 
@@ -312,9 +319,14 @@ export interface UiState {
   moveUnitTo(unitId: string, baseId: string, count?: number, overRoom?: boolean): void;
   confirmRoomMove(): void;
   cancelRoomMove(): void;
+  /** Opens the window to bring equipment to a base: all of it, one group, or one type (its key in bringItems). The clock waits. */
+  openBring(baseId: string, show?: { group?: BringGroup; pick?: string }): void;
+  closeBring(): void;
+  /** Sends what was picked in that window. All of it goes, or none. */
+  bring(baseId: string, picks: readonly BringPick[], overRoom?: boolean): void;
   /** Orders a cargo flight of bombs or missiles between two bases. */
   sendCargo(o: CargoOrder): boolean;
-  /** Bringing air defence missiles to a base, or sending some away: the list that is open in the base's panel. */
+  /** Sending air defence or rocket launcher missiles away: the list that is open in the base's panel. */
   missilePlan: MissilePlan | null;
   planMissiles(p: MissilePlan | null): void;
   /** Sends air defence missiles to another base, the quickest way: by truck or with cargo aircraft. */
@@ -528,6 +540,7 @@ export const useUi = create<UiState>()((set, get) => ({
   buildKind: null,
   notice: null,
   roomConfirm: null,
+  bringTo: null,
   mapStyle: "map",
   imagery: { state: "idle" },
   streetsCredit: null,
@@ -753,7 +766,7 @@ export const useUi = create<UiState>()((set, get) => ({
       // Over the base's room: ask first, and send them anyway if the player confirms.
       const warn = moveRoomWarning(s.world, unitId, baseId, sidesOf(s.setup), n);
       if (warn) {
-        set({ tool: "select", movingUnitId: null, moveCount: null, roomConfirm: { unitId, baseId, ...(n !== undefined ? { count: n } : {}), text: warn } });
+        set({ tool: "select", movingUnitId: null, moveCount: null, roomConfirm: { moves: [{ unit: unitId, ...(n !== undefined ? { count: n } : {}) }], baseId, text: warn } });
         return;
       }
     }
@@ -765,9 +778,58 @@ export const useUi = create<UiState>()((set, get) => ({
     const c = get().roomConfirm;
     if (!c) return;
     set({ roomConfirm: null });
-    get().moveUnitTo(c.unitId, c.baseId, c.count, true);
+    if (get().bringTo) get().bring(c.baseId, c.moves.map((m) => ({ unit: m.unit, count: m.count ?? get().deployment.units[m.unit]?.count ?? 1 })), true);
+    else for (const m of c.moves) get().moveUnitTo(m.unit, c.baseId, m.count, true);
   },
   cancelRoomMove: () => set({ roomConfirm: null }),
+  openBring: (base, show) => {
+    const s = get();
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    if (!s.deployment.bases[base]) return;
+    const resume = plannedFrom(s);
+    set({
+      bringTo: { base, group: show?.group ?? "all", pick: show?.pick ?? null, resume, said: null }, playing: false, skipTo: null, tool: "select", movingUnitId: null, moveCount: null,
+      draft: null, strike: null, photoDraft: null, raidDraft: null, resultsOpen: false, cancelAsk: null,
+    });
+  },
+  closeBring: () => {
+    const s = get(), b = s.bringTo;
+    if (b) set({ bringTo: null, roomConfirm: null, cancelAsk: null, playing: s.playing || b.resume, steppedAt: performance.now() });
+  },
+  bring: (baseId, picks, overRoom = false) => {
+    const s = get(), sides = sidesOf(s.setup);
+    const say = (ok: boolean, text: string, more: Partial<UiState> = {}) => set({ ...more, bringTo: get().bringTo && { ...get().bringTo!, said: { ok, text } } });
+    if (warLocked(s)) { set(lockedNotice()); return; }
+    const own = (iso: string | undefined) => isControlled(s.setup, s.deployment.countries[iso ?? ""]?.mapId ?? "");
+    if (picks.some((p) => !own("unit" in p ? s.deployment.units[p.unit]?.country : p.country))) { say(false, "You do not control all of these; the computer does."); return; }
+    const there = (atS: number) => `there in ${formatDuration(atS - s.world.timeS)} (${clockText(atS, s.world)}).`;
+    const moves = picks.flatMap((p) => ("unit" in p ? [p] : []));
+    if (moves.length) {
+      const r = planUnitMoves(s.world, moves, baseId, sides);
+      if (!r.ok) { say(false, r.reason); return; }
+      if (r.value.overRoom && !overRoom) { set({ roomConfirm: { moves: moves.map((m) => ({ ...m })), baseId, text: r.value.overRoom } }); return; }
+      const what = EQUIPMENT_BY_ID.get(s.deployment.units[moves[0]!.unit]!.equipment)?.name ?? "";
+      say(true, `${moves.reduce((n, m) => n + m.count, 0)} × ${what} ${moves.length > 1 ? "from several bases are on their way, the last ones" : "on the way,"} ${there(r.value.arriveS)}`, withWorld(r.value.world));
+      for (const m of moves) record({ t: s.world.timeS, kind: "move", unit: m.unit, base: baseId, ...(m.count < s.deployment.units[m.unit]!.count ? { count: m.count } : {}), ...(overRoom ? { overRoom: true } : {}) });
+      return;
+    }
+    // Missiles and bombs: by truck or cargo aircraft, whatever is there first.
+    let world = s.world, last = 0;
+    const orders: Order[] = [];
+    for (const p of picks) {
+      if ("unit" in p) continue;
+      const way = bringWay(world, p, baseId, sides);
+      if (!way.ok) { say(false, way.reason); return; }
+      const v = way.value, r = v.by === "truck" ? orderHaul(world, v.order, sides) : orderCargo(world, v.order, sides);
+      if (!r.ok) { say(false, r.reason); return; }
+      world = r.value; last = Math.max(last, v.arriveS);
+      orders.push(v.by === "truck" ? { t: s.world.timeS, kind: "haul", o: v.order } : { t: s.world.timeS, kind: "cargo", o: v.order });
+    }
+    const first = picks[0];
+    if (!orders.length || !first || "unit" in first) return;
+    say(true, `${picks.reduce((n, p) => n + ("unit" in p ? 0 : p.amount), 0).toLocaleString("en-GB")} × ${storeName(first.weapon).replace(/interceptors$/, "missiles")} ${orders.length > 1 ? "from several bases are on their way, the last ones" : "on the way,"} ${there(last)}`, withWorld(world));
+    for (const o of orders) record(o);
+  },
   sendCargo: (o) => {
     const s = get();
     if (warLocked(s)) { set(lockedNotice()); return false; }
@@ -842,7 +904,7 @@ export const useUi = create<UiState>()((set, get) => ({
   resetDeployment: () => {
     const w = get().war;
     if (w) { get().startWar(w.campaign.id); return; } // in a war, "reset" starts it again
-    set({ ...withWorld(getReady(freshWorld(regionOf(get().world)))), turns: null, selectedBaseId: null, specBase: null, notice: null, draft: null, raidDraft: null, selectedMissionId: null, cancelAsk: null, playing: false });
+    set({ ...withWorld(getReady(freshWorld(regionOf(get().world)))), turns: null, selectedBaseId: null, specBase: null, notice: null, draft: null, raidDraft: null, selectedMissionId: null, cancelAsk: null, bringTo: null, playing: false });
   },
   setPlaying: (playing) => { if (!get().turns && !get().build) set({ playing, skipTo: null, steppedAt: performance.now() }); },
   setSpeed: (speed) => set({ speed, steppedAt: performance.now() }),
@@ -1039,7 +1101,7 @@ export const useUi = create<UiState>()((set, get) => ({
     get().editDraftTarget(pick.target);
     set({ notice: { kind: "ok", text: "The aircraft that can look soonest is ready. Press Launch on the right, or change the plan.", n: Date.now() } });
   },
-  toggleResults: () => set((s) => ({ resultsOpen: !s.resultsOpen })),
+  toggleResults: () => { get().closeBring(); set((s) => ({ resultsOpen: !s.resultsOpen })); },
   open3d: (what) => set((s) => {
     const n = (s.view3d?.n ?? 0) + 1;
     if ("base" in what) return s.deployment.bases[what.base] ? { view3d: { target: `base:${what.base}`, mission: null, n }, resultsOpen: false } : {};
@@ -1078,7 +1140,7 @@ export const useUi = create<UiState>()((set, get) => ({
     const sides = (m: string) => sideOf(c.setup, m);
     set({
       game: newGame(), ...withWorld(start), setup: c.setup, turns, intelView: choice.player, welcome: false, build: null, scenariosOpen: false, card: null, rightOpen: true, brush: "inspect", playing: false, speed: c.speed, draft: null, strike: null, photoDraft: null, raidDraft: null,
-      selectedId: null, selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specId: null, specContact: null, specBase: null, cancelAsk: null, resultsOpen: false, view3d: null, model3d: false, war3d: false, suppliesOpen: false, reconOpen: false, notice: null, tool: "select",
+      selectedId: null, selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specId: null, specContact: null, specBase: null, cancelAsk: null, bringTo: null, resultsOpen: false, view3d: null, model3d: false, war3d: false, suppliesOpen: false, reconOpen: false, notice: null, tool: "select",
       war: { campaign: c, choice, startAi: start.ai, startS: start.timeS, orders: [], phase: "briefing", status: warStatus(start, c, sides, start.timeS), snaps: [start], final: null, replayT: start.timeS, shared: false, ...(draftId ? { draftId } : {}) },
       flyTo: c.made ? flyToWar(c.setup, start) : flyToRegion(regionOf(c)),
     });
@@ -1644,8 +1706,8 @@ export function intelSideOf(s: Pick<UiState, "setup" | "intelView">): Side {
 export const canUseOf = (setup: WarSetup) => (u: DUnit) => isControlled(setup, u.mapId);
 
 /** Whether the clock ran before the planning that is open now paused it. */
-function plannedFrom(s: Pick<UiState, "strike" | "draft" | "photoDraft" | "raidDraft" | "playing">): boolean {
-  return (s.strike ?? s.draft ?? s.photoDraft ?? s.raidDraft)?.resume ?? s.playing;
+function plannedFrom(s: Pick<UiState, "strike" | "draft" | "photoDraft" | "raidDraft" | "bringTo" | "playing">): boolean {
+  return (s.strike ?? s.draft ?? s.photoDraft ?? s.raidDraft ?? s.bringTo)?.resume ?? s.playing;
 }
 
 /** Your flotillas and ships that carry missiles against ships, in port, and why each cannot reach this target now (null: it can). */
@@ -1684,7 +1746,7 @@ export function startWorld(c: Campaign, ai: readonly string[] = aiCountriesOf({ 
 /** Nothing half-planned or selected: for the moment the computer changes hands. */
 function clean(): Partial<UiState> {
   return {
-    playing: false, draft: null, strike: null, photoDraft: null, raidDraft: null, cancelAsk: null, roomConfirm: null, notice: null, tool: "select", movingUnitId: null, sailingBaseId: null, sailingUnitId: null, builder: null, buildKind: null,
+    playing: false, draft: null, strike: null, photoDraft: null, raidDraft: null, cancelAsk: null, roomConfirm: null, bringTo: null, notice: null, tool: "select", movingUnitId: null, sailingBaseId: null, sailingUnitId: null, builder: null, buildKind: null,
     selectedId: null, selectedBaseId: null, selectedMissionId: null, selectedContactId: null, specId: null, specUnit: null, specMission: null, specContact: null, specBase: null, resultsOpen: false, view3d: null, model3d: false, war3d: false, suppliesOpen: false, reconOpen: false, sheetId: null,
   };
 }
@@ -1896,10 +1958,10 @@ function lossNotice(s: UiState, next: World): Partial<UiState> {
     const sides = sidesOf(s.setup), key = (r: { base: string; weapon: string; country: string }) => `${r.base}|${r.country}|${r.weapon}`;
     const before = new Set(lowMagazines(s.world, side, sides).map(key));
     const low = lowMagazines(next, side, sides).find((r) => own(r.country) && !before.has(key(r)) && depotAt(s.world, r.base, r.country, r.weapon) > (r.left ?? 0));
-    if (low) return say("alert", `${next.deployment.bases[low.base]!.name} is running low on ${isPodMissile(low.weapon) ? "rocket launcher" : "air defence"} missiles: ${low.left} ${EQUIPMENT_BY_ID.get(low.weapon)?.name} left. Open the base and press Bring missiles here.`);
+    if (low) return say("alert", `${next.deployment.bases[low.base]!.name} is running low on ${isPodMissile(low.weapon) ? "rocket launcher" : "air defence"} missiles: ${low.left} ${EQUIPMENT_BY_ID.get(low.weapon)?.name} left. Open the base and press Bring equipment here.`);
   }
   const ready = Object.values(next.deployment.bases).filter((b) => b.built && b.readyAtS > s.world.timeS && b.readyAtS <= next.timeS && own(b.country));
-  if (ready.length) return say("ok", `${ready.map((b) => b.name.replace(/ \(.*\)$/, "")).join(" and ")} ${ready.length > 1 ? "are" : "is"} ready. Click ${ready.length > 1 ? "one" : "it"} on the map and press Bring forces here.`);
+  if (ready.length) return say("ok", `${ready.map((b) => b.name.replace(/ \(.*\)$/, "")).join(" and ")} ${ready.length > 1 ? "are" : "is"} ready. Click ${ready.length > 1 ? "one" : "it"} on the map and press Bring equipment here.`);
   const trucks = (s.world.hauls ?? []).filter((h) => own(h.country) && !next.hauls?.some((x) => x.id === h.id));
   if (trucks.length) return say("ok", trucks.map((h) => `Trucks ${h.back ? "brought back" : "delivered"} ${h.amount} ${EQUIPMENT_BY_ID.get(h.weapon)?.name} missiles to ${next.deployment.bases[h.to]?.name}.`).join(" "));
   const landed = Object.values(next.missions).filter((m) => m.result && !m.cargo && !m.parent && !s.world.missions[m.id]?.result && (yours(m) || ownTarget(next, m, side, sidesOf(s.setup))));

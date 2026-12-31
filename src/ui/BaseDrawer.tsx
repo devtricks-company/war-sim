@@ -59,7 +59,7 @@ export function BaseDrawer() {
         {shared && <p className="hint">{owners.join(" and ")} share this airfield, so everything of both is shown.</p>}
 
         <h3 className="sub-h">What this {b.atSea || b.kind === "front" ? "group" : "base"} can do</h3>
-        {can.length === 0 ? <p className="hint">Nothing now: no aircraft, air defence or launchers are here.{b.kind === "air" ? " It is an open airfield: move aircraft here with Bring forces here, on the right." : ""}</p> : (
+        {can.length === 0 ? <p className="hint">Nothing now: no aircraft, air defence or launchers are here.{b.kind === "air" ? " It is an open airfield: press Bring equipment here, on the right." : ""}</p> : (
           <ul className="cap-list">
             {can.map((c) => (
               <li key={c.id}>

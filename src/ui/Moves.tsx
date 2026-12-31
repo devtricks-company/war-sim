@@ -49,7 +49,7 @@ export function MovesHere({ baseId }: { baseId: string }) {
   );
 }
 
-function MoveList({ units, here }: { units: readonly DUnit[]; here: string }) {
+export function MoveList({ units, here }: { units: readonly DUnit[]; here: string }) {
   const { world, setup, deployment: d } = usePanel();
   const locked = useLocked();
   return (

@@ -19,7 +19,7 @@
  * The same rules hold for the player and the computer. Loading and driving times are game values.
  */
 import { EQUIPMENT_BY_ID, forceOf, isPodMissile, perPod, podsFor, type CheckedForces } from "../data";
-import { CARGO_RULES, cargoBaseProblem, changeDepot, changeStock, depotAt, isInterceptor, isSiteStore, isTransport, perAircraft, planCargo, type CargoOrder } from "./cargo";
+import { CARGO_RULES, cargoBaseProblem, changeDepot, changeStock, depotAt, isInterceptor, isSiteStore, isTransport, perAircraft, planCargo, quickestCargo, type CargoOrder } from "./cargo";
 import { startStock } from "./cover";
 import { RULES, accessProblem, isSubGroup, takesLaunchers, unitsAt, type DBase, type DUnit, type Deployment, type LatLon, type Outcome, type Side, type SideOf } from "./deployment";
 import { distanceM } from "./detmath";
@@ -426,6 +426,13 @@ export function quickestWay(w: World, o: HaulOrder, sideOf: SideOf): Outcome<Way
   }
   if (best) return { ok: true, value: best, why: best.why };
   return { ok: false, reason: planes ? reason : `${reason.replace(" Send them with cargo aircraft.", "")} ${w.deployment.countries[o.country]!.name} has no cargo aircraft free.` };
+}
+
+/** The quickest way to bring any missiles or bombs that bases keep: those of ground units by truck or aircraft, those of aircraft always by cargo aircraft. */
+export function bringWay(w: World, p: Omit<HaulOrder, "to">, to: string, sideOf: SideOf): Outcome<Way> {
+  if (isSiteStore(p.weapon)) return quickestWay(w, { country: p.country, from: p.from, to, weapon: p.weapon, amount: p.amount }, sideOf);
+  const r = quickestCargo(w, { from: p.from, to, weapon: p.weapon, amount: p.amount }, p.country, sideOf);
+  return r.ok ? { ok: true, why: r.why, value: { by: "air", ...r.value, why: r.why } } : r;
 }
 
 /** When what a cargo flight carries is in the store: at landing, or after the trucks have driven on from the airfield. */

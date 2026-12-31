@@ -9,7 +9,7 @@ import { baseSide, visibleSides } from "./deployView";
  */
 
 /** Bases of two countries on the same airfield (Al Udeid is both US and Qatari) are this close, metres. */
-const SAME_PLACE_M = 8_000;
+export const SAME_PLACE_M = 8_000;
 
 /** The bases of your side at this place: the one that was clicked first, then any ally sharing the same airfield. */
 export function basesHere(w: World, setup: WarSetup, baseId: string): DBase[] {

@@ -949,9 +949,9 @@ Jay asked on 28 Dec 2026 to move air defence, and to bring extra Patriot or THAA
 - **On the screen.** Click a base: **Air defence missiles here** lists each system with its batteries, what is left and
   what is on the way. A base with less than 35% of what its batteries had at the start is marked *running low*, an alert
   says so, and *Supplies and repairs* lists all of them.
-- **Bring a battery here…** moves a battery from another base. It takes its missiles along: its share of the store, at
+- **Bring equipment here…** moves a battery from another base (see "Bringing forces to a base"). It takes its missiles along: its share of the store, at
   most what its launchers hold. On the way it cannot fire. What stays behind can be sent on.
-- **Bring missiles here…** and **Send missiles away…** list the other bases, the soonest first, with how many they hold and
+- **Bring more…** and **Send away…** list the other bases, the soonest first, with how many they hold and
   when the missiles are there. They must go to a base with a battery that fires them, or one on its way there.
   An ally's battery of the same system may get them too: they are then the ally's.
 - **By truck** where a road leads: 3 h to load, 40 km/h, 2 h to unload. **By C-17 or C-5** where none does, or where that is
@@ -992,9 +992,9 @@ were launchers in the game that fired only themselves. Now the launchers are rea
 - **Missiles are kept at each base**, by the same rules as interceptors (`src/sim/magazines.ts`; `isSiteStore` means both). A launcher
   fires only what lies at its own base. At the start a country's missiles are shared out over the pods of all its launchers.
 - **On the screen.** Click a base: **Rocket launcher missiles here** lists each type, what is left and what is on the way.
-  **Bring launchers here…** shows the HIMARS and M270 at your other bases, soonest first. They take at most one full pod load of each type along.
-  **Bring missiles here…** shows which bases hold ATACMS, PrSM, GMLRS and so on, and when they would arrive by truck or by C-17 or
-  C-5. **Send missiles away…** does it the other way round. Missiles may go ahead to a base where no launcher stands yet.
+  **Bring equipment here…** shows the HIMARS and M270 at your other bases, soonest first. They take at most one full pod load of each type along.
+  **Bring more…** shows which bases hold ATACMS, PrSM, GMLRS and so on, and when they would arrive by truck or by C-17 or
+  C-5. **Send away…** does it the other way round. Missiles may go ahead to a base where no launcher stands yet.
 - Launchers go to any air, naval, army or missile base of your side, by road or by air. A flight takes 12 h to arrange and set up, not a
   battery's 30 h (`RULES.airliftSetupLauncherH`): a launcher rolls on and off by itself. Every order can be cancelled, as for batteries.
 - **The computer** follows the same rules: a strike uses the missiles of the launcher's own base, and its trucks and cargo aircraft fill up empty stores.
@@ -1033,7 +1033,7 @@ Jay asked on 30 December 2026 to build an artillery base, an air base, a naval b
   A naval base goes to the coast nearest to your click, at most 25 km away, and only where ships can reach the open sea.
 - One country can build 12 bases in a war. **Stop building** in the base panel gives up one that is not ready yet.
 - While it is being built nothing can be sent there. When it is ready a message says so: click the base and press
-  **Bring forces here**, **Bring launchers here** or **Bring missiles here**, as at any other base.
+  **Bring equipment here**, as at any other base.
 - Ships take on new missiles at a naval base that you built, like in any port.
 - The enemy does not know a new base until it finds it. Then it can hit it, part by part, like any other base
   (`BASE_PARTS` in `src/sim/strike.ts`; an artillery base has gun and launcher positions, ammunition stores, a vehicle
@@ -1696,11 +1696,24 @@ missiles or canisters on a launcher. `BY_ID` says which drawing each catalogue e
 
 ## Bringing forces to a base
 
-Open one of your bases and press **Bring forces here…**: it lists every unit you control that may
-be kept there, soonest first, with how many are free and fit in the room left and when they would
-arrive. Lower the number to send only part of a squadron (for example 6 of 30 F-22s) and press
-**Bring**. Unit rows also have a number next to **Move** for the same thing. Part of a unit leaves
-as a "detachment"; the rest stays.
+Jay asked on 31 Dec 2026 to make this easier, with a search for one piece of equipment. Open one of your bases and press
+**Bring equipment here…** at the top of its panel. One window (`src/ui/BringWindow.tsx`) now does what six buttons with lists of
+their own did before: aircraft, drones, air defence, launchers, ships, tanks, interceptors, rockets and bombs. The clock waits while it is open.
+
+- **Search** by name ("F-35", "f35"), kind ("tanker", "air defense", "stealth"), country or base ("Qatar", "Lakenheath"). A typing
+  mistake ("patroit") gets the nearest names. The buttons under it show one kind only.
+- **Pick a type** on the left: a photo, how many are free at how many bases, and when the first can be there.
+- **How many, and from where**: the usual number is filled in for the base that is quickest (24 fighters, one battery, 9 launchers).
+  Change it, or add some from other bases, then press **Bring**. All parts go with one order, or none. "of 24" takes all.
+- **On the way here** lists what is coming, each with Cancel.
+- Under an aircraft it says which bombs its country keeps at this base; click one to bring more.
+- What cannot come is listed when you search for it, with the reason. So is equipment that none of your countries has.
+- With the keyboard: arrows choose a type, Enter goes to the Bring button, Enter again sends, Esc closes.
+
+The list and the search are pure functions in `src/ui/bringView.ts`; `bringable`, `planUnitMoves` (`src/sim/missions.ts`), `bringWay` and
+`quickestCargo` do the rules. Cargo aircraft are chosen by the game: the unit that delivers soonest. When too few tankers are
+free for a whole squadron, the window offers as many as they can take along. Unit rows also have a number next to **Move** for the same thing.
+Part of a unit leaves as a "detachment"; the rest stays.
 
 Aircraft reach about 3 times their combat radius on one tank (`RULES.ferryRangeFactor`). A longer
 ferry flight of aircraft that refuel in the air takes tankers along: one tanker for every 4 aircraft
@@ -1721,7 +1734,7 @@ ally's base in a neutral country (only bases in enemy countries are refused).
 Click a silhouette and a drawer opens on the left: a photo of the real equipment, what that unit or
 mission is doing now (status, next point, target, weapons or cargo, fuel), its specification (each
 number with its source and date on hover), strike loads, air defence envelopes, and which countries
-in this war have it. Silhouettes are on unit rows in a base, in "Bring forces here", on units moving
+in this war have it. Silhouettes are on unit rows in a base, on units moving
 on the map, on flights and missiles on the map, and on each row of Operations. Esc or × closes it.
 It works the same while the clock runs: icons open on press, so a moving flight or a re-sorting list
 can't slip away before the release, and Operations moves aside so its icons stay visible next to it.
@@ -1761,8 +1774,8 @@ country's stock is shared over its air bases by the number of aircraft there tha
 weapon (`initialDepots` in `src/sim/cargo.ts`). Interceptors are kept at bases too, see "Interceptors at
 each base", and so are the missiles of HIMARS and M270. Other ground- and ship-launched missiles stay in the country's stock as before.
 
-Open an air base on land to see **Aircraft weapons here** and what is on the way. **Bring aircraft weapons
-here…** picks a weapon and a base that holds it (nearest first); **Send aircraft weapons…** sends
+Open an air base on land to see **Aircraft weapons here** and what is on the way. **Bring equipment
+here…** brings more from the bases that hold them; **Send aircraft weapons away…** sends
 this base's weapons elsewhere. The planner suggests the C-17 or C-5 unit that delivers soonest and
 how many aircraft the weight needs (payload from the catalogue, `payloadKg`; weapon weights,
 `weightKg`). The flight leaves its home base, loads (3 h), flies to the destination, unloads (2 h)

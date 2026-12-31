@@ -176,7 +176,7 @@ function prepHint(s: ReturnType<typeof useUi.getState>, side: Side): string {
   const looked = Object.values(s.world.missions).some((m) => m.side === side && m.task === "recon" && own(m.country));
   const start = s.turns ? "Press Start the war at the top right when you are ready: it starts after both have ended that turn." : "Press Start the war at the top right when you are ready.";
   if (coming) return `${coming} ${coming === 1 ? "move is" : "moves are"} under way. ${s.turns ? "End your turns until they have arrived" : "Run the clock, or press Skip ahead and Until all your moves have arrived"}. ${start}`;
-  if (!looked) return `Move your forces first: click one of your bases near the enemy and press Bring forces here. Then look around with 1 Find targets. Flights that stay outside the enemy's borders are safe; over its land they can be shot at. ${start}`;
+  if (!looked) return `Move your forces first: click one of your bases near the enemy and press Bring equipment here. Then look around with 1 Find targets. Flights that stay outside the enemy's borders are safe; over its land they can be shot at. ${start}`;
   return `Move more forces, or look around with 1 Find targets. ${start}`;
 }
 

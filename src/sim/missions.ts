@@ -1278,32 +1278,66 @@ export function ferryTankers(w: World, u: DUnit, sideOf: SideOf): Outcome<{ worl
   return { ok: true, value: { world, move, why: move.why }, why: move.why };
 }
 
-/** A unit that could be sent to a base: how many, from where, how long it takes, and the room it would take past the limit. */
-export interface Arrival { unit: DUnit; from: string; count: number; arriveS: number; why: string; overRoom: string | null }
+/**
+ * A unit that could be sent to a base: how many are suggested, how many are free, from where, how long it takes, and the
+ * room it would take past the limit.
+ */
+export interface Arrival { unit: DUnit; from: string; count: number; free: number; arriveS: number; why: string; overRoom: string | null }
+
+/** The part of a unit that an order has just sent to a base: the unit itself, or the detachment split off for it. */
+function sentTo(before: World, after: World, unitId: string, toBaseId: string): DUnit | undefined {
+  return Object.values(after.deployment.units).find((x) => x.move?.to === toBaseId && !x.move.withMission && !before.deployment.units[x.id]?.move && (x.id === unitId || x.id.startsWith(`${unitId}.d`)));
+}
+
+/** When part of a unit would be at a base, or why it cannot go there. Going over the base's room is allowed here. */
+export function planUnitMove(w: World, unitId: string, toBaseId: string, sideOf: SideOf, count?: number): Outcome<{ world: World; arriveS: number }> {
+  const r = orderUnitMove(w, unitId, toBaseId, sideOf, count, true);
+  if (!r.ok) return r;
+  const m = sentTo(w, r.value, unitId, toBaseId)?.move;
+  return m ? { ok: true, why: m.why, value: { world: r.value, arriveS: m.arriveS } } : { ok: false, reason: `${w.deployment.units[unitId]?.name ?? unitId} cannot be sent there now.` };
+}
 
 /**
  * Everything of a side that could be brought to a base now, soonest first: units that may be kept
  * there with free aircraft or launchers. Each offers as many as fit in the room left, or all that
- * are free when none fit (the player can confirm going over the limit).
+ * are free when none fit (the player can confirm going over the limit). Also the units that cannot come, each with the reason.
  */
-export function arrivalsFor(w: World, toBaseId: string, sideOf: SideOf, canUse: (u: DUnit) => boolean): Arrival[] {
+export function bringable(w: World, toBaseId: string, sideOf: SideOf, canUse: (u: DUnit) => boolean): { can: Arrival[]; cannot: { unit: DUnit; why: string }[] } {
   const d = { ...w.deployment, timeS: w.timeS };
   const to = d.bases[toBaseId];
-  if (!to) return [];
-  const out: Arrival[] = [];
+  const can: Arrival[] = [], cannot: { unit: DUnit; why: string }[] = [];
+  if (!to) return { can, cannot };
   for (const u of Object.values(d.units)) {
-    if (u.move || u.base === toBaseId || u.cls === "space" || !canUse(u)) continue;
+    if (u.count < 1 || (u.base === toBaseId && !u.move) || u.move?.to === toBaseId || u.cls === "space" || !canUse(u)) continue;
+    if (u.move) { cannot.push({ unit: u, why: `${u.name} is on its way to ${d.bases[u.move.to]?.name ?? "another base"}.` }); continue; }
     const free = u.count - busyCount(w, u.id);
-    if (free < 1) continue;
+    if (free < 1) { cannot.push({ unit: u, why: `${u.name} is out on missions, or resting after them.` }); continue; }
     const room = roomLeft(d, toBaseId, u.cls);
-    const n = room >= 1 ? Math.min(free, room) : free;
-    const r = orderUnitMove(w, u.id, toBaseId, sideOf, n, true);
-    if (!r.ok) continue;
-    const moved = Object.values(r.value.deployment.units).find((x) => x.move?.to === toBaseId && !x.move.withMission && !w.deployment.units[x.id]?.move && (x.id === u.id || x.id.startsWith(`${u.id}.d`)));
-    if (!moved?.move) continue;
-    out.push({ unit: u, from: u.base, count: n, arriveS: moved.move.arriveS, why: moved.move.why, overRoom: roomWarning(w, r.value, toBaseId) });
+    let n = room >= 1 ? Math.min(free, room) : free;
+    let r = planUnitMove(w, u.id, toBaseId, sideOf, n);
+    // Too few tankers are free to refuel all of them on the way: offer as many as can go.
+    const tankers = r.ok ? 0 : ferryNeed({ ...u, count: n }, distanceM(d.bases[u.base]!, to))?.tankers ?? 0;
+    for (let k = tankers - 1; !r.ok && k > 0; k = Math.floor(k / 2)) r = planUnitMove(w, u.id, toBaseId, sideOf, n = k * DEPLOY_RULES.ferryReceiversPerTanker);
+    if (!r.ok) { cannot.push({ unit: u, why: r.reason }); continue; }
+    can.push({ unit: u, from: u.base, count: n, free, arriveS: r.value.arriveS, why: r.why, overRoom: roomWarning(w, r.value.world, toBaseId) });
   }
-  return out.sort((a, b) => Number(!!a.overRoom) - Number(!!b.overRoom) || a.arriveS - b.arriveS || a.unit.id.localeCompare(b.unit.id));
+  can.sort((a, b) => Number(!!a.overRoom) - Number(!!b.overRoom) || a.arriveS - b.arriveS || a.unit.id.localeCompare(b.unit.id));
+  return { can, cannot };
+}
+
+export function arrivalsFor(w: World, toBaseId: string, sideOf: SideOf, canUse: (u: DUnit) => boolean): Arrival[] {
+  return bringable(w, toBaseId, sideOf, canUse).can;
+}
+
+/** Several units, or parts of them, sent to one base with one order: all of them go, or none. */
+export function planUnitMoves(w: World, moves: readonly { unit: string; count: number }[], toBaseId: string, sideOf: SideOf): Outcome<{ world: World; arriveS: number; overRoom: string | null }> {
+  let world = w, arriveS = 0, why = "";
+  for (const m of moves) {
+    const r = planUnitMove(world, m.unit, toBaseId, sideOf, m.count);
+    if (!r.ok) return r;
+    world = r.value.world; arriveS = Math.max(arriveS, r.value.arriveS); why = r.why;
+  }
+  return moves.length ? { ok: true, why, value: { world, arriveS, overRoom: roomWarning(w, world, toBaseId) } } : { ok: false, reason: "Choose at least one." };
 }
 
 /** Sails a group at sea, unless its aircraft are out on missions. */

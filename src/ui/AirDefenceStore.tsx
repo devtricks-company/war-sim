@@ -5,7 +5,6 @@ import {
   batteryLoad, deliveredS, haulProgress, isSiteStore, roadEndS, lowMagazines, magazinesAt, quickestWay, sharesOf, takesLaunchers,
   type DBase, type Haul, type MagazineRow, type Outcome, type Way, type World,
 } from "../sim";
-import { BringForces } from "./BringForces";
 import { formatDuration, visibleSides } from "./deployView";
 import { RowCancelButton } from "./CancelStrike";
 import { shortName, useLocked } from "./Moves";
@@ -29,21 +28,21 @@ const POD_MISSILES: readonly string[] = [...new Set(EQUIPMENT.flatMap((e) => (e.
 /** "3 batteries", "9 launchers". */
 const crewText = (weapon: string, n: number) => (isPodMissile(weapon) ? plural(n, "launcher", "launchers") : plural(n, "battery", "batteries"));
 
-/** Missiles on their way to a base: on trucks, and on cargo aircraft. */
+/** Missiles on their way to a base: on trucks, and on cargo aircraft. `aircraftToo`: also the bombs and missiles that aircraft carry. */
 interface Load { key: string; weapon: string; amount: number; by: string; arriveS: number; why: string; country: string; other: string; cancel: AskOrder | null }
-function comingTo(w: World, baseId: string): Load[] { return loads(w, (_from, to) => to === baseId, true); }
+export function comingTo(w: World, baseId: string, aircraftToo = false): Load[] { return loads(w, (_from, to) => to === baseId, true, aircraftToo); }
 /** Missiles that left a base, or are about to, for another one. */
 function leaving(w: World, baseId: string): Load[] { return loads(w, (from, to) => from === baseId && to !== baseId, false); }
-function loads(w: World, which: (from: string, to: string) => boolean, coming: boolean): Load[] {
+function loads(w: World, which: (from: string, to: string) => boolean, coming: boolean, aircraftToo = false): Load[] {
   const name = (id: string) => w.deployment.bases[id]?.name ?? id;
   const trucks = (w.hauls ?? []).filter((h) => which(h.from, h.to) && (coming || !h.back)).map((h): Load => ({ key: h.id, weapon: h.weapon, amount: h.amount, by: h.back ? "coming back by truck" : "by truck", arriveS: h.arriveS, why: h.why, country: h.country, other: name(coming ? h.from : h.to), cancel: h.back ? null : { haul: h.id } }));
-  const flights = Object.values(w.missions).filter((m) => m.cargo && which(m.cargo.from, m.cargo.to) && isSiteStore(m.cargo.weapon) && m.result === null && (coming || !m.cancelled) && !(m.lost && m.lost.s <= w.timeS))
+  const flights = Object.values(w.missions).filter((m) => m.cargo && which(m.cargo.from, m.cargo.to) && (aircraftToo || isSiteStore(m.cargo.weapon)) && m.result === null && (coming || !m.cancelled) && !(m.lost && m.lost.s <= w.timeS))
     .map((m): Load => ({ key: m.id, weapon: m.cargo!.weapon, amount: m.cargo!.amount, by: `by ${eqName(m.equipment)}`, arriveS: deliveredS(m), why: m.why, country: m.country, other: name(coming ? m.cargo!.from : m.cargo!.to), cancel: m.cancelled ? null : { mission: m.id } }));
   return [...trucks, ...flights].sort((a, b) => a.arriveS - b.arriveS);
 }
 
 /** Missiles on their way, each with a Cancel button while they can still turn back. */
-function LoadList({ list, coming }: { list: readonly Load[]; coming: boolean }) {
+export function LoadList({ list, coming }: { list: readonly Load[]; coming: boolean }) {
   const { world, setup, deployment: d } = usePanel();
   const locked = useLocked();
   return (
@@ -79,7 +78,7 @@ export function MissilesHere({ b, yours }: { b: DBase; yours: boolean }) {
 }
 
 function StoreHere({ b, yours, kind }: { b: DBase; yours: boolean; kind: StoreKind }) {
-  const { world, setup, deployment: d, missilePlan, planMissiles } = usePanel();
+  const { world, setup, deployment: d, missilePlan, planMissiles, openBring } = usePanel();
   const rockets = kind === "rockets";
   const rows = useMemo(() => magazinesAt(world, b.id).filter((r) => kindOf(r.weapon) === kind), [world.depots, world.deployment.units, b.id, kind]);
   // Bases without rocket launchers offer to bring some only when you have any.
@@ -89,13 +88,13 @@ function StoreHere({ b, yours, kind }: { b: DBase; yours: boolean; kind: StoreKi
   const canStand = rockets ? youHaveRockets && takesLaunchers(b) : b.capacity.airDefence > 0;
   if (rows.length === 0 && coming.length === 0 && (!canStand || !yours)) return null;
   const many = new Set(rows.map((r) => r.country)).size > 1 || rows.some((r) => r.country !== b.country);
-  const mode = missilePlan?.base === b.id && missilePlan.kind === kind ? missilePlan.mode : null;
+  const sending = missilePlan?.base === b.id && missilePlan.kind === kind;
   const canBring = rockets ? canStand : rows.some((r) => r.batteries + r.inbound > 0);
   const canSend = rows.some((r) => (r.left ?? 0) > 0 && isControlled(setup, d.countries[r.country]?.mapId ?? ""));
   return (
     <div className="ad-store">
       <h3 className="sub-h">{rockets ? "Rocket launcher missiles here" : "Air defence missiles here"}</h3>
-      {rows.length === 0 ? <p className="hint">{rockets ? "No HIMARS or M270 launchers here. Bring some from another base: they take missiles along. You can also send missiles ahead." : "No air defence here. Bring a battery from another base: it takes its missiles along."}</p> : (
+      {rows.length === 0 ? <p className="hint">{rockets ? "No HIMARS or M270 launchers here. Press Bring equipment here: they take missiles along. You can also send missiles ahead." : "No air defence here. Press Bring equipment here: a battery takes its missiles along."}</p> : (
         <ul className="type-summary one-col">
           {rows.map((r) => (
             <li key={`${r.country}:${r.weapon}`} className={r.low ? "low" : ""} title={rowTitle(r)}>
@@ -109,87 +108,76 @@ function StoreHere({ b, yours, kind }: { b: DBase; yours: boolean; kind: StoreKi
       {coming.length > 0 && <><h4 className="list-h">Missiles on the way here</h4><LoadList list={coming} coming /></>}
       {away.length > 0 && <><h4 className="list-h">Missiles on the way from here</h4><LoadList list={away} coming={false} /></>}
       <div className="row cargo-row">
-        {canStand && <BringForces key={b.id} baseId={b.id} only={kind} />}
-        {canBring && mode !== "to" && <button onClick={() => planMissiles({ base: b.id, mode: "to", kind })}>Bring missiles here…</button>}
-        {mode === "to" && <MissilePlanner b={b} mode="to" kind={kind} rows={rows} />}
-        {canSend && mode !== "from" && <button onClick={() => planMissiles({ base: b.id, mode: "from", kind })}>Send missiles away…</button>}
-        {mode === "from" && <MissilePlanner b={b} mode="from" kind={kind} rows={rows} />}
+        {canBring && <button onClick={() => openBring(b.id, { group: "missiles", ...(rows[0] && (rockets || rows[0].batteries + rows[0].inbound > 0) ? { pick: `store:${rows[0].weapon}` } : {}) })}>Bring more…</button>}
+        {canSend && !sending && <button onClick={() => planMissiles({ base: b.id, kind })}>Send away…</button>}
+        {sending && <MissilePlanner b={b} kind={kind} rows={rows} />}
       </div>
     </div>
   );
 }
 
-interface Place { country: string; base: string; have: number; r: Outcome<Way>; }
+interface Place { base: string; have: number; r: Outcome<Way>; }
 
 /**
- * The list to pick from: bases that have missiles of this type ("to"), or bases with batteries or launchers that fire it
- * ("from"). Soonest first. Missiles for rocket launchers may also go to a base where no launcher stands yet.
+ * Sending missiles away: the bases with batteries or launchers that fire this type, soonest first. Missiles for rocket
+ * launchers may also go to a base where no launcher stands yet. Bringing missiles is in the window "Bring equipment here".
  */
-function MissilePlanner({ b, mode, kind, rows }: { b: DBase; mode: "to" | "from"; kind: StoreKind; rows: readonly MagazineRow[] }) {
+function MissilePlanner({ b, kind, rows }: { b: DBase; kind: StoreKind; rows: readonly MagazineRow[] }) {
   const { world, setup, deployment: d, planMissiles } = usePanel();
   const mine = (iso: string) => isControlled(setup, d.countries[iso]?.mapId ?? "");
   const rockets = kind === "rockets";
-  const systems = useMemo(() => rockets
-    ? POD_MISSILES.filter((id) => (mode === "to" ? Object.entries(world.depots).some(([base, by]) => base !== b.id && d.bases[base] && Object.entries(by).some(([iso, ws]) => (ws[id] ?? 0) > 0 && mine(iso))) : rows.some((r) => r.weapon === id && (r.left ?? 0) > 0 && mine(r.country))))
-    : [...new Set(rows.filter((r) => (mode === "to" ? r.batteries + r.inbound > 0 && r.left !== null : (r.left ?? 0) > 0 && mine(r.country))).map((r) => r.weapon))], [rows, mode, setup, rockets, world.depots, b.id]);
+  const systems = useMemo(() => {
+    const here = new Set(rows.filter((r) => (r.left ?? 0) > 0 && mine(r.country)).map((r) => r.weapon));
+    return rockets ? POD_MISSILES.filter((id) => here.has(id)) : [...here];
+  }, [rows, setup, rockets]);
   const [pick, setPick] = useState("");
   const [other, setOther] = useState("");
   const weapon = systems.includes(pick) ? pick : systems[0] ?? "";
+  const country = rows.find((r) => r.weapon === weapon && mine(r.country))?.country ?? "";
   // The way there changes little from minute to minute: worked out again when something was moved or an hour has passed.
   const hour = Math.floor(world.timeS / 3600);
   const places = useMemo<Place[]>(() => {
-    if (!weapon) return [];
-    const sideOfId = sidesOf(setup), out: Place[] = [];
-    const placeTo = (country: string, base: string): Place => ({ country, base, have: magazinesAt(world, base).filter((r) => r.weapon === weapon).reduce((n, r) => n + (r.left ?? 0), 0), r: quickestWay(world, { country, from: b.id, to: base, weapon, amount: 1 }, sideOfId) });
-    if (mode === "to") {
-      for (const [base, by] of Object.entries(world.depots)) {
-        if (base === b.id || !d.bases[base]) continue;
-        for (const [country, ws] of Object.entries(by)) {
-          const have = ws[weapon] ?? 0;
-          if (have > 0 && mine(country)) out.push({ country, base, have, r: quickestWay(world, { country, from: base, to: b.id, weapon, amount: 1 }, sideOfId) });
-        }
-      }
-    } else {
-      const country = rows.find((r) => r.weapon === weapon && mine(r.country))!.country;
-      const seen = new Set([b.id]);
-      for (const u of Object.values(d.units)) {
-        const base = u.move?.to ?? u.base;
-        if (sharesOf(u.equipment, weapon) === 0 || u.count < 1 || seen.has(base) || sideOfId(u.mapId) !== sideOfId(d.countries[country]!.mapId)) continue;
-        seen.add(base);
-        out.push(placeTo(country, base));
-      }
-      if (other && d.bases[other] && !seen.has(other)) out.push(placeTo(country, other));
+    if (!weapon || !country) return [];
+    const sideOfId = sidesOf(setup), out: Place[] = [], seen = new Set([b.id]);
+    const add = (base: string) => {
+      if (seen.has(base)) return;
+      seen.add(base);
+      out.push({ base, have: magazinesAt(world, base).filter((r) => r.weapon === weapon).reduce((n, r) => n + (r.left ?? 0), 0), r: quickestWay(world, { country, from: b.id, to: base, weapon, amount: 1 }, sideOfId) });
+    };
+    for (const u of Object.values(d.units)) {
+      if (sharesOf(u.equipment, weapon) > 0 && u.count > 0 && sideOfId(u.mapId) === sideOfId(d.countries[country]!.mapId)) add(u.move?.to ?? u.base);
     }
+    if (other && d.bases[other]) add(other);
     return out.sort((x, y) => (x.r.ok ? x.r.value.arriveS : Infinity) - (y.r.ok ? y.r.value.arriveS : Infinity) || y.have - x.have);
-  }, [weapon, mode, b.id, setup, d.units, world.depots, hour, other]);
+  }, [weapon, country, b.id, setup, d.units, world.depots, hour, other]);
   const others = useMemo(() => {
-    if (!rockets || mode === "to") return [];
+    if (!rockets) return [];
     const side = sidesOf(setup)(d.countries[b.country]?.mapId ?? "");
     return Object.values(d.bases).filter((x) => x.id !== b.id && !x.fallen && takesLaunchers(x) && sidesOf(setup)(d.countries[x.country]?.mapId ?? "") === side).sort((x, y) => x.name.localeCompare(y.name));
-  }, [rockets, mode, b.id, setup, d.bases]);
+  }, [rockets, b.id, setup, d.bases]);
   const open = places.filter((p) => p.r.ok), shut = places.filter((p) => !p.r.ok);
   return (
     <div className="bring cargo">
       <div className="row-between">
-        <h3 className="sub-h">{mode === "to" ? "Bring missiles here" : "Send missiles away"}</h3>
+        <h3 className="sub-h">Send missiles away</h3>
         <button className="x" onClick={() => planMissiles(null)} aria-label="Close">×</button>
       </div>
       {systems.length > 1
         ? <select className="bring-filter" value={weapon} onChange={(e) => setPick(e.target.value)} aria-label="Which missiles">{systems.map((id) => <option key={id} value={id}>{eqName(id)}</option>)}</select>
         : weapon && <div className="muted">{eqName(weapon)}</div>}
-      {open.length > 0 && <ul className="units bring-list">{open.map((p) => <PlaceRow key={`${weapon}|${p.country}|${p.base}`} p={p} here={b} mode={mode} weapon={weapon} />)}</ul>}
-      {open.length === 0 && <p className="hint">{shut[0] && !shut[0].r.ok ? shut[0].r.reason : mode === "to" ? "No other base of yours has these missiles." : `No other base of your side has ${rockets ? "launchers" : "batteries"} that fire these missiles.`}</p>}
+      {open.length > 0 && <ul className="units bring-list">{open.map((p) => <PlaceRow key={`${weapon}|${p.base}`} p={p} here={b} country={country} weapon={weapon} />)}</ul>}
+      {open.length === 0 && <p className="hint">{shut[0] && !shut[0].r.ok ? shut[0].r.reason : `No other base of your side has ${rockets ? "launchers" : "batteries"} that fire these missiles.`}</p>}
       {others.length > 0 && <select className="bring-filter" value={other} onChange={(e) => setOther(e.target.value)} aria-label="Another base"><option value="">To another base, without launchers yet…</option>{others.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>}
-      <p className="hint">Soonest first. Trucks go where a road leads; otherwise the missiles fly with C-17 or C-5 cargo aircraft, if the country has them free. They leave the other base when you press {mode === "to" ? "Bring" : "Send"}.</p>
+      <p className="hint">Soonest first. Trucks go where a road leads; otherwise the missiles fly with C-17 or C-5 cargo aircraft, if the country has them free. They leave this base when you press Send.</p>
     </div>
   );
 }
 
-function PlaceRow({ p, here, mode, weapon }: { p: Place; here: DBase; mode: "to" | "from"; weapon: string }) {
+function PlaceRow({ p, here, country, weapon }: { p: Place; here: DBase; country: string; weapon: string }) {
   const { world, setup, deployment: d, sendMissiles } = usePanel();
-  const from = mode === "to" ? p.base : here.id, to = mode === "to" ? here.id : p.base;
-  const have = world.depots[from]?.[p.country]?.[weapon] ?? 0;
-  // First suggestion: what the launchers there still have room for, but at most half of what the other base holds.
+  const from = here.id, to = p.base;
+  const have = world.depots[from]?.[country]?.[weapon] ?? 0;
+  // First suggestion: what the launchers there still have room for, but at most half of what this base holds.
   const at = magazinesAt(world, to).filter((r) => r.weapon === weapon);
   const coming = comingTo(world, to).reduce((n, x) => n + (x.weapon === weapon ? x.amount : 0), 0);
   const room = at.reduce((n, r) => n + batteryLoad(weapon) * (r.batteries + r.inbound) - (r.left ?? 0), 0) - coming;
@@ -200,21 +188,20 @@ function PlaceRow({ p, here, mode, weapon }: { p: Place; here: DBase; mode: "to"
   const want = Math.max(1, Math.min(have, Math.round(n) || Math.max(1, Math.ceil(Math.min(Math.floor(have / 2), enough) / pod) * pod)));
   // How long it takes stays the same while the clock runs: worked out again only when something else changes.
   const { r, takesS } = useMemo(() => {
-    const way = quickestWay(world, { country: p.country, from, to, weapon, amount: want }, sidesOf(setup));
+    const way = quickestWay(world, { country, from, to, weapon, amount: want }, sidesOf(setup));
     return { r: way, takesS: way.ok ? way.value.arriveS - world.timeS : 0 };
   }, [want, have, setup, p]);
   const crews = at.reduce((k, x) => k + x.crews, 0);
-  const place = d.bases[p.base]!;
   return (
     <li title={r.ok ? r.value.why : r.reason}>
-      <span className="nm">{place.name}
-        <span className="sub">{mode === "to" ? `holds ${n0(p.have)}${place.country !== p.country || p.country !== here.country ? ` (${d.countries[p.country]?.name})` : ""}` : `has ${n0(p.have)} for ${crewText(weapon, crews)}`}</span>
+      <span className="nm">{d.bases[to]!.name}
+        <span className="sub">has {n0(p.have)} for {crewText(weapon, crews)}</span>
         <span className={r.ok ? "sub" : "sub over-room"}>{r.ok ? `${r.value.by === "truck" ? "by truck" : `by ${eqName(d.units[r.value.order.unit]!.equipment)}`} · there in ${formatDuration(takesS)} (${formatClock(world.timeS + takesS)})` : r.reason}</span>
       </span>
       <span className="acts">
         <input className="count-in" type="number" min={1} max={have} value={want} onChange={(e) => setN(Number(e.target.value))} aria-label="How many missiles" title={`Up to ${n0(have)}`} />
         <span className="of">of {n0(have)}</span>
-        <button className="mini go" disabled={!r.ok} onClick={() => sendMissiles({ country: p.country, from, to, weapon, amount: want })}>{mode === "to" ? "Bring" : "Send"}</button>
+        <button className="mini go" disabled={!r.ok} onClick={() => sendMissiles({ country, from, to, weapon, amount: want })}>Send</button>
       </span>
     </li>
   );
@@ -222,7 +209,7 @@ function PlaceRow({ p, here, mode, weapon }: { p: Place; here: DBase; mode: "to"
 
 /** Bases of your side where batteries or rocket launchers run low, for the supplies list: each with the way to bring it more. */
 export function LowMissiles({ side }: { side: "A" | "B" }) {
-  const { world: w, setup, selectBase, flyToPoint, planMissiles } = usePanel();
+  const { world: w, setup, selectBase, flyToPoint, openBring } = usePanel();
   const low = lowMagazines(w, side, sidesOf(setup));
   return (
     <>
@@ -237,7 +224,7 @@ export function LowMissiles({ side }: { side: "A" | "B" }) {
               <li key={`${r.base}|${r.country}|${r.weapon}`}>
                 <div className="row-between">
                   <button className="link" onClick={() => { selectBase(r.base); flyToPoint(b.lat, b.lon, 0.3); }}>{b.name.replace(/ \(.*\)$/, "")}</button>
-                  <button className="mini" onClick={() => { selectBase(r.base); flyToPoint(b.lat, b.lon, 0.3); planMissiles({ base: r.base, mode: "to", kind: kindOf(r.weapon) }); }}>Bring missiles…</button>
+                  <button className="mini" onClick={() => { selectBase(r.base); flyToPoint(b.lat, b.lon, 0.3); openBring(r.base, { pick: `store:${r.weapon}` }); }}>Bring missiles…</button>
                 </div>
                 <div className="warn-text">{n0(r.left ?? 0)} {eqName(r.weapon)} left for {crewText(r.weapon, r.crews)}{coming ? `; ${n0(coming)} on the way` : ""}</div>
               </li>

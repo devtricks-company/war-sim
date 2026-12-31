@@ -1,11 +1,10 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { EQUIPMENT_BY_ID, isControlled } from "../data";
 import { equipmentIcon } from "../render";
 import {
   busyCount, cargoBaseProblem, depotList, isSiteStore, isTransport, perAircraft, planCargo, weaponKg,
   type DBase, type DUnit,
 } from "../sim";
-import { inverse } from "../shared";
 import { formatDuration } from "./deployView";
 import { RowCancelButton } from "./CancelStrike";
 import { useLocked } from "./Moves";
@@ -53,14 +52,11 @@ export function WeaponsHere({ baseId }: { baseId: string }) {
   );
 }
 
-interface Source { country: string; weapon: string; base: string; count: number }
-
 /**
- * Plans a cargo flight to or from this base. "to": bring weapons here from another base.
- * "from": send weapons stored here to another base. The planner suggests the cargo aircraft that
- * delivers soonest and how many aircraft the load needs; both can be changed.
+ * Plans a cargo flight that takes weapons stored here to another base. It suggests the cargo aircraft that delivers
+ * soonest and how many aircraft the load needs; both can be changed. Bringing weapons is in the window "Bring equipment here".
  */
-export function CargoPlanner({ baseId, mode }: { baseId: string; mode: "to" | "from" }) {
+export function CargoPlanner({ baseId }: { baseId: string }) {
   const { world, setup, deployment: d } = usePanel();
   const sendCargo = usePick((s) => s.sendCargo);
   const [open, setOpen] = useState(false);
@@ -72,43 +68,16 @@ export function CargoPlanner({ baseId, mode }: { baseId: string; mode: "to" | "f
   const sideOf = sidesOf(setup);
   const here = d.bases[baseId]!;
 
-  // What can be carried: weapon and country, with the bases that hold it.
-  const sources = useMemo<Source[]>(() => {
-    if (!open) return [];
-    const out: Source[] = [];
-    for (const b of Object.values(d.bases)) {
-      if (mode === "from" ? b.id !== baseId : b.id === baseId) continue;
-      if (b.atSea || b.kind !== "air") continue;
-      for (const x of depotList(world, b.id)) {
-        if (!isControlled(setup, d.countries[x.country]?.mapId ?? "") || !weaponKg(x.weapon)) continue;
-        out.push({ country: x.country, weapon: x.weapon, base: b.id, count: x.count });
-      }
-    }
-    return out;
-  }, [open, world, d, setup, baseId, mode]);
-
-  const kinds = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const s of sources) m.set(`${s.country}|${s.weapon}`, (m.get(`${s.country}|${s.weapon}`) ?? 0) + s.count);
-    return [...m].sort((a, b) => b[1] - a[1]);
-  }, [sources]);
-
   if (here.atSea || here.kind !== "air") return null;
-  if (!open) return <button onClick={() => setOpen(true)}>{mode === "to" ? "Bring aircraft weapons here…" : "Send aircraft weapons…"}</button>;
+  if (!open) return <button onClick={() => setOpen(true)}>Send aircraft weapons away…</button>;
 
-  const key = pick || kinds[0]?.[0] || "";
-  const [country, weapon] = key.split("|") as [string, string];
-  // The other end: in "to" mode the bases holding this weapon; in "from" mode where it can go.
-  // Nearest first: a short flight delivers sooner.
-  const away = (id: string) => { const b = d.bases[id]!; return inverse({ lat: here.lat, lon: here.lon }, { lat: b.lat, lon: b.lon }).distanceM; };
-  const holders = sources.filter((s) => `${s.country}|${s.weapon}` === key).map((s) => ({ ...s, km: Math.round(away(s.base) / 1000) })).sort((a, b) => a.km - b.km || b.count - a.count);
-  const fromId = mode === "to" ? (holders.find((h) => h.base === other)?.base ?? holders[0]?.base ?? "") : baseId;
+  // What can be carried: every type stored here, of the countries you command.
+  const kinds = depotList(world, baseId).filter((x) => isControlled(setup, d.countries[x.country]?.mapId ?? "") && weaponKg(x.weapon));
+  const chosenKind = kinds.find((x) => `${x.country}|${x.weapon}` === pick) ?? kinds[0];
+  const { country, weapon, count: have } = chosenKind ?? { country: "", weapon: "", count: 0 };
   const transports = Object.values(d.units).filter((u) => u.country === country && isTransport(u) && !u.move && isControlled(setup, u.mapId) && u.count - busyCount(world, u.id) > 0 && !d.bases[u.base]?.atSea);
-  const destinations = mode === "from" && transports[0]
-    ? Object.values(d.bases).filter((b) => b.id !== baseId && cargoBaseProblem(world, transports[0]!, b, sideOf) === null).sort(byName)
-    : [];
-  const toId = mode === "to" ? baseId : (destinations.find((b) => b.id === other)?.id ?? destinations[0]?.id ?? "");
-  const have = mode === "to" ? holders.find((h) => h.base === fromId)?.count ?? 0 : holders[0]?.count ?? 0;
+  const destinations = transports[0] ? Object.values(d.bases).filter((b) => b.id !== baseId && cargoBaseProblem(world, transports[0]!, b, sideOf) === null).sort(byName) : [];
+  const toId = destinations.find((b) => b.id === other)?.id ?? destinations[0]?.id ?? "";
   const want = Math.max(1, Math.min(have, Math.round(amount) || Math.min(have, defaultLoad(transports, weapon))));
 
   // Every transport that could fly it, soonest delivery first.
@@ -116,45 +85,37 @@ export function CargoPlanner({ baseId, mode }: { baseId: string; mode: "to" | "f
     const per = perAircraft(u, weapon);
     const free = u.count - busyCount(world, u.id);
     const need = per > 0 ? Math.ceil(want / per) : Infinity;
-    const p = planCargo(world, { unit: u.id, count: Math.min(free, need === Infinity ? 1 : need), from: fromId, to: toId, weapon, amount: want }, sideOf);
+    const p = planCargo(world, { unit: u.id, count: Math.min(free, need === Infinity ? 1 : need), from: baseId, to: toId, weapon, amount: want }, sideOf);
     return { u, per, free, need, p, at: p.ok ? p.value.missions[0]!.arriveS[p.value.missions[0]!.targetIndex]! : Infinity };
   }).sort((a, b) => a.at - b.at || (a.u.id < b.u.id ? -1 : 1));
   const chosen = options.find((o) => o.u.id === unitId) ?? options[0];
   const count = chosen ? Math.max(1, Math.min(chosen.free, Math.round(planes) || (chosen.need === Infinity ? 1 : chosen.need))) : 1;
-  const plan = chosen ? planCargo(world, { unit: chosen.u.id, count, from: fromId, to: toId, weapon, amount: want }, sideOf) : null;
+  const plan = chosen ? planCargo(world, { unit: chosen.u.id, count, from: baseId, to: toId, weapon, amount: want }, sideOf) : null;
   const deliverS = plan?.ok ? plan.value.missions[0]!.arriveS[plan.value.missions[0]!.targetIndex]! : null;
 
   const send = () => {
     if (!chosen) return;
-    if (sendCargo({ unit: chosen.u.id, count, from: fromId, to: toId, weapon, amount: want })) { setAmount(0); setPlanes(0); }
+    if (sendCargo({ unit: chosen.u.id, count, from: baseId, to: toId, weapon, amount: want })) { setAmount(0); setPlanes(0); }
   };
 
   return (
     <div className="bring cargo">
       <div className="row-between">
-        <h3 className="sub-h">{mode === "to" ? "Bring aircraft weapons here" : "Send aircraft weapons"}</h3>
+        <h3 className="sub-h">Send aircraft weapons away</h3>
         <button className="x" onClick={() => setOpen(false)} aria-label="Close">×</button>
       </div>
-      {kinds.length === 0 ? <p className="hint">{mode === "to" ? "None of your other air bases holds bombs or missiles that aircraft carry." : "This base holds no bombs or missiles of yours."}</p> : (
+      {kinds.length === 0 ? <p className="hint">This base holds no bombs or missiles of yours.</p> : (
         <div className="cargo-form">
           <label>Weapon
-            <select value={key} onChange={(e) => { setPick(e.target.value); setOther(""); setAmount(0); setPlanes(0); }}>
-              {kinds.map(([k, total]) => { const [c, wp] = k.split("|"); return <option key={k} value={k}>{eqName(wp!)} ({d.countries[c!]?.name}) · {n0(total)}{mode === "to" ? " elsewhere" : ""}</option>; })}
+            <select value={`${country}|${weapon}`} onChange={(e) => { setPick(e.target.value); setAmount(0); setPlanes(0); }}>
+              {kinds.map((x) => <option key={`${x.country}|${x.weapon}`} value={`${x.country}|${x.weapon}`}>{eqName(x.weapon)} ({d.countries[x.country]?.name}) · {n0(x.count)}</option>)}
             </select>
           </label>
-          {mode === "to" ? (
-            <label>From
-              <select value={fromId} onChange={(e) => { setOther(e.target.value); setAmount(0); setPlanes(0); }}>
-                {holders.map((h) => <option key={h.base} value={h.base}>{d.bases[h.base]?.name} · {n0(h.count)} · {n0(h.km)} km</option>)}
-              </select>
-            </label>
-          ) : (
-            <label>To
-              <select value={toId} onChange={(e) => { setOther(e.target.value); setPlanes(0); }}>
-                {destinations.map((b) => <option key={b.id} value={b.id}>{b.name}{b.country !== country ? ` (${d.countries[b.country]?.name})` : ""}</option>)}
-              </select>
-            </label>
-          )}
+          <label>To
+            <select value={toId} onChange={(e) => { setOther(e.target.value); setPlanes(0); }}>
+              {destinations.map((b) => <option key={b.id} value={b.id}>{b.name}{b.country !== country ? ` (${d.countries[b.country]?.name})` : ""}</option>)}
+            </select>
+          </label>
           <label>How many
             <span className="cargo-amt">
               <input className="count-in" type="number" min={1} max={have} value={want} onChange={(e) => { setAmount(Number(e.target.value)); setPlanes(0); }} />

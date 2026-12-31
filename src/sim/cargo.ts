@@ -329,6 +329,22 @@ export function planCargo(w: World, o: CargoOrder, sideOf: SideOf): Outcome<Plan
   return { ok: true, value: { missions: [m], warnings: [], why }, why };
 }
 
+/** The country's own cargo aircraft that bring bombs or missiles for aircraft soonest from one air base to another, and as many of them as the weight needs. */
+export function quickestCargo(w: World, o: Omit<CargoOrder, "unit" | "count">, country: string, sideOf: SideOf): Outcome<{ order: CargoOrder; arriveS: number }> {
+  let best: { order: CargoOrder; arriveS: number; why: string } | null = null, reason = `${w.deployment.countries[country]?.name ?? country} has no cargo aircraft free (C-17 or C-5).`;
+  for (const u of Object.values(w.deployment.units)) {
+    if (u.country !== country || u.move || !isTransport(u)) continue;
+    const per = perAircraft(u, o.weapon);
+    if (per < 1 || u.count - busyCount(w, u.id) < 1) continue;
+    const order: CargoOrder = { ...o, unit: u.id, count: Math.ceil(o.amount / per) };
+    const p = planCargo(w, order, sideOf);
+    if (!p.ok) { reason = p.reason; continue; }
+    const m = p.value.missions[0]!, arriveS = m.arriveS[m.targetIndex]!;
+    if (!best || arriveS < best.arriveS) best = { order, arriveS, why: p.why };
+  }
+  return best ? { ok: true, value: best, why: best.why } : { ok: false, reason };
+}
+
 /**
  * Calls back a cargo flight that is in the air or loading at another base. Still empty, it flies
  * straight home (`loaded` false: its weapons never left the pick-up base). With the weapons on

@@ -1099,3 +1099,80 @@ div.mood { font-size: 12px; line-height: 1.4; margin: 4px 0; }
 .account-list { width: 220px; }
 .account-list p { margin: 4px 8px 6px; font-size: 12.5px; white-space: normal; }
 @media (max-width: 1190px) { .account .who { max-width: 64px; } }
+
+/* Bring equipment to a base: one window with a search box, types on the left, how many and from where on the right */
+.bring-here { margin: 10px 0 4px; }
+.bring-here button { width: 100%; height: 36px; font-size: 14px; }
+.bring-here .hint { display: block; margin: 5px 0 0; }
+.results-window.bring-window { width: min(1080px, 100%); height: min(780px, 100%); border-color: #2a5b86; }
+.bring-window header { padding-bottom: 14px; }
+.bring-search { position: relative; margin-top: 12px; }
+.bring-search svg { position: absolute; left: 14px; top: 13px; width: 20px; height: 20px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; pointer-events: none; }
+.bring-search input { width: 100%; height: 46px; padding: 0 84px 0 46px; font: inherit; font-size: 17px; color: #fff; background: #07131d; border: 1px solid #2a5b86; border-radius: 6px; }
+.bring-search input::placeholder { color: #86a3b6; }
+.bring-search input:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.bring-clear { position: absolute; right: 8px; top: 8px; height: 30px; }
+.bring-groups { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.bring-groups button { height: 32px; padding: 0 12px; border-radius: 16px; }
+.bring-groups button[aria-pressed="true"] { background: #1b3a50; border-color: var(--accent); color: #fff; }
+.bring-groups .n { color: #9db8c9; font-variant-numeric: tabular-nums; margin-left: 2px; }
+.bring-groups .coming { margin-left: auto; border-color: #6fdc8c77; color: #b9f0c8; }
+.bring-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+.bring-types { overflow: auto; min-height: 0; padding: 4px 10px 16px; border-right: 1px solid var(--line); }
+.bring-types h3 { margin: 14px 10px 6px; font-size: 13px; font-weight: 600; color: #9db8c9; }
+.bring-types .hint { margin: 12px 10px 6px; font-size: 13px; }
+.bring-types .empty { margin: 14px 10px; font-size: 14px; color: var(--text); }
+.bring-type { width: 100%; height: auto; display: flex; align-items: center; gap: 12px; padding: 7px 10px; border: 1px solid transparent; border-radius: 6px; text-align: left; content-visibility: auto; contain-intrinsic-size: auto 60px; }
+.bring-type:hover:not(:disabled) { background: #0f2433; border-color: transparent; }
+.bring-type.on, .bring-type.on:hover:not(:disabled) { background: #17354a; border-color: var(--accent); color: var(--text); }
+.bring-type .pic { flex: none; width: 74px; height: 46px; }
+.bring-window .pic { display: grid; place-items: center; background: #050c14; border-radius: 4px; overflow: hidden; }
+.bring-window .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bring-window .pic .sil { width: 36px; height: 36px; color: #cfe3f5; }
+.bring-window .pic .sil svg { width: 100%; height: 100%; display: block; }
+.bring-window .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #9db8c9; }
+.bring-window .what b { font-size: 14px; font-weight: 600; color: #fff; }
+.bring-type .when { flex: none; font-size: 13px; color: #fff; font-variant-numeric: tabular-nums; }
+.bring-type .when span { color: #9db8c9; font-size: 12px; }
+.bring-type.shut { opacity: 0.65; }
+.bring-detail { min-height: 0; display: flex; flex-direction: column; }
+.bring-scroll { flex: 1; min-height: 0; overflow: auto; padding: 16px 20px; }
+.bring-head { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 16px; align-items: start; }
+.bring-head .pic { aspect-ratio: 16 / 10; }
+.bring-head .pic .sil { width: 90px; height: 90px; }
+.bring-head h3 { margin: 0 0 4px; font-size: 19px; line-height: 1.2; font-weight: 600; color: #fff; text-transform: none; letter-spacing: 0; }
+.bring-head p { margin: 4px 0; font-size: 13px; }
+.bring-head .credit-line { font-size: 11px; color: var(--muted); }
+.bring-head a { color: inherit; }
+.bring-detail h4 { margin: 18px 0 6px; font-size: 14px; font-weight: 600; color: #fff; }
+.bring-from { list-style: none; margin: 0 0 8px; padding: 0; }
+.bring-from li { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-top: 1px solid var(--line); }
+.bring-from li.on { background: #10283a; }
+.bring-count { flex: none; display: flex; align-items: center; gap: 4px; }
+.bring-count button { width: 32px; height: 32px; padding: 0; font-size: 18px; line-height: 1; }
+.bring-count input { width: 58px; height: 32px; padding: 0 4px; font: inherit; font-size: 15px; text-align: center; color: #fff; background: #07131d; border: 1px solid var(--line); border-radius: 4px; appearance: textfield; -moz-appearance: textfield; }
+.bring-count input::-webkit-inner-spin-button { display: none; }
+.bring-count .all { width: auto; min-width: 62px; padding: 0 6px; border-color: transparent; font-size: 12px; color: #9db8c9; text-align: left; }
+.bring-arms .hint { margin: 0; font-size: 12px; }
+.bring-arms .bring-groups { margin-top: 8px; }
+.bring-detail footer { flex: none; border-top: 1px solid var(--line); padding: 12px 20px 14px; background: #0f2231; }
+.bring-said { margin: 0 0 10px; font-size: 13px; }
+.bring-said.ok { color: #9be8b1; }
+.bring-said.no, .bring-window .over-room { color: #ffc857; }
+.bring-go { display: flex; align-items: center; gap: 14px; }
+.bring-go button { flex: none; height: 42px; padding: 0 20px; font-size: 15px; max-width: 65%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bring-go .sub { font-size: 13px; color: #c6d8e4; }
+.bring-go .sub.over-room { color: #ffc857; }
+.bring-coming { flex: 1; min-height: 0; overflow: auto; padding: 8px 20px 20px; }
+.bring-coming .units > li { font-size: 14px; padding: 9px 0; }
+.bring-coming .units .sub { font-size: 12px; }
+@media (max-width: 860px) {
+  .bring-cols { display: flex; flex-direction: column; overflow: auto; }
+  .bring-types { flex: none; max-height: 34vh; border-right: 0; border-bottom: 1px solid var(--line); }
+  .bring-detail { flex: none; }
+  .bring-scroll { overflow: visible; }
+  .bring-head { grid-template-columns: 110px minmax(0, 1fr); }
+  .bring-detail footer { position: sticky; bottom: 0; }
+  .bring-from li { flex-wrap: wrap; }
+  .bring-count { margin-left: auto; }
+}

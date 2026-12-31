@@ -5,7 +5,7 @@ import { baseSide, formatDuration, visibleSides } from "./deployView";
 import { useState } from "react";
 import { equipmentIcon } from "../render";
 import { RaidBlock } from "./Boats";
-import { BringForces } from "./BringForces";
+import { roomText } from "./BringWindow";
 import { MissilesHere } from "./AirDefenceStore";
 import { CargoPlanner, WeaponsHere } from "./CargoPanel";
 import { ago, theatreBox } from "./intelView";
@@ -27,7 +27,7 @@ const ROOM: [keyof ReturnType<typeof roomUsed>, string][] = [
 ];
 
 export function BasePanel() {
-  const { deployment: d, world, setup, selectedBaseId, selectBase, startMove, startSail, startSailShip, movingUnitId, sailingUnitId, flyToPoint, startDraft, startPhoto, intelView, openRecon, addWatch, startRaid, addStrikeTargetById, openBase, specBase, specId, specContact, hideLaunchers, open3d, stopBuild } = usePanel();
+  const { deployment: d, world, setup, selectedBaseId, selectBase, startMove, startSail, startSailShip, movingUnitId, sailingUnitId, flyToPoint, startDraft, startPhoto, intelView, openRecon, addWatch, startRaid, addStrikeTargetById, openBase, specBase, specId, specContact, hideLaunchers, open3d, stopBuild, openBring } = usePanel();
   const locked = useLocked();
   const b = selectedBaseId ? d.bases[selectedBaseId] : undefined;
   if (!b) return null;
@@ -50,6 +50,8 @@ export function BasePanel() {
   // Ships of the enemy that your own boats or ships could be sent after.
   const canRaid = !known && b.atSea && raidTargets(world, intelSideOf({ setup, intelView })).some((x) => x.id === `base:${b.id}`)
     && Object.values(d.units).some((u) => u.count > 0 && isControlled(setup, u.mapId) && raidArms(u));
+  // Everything can be sent here, unless it is a group that sails, a flotilla on an attack, a submarine or a base being built.
+  const canBring = !locked && known && !raid && !alone && !(b.built && b.readyAtS > d.timeS) && (!b.atSea || !b.move);
   const host = COUNTRY_BY_ID.get(b.hostMapId)?.name;
   const building = b.built && b.readyAtS > d.timeS;
   // Damage so far, from the strikes of the side that fights this base's owner.
@@ -112,6 +114,12 @@ export function BasePanel() {
         );
       })() : (
         <>
+          {canBring && (
+            <div className="bring-here">
+              <button className="primary" onClick={() => openBring(b.id)}>Bring equipment here…</button>
+              <span className="hint">{roomText(d, b)}</span>
+            </div>
+          )}
           {!everything && <button className="see-all" onClick={() => openBase(b.id)}>Photos, equipment and what it can do</button>}
           <button className="see-all" onClick={() => open3d({ base: b.id })}>View in 3D</button>
           {raid && <RaidBlock r={raid} />}
@@ -154,13 +162,11 @@ export function BasePanel() {
               {building && !locked && <button onClick={() => stopBuild(b.id)} title="Give up this base. Nothing is there yet.">Stop building</button>}
             </div>
           )}
-          {!raid && !alone && !building && (!b.atSea || !b.move) ? <BringForces baseId={b.id} /> : null}
           {!raid && !alone && !b.atSea && !building && <MissilesHere b={b} yours={yours} />}
           {!raid && !alone && !building && (b.kind === "air" || b.atSea) && <WeaponsHere baseId={b.id} />}
           {!b.atSea && b.kind === "air" && !building && (
             <div className="row cargo-row">
-              <CargoPlanner baseId={b.id} mode="to" />
-              {yours && <CargoPlanner baseId={b.id} mode="from" />}
+              {yours && <CargoPlanner baseId={b.id} />}
             </div>
           )}
           {yours && !raid && here.length > 0 && <p className="hint">{alone ? "A submarine works alone. Press Sail and click the sea to give it a station. All its orders are in its drawer." : "Drag a unit onto a base on the map, or set how many and press Move, then click the base."}{here.some(isFlotilla) ? " Fast boats go out as a flotilla: press Attack." : ""}{!alone && here.some((u) => u.cls === "ship" && !isFlotilla(u)) ? " Every ship can also sail on its own: press its Sail button, then click the sea." : ""}</p>}
