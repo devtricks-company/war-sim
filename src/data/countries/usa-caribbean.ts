@@ -19,9 +19,9 @@ const TRACKER = "https://news.usni.org/2026/12/21/usni-news-fleet-and-marine-tra
 const SPEAR = W("Operation_Southern_Spear");
 const est = (lo: number, hi: number, src: string, note: string) => r(lo, hi, src, { estimate: true, date: D, note });
 
-/** From the full US file: the eastern half of the country, the bombers, tankers and satellites, and the ships at Norfolk. */
+/** From the full US file: the eastern half of the country, the bombers, tankers, Reapers and satellites, and the ships at Norfolk. */
 const BASES = [
-  "home", "whiteman", "barksdale", "dyess", "langley", "seymour-johnson", "shaw", "mcconnell", "tinker", "mayport", "jacksonville", "norfolk",
+  "home", "whiteman", "barksdale", "dyess", "langley", "seymour-johnson", "shaw", "mcconnell", "tinker", "creech", "holloman", "cannon", "mayport", "jacksonville", "norfolk",
   "nimitz-csg", "kearsarge-nf", "wasp-nf", "iwojima-arg", "cherry-point", "charleston", "dover",
 ];
 const usa = inPlay(USA, BASES);

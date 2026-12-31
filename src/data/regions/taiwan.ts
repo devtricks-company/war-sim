@@ -40,7 +40,7 @@ const fires = (lo: number, hi: number, src: string, note: string) => r(lo, hi, s
 /** US bases in and around the Pacific, and the bombers and cargo planes at home. Korea is left out: it is neutral here. */
 const US_BASES = [
   "kadena", "misawa", "iwakuni", "yokosuka", "washington-csg", "tripoli-arg", "andersen", "guam-naval", "pearl-harbor", "san-diego", "vinson-csg", "boxer-arg",
-  "elmendorf", "eielson", "hill", "whiteman", "barksdale", "dyess", "ellsworth", "travis", "mcchord", "home",
+  "elmendorf", "eielson", "hill", "whiteman", "barksdale", "dyess", "ellsworth", "creech", "holloman", "cannon", "travis", "mcchord", "home",
 ];
 /** Units that are somewhere else now, or that this war needs in another number. */
 const replaced: Record<string, Unit | null> = {

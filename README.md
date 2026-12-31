@@ -1681,6 +1681,14 @@ and Marine F-35B squadrons at Yuma, Cherry Point and Iwakuni. F-35Bs can fly fro
 and carriers. Destroyers enforce the blockade of Iran in the Gulf of Oman, and a few sit in the
 Red Sea and eastern Mediterranean.
 
+**120 more MQ-9A Reapers (engine 0.42.1, Jay asked on 31 Dec 2026):** 20 at Muwaffaq Salti in Jordan and 20 at Al Dhafra
+in the UAE, ready from the first minute, and 80 at home: 40 at Creech, 20 at Holloman and 20 at Cannon (three new bases).
+With the 15 in Kuwait that makes 135 in the Persian Gulf war, the number the Air Force gave in May 2026; it has lost more
+since, and how many stand at each base is not published, so the split is a game choice. The 80 at home are also in the
+Taiwan Strait and Baltic files; free play has all of them, with those on Okinawa and in Puerto Rico. They fly to the war
+by themselves in about 42 to 44 hours. In the game Reapers search and watch; they carry no weapons. Sixteen Persian Gulf
+wars of three days, computer against computer, gave 10 wins before and after. Tests: `tests/reapers.test.ts`.
+
 ## Equipment silhouettes
 
 Bases, units on the move, flights and missiles are drawn as top-down silhouettes of their

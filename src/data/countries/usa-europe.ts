@@ -22,8 +22,8 @@ const est = (lo: number, hi: number, source: string, note: string) => r(lo, hi, 
 const FIRES_LEFT: Record<string, [number, number]> = { atacms: [10, 50], prsm: [4, 20], "er-gmlrs": [6, 40] };
 const fires = (lo: number, hi: number, source: string, note: string) => r(lo, hi, source, { estimate: true, date: HIMARS_READ, note });
 
-/** From the full US file: Europe, the bomber bases, the satellites. */
-const BASES = ["sigonella", "home", "whiteman", "barksdale", "dyess", "ellsworth", "lakenheath", "mildenhall", "spangdahlem", "aviano", "rota"];
+/** From the full US file: Europe, the bomber bases, the Reapers at home, the satellites. */
+const BASES = ["sigonella", "home", "whiteman", "barksdale", "dyess", "ellsworth", "creech", "holloman", "cannon", "lakenheath", "mildenhall", "spangdahlem", "aviano", "rota"];
 
 export const USA_EUROPE: CheckedForces = CountrySchema.parse({
   ...USA,

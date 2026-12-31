@@ -34,6 +34,13 @@ const WEASEL_JUL = "https://taskandpurpose.com/news/air-force-wild-weasel-iran/"
 const WEASEL_READ = "2026-12-24";
 const F16_DEC = "https://www.itamilradar.com/2026/12/14/us-f-16s-head-to-the-middle-east-after-stopover-at-aviano-air-base/";
 const LOSSES = "https://www.globalmilitary.net/conflicts/iran-2026/";
+/** The 120 Reapers added on 31 Dec 2026 (Jay's number): with the 15 in Kuwait they make 135, the size of the Air Force's fleet in May 2026. */
+const REAPERS = "2026-12-31";
+const FLEET_MQ9 = "https://www.airforcetimes.com/news/pentagon-congress/2026/05/13/air-force-mq-9-fleet-drops-to-135-aircraft-after-iran-combat-losses/";
+const MQ9_JORDAN = "https://defencesecurityasia.com/en/iran-destroys-mq9-reaper-drones-jordan-muwaffaq-salti-strike-us-air-force-attrition-crisis-2026/";
+const MQ9_UAE = "https://www.afcent.af.mil/Units/380th-Air-Expeditionary-Wing/News/Tag/1090/mq-9-reaper";
+const reapers = (count: number, src: string, note: string) =>
+  n(count, src, { estimate: true, date: REAPERS, note: `Game choice: 120 more Reapers, split between five bases. The Air Force had about 135 in May 2026 and has lost more since. ${note}` });
 const NAVY_DEC = "https://news.usni.org/2026/12/18/fulfill-the-demands-of-our-country";
 /** Where the Tritons are: the loss of one and the size of the fleet, and the flight of another to Sicily. */
 const TRITON_APR = "https://www.stripes.com/theaters/middle_east/2026-04-17/drone-persian-gulf-navy-triton-sigonella-21404402.html";
@@ -105,6 +112,9 @@ export const USA: CountryForces = {
     { id: "tinker", name: "Tinker Air Force Base (E-3 Sentry)", lat: 35.415, lon: -97.387, kind: "air", source: OA("KTIK") },
     { id: "elmendorf", name: "Joint Base Elmendorf-Richardson, Alaska (F-22)", lat: 61.251, lon: -149.806, kind: "air", source: OA("PAED") },
     { id: "eielson", name: "Eielson Air Force Base, Alaska (F-35A)", lat: 64.666, lon: -147.101, kind: "air", source: OA("PAEI") },
+    { id: "creech", name: "Creech Air Force Base (MQ-9 Reapers)", lat: 36.587, lon: -115.673, kind: "air", source: OA("KINS") },
+    { id: "holloman", name: "Holloman Air Force Base (MQ-9 Reapers)", lat: 32.853, lon: -106.107, kind: "air", source: OA("KHMN") },
+    { id: "cannon", name: "Cannon Air Force Base (special operations, MQ-9 Reapers)", lat: 34.383, lon: -103.322, kind: "air", source: OA("KCVS") },
     { id: "fort-bliss", name: "Fort Bliss (Army air defence)", lat: 31.813, lon: -106.422, kind: "army", source: W("Fort_Bliss") },
     { id: "fort-bragg", name: "Fort Bragg (HIMARS, 18th Field Artillery Brigade)", lat: 35.139, lon: -78.999, kind: "army", source: W("Fort_Bragg") },
     { id: "fort-sill", name: "Fort Sill (M270 and HIMARS, 75th Field Artillery Brigade)", lat: 34.671, lon: -98.39, kind: "army", source: W("Fort_Sill") },
@@ -201,6 +211,11 @@ export const USA: CountryForces = {
     { id: "p8-sig", name: "P-8A Poseidon detachment (Sigonella)", equipment: "p-8a", base: "sigonella", count: r(2, 4, P8_SIG, { estimate: true, date: ISR_READ, note: "A detachment flies from Sicily over the Mediterranean; the number is not published" }) },
     { id: "rq4", name: "RQ-4B Global Hawk", equipment: "rq-4b", base: "al-dhafra", count: r(2, 4, W("Northrop_Grumman_RQ-4_Global_Hawk"), { estimate: true }) },
     { id: "mq9", name: "MQ-9A Reaper", equipment: "mq-9a", base: "ali-al-salem", count: dec(10, 20, LOSSES, "Game estimate: about 50 MQ-9s were lost in the war, 8 US drones in Nov 2026 alone; replacements keep arriving") },
+    { id: "mq9-salti", name: "MQ-9A Reaper squadron, Jordan", equipment: "mq-9a", base: "muwaffaq-salti", count: reapers(20, MQ9_JORDAN, "Reapers stood here in Jul 2026, when Iran struck the base; how many are here now is not published") },
+    { id: "mq9-dhafra", name: "MQ-9A Reaper squadron, UAE", equipment: "mq-9a", base: "al-dhafra", count: reapers(20, MQ9_UAE, "The wing at this base has flown Reapers for years; how many are here now is not published") },
+    { id: "mq9-creech", name: "MQ-9A Reaper wing (Creech, 432nd)", equipment: "mq-9a", base: "creech", count: reapers(40, W("Creech_Air_Force_Base"), "The main Reaper base; its number of aircraft is not published") },
+    { id: "mq9-holloman", name: "MQ-9A Reaper training wing (Holloman, 49th)", equipment: "mq-9a", base: "holloman", count: reapers(20, W("Holloman_Air_Force_Base"), "The Air Force trains its Reaper crews here; the number of aircraft is not published") },
+    { id: "mq9-cannon", name: "MQ-9A Reapers, special operations (Cannon, 27th)", equipment: "mq-9a", base: "cannon", count: reapers(20, W("Cannon_Air_Force_Base"), "The number of aircraft is not published") },
     // Bombers
     // Air and missile defence
     { id: "thaad-isr", name: "THAAD battery in Israel", equipment: "thaad", base: "israel-thaad", count: n(1, W("Terminal_High_Altitude_Area_Defense"), { note: "deployed since October 2024" }) },
@@ -414,6 +429,7 @@ export const USA: CountryForces = {
     { title: "Global Military, 2026 Iran war losses tracker (to 4 Dec 2026)", url: LOSSES, date: DEC },
     { title: "2026 Iran war (Wikipedia): CSIS interceptor figures", url: WAR, date: "2026-12-16" },
     { title: "THAAD (Wikipedia)", url: W("Terminal_High_Altitude_Area_Defense"), date: "2026-12-16" },
+    { title: "Air Force Times, 13 May 2026: about 135 MQ-9 Reapers left", url: FLEET_MQ9, date: REAPERS },
     { title: "OurAirports (air base positions)", url: "https://ourairports.com/", date: "2026-12-16" },
   ],
   /** Approved 16 Dec 2026 for 27 Feb 2026; moved to Dec 2026 on 20 Dec 2026 and approved again on 23 Dec 2026. */

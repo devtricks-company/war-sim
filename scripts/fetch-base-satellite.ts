@@ -42,7 +42,7 @@ const PLACES: Record<string, [lat: number, lon: number]> = {
   "prince-hassan": [32.161, 37.149], caoc: [25.104, 51.336], "sigonella": [37.402, 14.922], "mayport": [30.392, -81.424],
   "jacksonville": [30.234, -81.676], "whidbey-island": [48.35, -122.656],
   "guam-naval": [13.443, 144.665],
-  "fort-bragg": [35.139, -78.999], "fort-sill": [34.671, -98.39], "camp-casey": [37.922, 127.071], "zarqa": [32.07, 36.09],
+  "fort-bragg": [35.139, -78.999], "fort-sill": [34.671, -98.39], "creech": [36.587, -115.673], "holloman": [32.853, -106.107], "cannon": [34.383, -103.322], "camp-casey": [37.922, 127.071], "zarqa": [32.07, 36.09],
   // The ports of Iran's fast attack boats, for a player who commands Iran.
   "jask": [25.65, 57.772], "bushehr-naval": [28.879, 50.838], "bandar-lengeh": [26.548, 54.885],
 };
